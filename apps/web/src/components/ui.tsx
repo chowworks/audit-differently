@@ -316,13 +316,34 @@ export function SavedMark({ at, children }: { at: number | null; children: React
  * What went wrong, as the one red line at the top of a form, a dialog or a section (CLAUDE.md, "Messages, tips and
  * notes on screen"): never a box. A problem with one field goes beside that field instead (`Field`'s `error`).
  */
-export function ErrorNote({ message }: { message: string | null }) {
+export function ErrorNote({
+  message,
+  items,
+}: {
+  message: string | null
+  /** Every problem, listed under the message in the same band: what is wrong and where (a file's rows). */
+  items?: string[]
+}) {
   if (!message) return null
+  if (!items?.length)
+    return (
+      <p className="ad-error" role="alert">
+        <span aria-hidden="true">⚠️</span>
+        <span>{message}</span>
+      </p>
+    )
   return (
-    <p className="ad-error" role="alert">
+    <div className="ad-error" role="alert">
       <span aria-hidden="true">⚠️</span>
-      <span>{message}</span>
-    </p>
+      <div>
+        <p className="m-0">{message}</p>
+        <ul className="m-0 mt-1 grid list-disc gap-0.5 pl-5">
+          {items.map((item, i) => (
+            <li key={i}>{item}</li>
+          ))}
+        </ul>
+      </div>
+    </div>
   )
 }
 
