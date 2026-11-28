@@ -146,16 +146,9 @@ export function BudgetUploadModal({
       {problems.length > 0 && (
         <div className="mb-4">
           <ErrorNote
-            message={`${changedSince ? 'The budget changed since you checked the file: the file now has' : 'The file has'} ${problems.length} ${problems.length === 1 ? 'problem' : 'problems'}. Correct ${problems.length === 1 ? 'it' : 'them'} in the file, then upload it again.`}
+            message={`${changedSince ? 'The budget changed since you checked the file. ' : ''}Correct ${problems.length === 1 ? 'this' : `these ${problems.length} problems`} in the file, then upload it again:`}
+            items={problems.map((p) => (p.row === null ? p.reason : `Row ${p.row}: ${p.reason}`))}
           />
-          <ul className="mt-2 grid gap-1 font-bold text-danger">
-            {problems.map((p, i) => (
-              <li key={i}>
-                {p.row === null ? '' : `Row ${p.row}: `}
-                {p.reason}
-              </li>
-            ))}
-          </ul>
         </div>
       )}
       <div className="ad-tablewrap">
