@@ -38,7 +38,10 @@ export function CustomFieldInputs({
     <>
       {customFieldsFor(fields, kind).map((f) => {
         const v = values[f.key]
-        const error = showMissing && f.required && !hasCustomValue(v) ? `Fill in ${f.label}` : null
+        // A value the server would refuse shows at once; an empty required one once the person tried to go on.
+        const error =
+          customValueProblem(f, v) ??
+          (showMissing && f.required && !hasCustomValue(v) ? `Fill in ${f.label}` : null)
         if (f.type === 'checkbox')
           return (
             <label key={f.key} className="inline-flex items-center gap-2 self-end pb-2 text-sm">
@@ -111,10 +114,22 @@ export function liveValues(fields: CustomField[], values: CustomValues): CustomV
   return out
 }
 
-/** The required fields of `kind` the values leave empty, by name. */
+/** What the server would refuse in one value (as `valueOf` in the API checks it), or null. */
+export function customValueProblem(f: CustomField, v: CustomValue | undefined): string | null {
+  if (f.type === 'text' && typeof v === 'string' && v.trim().length > 500)
+    return `Keep ${f.label} under 500 characters`
+  if (f.type === 'number' && v !== undefined && !(typeof v === 'string' && v.trim() === '')) {
+    const n = Number(v)
+    if (!Number.isFinite(n) || Math.abs(n) >= 1e12)
+      return `${f.label} must be a number under 1,000,000,000,000`
+  }
+  return null
+}
+
+/** The fields of `kind` still to fix before going on, by name: a required one left empty, or a value refused. */
 export const missingFieldNames = (fields: CustomField[], kind: EngagementKind, v: CustomValues) =>
   customFieldsFor(fields, kind)
-    .filter((f) => f.required && !hasCustomValue(v[f.key]))
+    .filter((f) => (f.required && !hasCustomValue(v[f.key])) || customValueProblem(f, v[f.key]))
     .map((f) => f.label)
 
 /** A value as the screens show it: a date as Oct 14, 2026, a checkbox as Yes or No; '' for none. */

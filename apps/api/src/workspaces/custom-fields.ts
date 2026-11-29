@@ -36,6 +36,12 @@ export async function lockedCustomFields(
   return customFieldsOf(w ?? {})
 }
 
+/** More engagements have a value being removed than the owner was warned of: nothing is saved. */
+export const staleValues = () =>
+  new ConflictException(
+    'Since this page was opened, more engagements were given a value you are removing. Reload the page to see how many, then try again.'
+  )
+
 /** The custom fields changed between the check and the save: nothing is saved. */
 export const staleFields = () =>
   new ConflictException(

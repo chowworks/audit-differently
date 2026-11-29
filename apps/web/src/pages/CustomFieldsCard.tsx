@@ -87,6 +87,18 @@ export function CustomFieldsCard({
         })
     })
 
+  /** How many values saving `next` clears, as this page counts them. */
+  const cleared = (next: Draft[]) =>
+    fields.reduce((n, f) => {
+      const kept = next.find((d) => d.key === f.key)
+      if (!kept) return n + uses(f.key)
+      return (
+        n +
+        f.options
+          .filter((o) => !kept.options.some((k) => k.key === o.key))
+          .reduce((m, o) => m + uses(f.key, o.key), 0)
+      )
+    }, 0)
   /** Whether saving `next` takes a field or a list value away, whatever has it. */
   const removes = (next: Draft[]) =>
     fields.some((f) => {
@@ -100,8 +112,8 @@ export function CustomFieldsCard({
       setError(UNCOUNTED)
       return
     }
-    const lines = removals(next)
-    if (lines.length && !confirmed) {
+    // Every removal is confirmed, even one this page counts on no engagement: another person may have just chosen it.
+    if (removes(next) && !confirmed) {
       setConfirming({ next })
       return
     }
@@ -112,6 +124,8 @@ export function CustomFieldsCard({
       await api.patch(`/workspaces/${workspaceId}/lists`, {
         customFields: next,
         customFieldsBase: fields,
+        // How many values the owner agreed to clear: the server counts again and refuses a save that would clear more.
+        customFieldsClears: cleared(next),
       })
       await onChange()
       setConfirming(null)

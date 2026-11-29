@@ -47,6 +47,7 @@ import {
   removedCustomValues,
   sameFields,
   staleFields,
+  staleValues,
 } from './custom-fields'
 
 /** The tag types by their words, "Age group (Participants): Under 18, 18 to 24": owners' labels, never personal. */
@@ -565,8 +566,12 @@ export class WorkspacesService {
     id: string,
     given: unknown,
     /** The list as the owner's page read it: a save made from an older page is refused, not applied over newer. */
-    base?: unknown
+    base?: unknown,
+    /** How many values the owner was told this clears: more, counted under the lock, is refused. */
+    clears?: unknown
   ): Promise<void> {
+    if (clears !== undefined && !(Number.isInteger(clears) && (clears as number) >= 0))
+      throw new BadRequestException('customFieldsClears must be a whole number')
     const w = await this.load(caller, id)
     allow(
       !caller.admin && workspaceRole(caller, id, ['owner']),
@@ -591,13 +596,17 @@ export class WorkspacesService {
         if (base !== undefined && !sameFields(now, customFieldsOf({ customFields: base })))
           throw staleFields()
         const cleared: string[] = []
+        let total = 0
         for (const r of removed) {
           const n = await clearCustomValue(tx, id, r.field, r.option)
+          total += n
           if (n > 0)
             cleared.push(
               `${r.option ? `the value ${r.option.label} of ${r.field.label}` : `the field ${r.field.label}`} from ${n} engagement${n === 1 ? '' : 's'}`
             )
         }
+        // Someone chose a value being removed after the owner's warning counted: nothing is cleared unwarned.
+        if (typeof clears === 'number' && total > clears) throw staleValues()
         await tx.workspace.update({
           where: { id },
           data: { customFields: clean as unknown as Prisma.InputJsonValue },

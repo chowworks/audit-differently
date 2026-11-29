@@ -93,7 +93,7 @@ export function EditEngagementModal({
     const missing = missingFieldNames(c.customFields, form.kind!, form.customValues ?? {})
     if (missing.length) {
       setShowMissing(true)
-      setError(`Fill in ${missing.join(', ')} before saving`)
+      setError(`Fill in or fix ${missing.join(', ')} before saving`)
       return
     }
     setBusy(true)

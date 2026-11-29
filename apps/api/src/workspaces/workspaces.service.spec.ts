@@ -990,6 +990,34 @@ describe('WorkspacesService', () => {
       expect(log.entries).toEqual([])
     })
 
+    it('refuses a removal that would clear more values than the owner was warned of, writing nothing', async () => {
+      const { service: s, prisma, log } = service()
+      prisma.workspace.findFirst.mockResolvedValue(withRegion() as never)
+      // The page counted South on no engagement; a bookkeeper has chosen it on one since.
+      prisma.$executeRaw.mockResolvedValueOnce(1)
+      await expect(
+        s.setCustomFields(
+          member('owner'),
+          W,
+          [{ ...region, options: [region.options[0]] }],
+          [region],
+          0
+        )
+      ).rejects.toThrow(/more engagements were given a value/)
+      expect(prisma.workspace.update).not.toHaveBeenCalled()
+      expect(log.entries).toEqual([])
+      // As many as it was warned of: saved.
+      prisma.$executeRaw.mockResolvedValueOnce(1)
+      await s.setCustomFields(
+        member('owner'),
+        W,
+        [{ ...region, options: [region.options[0]] }],
+        [region],
+        1
+      )
+      expect(prisma.workspace.update).toHaveBeenCalledTimes(1)
+    })
+
     it('saves nothing when the list is the same', async () => {
       const { service: s, prisma, log } = service()
       prisma.workspace.findFirst.mockResolvedValue(withRegion() as never)
