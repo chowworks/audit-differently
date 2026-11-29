@@ -1,71 +1,126 @@
 import { Link } from 'react-router-dom'
 import type { WorkspaceDetail, WorkspaceSetupItem } from '@ad/types'
-import { HandCard } from '@/components/HandCard'
 
-/** Each item of the setup list: where it is kept and what to do there. */
-const ITEMS: Record<WorkspaceSetupItem, { title: string; what: string; at: string }> = {
-  'payroll-rollup': {
-    title: 'Map Payroll Budget Line Items',
-    what: 'say which budget line items hold staff pay, staff taxes, participant pay and participant taxes.',
-    at: '#payroll-rollup',
-  },
-  'financial-categories': {
-    title: 'Map Financial Categories',
-    what: 'match your QuickBooks accounts to budget line items.',
-    at: '#financial-categories',
-  },
-  'program-names': {
-    title: 'Map Payroll Project Names',
-    what: "add each program's names in the books and at the payroll company.",
-    at: '#program-names',
-  },
-  'receipts-address': {
-    title: 'Receipts address',
-    what: 'choose the address your team emails receipts to.',
-    at: '#receipts-address',
-  },
-  tags: {
-    title: 'Tags',
-    what: 'replace the sample funding sources with your own.',
-    at: '#tags',
-  },
-  staff: {
-    title: 'Staff list',
-    what: 'add your staff and tag each person to the engagements they work on.',
-    at: 'staff',
-  },
-}
+/** Each item of the setup list: its sign, where it is kept and what to do there. */
+const ITEMS: Record<WorkspaceSetupItem, { icon: string; title: string; what: string; at: string }> =
+  {
+    'payroll-rollup': {
+      icon: '💵',
+      title: 'Map Payroll Budget Line Items',
+      what: 'Say which budget line items hold staff pay, staff taxes, participant pay and participant taxes.',
+      at: '#payroll-rollup',
+    },
+    'financial-categories': {
+      icon: '🗂️',
+      title: 'Map Financial Categories',
+      what: 'Match your QuickBooks accounts to budget line items.',
+      at: '#financial-categories',
+    },
+    'program-names': {
+      icon: '🏷️',
+      title: 'Map Payroll Project Names',
+      what: "Add each program's names in the books and at the payroll company.",
+      at: '#program-names',
+    },
+    'receipts-address': {
+      icon: '📬',
+      title: 'Receipts address',
+      what: 'Choose the address your team emails receipts to.',
+      at: '#receipts-address',
+    },
+    tags: {
+      icon: '🔖',
+      title: 'Tags',
+      what: 'Replace the sample funding sources with your own.',
+      at: '#tags',
+    },
+    staff: {
+      icon: '👥',
+      title: 'Staff list',
+      what: 'Add your staff and tag each person to the engagements they work on.',
+      at: 'staff',
+    },
+  }
 
 /**
- * What a new workspace's first month-end needs (#143): shown to owners until every item is set, never a blocker.
- * Nothing is filled in for them (owner's decision, 2026-11-29); each line goes to where it is set.
+ * Setting up a new workspace (#143): shown to owners until every item is set, never a blocker.
+ * Nothing is filled in for them (owner's decision, 2026-11-29); each step goes to where it is set.
  */
 export function WorkspaceSetup({ w }: { w: Pick<WorkspaceDetail, 'id' | 'setup'> }) {
-  const left = w.setup.filter((s) => !s.done).length
-  if (!w.setup.length || !left) return null
+  const total = w.setup.length
+  const done = w.setup.filter((s) => s.done).length
+  if (!total || done === total) return null
+  const pct = Math.round((done / total) * 100)
+  const next = w.setup.find((s) => !s.done)?.key
   return (
-    <HandCard
-      title="Set up your first month-end"
-      icon="🧭"
-      lead={`${w.setup.length - left} of ${w.setup.length} set. Finish these before your first month-end.`}
-    >
-      <ol className="ad-hand-steps ad-setup-list">
-        {w.setup.map((s) => {
+    <section className="ad-setup" aria-labelledby="ad-setup-title">
+      <div className="ad-setup-head">
+        <div className="ad-setup-ring" style={{ '--pct': pct } as React.CSSProperties}>
+          <span>
+            <b>{done}</b>/{total}
+          </span>
+        </div>
+        <div>
+          <p className="ad-setup-eyebrow">🚀 Getting started</p>
+          <h2 id="ad-setup-title">Set up your new workspace</h2>
+          <p className="ad-setup-lead">
+            {done === 0
+              ? `${total} quick steps and your team is ready for its first month-end.`
+              : `${total - done} to go. Your team is ready for its first month-end once these are done.`}
+          </p>
+        </div>
+      </div>
+      <div
+        className="ad-setup-bar"
+        role="progressbar"
+        aria-valuenow={done}
+        aria-valuemin={0}
+        aria-valuemax={total}
+        aria-label="Setup steps done"
+      >
+        <span style={{ width: `${Math.max(pct, 4)}%` }} />
+      </div>
+      <ol className="ad-setup-steps">
+        {w.setup.map((s, i) => {
           const item = ITEMS[s.key]
-          const title =
-            item.at === 'staff' ? (
-              <Link to={`/workspaces/${w.id}/staff`}>{item.title}</Link>
-            ) : (
-              <a href={item.at}>{item.title}</a>
-            )
+          const isNext = s.key === next
+          const body = (
+            <>
+              <span className="ad-setup-sign" aria-hidden="true">
+                {s.done ? '✓' : item.icon}
+              </span>
+              <span className="ad-setup-text">
+                <span className="ad-setup-num">
+                  Step {i + 1}
+                  {isNext && <span className="ad-setup-next">Next up</span>}
+                  {s.done && <span className="ad-setup-done">Done</span>}
+                </span>
+                <b>{item.title}</b>
+                <span>{item.what}</span>
+              </span>
+              {!s.done && (
+                <span className="ad-setup-go" aria-hidden="true">
+                  →
+                </span>
+              )}
+            </>
+          )
+          const cls = `ad-setup-step${s.done ? ' is-done' : ''}${isNext ? ' is-next' : ''}`
           return (
-            <li key={s.key} className={s.done ? 'is-done' : undefined}>
-              {s.done ? <span aria-label="Done">✓ </span> : null}
-              <b>{title}</b>: {item.what}
+            <li key={s.key}>
+              {item.at === 'staff' ? (
+                <Link to={`/workspaces/${w.id}/staff`} className={cls}>
+                  {body}
+                </Link>
+              ) : (
+                <a href={item.at} className={cls}>
+                  {body}
+                </a>
+              )}
             </li>
           )
         })}
       </ol>
-    </HandCard>
+    </section>
   )
 }

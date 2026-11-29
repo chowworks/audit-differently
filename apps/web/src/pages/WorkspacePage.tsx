@@ -167,7 +167,7 @@ export function WorkspacePage() {
         <div className="grid content-start gap-4 lg:col-span-1 lg:pt-[46px]">{hand}</div>
       </div>
 
-      {/* What a new workspace's first month-end needs, until every item is set (#143). */}
+      {/* Setting up a new workspace, until every item is set (#143). */}
       {w.myRole === 'owner' && (
         <div className="mt-6">
           <WorkspaceSetup w={w} />
