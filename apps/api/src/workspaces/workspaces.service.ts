@@ -9,6 +9,9 @@ import { Prisma } from '@prisma/client'
 import {
   WRITE_ROLES,
   DEFAULT_TAG_TYPES,
+  PAYROLL_BUDGET_KINDS,
+  WORKSPACE_SETUP_ITEMS,
+  type WorkspaceSetupItem,
   ROLES,
   ROLE_LABELS,
   RECEIPTS_ADDRESS_PATTERN,
@@ -176,7 +179,39 @@ export class WorkspacesService {
       members,
       suggestions: suggestionDtos(members, w.suggestions),
       tagUses: workspaceRole(caller, id, ['owner']) ? await this.tagUses(id) : {},
+      setup: workspaceRole(caller, id, ['owner']) ? await this.setup(w) : [],
     }
+  }
+
+  /**
+   * The setup list (#143): each item a first month-end needs, and whether it is set. Counts only, nothing read back.
+   * The tags are set once they differ from the fictional list a workspace starts with.
+   */
+  private async setup(w: {
+    id: string
+    tagTypes: unknown
+    receiptsAddress: string | null
+    programNames: unknown
+  }): Promise<WorkspaceDetail['setup']> {
+    const [rollup, quickbooks, staff, untagged] = await Promise.all([
+      this.prisma.lineAlias.findMany({
+        where: { workspaceId: w.id, list: 'payroll', engagementId: null },
+        select: { name: true },
+        distinct: ['name'],
+      }),
+      this.prisma.lineAlias.count({ where: { workspaceId: w.id, list: 'quickbooks' } }),
+      this.prisma.staffMember.count({ where: { workspaceId: w.id } }),
+      this.prisma.staffMember.count({ where: { workspaceId: w.id, assignments: { none: {} } } }),
+    ])
+    const done: Record<WorkspaceSetupItem, boolean> = {
+      'payroll-rollup': PAYROLL_BUDGET_KINDS.every((k) => rollup.some((r) => r.name === k)),
+      'financial-categories': quickbooks > 0,
+      'program-names': Array.isArray(w.programNames) && w.programNames.length > 0,
+      'receipts-address': !!w.receiptsAddress,
+      tags: JSON.stringify(tagTypesOf(w)) !== JSON.stringify(DEFAULT_TAG_TYPES),
+      staff: staff > 0 && untagged === 0,
+    }
+    return WORKSPACE_SETUP_ITEMS.map((key) => ({ key, done: done[key] }))
   }
 
   /**

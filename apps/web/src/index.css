@@ -1808,6 +1808,17 @@
   .ad-hand .ad-hand-steps + p {
     margin-top: 8px;
   }
+  /* The setup list (#143): its links read on navy, and an item set is dimmed. */
+  .ad-setup-list a {
+    color: inherit;
+    text-decoration: underline;
+  }
+  .ad-setup-list li + li {
+    margin-top: 4px;
+  }
+  .ad-setup-list li.is-done {
+    opacity: 0.6;
+  }
   .ad-hand-steps {
     margin: 10px 0 0;
     padding-left: 20px;

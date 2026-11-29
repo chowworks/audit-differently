@@ -258,6 +258,41 @@ describe('runRules', () => {
     ])
   })
 
+  it('warns, without blocking, of payroll set to Not linked to a Budget Line Item (#144)', () => {
+    const found = runRules(
+      month({
+        payrollNotLinked: [
+          {
+            label: 'Participant pay',
+            line: 'WEX',
+            amount: 1250,
+            engagement: 'Adult IT',
+            workspace: 'Riverbend',
+          },
+          {
+            label: 'Staff taxes and benefits',
+            line: 'Staff Salaries',
+            amount: null,
+            engagement: 'Adult IT',
+            workspace: 'Riverbend',
+          },
+        ],
+      })
+    )
+    expect(found).toEqual([
+      expect.objectContaining({
+        code: 'payroll-not-linked',
+        severity: 'attention',
+        message:
+          'Payroll not on the budget: Adult IT paid participants $1250.00 this month, but its own row on Map Payroll Budget Line Items says participant pay is Not linked to a Budget Line Item, though it has "WEX". If that\'s wrong, change it in Workspace Manager > Riverbend > Configuration Data > Map Payroll Budget Line Items.',
+      }),
+      expect.objectContaining({
+        message:
+          'Payroll not on the budget: The payroll match for Adult IT this month has staff taxes and benefits, but its own row on Map Payroll Budget Line Items says staff taxes and benefits is Not linked to a Budget Line Item, though it has "Staff Salaries". If that\'s wrong, change it in Workspace Manager > Riverbend > Configuration Data > Map Payroll Budget Line Items.',
+      }),
+    ])
+  })
+
   it('flags a duplicate against this month and earlier months', () => {
     const found = codes(
       month({

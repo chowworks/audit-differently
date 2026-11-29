@@ -95,6 +95,12 @@ function service() {
       })),
     },
     dataAccessLog: { findMany: jest.fn().mockResolvedValue([]) },
+    // The setup list (#143): nothing mapped and no staff unless a test says so.
+    lineAlias: {
+      findMany: jest.fn().mockResolvedValue([] as { name: string }[]),
+      count: jest.fn().mockResolvedValue(0),
+    },
+    staffMember: { count: jest.fn().mockResolvedValue(0) },
     engagement: { findMany: jest.fn(), count: jest.fn() },
     // Records of a closed or submitted month that hold a tag being removed: none unless a test says so.
     expense: { count: jest.fn().mockResolvedValue(0) },
@@ -395,6 +401,40 @@ describe('WorkspacesService', () => {
       expect((await s.get(member('bookkeeper'), W)).tagUses).toEqual({})
       expect(prisma.$queryRaw).toHaveBeenCalledTimes(1)
     })
+  })
+
+  it('lists, for an owner only, what a first month-end still needs (#143)', async () => {
+    const { service: s, prisma } = service()
+    const none = (await s.get(member('owner'), W)).setup
+    expect(none.map((x) => [x.key, x.done])).toEqual([
+      ['payroll-rollup', false],
+      ['financial-categories', false],
+      ['program-names', false],
+      ['receipts-address', false],
+      // The fixture's tags are not the sample list a workspace starts with.
+      ['tags', true],
+      ['staff', false],
+    ])
+    // Every payroll category mapped, one financial category, staff all on an engagement.
+    prisma.lineAlias.findMany.mockResolvedValue(
+      ['staff-pay', 'staff-taxes', 'participant-pay', 'participant-taxes'].map((name) => ({ name }))
+    )
+    prisma.lineAlias.count.mockResolvedValue(1)
+    prisma.staffMember.count.mockImplementation(async (a: { where: { assignments?: unknown } }) =>
+      a.where.assignments ? 0 : 3
+    )
+    const set = (await s.get(member('owner'), W)).setup
+    expect(set.filter((x) => !x.done).map((x) => x.key)).toEqual([
+      'program-names',
+      'receipts-address',
+    ])
+    // Three of four categories: not set. A staff member on no engagement: not set.
+    prisma.lineAlias.findMany.mockResolvedValue([{ name: 'staff-pay' }])
+    prisma.staffMember.count.mockResolvedValue(1)
+    const part = (await s.get(member('owner'), W)).setup
+    expect(part.find((x) => x.key === 'payroll-rollup')!.done).toBe(false)
+    expect(part.find((x) => x.key === 'staff')!.done).toBe(false)
+    expect((await s.get(member('bookkeeper'), W)).setup).toEqual([])
   })
 
   it('keeps at least one owner', async () => {

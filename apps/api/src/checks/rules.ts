@@ -118,6 +118,17 @@ export interface RuleMonth {
    * be, or none fits), with the lines it could be.
    */
   payrollUnclear?: { label: string; choices: string[]; engagement: string; workspace: string }[]
+  /**
+   * The kinds of payroll the month paid that count on no budget line because they are set to Not linked to a Budget
+   * Line Item (#144), with the amount when it is known (participants' payments).
+   */
+  payrollNotLinked?: {
+    label: string
+    line: string
+    amount: number | null
+    engagement: string
+    workspace: string
+  }[]
   /** Expenses from earlier months of the same contract, for duplicate detection. */
   earlierExpenses?: Pick<RuleExpense, 'id' | 'vendor' | 'totalCost' | 'date'>[]
 }
@@ -245,6 +256,28 @@ export function payrollUnclearMessage(u: {
     `Workspace configuration issue: ${u.label} ${maps} on ${u.engagement}. Fix it in ` +
     `Workspace Manager > ${u.workspace} > Configuration Data > Map Payroll Budget Line Items: ` +
     `press Choose beside ${u.engagement} and pick one.`
+  )
+}
+
+/**
+ * What a month's payroll-not-linked warning says (#144): what was paid and why it counts nowhere, then the path to the
+ * card, which the month page links as it does the unclear check's.
+ */
+export function payrollNotLinkedMessage(u: {
+  label: string
+  line: string
+  amount: number | null
+  engagement: string
+  workspace: string
+}): string {
+  const what =
+    u.amount !== null
+      ? `${u.engagement} paid participants ${money(u.amount)} this month`
+      : `The payroll match for ${u.engagement} this month has ${u.label.toLowerCase()}`
+  return (
+    `Payroll not on the budget: ${what}, but its own row on Map Payroll Budget Line Items says ` +
+    `${u.label.toLowerCase()} is Not linked to a Budget Line Item, though it has "${u.line}". If that's wrong, ` +
+    `change it in Workspace Manager > ${u.workspace} > Configuration Data > Map Payroll Budget Line Items.`
   )
 }
 
@@ -438,6 +471,15 @@ export function runRules(month: RuleMonth): Finding[] {
       code: 'payroll-line-unclear',
       severity: 'blocker',
       message: payrollUnclearMessage(u),
+    })
+
+  // Payroll set to Not linked to a Budget Line Item counts on no line: said every month it happens, never blocking,
+  // since some funders don't budget that pay (#144).
+  for (const u of month.payrollNotLinked ?? [])
+    findings.push({
+      code: 'payroll-not-linked',
+      severity: 'attention',
+      message: payrollNotLinkedMessage(u),
     })
 
   // Budget overrun per budget line, as the contract approved it.

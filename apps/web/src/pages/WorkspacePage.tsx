@@ -20,6 +20,7 @@ import { usePeopleSearch } from '@/hooks/usePeopleSearch'
 import { TagsTable } from '@/pages/TagsTable'
 import { ProgramNamesCard } from '@/pages/ProgramNamesCard'
 import { PayrollRollupCard } from '@/pages/PayrollRollupCard'
+import { WorkspaceSetup } from '@/pages/WorkspaceSetup'
 import { QuickBooksNamesCard } from '@/pages/QuickBooksNamesCard'
 import { money, periodLabel, shortDate } from '@/lib/format'
 import { nextDue, workflow } from '@/lib/workflow'
@@ -165,6 +166,13 @@ export function WorkspacePage() {
         </section>
         <div className="grid content-start gap-4 lg:col-span-1 lg:pt-[46px]">{hand}</div>
       </div>
+
+      {/* What a new workspace's first month-end needs, until every item is set (#143). */}
+      {w.myRole === 'owner' && (
+        <div className="mt-6">
+          <WorkspaceSetup w={w} />
+        </div>
+      )}
 
       {/* What waits on the owners, when anything does. */}
       {w.myRole === 'owner' && (
@@ -344,7 +352,9 @@ export function WorkspacePage() {
           <SectionHead icon="sliders" title="Workspace Settings" />
           <div className="grid gap-4">
             {w.canManage && <Rename w={w} onChange={reload} />}
-            <ReceiptsAddress w={w} onChange={setData} />
+            <div id="receipts-address">
+              <ReceiptsAddress w={w} onChange={setData} />
+            </div>
             {/* Month end is the owner's working page: auditors don't see it (owner's decision, 2026-11-14). */}
             {w.myRole === 'owner' && <MonthEnd w={w} onChange={reload} />}
           </div>
@@ -356,7 +366,9 @@ export function WorkspacePage() {
         <section className="ad-section">
           <SectionHead icon="sliders" title="Configuration Data" />
           <div className="grid gap-4">
-            <Tags w={w} onChange={reload} />
+            <div id="tags">
+              <Tags w={w} onChange={reload} />
+            </div>
             {(w.myRole === 'owner' || w.myRole === 'auditor') && (
               <ProgramNamesCard workspaceId={w.id} canManage={w.myRole === 'owner'} />
             )}

@@ -99,7 +99,8 @@ Decided 2026-10-11 with the owner: one mental model, named from the bookkeeper's
   `BudgetLine.payroll` (migration `20261020000100`) is written only from it (`BudgetService.applyRollup`) and every
   reader keeps reading it. Saving a category moves it on every engagement whose line changes, and the dialog lists those
   and the months that go back to draft first: only the months whose numbers change (participant pay, from the first
-  month with participant payments; staff pay and taxes, none); a renamed line carries its entries (`carryRename`). Save writes
+  month with participant payments; any kind, the locked months after a draft month whose counted payroll row moves,
+  #147; `firstChangedMonth`, the same for the dialog and Save); a renamed line carries its entries (`carryRename`). Save writes
   the staff lines from the payroll details file (`Expense.payrollKey`). Importing transactions confirms the payroll
   rows it found ("Payroll transactions" step): they are kept marked (`Expense.payrollKind`, migration
   `20261020000200`), count on the budget until the match covers that kind on the month, then are hidden and kept for

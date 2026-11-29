@@ -97,7 +97,12 @@ function service(
   lines = budget(),
   months = drafts(),
   payrollList: ReturnType<typeof rollup>[] = [],
-  expenses: { id: string; payrollKind: string; budgetLineId: string | null }[] = []
+  expenses: {
+    id: string
+    payrollKind: string
+    budgetLineId: string | null
+    monthlyReportId?: string
+  }[] = []
 ) {
   const files: object[] = [
     {
@@ -159,6 +164,24 @@ function service(
         }
       ),
       count: jest.fn(async () => 0),
+      // The draft months' rows a move takes (`firstChangedMonth`); no match line covers them here.
+      findMany: jest.fn(
+        async (args: {
+          where: { payrollKind?: string; OR?: { budgetLineId: { not: string } }[] }
+        }) => {
+          if (!args.where.payrollKind) return []
+          const lineId = args.where.OR![1]!.budgetLineId.not
+          return expenses.flatMap((e) => {
+            const m = months.find((x) => x.id === e.monthlyReportId)
+            return m &&
+              m.status === 'draft' &&
+              e.payrollKind === args.where.payrollKind &&
+              e.budgetLineId !== lineId
+              ? [{ ...e, monthlyReport: { period: m.period } }]
+              : []
+          })
+        }
+      ),
     },
     budgetFile: {
       ...scoped(...(files as { id: string }[])),
@@ -463,7 +486,7 @@ describe('BudgetService', () => {
     expect(rows[0]!.budgetLineId).toBe('b-new')
   })
 
-  it("on the rollup's own save, reopens only the months a participant pay move changes, and none for staff pay", async () => {
+  it("on the rollup's own save, reopens only the months a participant pay move changes, and none for a staff pay move with no row to move", async () => {
     const lines = [
       line('b-1', 'Travel', 'program-costs', 1500, null, 0, ['staff-pay']),
       line('b-2', 'Work Experience', 'wex', 0, null, 0, ['participant-pay']),
@@ -483,6 +506,33 @@ describe('BudgetService', () => {
     const staff = await s.applyRollup(prisma as never, member('owner'), c, true)
     expect(staff).toMatchObject({ changed: true, backed: [] })
     expect(months[0]!.status).toBe('submitted')
+  })
+
+  it("on the rollup's own save, a staff pay move reopens the locked months after a draft row it moves (#147)", async () => {
+    const lines = [
+      line('b-1', 'Travel', 'program-costs', 1500, null, 0, ['staff-pay']),
+      line('b-3', 'Salaries', 'staff-salaries', 0, null),
+    ]
+    // August is a draft with an imported staff pay row on Travel; September (closed) and October add it up as spent to
+    // date, so September goes back to draft when the row moves to Salaries.
+    const months = [
+      month('r-1', '2026-08', 'draft'),
+      month('r-2', '2026-09', 'closed', { ...approved }),
+      month('r-3', '2026-10', 'draft'),
+    ]
+    const rows = [
+      { id: 'x-1', payrollKind: 'staff-pay', budgetLineId: 'b-1', monthlyReportId: 'r-1' },
+    ]
+    const { service: s, prisma } = service(lines, months, [rollup('staff-pay', 'Salaries')], rows)
+    const r = await s.applyRollup(
+      prisma as never,
+      member('owner'),
+      { id: 'e-1', name: 'Coding Pathway', workspaceId: W },
+      true
+    )
+    expect(r.backed.map((m) => m.period)).toEqual(['2026-09'])
+    expect(months.map((m) => m.status)).toEqual(['draft', 'draft', 'draft'])
+    expect(rows[0]!.budgetLineId).toBe('b-3')
   })
 
   it('takes a lock per engagement and checks again inside it, so a change since the check refuses the file', async () => {
