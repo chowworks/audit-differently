@@ -183,7 +183,8 @@ export async function payrollUnclearOf(
  * Line Items says Not linked to a Budget Line Item, though it has a line the workspace lists for that pay (#144): a warning, never a blocker, since some
  * funders don't budget that pay. Only pay that truly counts nowhere: participants' payments (amount known), and pay a
  * matched month made that the match wrote no line for (staff pay and taxes when the engagement has staff, participant
- * taxes when it paid participants). A books' row or a line the match wrote earlier still counts on its own line.
+ * taxes when it paid participants). A month with a books' row of the kind, or a line the match wrote earlier, is left
+ * alone: that row counts on its own line (review of #149).
  */
 export async function payrollNotLinkedOf(
   prisma: PrismaClient,
@@ -191,9 +192,11 @@ export async function payrollNotLinkedOf(
 ): Promise<
   { label: string; line: string; amount: number | null; engagement: string; workspace: string }[]
 > {
-  const written = (k: PayrollBudgetKind) => report.expenses.some((e) => keyKind(e.payrollKey) === k)
+  // A line the match wrote, or a books' row of the kind, still counts on its own line: that pay is on the budget.
+  const written = (k: PayrollBudgetKind) =>
+    report.expenses.some((e) => keyKind(e.payrollKey) === k || e.payrollKind === k)
   const paid = report.wexPayments.length > 0
-  const kinds: PayrollBudgetKind[] = paid ? ['participant-pay'] : []
+  const kinds: PayrollBudgetKind[] = paid && !written('participant-pay') ? ['participant-pay'] : []
   if (report.payrollMatchedAt) {
     if (paid && !written('participant-taxes')) kinds.push('participant-taxes')
     const staff = (['staff-pay', 'staff-taxes'] as const).filter((k) => !written(k))

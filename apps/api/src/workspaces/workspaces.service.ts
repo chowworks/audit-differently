@@ -97,6 +97,14 @@ type MemberRow = {
   user: { displayName: string | null; email: string | null }
 }
 
+/** A value as JSON with every object's keys sorted, so two lists compare by value whatever order their keys are in. */
+const sameShape = (v: unknown): string =>
+  JSON.stringify(v, (_k, x: unknown) =>
+    x && typeof x === 'object' && !Array.isArray(x)
+      ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => a.localeCompare(b)))
+      : x
+  )
+
 const memberDto = (m: MemberRow): WorkspaceMemberDto => ({
   userId: m.userId,
   displayName: m.user.displayName ?? m.user.email ?? m.userId,
@@ -193,22 +201,28 @@ export class WorkspacesService {
     receiptsAddress: string | null
     programNames: unknown
   }): Promise<WorkspaceDetail['setup']> {
-    const [rollup, quickbooks, staff, untagged] = await Promise.all([
+    const [rollup, quickbooks, staff, untagged, engagements] = await Promise.all([
       this.prisma.lineAlias.findMany({
-        where: { workspaceId: w.id, list: 'payroll', engagementId: null },
-        select: { name: true },
-        distinct: ['name'],
+        where: { workspaceId: w.id, list: 'payroll' },
+        select: { name: true, engagementId: true },
       }),
       this.prisma.lineAlias.count({ where: { workspaceId: w.id, list: 'quickbooks' } }),
       this.prisma.staffMember.count({ where: { workspaceId: w.id } }),
       this.prisma.staffMember.count({ where: { workspaceId: w.id, assignments: { none: {} } } }),
+      this.prisma.engagement.findMany({ where: { workspaceId: w.id }, select: { id: true } }),
     ])
+    // A category is set by a row for every engagement, or by a row of its own on each engagement.
+    const mapped = (k: string) =>
+      rollup.some((r) => r.name === k && r.engagementId === null) ||
+      (engagements.length > 0 &&
+        engagements.every((e) => rollup.some((r) => r.name === k && r.engagementId === e.id)))
     const done: Record<WorkspaceSetupItem, boolean> = {
-      'payroll-rollup': PAYROLL_BUDGET_KINDS.every((k) => rollup.some((r) => r.name === k)),
+      'payroll-rollup': PAYROLL_BUDGET_KINDS.every(mapped),
       'financial-categories': quickbooks > 0,
       'program-names': Array.isArray(w.programNames) && w.programNames.length > 0,
       'receipts-address': !!w.receiptsAddress,
-      tags: JSON.stringify(tagTypesOf(w)) !== JSON.stringify(DEFAULT_TAG_TYPES),
+      // Compared by value: the database keeps a list's keys in its own order.
+      tags: sameShape(tagTypesOf(w)) !== sameShape(DEFAULT_TAG_TYPES),
       staff: staff > 0 && untagged === 0,
     }
     return WORKSPACE_SETUP_ITEMS.map((key) => ({ key, done: done[key] }))

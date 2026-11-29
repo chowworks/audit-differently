@@ -12,6 +12,7 @@ import {
   type PayrollRollupSaved,
 } from '@ad/types'
 import { useApi, useLoad } from '@/hooks/useApi'
+import { useChanged } from '@/hooks/useChanged'
 import { periodLabel } from '@/lib/format'
 import { Button, Card, ErrorNote, Field, Modal, Notice, inputClass } from '@/components/ui'
 import { MultiSelect } from '@/components/MultiSelect'
@@ -129,9 +130,17 @@ function lineOn(data: PayrollRollupDto, engagementId: string, names: string[]): 
  * that payroll on every engagement whose line changes, so the dialog lists those engagements, and the closed and
  * submitted months that go back to draft, before Save. Owners and bookkeepers.
  */
-export function PayrollRollupCard({ workspaceId }: { workspaceId: string }) {
+export function PayrollRollupCard({
+  workspaceId,
+  onChanged,
+}: {
+  workspaceId: string
+  /** After a save: the workspace page works out its setup list again. */
+  onChanged?: () => void
+}) {
   const path = `/workspaces/${workspaceId}/payroll-rollup`
   const { data, error, setData } = useLoad<PayrollRollupDto>(path)
+  useChanged(data, onChanged)
   const [editing, setEditing] = useState<{ row: Row | null; start?: Partial<Row> } | null>(null)
   const [removing, setRemoving] = useState<Row | null>(null)
   const [done, setDone] = useState<string | null>(null)

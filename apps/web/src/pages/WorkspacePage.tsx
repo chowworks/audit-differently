@@ -370,13 +370,17 @@ export function WorkspacePage() {
               <Tags w={w} onChange={reload} />
             </div>
             {(w.myRole === 'owner' || w.myRole === 'auditor') && (
-              <ProgramNamesCard workspaceId={w.id} canManage={w.myRole === 'owner'} />
+              <ProgramNamesCard
+                workspaceId={w.id}
+                canManage={w.myRole === 'owner'}
+                onChanged={reload}
+              />
             )}
             {(w.myRole === 'owner' || w.myRole === 'bookkeeper') && (
-              <PayrollRollupCard workspaceId={w.id} />
+              <PayrollRollupCard workspaceId={w.id} onChanged={reload} />
             )}
             {(w.myRole === 'owner' || w.myRole === 'bookkeeper') && (
-              <QuickBooksNamesCard workspaceId={w.id} />
+              <QuickBooksNamesCard workspaceId={w.id} onChanged={reload} />
             )}
             <MoreLists w={w} onChange={reload} />
           </div>

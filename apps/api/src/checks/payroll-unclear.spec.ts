@@ -167,6 +167,20 @@ describe('payrollNotLinkedOf', () => {
     const noWex = report({ paid: [50] })
     noWex.engagement.budgetLines = noWex.engagement.budgetLines.filter((l) => l.name !== 'WEX')
     expect(await payrollNotLinkedOf(prisma(rows), noWex)).toEqual([])
+    // An imported participant pay row, or staff taxes row, still counts on the line it was imported to.
+    expect(
+      await payrollNotLinkedOf(
+        prisma(rows),
+        report({
+          matched: true,
+          paid: [50],
+          expenses: [
+            { payrollKey: null, payrollKind: 'participant-pay' },
+            { payrollKey: null, payrollKind: 'staff-taxes' },
+          ],
+        })
+      )
+    ).toEqual([])
     // Matched, no staff on the engagement.
     expect(await payrollNotLinkedOf(prisma(rows, 0), report({ matched: true }))).toEqual([])
   })
