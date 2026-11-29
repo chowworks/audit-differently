@@ -327,20 +327,19 @@ export function PayrollRollupCard({
             <ul className="ad-back-list">
               {back.months.map((m) => (
                 <li key={`${m.engagementName}-${m.period}`}>
-                  <b>{m.engagementName}</b> {periodLabel(m.period)}
-                  <span>was {m.was}</span>
+                  <b>
+                    {m.engagementName} - {periodLabel(m.period)}:
+                  </b>{' '}
+                  Was {m.was}, reopened due to this change.
                 </li>
               ))}
             </ul>
             <HandCard title="What to do next" icon="📝" lead="Close and submit each month again.">
-              <p>
-                Open each month from its engagement, check the new numbers, then close and submit
-                it.
-              </p>
+              {null}
             </HandCard>
             <div className="flex justify-end">
               <Button kind="navy" onClick={() => setBack(null)}>
-                Done
+                Close
               </Button>
             </div>
           </div>
