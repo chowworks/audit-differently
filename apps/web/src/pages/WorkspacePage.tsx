@@ -169,7 +169,8 @@ export function WorkspacePage() {
           // As stored and as the column shows it ("2026-10-14" and "Oct 14", a checkbox's "No").
           .map(
             (f) =>
-              `${customValueText(f, c.customValues[f.key])} ${fieldText(f, c.customValues[f.key])}`
+              // A number also as stored ("12000" finds 12,000).
+              `${customValueText(f, c.customValues[f.key])} ${fieldText(f, c.customValues[f.key])} ${f.type === 'number' ? String(c.customValues[f.key] ?? '') : ''}`
           )
           .join(' ')}`
           .toLowerCase()

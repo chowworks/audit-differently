@@ -410,6 +410,8 @@ export function NewEngagementPage() {
                       kind={kind}
                       values={form.customValues ?? {}}
                       onChange={(v) => set('customValues', v)}
+                      // Next waits for them, so each required one says so beside it from the start.
+                      showMissing
                     />
                   </div>
                 )}

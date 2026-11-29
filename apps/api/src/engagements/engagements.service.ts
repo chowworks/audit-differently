@@ -169,13 +169,14 @@ function describeUpdate(
   before: unknown,
   after: unknown
 ): string {
-  const touched = DOCUMENT_KINDS.filter((k) =>
-    changes.some((ch) => ch.field === ENGAGEMENT_FIELDS[`waiver:${k}`]!.label)
-  )
+  const was = (before ?? {}) as Record<string, string>
+  const now = (after ?? {}) as Record<string, string>
+  // By the waivers themselves, not the change's name: a custom checkbox may be called "No signed contract" too.
+  const touched = DOCUMENT_KINDS.filter((k) => (was[k] ?? '') !== (now[k] ?? ''))
   if (changes.length === 1 && touched.length === 1) {
     const k = touched[0]!
-    const b = ((before ?? {}) as Record<string, string>)[k]
-    const a = ((after ?? {}) as Record<string, string>)[k]
+    const b = was[k]
+    const a = now[k]
     const word = waiverWord(k)
     if (!b) return `Recorded that ${name} has no ${word}`
     if (!a) return `Removed the reason ${name} has no ${word}`

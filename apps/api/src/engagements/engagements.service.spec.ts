@@ -464,6 +464,26 @@ describe('EngagementsService', () => {
     ])
   })
 
+  it('words a custom checkbox named like a waiver as a change of the details, not the waiver', async () => {
+    const { service: s, prisma, log } = service()
+    const box = {
+      key: 'nsc-a1b2',
+      label: 'No signed contract',
+      type: 'checkbox',
+      kinds: ['grant'],
+      required: false,
+      options: [],
+    }
+    const withBox = {
+      ...engagement(),
+      workspace: { ...engagement().workspace, customFields: [box] },
+    }
+    prisma.engagement.findFirst.mockResolvedValue(withBox as never)
+    prisma.workspace.findFirst.mockResolvedValue({ customFields: [box] } as never)
+    await s.update(member('owner'), 'e-1', { customValues: { 'nsc-a1b2': true } })
+    expect(log.entries.map((e) => e.description)).toEqual(['Changed the details of Coding Pathway'])
+  })
+
   it('logs a changed checklist by name alone', async () => {
     const { service: s, log } = service()
     const items = DEFAULT_ELIGIBILITY_ITEMS.map((i) => ({ ...i, required: true }))
