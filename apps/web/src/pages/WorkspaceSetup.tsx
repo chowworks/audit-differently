@@ -57,11 +57,15 @@ export function WorkspaceSetup({ w }: { w: Pick<WorkspaceDetail, 'id' | 'setup'>
       <div className="ad-setup-head">
         <div className="ad-setup-ring" style={{ '--pct': pct } as React.CSSProperties}>
           <span>
-            <b>{done}</b>/{total}
+            <span>
+              <b>{done}</b>/{total}
+            </span>
           </span>
         </div>
         <div>
-          <p className="ad-setup-eyebrow">🚀 Getting started</p>
+          <p className="ad-setup-eyebrow">
+            <span aria-hidden="true">🚀</span> Getting started
+          </p>
           <h2 id="ad-setup-title">Set up your new workspace</h2>
           <p className="ad-setup-lead">
             {done === 0
