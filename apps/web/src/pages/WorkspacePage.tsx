@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import {
+  customValueText,
   ENGAGEMENT_KIND_LABELS,
+  ENGAGEMENT_KINDS,
   ROLES,
   ROLE_HELP,
   ROLE_LABELS,
@@ -22,6 +24,15 @@ import { ProgramNamesCard } from '@/pages/ProgramNamesCard'
 import { PayrollRollupCard } from '@/pages/PayrollRollupCard'
 import { WORKSPACE_ABOUT, WorkspaceSetup } from '@/pages/WorkspaceSetup'
 import { QuickBooksNamesCard } from '@/pages/QuickBooksNamesCard'
+import { CustomFieldsCard } from '@/pages/CustomFieldsCard'
+import { fieldText } from '@/components/CustomFields'
+import {
+  FilterBar,
+  searchOf,
+  type FieldChoices,
+  type FilterToken,
+} from '@/pages/report-layouts/FilterBar'
+import '@/pages/report-layouts/report-layouts.css'
 import { money, periodLabel, shortDate } from '@/lib/format'
 import { nextDue, workflow } from '@/lib/workflow'
 import {
@@ -75,6 +86,11 @@ export function WorkspacePage() {
   } = useLoad<WorkspaceDetail>(id ? `/workspaces/${id}` : null)
   const { data: all } = useLoad<EngagementSummary[]>('/engagements')
   const [filter, setFilter] = useState('')
+  // The portfolio's filters, as the month grids' search makes them ("award type: Grant", a custom field's value).
+  const [tokens, setTokens] = useState<FilterToken[]>([])
+  // The custom fields this viewer hid from the portfolio (Columns), kept in this browser only.
+  const [hidden, setHidden] = useState<string[]>(() => readHidden(id))
+  const [columnsOpen, setColumnsOpen] = useState(false)
   const [log, setLog] = useState(false)
   // Bumped when the inbox changes something, so Workspace Owner Actions counts again.
   const [actionsVersion, setActionsVersion] = useState(0)
@@ -85,14 +101,54 @@ export function WorkspacePage() {
   const active = engagements.filter(
     (c) => !c.periodEnd || c.periodEnd >= today.toISOString()
   ).length
-  const q = filter.trim().toLowerCase()
-  const shown = q
-    ? engagements.filter((c) =>
-        `${c.name} ${c.number ?? ''} ${c.funder ?? ''} ${ENGAGEMENT_KIND_LABELS[c.kind]}`
+  const fields = w.customFields ?? []
+  // Every custom field the viewer didn't hide is a column. Each list or checkbox field is a filter, beside the award
+  // type, and the search finds any field's value.
+  const columns = fields.filter((f) => !hidden.includes(f.key))
+  const choices: FieldChoices[] = [
+    {
+      field: 'kind',
+      word: 'award type',
+      hint: 'grant, contract or other',
+      options: ENGAGEMENT_KINDS.map((k) => ({ value: k, label: ENGAGEMENT_KIND_LABELS[k] })),
+    },
+    ...fields
+      .filter((f) => f.type === 'list' || f.type === 'multi' || f.type === 'checkbox')
+      .map((f) => ({
+        field: f.key,
+        word: f.label.toLowerCase(),
+        hint: `its ${f.label.toLowerCase()}`,
+        options:
+          f.type === 'checkbox'
+            ? [
+                { value: 'yes', label: 'Yes' },
+                { value: 'no', label: 'No' },
+              ]
+            : f.options.map((o) => ({ value: o.key, label: o.label })),
+      })),
+  ]
+  const q = searchOf(filter, choices).toLowerCase()
+  // Values of one field are alternatives; different fields must all match.
+  const matches = (c: EngagementSummary, field: string, want: string) => {
+    if (field === 'kind') return c.kind === want
+    const f = fields.find((x) => x.key === field)
+    const v = c.customValues[field]
+    if (f?.type === 'checkbox') return (v === true) === (want === 'yes')
+    return Array.isArray(v) ? v.includes(want) : v === want
+  }
+  const byField = new Map<string, string[]>()
+  for (const t of tokens) byField.set(t.field, [...(byField.get(t.field) ?? []), t.value])
+  const shown = engagements.filter(
+    (c) =>
+      (!q ||
+        `${c.name} ${c.number ?? ''} ${c.funder ?? ''} ${ENGAGEMENT_KIND_LABELS[c.kind]} ${fields
+          .map((f) => customValueText(f, c.customValues[f.key]))
+          .join(' ')}`
           .toLowerCase()
-          .includes(q)
-      )
-    : engagements
+          .includes(q)) &&
+      [...byField].every(([field, wants]) => wants.some((v) => matches(c, field, v)))
+  )
+  const narrowed = !!q || tokens.length > 0
   const mayAdd = w.canManage || w.myRole === 'bookkeeper'
   const flows = engagements.map((c) => workflow(c, null, today))
   const readiness = flows.length
@@ -187,22 +243,21 @@ export function WorkspacePage() {
 
       {/* Row 1: the engagements, full width */}
       <div className="mt-6 grid gap-4 lg:grid-cols-3">
-        <section className="ad-section lg:col-span-3">
+        {/* min-w-0: the custom fields' columns would otherwise widen the page; the table scrolls instead. */}
+        <section className="ad-section min-w-0 lg:col-span-3">
           <SectionHead icon="briefcase" title="Engagements" count={engagements.length} />
           <Card
             title="Your portfolio"
             aside={
               <>
-                <input
-                  className="ad-input ad-input-sm"
-                  placeholder="Find an engagement"
-                  aria-label="Find an engagement"
-                  value={filter}
-                  onChange={(e) => setFilter(e.target.value)}
-                />
                 <span>
-                  {q ? `${shown.length} of ${engagements.length} shown` : `${active} active`}
+                  {narrowed ? `${shown.length} of ${engagements.length} shown` : `${active} active`}
                 </span>
+                {fields.length > 0 && (
+                  <Button size="sm" kind="ghost" onClick={() => setColumnsOpen(true)}>
+                    <Icon name="gear" size={14} /> Columns
+                  </Button>
+                )}
                 {w.myRole === 'owner' && (
                   <Link to={`/workspaces/${w.id}/staff`} className="ad-btn ad-btn-navy ad-btn-sm">
                     Tag Staff
@@ -219,17 +274,38 @@ export function WorkspacePage() {
             {engagements.length === 0 && (
               <Empty>Nothing tracked yet. Add the first engagement.</Empty>
             )}
+            {engagements.length > 0 && (
+              <div className="mb-3">
+                <FilterBar
+                  fields={choices}
+                  tokens={tokens}
+                  onTokens={setTokens}
+                  text={filter}
+                  onText={setFilter}
+                  placeholder={`Search name, number, funder or any field · type award type:${choices.length > 1 ? ' or a field name:' : ''}`}
+                />
+              </div>
+            )}
             {engagements.length > 0 && shown.length === 0 && (
-              <Empty>Nothing matches “{filter.trim()}”.</Empty>
+              <Empty>
+                {q && !tokens.length
+                  ? `Nothing matches “${filter.trim()}”.`
+                  : 'No engagement matches these filters.'}
+              </Empty>
             )}
             {shown.length > 0 && (
               <div className="ad-tablewrap">
                 <table className="ad-table">
                   <thead>
                     <tr>
-                      <th>Engagement</th>
+                      <th className={columns.length ? 'min-w-[200px]' : undefined}>Engagement</th>
                       <th>Progress</th>
                       <th>Next report</th>
+                      {columns.map((f) => (
+                        <th key={f.key} className={f.type === 'number' ? 'ad-num' : undefined}>
+                          {f.label}
+                        </th>
+                      ))}
                       <th className="ad-num">Award</th>
                     </tr>
                   </thead>
@@ -275,6 +351,19 @@ export function WorkspacePage() {
                               <span className="text-soft">—</span>
                             )}
                           </td>
+                          {columns.map((f) => {
+                            const text = f.kinds.includes(c.kind)
+                              ? fieldText(f, c.customValues[f.key])
+                              : ''
+                            return (
+                              <td
+                                key={f.key}
+                                className={f.type === 'number' ? 'ad-num' : 'whitespace-nowrap'}
+                              >
+                                {text || <span className="text-soft">—</span>}
+                              </td>
+                            )
+                          })}
                           <td className="ad-num">
                             {c.awardAmount != null ? (
                               money(c.awardAmount)
@@ -290,6 +379,39 @@ export function WorkspacePage() {
               </div>
             )}
           </Card>
+          {columnsOpen && (
+            <Modal title="Columns" onClose={() => setColumnsOpen(false)}>
+              <div className="grid gap-3 text-sm">
+                <p className="font-bold">
+                  Which custom workspace fields show as columns in Your portfolio.
+                </p>
+                {fields.map((f) => (
+                  <label key={f.key} className="inline-flex items-center gap-2">
+                    <input
+                      type="checkbox"
+                      checked={!hidden.includes(f.key)}
+                      onChange={(e) => {
+                        const next = e.target.checked
+                          ? hidden.filter((k) => k !== f.key)
+                          : [...hidden, f.key]
+                        setHidden(next)
+                        keepHidden(w.id, next)
+                      }}
+                    />
+                    {f.label}
+                  </label>
+                ))}
+                <p className="text-xs text-soft">
+                  Only for you, in this browser. Hidden fields still work in the search.
+                </p>
+                <div className="flex justify-end">
+                  <Button kind="navy" onClick={() => setColumnsOpen(false)}>
+                    Done
+                  </Button>
+                </div>
+              </div>
+            </Modal>
+          )}
         </section>
       </div>
 
@@ -365,11 +487,20 @@ export function WorkspacePage() {
 
       {/* Row 5: the lists records are kept against */}
       <div className="mt-6 grid gap-4">
-        <section className="ad-section">
+        <section className="ad-section min-w-0">
           <SectionHead icon="sliders" title="Configuration Data" />
           <div className="grid gap-4">
             <div id="tags">
               <Tags w={w} onChange={reload} />
+            </div>
+            <div id="custom-fields" className="min-w-0">
+              <CustomFieldsCard
+                workspaceId={w.id}
+                fields={fields}
+                engagements={engagements}
+                canManage={w.myRole === 'owner'}
+                onChange={reload}
+              />
             </div>
             {(w.myRole === 'owner' || w.myRole === 'auditor') && (
               <ProgramNamesCard
@@ -1224,4 +1355,26 @@ function MonthEnd({ w, onChange }: { w: WorkspaceDetail; onChange: () => Promise
       </ol>
     </Card>
   )
+}
+
+/** Where this browser keeps the custom fields a viewer hid from a workspace's portfolio. */
+const hiddenKey = (workspaceId: string) => `ad:portfolio-hidden-columns:${workspaceId}`
+
+/** The custom fields hidden from the portfolio in this browser; none when storage can't be read. */
+function readHidden(workspaceId: string | undefined): string[] {
+  if (!workspaceId) return []
+  try {
+    const v: unknown = JSON.parse(localStorage.getItem(hiddenKey(workspaceId)) ?? '[]')
+    return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []
+  } catch {
+    return []
+  }
+}
+
+function keepHidden(workspaceId: string, keys: string[]) {
+  try {
+    localStorage.setItem(hiddenKey(workspaceId), JSON.stringify(keys))
+  } catch {
+    // A private window or blocked storage: the choice lasts until the page closes.
+  }
 }

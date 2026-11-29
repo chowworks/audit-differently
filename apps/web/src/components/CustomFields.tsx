@@ -1,0 +1,145 @@
+import {
+  hasCustomValue,
+  customFieldsFor,
+  customValueText,
+  type CustomField,
+  type CustomValue,
+  type CustomValues,
+  type EngagementKind,
+} from '@ad/types'
+import { Field, inputClass } from '@/components/ui'
+import { MultiSelect } from '@/components/MultiSelect'
+import { shortDate } from '@/lib/format'
+
+/**
+ * The workspace's custom fields of one kind of engagement, one input each (GitHub issue #95). `showMissing` marks each
+ * required field left empty in red beside it, once the person tried to go on.
+ */
+export function CustomFieldInputs({
+  fields,
+  kind,
+  values,
+  onChange,
+  showMissing,
+}: {
+  fields: CustomField[]
+  kind: EngagementKind
+  values: CustomValues
+  onChange: (next: CustomValues) => void
+  showMissing?: boolean
+}) {
+  const set = (key: string, v: CustomValue | null) => {
+    const next = { ...values }
+    if (v === null || !hasCustomValue(v)) delete next[key]
+    else next[key] = v
+    onChange(next)
+  }
+  return (
+    <>
+      {customFieldsFor(fields, kind).map((f) => {
+        const v = values[f.key]
+        const error = showMissing && f.required && !hasCustomValue(v) ? `Fill in ${f.label}` : null
+        if (f.type === 'checkbox')
+          return (
+            <label key={f.key} className="inline-flex items-center gap-2 self-end pb-2 text-sm">
+              <input
+                type="checkbox"
+                checked={v === true}
+                onChange={(e) => set(f.key, e.target.checked)}
+              />
+              {f.label}
+            </label>
+          )
+        return (
+          <Field key={f.key} label={f.label} required={f.required} error={error}>
+            {f.type === 'multi' ? (
+              <MultiSelect
+                label={f.label}
+                options={f.options.map((o) => ({ value: o.key, label: o.label }))}
+                value={Array.isArray(v) ? v : []}
+                onChange={(keys) =>
+                  set(
+                    f.key,
+                    f.options.map((o) => o.key).filter((k) => keys.includes(k))
+                  )
+                }
+              />
+            ) : f.type === 'list' ? (
+              <select
+                className={inputClass}
+                value={typeof v === 'string' ? v : ''}
+                onChange={(e) => set(f.key, e.target.value || null)}
+              >
+                <option value="">Choose…</option>
+                {f.options.map((o) => (
+                  <option key={o.key} value={o.key}>
+                    {o.label}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <input
+                className={inputClass}
+                type={f.type === 'number' ? 'number' : f.type === 'date' ? 'date' : 'text'}
+                step={f.type === 'number' ? 'any' : undefined}
+                value={v === undefined ? '' : String(v)}
+                onChange={(e) =>
+                  set(
+                    f.key,
+                    f.type === 'number' && e.target.value !== ''
+                      ? Number(e.target.value)
+                      : e.target.value
+                  )
+                }
+              />
+            )}
+          </Field>
+        )
+      })}
+    </>
+  )
+}
+
+/** The required fields of `kind` the values leave empty, by name. */
+export const missingFieldNames = (fields: CustomField[], kind: EngagementKind, v: CustomValues) =>
+  customFieldsFor(fields, kind)
+    .filter((f) => f.required && !hasCustomValue(v[f.key]))
+    .map((f) => f.label)
+
+/** A value as the screens show it: a date as Oct 14, 2026, a checkbox as Yes or No; '' for none. */
+export function fieldText(f: CustomField, v: CustomValue | undefined): string {
+  if (f.type === 'checkbox') return v === true ? 'Yes' : 'No'
+  if (f.type === 'date' && typeof v === 'string') return shortDate(`${v}T00:00:00.000Z`)
+  return customValueText(f, v)
+}
+
+/**
+ * An engagement's filled-in custom workspace fields, each a pill ("Program officer Dana Reyes"), under the funder
+ * line at the top of its page; nothing when none is filled in.
+ */
+export function CustomFieldPills({
+  fields,
+  kind,
+  values,
+}: {
+  fields: CustomField[]
+  kind: EngagementKind
+  values: CustomValues
+}) {
+  const shown = customFieldsFor(fields, kind)
+    .map((f) => ({ key: f.key, label: f.label, text: fieldText(f, values[f.key]) }))
+    .filter((f) => f.text)
+  if (!shown.length) return null
+  return (
+    <ul className="mt-3 flex flex-wrap gap-2 text-sm" aria-label="Custom workspace fields">
+      {shown.map((f) => (
+        <li
+          key={f.key}
+          className="rounded-full border border-[var(--line)] bg-[var(--surface-alt)] px-3 py-1"
+        >
+          <span className="text-soft">{f.label}</span> <strong className="ml-1">{f.text}</strong>
+        </li>
+      ))}
+    </ul>
+  )
+}

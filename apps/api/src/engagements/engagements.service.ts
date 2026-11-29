@@ -37,6 +37,7 @@ import {
   payrollCovers,
 } from '../reports/report-lines'
 import { allTagTypes, cleanTags, tagWords } from '../workspaces/tags'
+import { cleanCustomValues, customFieldsOf, customValuesOf } from '../workspaces/custom-fields'
 import { cleanEligibilityItems, eligibilityItemsOf } from './eligibility'
 
 const iso = (d: Date) => d.toISOString()
@@ -95,10 +96,14 @@ const ENGAGEMENT_FIELDS: Fields = {
   ),
 }
 
-/** The fields with the engagement's tags in the workspace's words ("Funding source: Youth Workforce Fund"). */
-const fieldsFor = (w: { tagTypes?: unknown }): Fields => ({
+/**
+ * The fields with the engagement's tags in the workspace's words ("Funding source: Youth Workforce Fund"), and each
+ * custom field under its own name. A custom value may be free text, so every one is logged by the field's name alone.
+ */
+const fieldsFor = (w: { tagTypes?: unknown; customFields?: unknown }): Fields => ({
   ...ENGAGEMENT_FIELDS,
   tags: { label: 'Tags', show: 'list', labels: tagWords(w) },
+  ...Object.fromEntries(customFieldsOf(w).map((f) => [`custom:${f.key}`, { label: f.label }])),
 })
 
 /** Which unique field a duplicate broke: the engagement code, or the contract number. */
@@ -126,8 +131,19 @@ export const PARTICIPANT_FIELDS: Fields = {
  * An engagement's values for `changesOf`: a waiver per document kind (every kind when `all`, for an update), and the
  * checklist as the engagement uses it, so a row that holds none compares equal to the defaults it shows.
  */
-function loggable(values: Record<string, unknown>, all: boolean): Record<string, unknown> {
-  const { waivers, ...rest } = values
+function loggable(
+  values: Record<string, unknown>,
+  all: boolean,
+  customKeys: string[] = []
+): Record<string, unknown> {
+  const { waivers, customValues, ...rest } = values
+  // Each custom value under its own field (`custom:<key>`, as `fieldsFor` names them); on an update every field of
+  // the workspace (`customKeys`), so a value cleared is a change too.
+  if (customValues !== undefined) {
+    const cv = customValuesOf({ customValues })
+    for (const k of new Set([...customKeys, ...Object.keys(cv)]))
+      rest[`custom:${k}`] = cv[k] ?? null
+  }
   if ('eligibilityItems' in rest && rest.eligibilityItems !== undefined)
     rest.eligibilityItems = eligibilityItemsOf({ eligibilityItems: rest.eligibilityItems })
   if (waivers === undefined) return rest
@@ -328,6 +344,7 @@ export class EngagementsService {
       })),
       budgetNameSuggestions: suggestions,
       tagTypes: allTagTypes(c.workspace),
+      customFields: customFieldsOf(c.workspace),
       participants: c.participants.map(participantDto),
       canManage: workspaceRole(caller, c.workspaceId, WRITE_ROLES),
     }
@@ -454,6 +471,12 @@ export class EngagementsService {
     const data = this.data(input, false)
     const w = (await this.prisma.workspace.findFirst({ where: { id: input.workspaceId } })) ?? {}
     if (input.tags !== undefined) data.tags = cleanTags(input.tags, w, 'engagement')
+    // Every required custom field of its kind is asked for now: an engagement can't be saved without them (#95).
+    data.customValues = cleanCustomValues(
+      input.customValues,
+      customFieldsOf(w),
+      data.kind as EngagementKind
+    ) as unknown as Prisma.InputJsonValue
     if (data.periodStart && data.periodEnd && (data.periodEnd as Date) < (data.periodStart as Date))
       throw new BadRequestException('The engagement must end after it starts')
     let created: { id: string }
@@ -500,6 +523,14 @@ export class EngagementsService {
     allow(workspaceRole(caller, c.workspaceId, WRITE_ROLES), 'Only an owner or bookkeeper edits it')
     const data = this.data(input, true)
     if ('tags' in input) data.tags = cleanTags(input.tags, c.workspace, 'engagement', c.tags)
+    // A Save of the details (it sends the kind) or of the custom values checks every required field of the kind it
+    // leaves the engagement as; a change of anything else alone (a record kept, a waiver) does not (#95).
+    if ('customValues' in input || 'kind' in input)
+      data.customValues = cleanCustomValues(
+        'customValues' in input ? input.customValues : customValuesOf(c),
+        customFieldsOf(c.workspace),
+        (data.kind as EngagementKind | undefined) ?? (c.kind as EngagementKind)
+      ) as unknown as Prisma.InputJsonValue
     const fields = fieldsFor(c.workspace)
     const start = (data.periodStart as Date | null | undefined) ?? c.periodStart
     const end = (data.periodEnd as Date | null | undefined) ?? c.periodEnd
@@ -556,7 +587,14 @@ export class EngagementsService {
       ...data,
       status: before.status === 'closed' ? 'closed' : this.statusFor(merged),
     }
-    const changes = changesOf(loggable(before, true), loggable(values, true), fields)
+    const customKeys = Object.keys(fields)
+      .filter((k) => k.startsWith('custom:'))
+      .map((k) => k.slice('custom:'.length))
+    const changes = changesOf(
+      loggable(before, true, customKeys),
+      loggable(values as Record<string, unknown>, true, customKeys),
+      fields
+    )
     return { values, changes }
   }
 
@@ -658,6 +696,7 @@ export class EngagementsService {
     awardAmount: unknown
     waivers: unknown
     eligibilityItems: unknown
+    customValues: unknown
     workspace: { name: string; featuredDemo: boolean }
     monthlyReports: Parameters<EngagementsService['reportSummary']>[0][]
     documents: Parameters<typeof documentDto>[0][]
@@ -693,6 +732,7 @@ export class EngagementsService {
       waivers: (c.waivers ?? {}) as EngagementSummary['waivers'],
       participantCount: c.participants.length,
       participantsComplete,
+      customValues: customValuesOf(c),
     }
   }
 

@@ -28,6 +28,7 @@ import {
 } from '@/components/ui'
 import { HandCard } from '@/components/HandCard'
 import { TagPicker } from '@/components/Tags'
+import { CustomFieldInputs, missingFieldNames } from '@/components/CustomFields'
 
 const KIND_BLURB: Record<EngagementKind, string> = {
   grant: 'Money awarded to run a program. Reports by budget line, proof per expense.',
@@ -138,6 +139,7 @@ export function NewEngagementPage() {
     reportTo: '',
     preparerName: '',
     authorizerName: '',
+    customValues: {},
   })
   const [files, setFiles] = useState<Files>({})
   // The workspace's budget items this engagement does not use; every item is ticked to start with.
@@ -180,6 +182,14 @@ export function NewEngagementPage() {
     if (!kind) problems.push('a kind')
     if (!form.name.trim()) problems.push('a name')
     if (!form.workspaceId) problems.push('a workspace')
+    // The workspace's required custom fields of this kind are asked for here (#95).
+    if (kind && workspace)
+      for (const name of missingFieldNames(
+        workspace.customFields ?? [],
+        kind,
+        form.customValues ?? {}
+      ))
+        problems.push(name)
   }
   if (stepKey === funderHere && !form.funder?.trim()) problems.push('the funding organization')
   // Amounts and dates may not exist yet: the engagement page asks for them until they do.
@@ -374,6 +384,19 @@ export function NewEngagementPage() {
                   </p>
                 )
               )}
+              {kind &&
+                workspace &&
+                (workspace.customFields ?? []).some((f) => f.kinds.includes(kind)) && (
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <p className="ad-group-title !mb-0 sm:col-span-2">Custom Workspace Fields</p>
+                    <CustomFieldInputs
+                      fields={workspace.customFields}
+                      kind={kind}
+                      values={form.customValues ?? {}}
+                      onChange={(v) => set('customValues', v)}
+                    />
+                  </div>
+                )}
               <fieldset className="ad-field">
                 <span>What do you want to track for this {kindWord}?</span>
                 <div className="grid gap-2 text-sm">

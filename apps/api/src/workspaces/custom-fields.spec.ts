@@ -1,0 +1,109 @@
+import type { CustomField } from '@ad/types'
+import { cleanCustomFields, cleanCustomValues, removedCustomValues } from './custom-fields'
+
+const officer: CustomField = {
+  key: 'officer-a1b2',
+  label: 'Program officer',
+  type: 'text',
+  kinds: ['grant'],
+  required: true,
+  options: [],
+}
+const region: CustomField = {
+  key: 'region-c3d4',
+  label: 'Region',
+  type: 'list',
+  kinds: ['grant', 'contract', 'other'],
+  required: false,
+  options: [
+    { key: 'north-0001', label: 'North' },
+    { key: 'south-0002', label: 'South' },
+  ],
+}
+const fields = [officer, region]
+
+describe('cleanCustomFields', () => {
+  it('keeps the key and type of a saved field and gives a new one a key', () => {
+    const out = cleanCustomFields(
+      [
+        { ...officer, label: 'Grant officer' },
+        { label: 'Insured', type: 'checkbox', kinds: ['contract'], required: true },
+      ],
+      fields
+    )
+    expect(out[0]).toMatchObject({ key: officer.key, label: 'Grant officer', type: 'text' })
+    expect(out[1]!.key).toMatch(/^insured-[0-9a-f]{4}$/)
+    // A checkbox is never required: unticked is an answer.
+    expect(out[1]!.required).toBe(false)
+  })
+
+  it('refuses a changed type, no kinds, an unknown key, a list with no values and a name twice', () => {
+    expect(() => cleanCustomFields([{ ...officer, type: 'number' }], fields)).toThrow(/new field/)
+    expect(() => cleanCustomFields([{ ...officer, kinds: [] }], fields)).toThrow(/kinds/)
+    expect(() => cleanCustomFields([{ ...officer, key: 'nope' }], fields)).toThrow(/not a field/)
+    expect(() =>
+      cleanCustomFields([{ label: 'Tier', type: 'list', kinds: ['grant'], options: [] }], [])
+    ).toThrow(/at least one value/)
+    expect(() => cleanCustomFields([officer, { ...officer, key: undefined }], fields)).toThrow(
+      /twice/
+    )
+  })
+
+  it('names what a save takes off engagements: a removed field, a removed list value', () => {
+    const next = cleanCustomFields([{ ...region, options: [region.options[0]] }], fields)
+    expect(removedCustomValues(fields, next)).toEqual([
+      { field: officer, option: null },
+      { field: region, option: region.options[1] },
+    ])
+  })
+})
+
+describe('cleanCustomValues', () => {
+  it('keeps each value of its type, drops empty ones, and keeps another kind’s value', () => {
+    expect(
+      cleanCustomValues(
+        { [officer.key]: '  Dana Reyes ', [region.key]: 'south-0002' },
+        fields,
+        'grant'
+      )
+    ).toEqual({ [officer.key]: 'Dana Reyes', [region.key]: 'south-0002' })
+    // A contract doesn't show the officer, so it isn't required there, and its value is kept.
+    expect(
+      cleanCustomValues({ [officer.key]: 'Kept', [region.key]: '' }, fields, 'contract')
+    ).toEqual({ [officer.key]: 'Kept' })
+  })
+
+  it('refuses a missing required field, naming it, and a value of the wrong type', () => {
+    expect(() => cleanCustomValues({}, fields, 'grant')).toThrow(
+      'Fill in the required field Program officer'
+    )
+    expect(() =>
+      cleanCustomValues({ [officer.key]: 'x', [region.key]: 'east' }, fields, 'grant')
+    ).toThrow(/Region must be one of its values/)
+    expect(() => cleanCustomValues({ unknown: 'x' }, fields, 'contract')).toThrow(/not a custom/)
+  })
+
+  it('reads numbers, dates and checkboxes', () => {
+    const typed: CustomField[] = [
+      { ...officer, key: 'n', label: 'Seats', type: 'number', required: false },
+      { ...officer, key: 'd', label: 'Site visit', type: 'date', required: false },
+      { ...officer, key: 'c', label: 'Insured', type: 'checkbox', required: false },
+    ]
+    expect(cleanCustomValues({ n: '12', d: '2026-10-01', c: false }, typed, 'grant')).toEqual({
+      n: 12,
+      d: '2026-10-01',
+    })
+    expect(() => cleanCustomValues({ d: '10/01/2026' }, typed, 'grant')).toThrow(/YYYY-MM-DD/)
+    expect(() => cleanCustomValues({ n: 'twelve' }, typed, 'grant')).toThrow(/number/)
+  })
+
+  it("keeps a pick-several field's values once each, in the list's order", () => {
+    const counties: CustomField = { ...region, key: 'm', label: 'Counties', type: 'multi' }
+    const keys = ['south-0002', 'north-0001', 'south-0002']
+    expect(cleanCustomValues({ m: keys }, [counties], 'grant')).toEqual({
+      m: ['north-0001', 'south-0002'],
+    })
+    expect(cleanCustomValues({ m: [] }, [counties], 'grant')).toEqual({})
+    expect(() => cleanCustomValues({ m: ['east'] }, [counties], 'grant')).toThrow(/own values/)
+  })
+})

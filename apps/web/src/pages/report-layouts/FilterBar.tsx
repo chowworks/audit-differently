@@ -3,7 +3,8 @@
  */
 import { useId, useState } from 'react'
 
-export type FilterField = 'tag' | 'line' | 'missing'
+/** The month grids' own fields, or another screen's (a custom field's key, on the engagements list). */
+export type FilterField = 'tag' | 'line' | 'missing' | (string & {})
 
 /** A chosen filter, shown as a removable chip: tag:age:under-18, "Age: Under 18". */
 export interface FilterToken {
@@ -17,25 +18,30 @@ export interface FieldChoices {
   field: FilterField
   /** What the field filters by, in a few words, e.g. "a tag". */
   hint: string
+  /** How the field reads on screen, for a field FIELD_WORDS does not name (a custom field's name). */
+  word?: string
   options: { value: string; label: string }[]
 }
 
 /** How each field reads on screen: "line" is the expense's budget line. */
-export const FIELD_WORDS: Record<FilterField, string> = {
+export const FIELD_WORDS: Record<string, string> = {
   tag: 'tag',
   line: 'budget line',
   missing: 'missing',
 }
 
+/** A field's screen words: its own `word`, else FIELD_WORDS', else its name. */
+const wordOf = (f: FieldChoices) => f.word ?? FIELD_WORDS[f.field] ?? f.field
+
 /** The field a typed name means: its own name ("line") or its screen words ("budget line"). */
 const fieldFor = (typed: string, fields: FieldChoices[]) => {
   const t = typed.trim().toLowerCase().replace(/\s+/g, ' ')
-  return fields.find((f) => f.field === t || FIELD_WORDS[f.field] === t)
+  return fields.find((f) => f.field === t || wordOf(f).toLowerCase() === t)
 }
 
 /** A field name typed so far, "tag:" and what follows; null when the text is a plain search. */
 export function draftOf(text: string, fields: FieldChoices[]) {
-  const m = /^([a-z]+(?: +[a-z]+)?):(.*)$/i.exec(text.trimStart())
+  const m = /^([a-z0-9]+(?: +[a-z0-9]+)*):(.*)$/i.exec(text.trimStart())
   const field = m && fieldFor(m[1]!, fields)
   return field ? { field, rest: m[2]!.trim().toLowerCase() } : null
 }
@@ -78,6 +84,10 @@ export function FilterBar({
   const listId = useId()
   const offered = fields.filter((f) => f.options.length > 0)
   const draft = draftOf(text, offered)
+  const tokenWord = (field: string) => {
+    const f = fields.find((x) => x.field === field)
+    return f ? wordOf(f) : (FIELD_WORDS[field] ?? field)
+  }
   const chosen = new Set(tokens.map((t) => `${t.field}|${t.value}`))
 
   const suggestions: Suggestion[] = draft
@@ -101,13 +111,13 @@ export function FilterBar({
     : offered
         .filter((f) => {
           const t = text.trim().toLowerCase()
-          return f.field.startsWith(t) || FIELD_WORDS[f.field].startsWith(t)
+          return f.field.startsWith(t) || wordOf(f).toLowerCase().startsWith(t)
         })
         .map((f) => ({
           key: f.field,
-          label: `${FIELD_WORDS[f.field]}:`,
+          label: `${wordOf(f)}:`,
           note: `filter by ${f.hint}`,
-          pick: () => onText(`${FIELD_WORDS[f.field]}:`),
+          pick: () => onText(`${wordOf(f)}:`),
         }))
   const shown = open && suggestions.length > 0
   const at = Math.min(active, suggestions.length - 1)
@@ -161,10 +171,10 @@ export function FilterBar({
         )}
         {tokens.map((t) => (
           <span key={`${t.field}|${t.value}`} className="rl-c-token">
-            <span className="rl-c-token-field">{FIELD_WORDS[t.field]}:</span> {t.label}
+            <span className="rl-c-token-field">{tokenWord(t.field)}:</span> {t.label}
             <button
               type="button"
-              aria-label={`Remove the filter ${FIELD_WORDS[t.field]} ${t.label}`}
+              aria-label={`Remove the filter ${tokenWord(t.field)} ${t.label}`}
               onClick={() => onTokens(tokens.filter((x) => x !== t))}
             >
               ✕

@@ -251,7 +251,7 @@ export function QuickBooksNamesCard({
                     )}
                   </td>
                   <td>{appliesTo(g)}</td>
-                  <td className="whitespace-nowrap text-right">
+                  <td className="ad-num">
                     <Button
                       kind="navy"
                       size="sm"
