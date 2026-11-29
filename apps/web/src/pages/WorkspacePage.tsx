@@ -20,6 +20,7 @@ import { usePeopleSearch } from '@/hooks/usePeopleSearch'
 import { TagsTable } from '@/pages/TagsTable'
 import { ProgramNamesCard } from '@/pages/ProgramNamesCard'
 import { PayrollRollupCard } from '@/pages/PayrollRollupCard'
+import { WORKSPACE_ABOUT, WorkspaceSetup } from '@/pages/WorkspaceSetup'
 import { QuickBooksNamesCard } from '@/pages/QuickBooksNamesCard'
 import { money, periodLabel, shortDate } from '@/lib/format'
 import { nextDue, workflow } from '@/lib/workflow'
@@ -117,9 +118,11 @@ export function WorkspacePage() {
       label: `tag type${w.tagTypes.length === 1 ? '' : 's'} in the list`,
     },
   ]
-  const hand = (
-    <HandCard title="What's a workspace?" icon="🗄️" lead="One workspace per team.">
-      <p>Everyone you invite sees the same records. Invite the auditor to pull what they need.</p>
+  // While an owner's setup card shows, it says what a workspace is; this card returns once setup is done.
+  const settingUp = w.myRole === 'owner' && w.setup.some((s) => !s.done)
+  const hand = settingUp ? null : (
+    <HandCard title="What's a workspace?" icon="🗄️" lead="Your organization's own secured space.">
+      <p>{WORKSPACE_ABOUT}</p>
     </HandCard>
   )
 
@@ -148,9 +151,9 @@ export function WorkspacePage() {
       </div>
 
       <div className="grid gap-4 lg:grid-cols-3">
-        <section className="ad-section flex flex-col lg:col-span-2">
+        <section className={`ad-section flex flex-col ${hand ? 'lg:col-span-2' : 'lg:col-span-3'}`}>
           <SectionHead icon="shield" title="Workspace at a glance" />
-          <div className="ad-glance-strip flex-1">
+          <div className={`ad-glance-strip flex-1 ${hand ? '' : 'ad-glance-wide'}`}>
             {facts.map((f) => (
               <div key={f.icon} className="ad-glance-fact">
                 <span className="ad-head-icon">
@@ -163,8 +166,15 @@ export function WorkspacePage() {
             ))}
           </div>
         </section>
-        <div className="grid content-start gap-4 lg:col-span-1 lg:pt-[46px]">{hand}</div>
+        {hand && <div className="grid content-start gap-4 lg:col-span-1 lg:pt-[46px]">{hand}</div>}
       </div>
+
+      {/* Setting up a new workspace, until every item is set (#143). */}
+      {w.myRole === 'owner' && (
+        <div className="mt-6">
+          <WorkspaceSetup w={w} />
+        </div>
+      )}
 
       {/* What waits on the owners, when anything does. */}
       {w.myRole === 'owner' && (
@@ -344,7 +354,9 @@ export function WorkspacePage() {
           <SectionHead icon="sliders" title="Workspace Settings" />
           <div className="grid gap-4">
             {w.canManage && <Rename w={w} onChange={reload} />}
-            <ReceiptsAddress w={w} onChange={setData} />
+            <div id="receipts-address">
+              <ReceiptsAddress w={w} onChange={setData} />
+            </div>
             {/* Month end is the owner's working page: auditors don't see it (owner's decision, 2026-11-14). */}
             {w.myRole === 'owner' && <MonthEnd w={w} onChange={reload} />}
           </div>
@@ -356,15 +368,21 @@ export function WorkspacePage() {
         <section className="ad-section">
           <SectionHead icon="sliders" title="Configuration Data" />
           <div className="grid gap-4">
-            <Tags w={w} onChange={reload} />
+            <div id="tags">
+              <Tags w={w} onChange={reload} />
+            </div>
             {(w.myRole === 'owner' || w.myRole === 'auditor') && (
-              <ProgramNamesCard workspaceId={w.id} canManage={w.myRole === 'owner'} />
+              <ProgramNamesCard
+                workspaceId={w.id}
+                canManage={w.myRole === 'owner'}
+                onChanged={reload}
+              />
             )}
             {(w.myRole === 'owner' || w.myRole === 'bookkeeper') && (
-              <PayrollRollupCard workspaceId={w.id} />
+              <PayrollRollupCard workspaceId={w.id} onChanged={reload} />
             )}
             {(w.myRole === 'owner' || w.myRole === 'bookkeeper') && (
-              <QuickBooksNamesCard workspaceId={w.id} />
+              <QuickBooksNamesCard workspaceId={w.id} onChanged={reload} />
             )}
             <MoreLists w={w} onChange={reload} />
           </div>

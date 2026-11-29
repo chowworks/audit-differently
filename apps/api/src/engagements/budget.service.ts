@@ -20,6 +20,7 @@ import { allow, tenantWhere, workspaceRole, type Caller } from '../core/caller'
 import { changesOf, type Fields } from '../core/changes'
 import { PrismaService } from '../prisma/prisma.service'
 import { backToDraft, BECAUSE } from '../reports/back-to-draft'
+import { countsOnBudget, payrollCovers } from '../reports/report-lines'
 import { DOCUMENT_STORAGE, type DocumentStorage } from '../storage/document-storage.interface'
 import { budgetFile, readBudgetFile } from './budget-file'
 import { EngagementsService } from './engagements.service'
@@ -83,6 +84,56 @@ export async function firstParticipantPay(
     select: { period: true },
   })
   return m?.period ?? null
+}
+
+/**
+ * The first month whose numbers a move of this kind of payroll to `lineId` changes, or null (#147). A draft month's
+ * books' payroll row of the kind that still counts on the budget and moves to the line changes that month's spending
+ * and every later month's spending to date, so each locked month after it changes too. Participant pay also counts on
+ * its line as each month is read, from the first month with participant payments. A move to no line moves no row.
+ * The rollup's preview and its Save both ask this, so the dialog lists exactly the months Save puts back to draft.
+ */
+export async function firstChangedMonth(
+  db: Pick<Prisma.TransactionClient, 'monthlyReport' | 'expense'>,
+  engagementId: string,
+  kind: PayrollBudgetKind,
+  lineId: string | null
+): Promise<string | null> {
+  const participant =
+    kind === 'participant-pay' ? await firstParticipantPay(db, engagementId) : null
+  if (!lineId) return participant
+  const rows = await db.expense.findMany({
+    where: {
+      engagementId,
+      payrollKind: kind,
+      monthlyReport: { status: 'draft' },
+      OR: [{ budgetLineId: null }, { budgetLineId: { not: lineId } }],
+    },
+    select: {
+      monthlyReportId: true,
+      payrollKind: true,
+      monthlyReport: { select: { period: true } },
+    },
+  })
+  // A row the match already covers on its month is hidden from the budget wherever it sits: moving it changes nothing.
+  // Participant pay's rows are counted as moving whatever the cover (its months with payments are already reopened).
+  let counting = rows
+  if (rows.length && kind !== 'participant-pay') {
+    const keyed = await db.expense.findMany({
+      where: {
+        monthlyReportId: { in: [...new Set(rows.map((r) => r.monthlyReportId))] },
+        payrollKey: { not: null },
+      },
+      select: { monthlyReportId: true, payrollKey: true },
+    })
+    const covers = payrollCovers(keyed, new Map(), () => false)
+    counting = rows.filter((r) => countsOnBudget(r, covers.get(r.monthlyReportId)))
+  }
+  const periods = [
+    ...(participant ? [participant] : []),
+    ...counting.map((r) => r.monthlyReport.period),
+  ].sort()
+  return periods[0] ?? null
 }
 
 /**
@@ -357,9 +408,8 @@ export class BudgetService {
    * Every kind of payroll onto the line the payroll rollup says (#138), on `tx`: each line's ticks follow the list, and
    * the books' payroll rows of a kind that moved follow its new line, on draft months only (a locked month keeps its
    * rows, and the match's lines keep theirs). With `sendBack` (the rollup's own save; a budget change has reopened every
-   * month already), only the months whose numbers change go back to draft (owner's decision, 2026-11-27): participant
-   * pay counts on the line that holds it as each month is read, so moving it reopens the locked months from the first
-   * one with participant payments (`participantPayReopens`); staff pay and taxes reopen nothing.
+   * month already), only the months whose numbers change go back to draft (owner's decision, 2026-11-27): the locked
+   * months from the first whose numbers the move changes (`firstChangedMonth`, #147).
    */
   async applyRollup(
     tx: Prisma.TransactionClient,
@@ -376,11 +426,14 @@ export class BudgetService {
       want.get(holder.id)!.push(kind)
       if (!holder.payroll.includes(kind)) arrived.push({ lineId: holder.id, kind })
     }
-    const movedKinds = new Set<PayrollBudgetKind>()
+    // The first month whose numbers change, worked out before anything is written (#147).
+    let from: string | null = null
     for (const kind of PAYROLL_BUDGET_KINDS) {
       const before = lines.find((l) => l.payroll.includes(kind))?.id ?? null
       const after = [...want].find(([, kinds]) => kinds.includes(kind))?.[0] ?? null
-      if (before !== after) movedKinds.add(kind)
+      if (before === after || !sendBack) continue
+      const first = await firstChangedMonth(tx, c.id, kind, after)
+      if (first && (!from || first < from)) from = first
     }
     const differs = lines.filter(
       (l) =>
@@ -390,7 +443,6 @@ export class BudgetService {
     if (!differs.length) return { changed: false, rows, backed: [] }
     for (const l of differs)
       await tx.budgetLine.update({ where: { id: l.id }, data: { payroll: want.get(l.id)! } })
-    const from = movedKinds.has('participant-pay') ? await firstParticipantPay(tx, c.id) : null
     const backed = sendBack && from ? await this.backToDraft(tx, caller, c, from) : []
     for (const a of arrived) {
       const r = await this.moveBooksPayroll(tx, c.id, a.lineId, [a.kind])

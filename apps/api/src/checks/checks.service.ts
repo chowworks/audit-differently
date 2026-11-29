@@ -4,6 +4,7 @@ import {
   DEFAULT_HIGHLIGHTS,
   PAYROLL_BUDGET_KINDS,
   PAYROLL_BUDGET_KIND_LABELS,
+  lineKey,
   payrollPlace,
   type DocumentPurpose,
   type HighlightField,
@@ -86,37 +87,61 @@ export async function refreshChecks(prisma: PrismaClient, reportId: string): Pro
   return findings
 }
 
+type PayrollReport = {
+  engagementId: string
+  engagement: {
+    name: string
+    workspaceId: string
+    workspace: { name: string }
+    budgetLines: { name: string; reportLine: string }[]
+  }
+  expenses: { payrollKey: string | null; payrollKind: string | null }[]
+  wexPayments: { grossAmount?: unknown }[]
+  payrollMatchedAt?: Date | null
+}
+
+// A staff line Save wrote from payroll details says its kind in its key (`staff:<id>:<run end>:pay|taxes`,
+// `participants:<run end>:taxes`); a books' payroll row says it in payrollKind.
+const keyKind = (key: string | null): PayrollBudgetKind | null =>
+  !key
+    ? null
+    : key.startsWith('participants:')
+      ? 'participant-taxes'
+      : key.startsWith('staff:')
+        ? key.endsWith(':taxes')
+          ? 'staff-taxes'
+          : 'staff-pay'
+        : null
+
+/** The workspace's and the engagement's own payroll entries, as `payrollPlace` reads them. */
+async function payrollEntriesOf(prisma: PrismaClient, report: PayrollReport) {
+  const rows = await prisma.lineAlias.findMany({
+    where: {
+      workspaceId: report.engagement.workspaceId,
+      list: 'payroll',
+      OR: [{ engagementId: null }, { engagementId: report.engagementId }],
+    },
+    select: { name: true, engagementId: true, budgetLineName: true, unallowable: true },
+  })
+  return rows.map((r) => ({
+    kind: r.name as PayrollBudgetKind,
+    engagementId: r.engagementId,
+    budgetLineName: r.unallowable ? null : r.budgetLineName,
+  }))
+}
+
+/** Whether the engagement has staff: a matched month of it pays them even when the match wrote no line. */
+const hasStaff = async (prisma: PrismaClient, report: PayrollReport) =>
+  (await prisma.staffAssignment.count({ where: { engagementId: report.engagementId } })) > 0
+
 /**
  * The kinds of payroll a month has (staff lines or books' payroll rows, participants' payments) whose budget line is
  * unclear on its engagement (payroll budget line items, #138): they count on no line until someone chooses.
  */
 export async function payrollUnclearOf(
   prisma: PrismaClient,
-  report: {
-    engagementId: string
-    engagement: {
-      name: string
-      workspaceId: string
-      workspace: { name: string }
-      budgetLines: { name: string; reportLine: string }[]
-    }
-    expenses: { payrollKey: string | null; payrollKind: string | null }[]
-    wexPayments: unknown[]
-    payrollMatchedAt?: Date | null
-  }
+  report: PayrollReport
 ): Promise<{ label: string; choices: string[]; engagement: string; workspace: string }[]> {
-  // A staff line Save wrote from payroll details says its kind in its key (`staff:<id>:<run end>:pay|taxes`,
-  // `participants:<run end>:taxes`); a books' payroll row says it in payrollKind.
-  const keyKind = (key: string | null): PayrollBudgetKind | null =>
-    !key
-      ? null
-      : key.startsWith('participants:')
-        ? 'participant-taxes'
-        : key.startsWith('staff:')
-          ? key.endsWith(':taxes')
-            ? 'staff-taxes'
-            : 'staff-pay'
-          : null
   const has = (k: PayrollBudgetKind) =>
     (k === 'participant-pay' && report.wexPayments.length > 0) ||
     report.expenses.some((e) => e.payrollKind === k || keyKind(e.payrollKey) === k)
@@ -129,7 +154,7 @@ export async function payrollUnclearOf(
     if (report.wexPayments.length) add('participant-taxes')
     if (
       !(['staff-pay', 'staff-taxes'] as const).every((k) => kinds.includes(k)) &&
-      (await prisma.staffAssignment.count({ where: { engagementId: report.engagementId } })) > 0
+      (await hasStaff(prisma, report))
     ) {
       add('staff-pay')
       add('staff-taxes')
@@ -137,19 +162,7 @@ export async function payrollUnclearOf(
     kinds.sort((x, y) => PAYROLL_BUDGET_KINDS.indexOf(x) - PAYROLL_BUDGET_KINDS.indexOf(y))
   }
   if (!kinds.length) return []
-  const rows = await prisma.lineAlias.findMany({
-    where: {
-      workspaceId: report.engagement.workspaceId,
-      list: 'payroll',
-      OR: [{ engagementId: null }, { engagementId: report.engagementId }],
-    },
-    select: { name: true, engagementId: true, budgetLineName: true, unallowable: true },
-  })
-  const entries = rows.map((r) => ({
-    kind: r.name as PayrollBudgetKind,
-    engagementId: r.engagementId,
-    budgetLineName: r.unallowable ? null : r.budgetLineName,
-  }))
+  const entries = await payrollEntriesOf(prisma, report)
   return kinds.flatMap((k) => {
     const p = payrollPlace(k, report.engagementId, entries, report.engagement.budgetLines)
     return p.by === 'unclear'
@@ -157,6 +170,57 @@ export async function payrollUnclearOf(
           {
             label: PAYROLL_BUDGET_KIND_LABELS[k],
             choices: p.choices.map((l) => l.name),
+            engagement: report.engagement.name,
+            workspace: report.engagement.workspace.name,
+          },
+        ]
+      : []
+  })
+}
+
+/**
+ * The kinds of payroll a month paid that count on no budget line because the engagement's own row on Map Payroll Budget
+ * Line Items says Not linked to a Budget Line Item, though it has a line the workspace lists for that pay (#144): a warning, never a blocker, since some
+ * funders don't budget that pay. Only pay that truly counts nowhere: participants' payments (amount known), and pay a
+ * matched month made that the match wrote no line for (staff pay and taxes when the engagement has staff, participant
+ * taxes when it paid participants). A month with a books' row of the kind, or a line the match wrote earlier, is left
+ * alone: that row counts on its own line (review of #149).
+ */
+export async function payrollNotLinkedOf(
+  prisma: PrismaClient,
+  report: PayrollReport
+): Promise<
+  { label: string; line: string; amount: number | null; engagement: string; workspace: string }[]
+> {
+  // A line the match wrote, or a books' row of the kind, still counts on its own line: that pay is on the budget.
+  const written = (k: PayrollBudgetKind) =>
+    report.expenses.some((e) => keyKind(e.payrollKey) === k || e.payrollKind === k)
+  const paid = report.wexPayments.length > 0
+  const kinds: PayrollBudgetKind[] = paid && !written('participant-pay') ? ['participant-pay'] : []
+  if (report.payrollMatchedAt) {
+    if (paid && !written('participant-taxes')) kinds.push('participant-taxes')
+    const staff = (['staff-pay', 'staff-taxes'] as const).filter((k) => !written(k))
+    if (staff.length && (await hasStaff(prisma, report))) kinds.push(...staff)
+  }
+  if (!kinds.length) return []
+  const entries = await payrollEntriesOf(prisma, report)
+  const total = report.wexPayments.reduce((t, w) => t + Number(w.grossAmount ?? 0), 0)
+  return PAYROLL_BUDGET_KINDS.filter((k) => kinds.includes(k)).flatMap((k) => {
+    const p = payrollPlace(k, report.engagementId, entries, report.engagement.budgetLines)
+    // Only when the engagement has a line the workspace lists for this pay: a likely mistake (an own row that hides a
+    // line added later). A program that never budgets the pay is not told every month (owner's decision, 2026-11-29).
+    const listed = new Set(
+      entries
+        .filter((e) => e.kind === k && e.engagementId === null && e.budgetLineName)
+        .map((e) => lineKey(e.budgetLineName!))
+    )
+    const line = report.engagement.budgetLines.find((l) => listed.has(lineKey(l.name)))
+    return p.by === 'own' && !p.line && line
+      ? [
+          {
+            label: PAYROLL_BUDGET_KIND_LABELS[k],
+            line: line.name,
+            amount: k === 'participant-pay' ? total : null,
             engagement: report.engagement.name,
             workspace: report.engagement.workspace.name,
           },
@@ -286,6 +350,7 @@ async function findingsOf(prisma: PrismaClient, reportId: string): Promise<Findi
       })),
       highlights: await highlightsNow(prisma),
       payrollUnclear: await payrollUnclearOf(prisma, report),
+      payrollNotLinked: await payrollNotLinkedOf(prisma, report),
       earlierExpenses: earlier.map((e) => ({
         id: e.id,
         vendor: e.vendor,

@@ -656,6 +656,7 @@ export const CHECK_CODES = [
   'proof-mismatch',
   'no-budget-line',
   'payroll-line-unclear',
+  'payroll-not-linked',
   'payroll-counted-twice',
   'bills-without-receipt',
   'bills-without-payment',
@@ -1225,7 +1226,23 @@ export interface SuggestionDto {
   createdAt: string
 }
 
+/**
+ * What a new workspace's first month-end needs, in order (#143; owner's decision, 2026-11-29: nothing is filled in for
+ * the owner, the list points to each). Shown to owners on the workspace page until every item is set, never a blocker.
+ */
+export const WORKSPACE_SETUP_ITEMS = [
+  'payroll-rollup',
+  'financial-categories',
+  'program-names',
+  'receipts-address',
+  'tags',
+  'staff',
+] as const
+export type WorkspaceSetupItem = (typeof WORKSPACE_SETUP_ITEMS)[number]
+
 export interface WorkspaceDetail extends WorkspaceDto {
+  /** Owners only: whether each item of the setup list is set (`WORKSPACE_SETUP_ITEMS`); empty for anyone else. */
+  setup: { key: WorkspaceSetupItem; done: boolean }[]
   members: WorkspaceMemberDto[]
   /** What members asked to add to the lists. */
   suggestions: SuggestionDto[]

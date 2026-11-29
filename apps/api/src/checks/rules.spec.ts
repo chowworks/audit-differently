@@ -258,6 +258,41 @@ describe('runRules', () => {
     ])
   })
 
+  it('warns, without blocking, of payroll set to Not linked to a Budget Line Item (#144)', () => {
+    const found = runRules(
+      month({
+        payrollNotLinked: [
+          {
+            label: 'Participant pay',
+            line: 'WEX',
+            amount: 1250,
+            engagement: 'Adult IT',
+            workspace: 'Riverbend',
+          },
+          {
+            label: 'Staff taxes and benefits',
+            line: 'Staff Salaries',
+            amount: null,
+            engagement: 'Adult IT',
+            workspace: 'Riverbend',
+          },
+        ],
+      })
+    )
+    expect(found).toEqual([
+      expect.objectContaining({
+        code: 'payroll-not-linked',
+        severity: 'attention',
+        message:
+          'Payroll Category: "Participant pay" is set in the workspace configuration as "Not linked" to a Budget Line Item. That leaves the $1250.00 charge for this month excluded from the budget. Change this in "Map Payroll Budget Line Items" workspace setting.',
+      }),
+      expect.objectContaining({
+        message:
+          'Payroll Category: "Staff taxes and benefits" is set in the workspace configuration as "Not linked" to a Budget Line Item. That leaves the charge for this month excluded from the budget. Change this in "Map Payroll Budget Line Items" workspace setting.',
+      }),
+    ])
+  })
+
   it('flags a duplicate against this month and earlier months', () => {
     const found = codes(
       month({

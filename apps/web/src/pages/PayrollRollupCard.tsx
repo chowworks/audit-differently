@@ -12,6 +12,7 @@ import {
   type PayrollRollupSaved,
 } from '@ad/types'
 import { useApi, useLoad } from '@/hooks/useApi'
+import { useChanged } from '@/hooks/useChanged'
 import { periodLabel } from '@/lib/format'
 import { Button, Card, ErrorNote, Field, Modal, Notice, inputClass } from '@/components/ui'
 import { MultiSelect } from '@/components/MultiSelect'
@@ -129,13 +130,25 @@ function lineOn(data: PayrollRollupDto, engagementId: string, names: string[]): 
  * that payroll on every engagement whose line changes, so the dialog lists those engagements, and the closed and
  * submitted months that go back to draft, before Save. Owners and bookkeepers.
  */
-export function PayrollRollupCard({ workspaceId }: { workspaceId: string }) {
+export function PayrollRollupCard({
+  workspaceId,
+  onChanged,
+}: {
+  workspaceId: string
+  /** After a save: the workspace page works out its setup list again. */
+  onChanged?: () => void
+}) {
   const path = `/workspaces/${workspaceId}/payroll-rollup`
   const { data, error, setData } = useLoad<PayrollRollupDto>(path)
+  useChanged(data, onChanged)
   const [editing, setEditing] = useState<{ row: Row | null; start?: Partial<Row> } | null>(null)
   const [removing, setRemoving] = useState<Row | null>(null)
   const [done, setDone] = useState<string | null>(null)
-  const [back, setBack] = useState<string | null>(null)
+  // A save that sent months back to draft ends in a dialog saying so (owner's decision, 2026-11-28), not lines over the grid.
+  const [back, setBack] = useState<{
+    what: string
+    months: PayrollRollupSaved['backToDraft']
+  } | null>(null)
 
   const { hash } = useLocation()
   useEffect(() => {
@@ -171,12 +184,10 @@ export function PayrollRollupCard({ workspaceId }: { workspaceId: string }) {
     setData(out)
     setEditing(null)
     setRemoving(null)
-    const months = out.backToDraft.map(
-      (m) => `${m.engagementName} ${periodLabel(m.period)} (was ${m.was})`
-    )
-    setDone(what)
-    // Months that went back to draft are a standing state: that line stays (CLAUDE.md, Notice).
-    setBack(months.length ? `Back to draft: ${months.join(', ')}.` : null)
+    if (out.backToDraft.length) {
+      setDone(null)
+      setBack({ what: what.replace(/\.$/, ''), months: out.backToDraft })
+    } else setDone(what)
   }
 
   return (
@@ -200,7 +211,6 @@ export function PayrollRollupCard({ workspaceId }: { workspaceId: string }) {
           {done}
         </Notice>
       )}
-      {back && <Notice tone="warn">{back}</Notice>}
       {data && (
         <div className="ad-tablewrap">
           <table className="ad-table">
@@ -298,6 +308,42 @@ export function PayrollRollupCard({ workspaceId }: { workspaceId: string }) {
           onClose={() => setEditing(null)}
           onSaved={(out, kind) => saved(out, `${PAYROLL_BUDGET_KIND_LABELS[kind]} saved.`)}
         />
+      )}
+      {back && (
+        <Modal title={back.what} onClose={() => setBack(null)} wide>
+          <div className="grid gap-4">
+            <div className="ad-done">
+              <span className="ad-done-check" aria-hidden="true">
+                ✓
+              </span>
+              <h3>{back.what}</h3>
+              <p>
+                {back.months.length === 1
+                  ? 'One month went back to draft, because its numbers changed.'
+                  : `${back.months.length} months went back to draft, because their numbers changed.`}
+              </p>
+            </div>
+            <ul className="ad-back-list">
+              {back.months.map((m) => (
+                <li key={`${m.engagementName}-${m.period}`}>
+                  <b>
+                    {m.engagementName} - {periodLabel(m.period)}:
+                  </b>{' '}
+                  Was {m.was}, reopened due to this change.
+                </li>
+              ))}
+            </ul>
+            <p className="ad-back-next">
+              <span aria-hidden="true">📝</span> <b>What to do next:</b> close and submit each month
+              again.
+            </p>
+            <div className="flex justify-end">
+              <Button kind="navy" onClick={() => setBack(null)}>
+                Close
+              </Button>
+            </div>
+          </div>
+        </Modal>
       )}
       {removing && data && (
         <RemoveModal

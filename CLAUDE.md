@@ -99,7 +99,8 @@ Decided 2026-10-11 with the owner: one mental model, named from the bookkeeper's
   `BudgetLine.payroll` (migration `20261020000100`) is written only from it (`BudgetService.applyRollup`) and every
   reader keeps reading it. Saving a category moves it on every engagement whose line changes, and the dialog lists those
   and the months that go back to draft first: only the months whose numbers change (participant pay, from the first
-  month with participant payments; staff pay and taxes, none); a renamed line carries its entries (`carryRename`). Save writes
+  month with participant payments; any kind, the locked months after a draft month whose counted payroll row moves,
+  #147; `firstChangedMonth`, the same for the dialog and Save); a renamed line carries its entries (`carryRename`). Save writes
   the staff lines from the payroll details file (`Expense.payrollKey`). Importing transactions confirms the payroll
   rows it found ("Payroll transactions" step): they are kept marked (`Expense.payrollKind`, migration
   `20261020000200`), count on the budget until the match covers that kind on the month, then are hidden and kept for
@@ -467,6 +468,9 @@ instruction, 2026-10-16, after several plain boxes that looked bad):
 - **Where a record stands** (edits requested, sent back, approved, submitted): the month page's `StatusPanel`
   (`report-layouts/shared.tsx`): sign, heading, who and when, their own words quoted, then "What to do next".
 - **A word of encouragement beside the tiles:** `CheerCard`.
+- **Setting up a new workspace** (owners, until every item is set): its own light green card, "Set up your new workspace"
+  (`pages/WorkspaceSetup.tsx`, #143; owner's choice, 2026-11-28): a progress ring, the steps as tiles, "Next up" on the
+  first not done, and what a workspace is (`WORKSPACE_ABOUT`), which the navy "What's a workspace?" card says once it is gone.
 - **AI:** the `ad-ai-optin` box with its chip ("AI in the app").
 - **The end of a flow** (an import done, a batch uploaded): Import transactions' step 5: a green check with what
   happened as a centred heading (`ad-done`), the numbers as the month page's tiles (`ad-done-tiles`), then a
