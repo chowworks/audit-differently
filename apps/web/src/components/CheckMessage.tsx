@@ -21,9 +21,11 @@ export function CheckMessage({
   /** False for a reader who can't open the card (an auditor): the words stay, without the link. */
   link?: boolean
 }) {
-  const from = message.indexOf(PATH_START)
-  const to = message.indexOf(PATH_END, from)
-  if (!link || !LINKED.has(code) || from < 0 || to < 0) return <>{message}</>
+  // The full path when the words give it; else the card's name alone (the Not linked warning, kept short).
+  const to = message.indexOf(PATH_END)
+  const start = message.indexOf(PATH_START)
+  const from = start >= 0 && start < to ? start : to
+  if (!link || !LINKED.has(code) || to < 0) return <>{message}</>
   const end = to + PATH_END.length
   return (
     <>

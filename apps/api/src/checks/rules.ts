@@ -263,21 +263,16 @@ export function payrollUnclearMessage(u: {
  * What a month's payroll-not-linked warning says (#144): what was paid and why it counts nowhere, then the path to the
  * card, which the month page links as it does the unclear check's.
  */
+/** Short on purpose (owner, 2026-11-28): what isn't counted, why, and where to fix it. */
 export function payrollNotLinkedMessage(u: {
   label: string
   line: string
   amount: number | null
-  engagement: string
-  workspace: string
 }): string {
-  const what =
-    u.amount !== null
-      ? `${u.engagement} paid participants ${money(u.amount)} this month`
-      : `The payroll match for ${u.engagement} this month has ${u.label.toLowerCase()}`
+  const what = `${u.label.toLowerCase()}${u.amount !== null ? ` (${money(u.amount)})` : ''}`
   return (
-    `Payroll not on the budget: ${what}, but its own row on Map Payroll Budget Line Items says ` +
-    `${u.label.toLowerCase()} is Not linked to a Budget Line Item, though it has "${u.line}". If that's wrong, ` +
-    `change it in Workspace Manager > ${u.workspace} > Configuration Data > Map Payroll Budget Line Items.`
+    `Not on the budget: ${what}. It's set to Not linked, but this engagement has a "${u.line}" line. ` +
+    `Fix it in Map Payroll Budget Line Items.`
   )
 }
 
