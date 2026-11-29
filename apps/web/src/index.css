@@ -1822,6 +1822,120 @@
     background: var(--warn-tint);
     font-size: 14px;
   }
+  /* DESIGN EXPERIMENT (BackToDraftDesigns.tsx): delete the unchosen ad-btd-* rules with it. */
+  .ad-btd-switch {
+    position: fixed;
+    left: 16px;
+    bottom: 16px;
+    z-index: 100;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    padding: 6px;
+    border-radius: 999px;
+    background: var(--navy);
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.25);
+  }
+  .ad-btd-switch a {
+    padding: 4px 12px;
+    border-radius: 999px;
+    color: var(--on-dark);
+    font-size: 13px;
+    font-weight: 700;
+    text-decoration: none;
+  }
+  .ad-btd-switch a.is-on {
+    background: var(--brand);
+    color: var(--ink);
+  }
+  .ad-btd-next {
+    padding: 10px 14px;
+    border-radius: 10px;
+    background: var(--navy);
+    color: var(--on-dark);
+    font-size: 14px;
+  }
+  .ad-btd-chip {
+    display: inline-block;
+    padding: 2px 10px;
+    border-radius: 999px;
+    background: var(--warn-tint);
+    color: var(--warn);
+    font-size: 12px;
+    font-weight: 700;
+  }
+  .ad-btd-chip-was {
+    background: var(--ok-tint);
+    color: var(--ok);
+  }
+  .ad-btd-b-head {
+    color: var(--ink);
+    font-size: 16px;
+    font-weight: 700;
+  }
+  .ad-btd-b-head span {
+    color: var(--ok);
+  }
+  .ad-btd-c-head {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+  }
+  .ad-btd-c-head .ad-done-check {
+    flex: none;
+    margin: 0;
+  }
+  .ad-btd-c-head h3 {
+    font-size: 20px;
+    font-weight: 800;
+  }
+  .ad-btd-c-head p {
+    color: var(--muted);
+  }
+  .ad-btd-c-cards {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+    gap: 10px;
+  }
+  .ad-btd-c-card {
+    display: grid;
+    gap: 6px;
+    padding: 14px;
+    border: 1px solid var(--line);
+    border-left: 4px solid var(--warn);
+    border-radius: 10px;
+    background: var(--surface);
+  }
+  .ad-btd-c-month {
+    color: var(--warn);
+    font-size: 12px;
+    font-weight: 800;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+  .ad-btd-c-move {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--muted);
+  }
+  .ad-btd-d-alert {
+    display: flex;
+    gap: 12px;
+    padding: 14px 16px;
+    border-radius: 12px;
+    background: var(--warn-tint);
+    color: var(--ink);
+    font-size: 14px;
+  }
+  .ad-btd-d-alert ul {
+    margin: 6px 0;
+    padding-left: 18px;
+    list-style: disc;
+  }
+  .ad-btd-d-alert p {
+    color: var(--muted);
+  }
   /* Set up your new workspace (#143): a light card with a green glow, a progress ring and the steps as tiles. */
   .ad-setup {
     position: relative;

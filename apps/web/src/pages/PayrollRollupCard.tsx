@@ -16,7 +16,7 @@ import { useChanged } from '@/hooks/useChanged'
 import { periodLabel } from '@/lib/format'
 import { Button, Card, ErrorNote, Field, Modal, Notice, inputClass } from '@/components/ui'
 import { MultiSelect } from '@/components/MultiSelect'
-import { HandCard } from '@/components/HandCard'
+import { BackToDraftDialog, ReviewSwitch, SAMPLE_BACK, useDesign } from '@/pages/BackToDraftDesigns'
 
 const NOWHERE = 'Not linked to a Budget Line Item'
 /** The select's value for "Not linked to a Budget Line Item". */
@@ -150,6 +150,12 @@ export function PayrollRollupCard({
     what: string
     months: PayrollRollupSaved['backToDraft']
   } | null>(null)
+
+  // Design review only (BackToDraftDesigns.tsx): ?design= opens the popup on sample months.
+  const design = useDesign()
+  useEffect(() => {
+    if (design) setBack((b) => b ?? SAMPLE_BACK)
+  }, [design])
 
   const { hash } = useLocation()
   useEffect(() => {
@@ -311,40 +317,9 @@ export function PayrollRollupCard({
         />
       )}
       {back && (
-        <Modal title={back.what} onClose={() => setBack(null)} wide>
-          <div className="grid gap-4">
-            <div className="ad-done">
-              <span className="ad-done-check" aria-hidden="true">
-                ✓
-              </span>
-              <h3>{back.what}</h3>
-              <p>
-                {back.months.length === 1
-                  ? 'One month went back to draft, because its numbers changed.'
-                  : `${back.months.length} months went back to draft, because their numbers changed.`}
-              </p>
-            </div>
-            <ul className="ad-back-list">
-              {back.months.map((m) => (
-                <li key={`${m.engagementName}-${m.period}`}>
-                  <b>
-                    {m.engagementName} - {periodLabel(m.period)}:
-                  </b>{' '}
-                  Was {m.was}, reopened due to this change.
-                </li>
-              ))}
-            </ul>
-            <HandCard title="What to do next" icon="📝" lead="Close and submit each month again.">
-              {null}
-            </HandCard>
-            <div className="flex justify-end">
-              <Button kind="navy" onClick={() => setBack(null)}>
-                Close
-              </Button>
-            </div>
-          </div>
-        </Modal>
+        <BackToDraftDialog what={back.what} months={back.months} onClose={() => setBack(null)} />
       )}
+      <ReviewSwitch />
       {removing && data && (
         <RemoveModal
           path={path}
