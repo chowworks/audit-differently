@@ -24,19 +24,19 @@ const ITEMS: Record<WorkspaceSetupItem, { icon: string; title: string; what: str
     },
     'receipts-address': {
       icon: '📬',
-      title: 'Receipts address',
-      what: 'Choose the address your team emails receipts to.',
+      title: 'Set Up Document Email Address',
+      what: 'Choose the address your team emails receipts and documents to.',
       at: '#receipts-address',
     },
     tags: {
       icon: '🔖',
-      title: 'Tags',
+      title: 'Define Funding Sources & Reporting Labels (Tags)',
       what: 'Replace the sample funding sources with your own.',
       at: '#tags',
     },
     staff: {
       icon: '👥',
-      title: 'Staff list',
+      title: 'Assign Staff to Engagements',
       what: 'Add your staff and tag each person to the engagements they work on.',
       at: 'staff',
     },

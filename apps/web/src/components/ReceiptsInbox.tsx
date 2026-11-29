@@ -150,7 +150,7 @@ export function ReceiptsAddress({
     }
   }
   return (
-    <Card title="Receipts address">
+    <Card title="Set Up Document Email Address">
       <p className="mb-3 text-sm text-soft">
         Owners and bookkeepers email receipts and payroll files here from their own address. One
         address for the whole workspace.
