@@ -468,6 +468,9 @@ instruction, 2026-10-16, after several plain boxes that looked bad):
 - **Where a record stands** (edits requested, sent back, approved, submitted): the month page's `StatusPanel`
   (`report-layouts/shared.tsx`): sign, heading, who and when, their own words quoted, then "What to do next".
 - **A word of encouragement beside the tiles:** `CheerCard`.
+- **Setting up a new workspace** (owners, until every item is set): its own light green card, "Set up your new workspace"
+  (`pages/WorkspaceSetup.tsx`, #143; owner's choice, 2026-11-28): a progress ring, the steps as tiles, "Next up" on the
+  first not done, and what a workspace is (`WORKSPACE_ABOUT`), which the navy "What's a workspace?" card says once it is gone.
 - **AI:** the `ad-ai-optin` box with its chip ("AI in the app").
 - **The end of a flow** (an import done, a batch uploaded): Import transactions' step 5: a green check with what
   happened as a centred heading (`ad-done`), the numbers as the month page's tiles (`ad-done-tiles`), then a
