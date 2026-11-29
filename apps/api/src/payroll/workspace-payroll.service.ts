@@ -131,6 +131,7 @@ import { payFactsOf, type PayFacts } from './pay-facts'
 import { chargesOf } from './payroll-details'
 import { cleanProgramNames, programNameRows, programNamesIn } from './program-names'
 import {
+  leftOffByMonth,
   payrollItemNumber,
   payrollLinesOf,
   type LineMonth,
@@ -1901,6 +1902,17 @@ export class WorkspacePayrollService {
             where: { id: { in: months.map((m) => m.reportId) }, status: 'draft' },
             data: { payrollMatchedAt: new Date() },
           })
+        // What the match charged but wrote no line for, since no line held that kind: once one does, the month is
+        // matched again (#146). Only a set with payroll details says.
+        if (planned.payrollLines.hasDetails)
+          for (const [id, leftOff] of leftOffByMonth(
+            planned.payrollLines.unbudgeted,
+            months.map((m) => m.reportId)
+          ))
+            await tx.monthlyReport.updateMany({
+              where: { id, status: 'draft', NOT: { payrollLeftOff: { equals: leftOff } } },
+              data: { payrollLeftOff: leftOff },
+            })
         if (leavingDocs.length) {
           await tx.document.deleteMany({ where: { id: { in: leavingIds } } })
           for (const l of change.leaving) {
@@ -2453,12 +2465,7 @@ export class WorkspacePayrollService {
         {
           staffPay: false,
           staffTaxes: false,
-          participantPay:
-            paidMonths.has(m.reportId) &&
-            holdsPayroll(
-              lines.filter((l) => l.engagementId === m.engagementId),
-              'participant-pay'
-            ),
+          participantPay: paidMonths.has(m.reportId),
           participantTaxes: false,
         },
       ])
@@ -2504,6 +2511,8 @@ export class WorkspacePayrollService {
       remove,
       skipped,
       unbudgeted,
+      /** Whether the set has payroll details: a set without them changes no payroll line, nor what was left off. */
+      hasDetails: charges.length > 0,
       keep,
       books,
       /** Every line payroll details asks for, written or already as written: the files that prove them reach their months. */
@@ -3362,15 +3371,7 @@ export class WorkspacePayrollService {
         ...before,
         ...months.flatMap((m) => m.expenses.map((e) => ({ ...e, monthlyReportId: m.id }))),
       ],
-      paymentsOf,
-      (id) => {
-        const e =
-          months.find((m) => m.id === id)?.engagementId ??
-          wexBefore.find((w) => w.monthlyReportId === id)?.monthlyReport.engagementId
-        return months.some(
-          (m) => m.engagementId === e && holdsPayroll(m.engagement.budgetLines, 'participant-pay')
-        )
-      }
+      paymentsOf
     )
     const counted = before.filter((e) => countsOnBudget(e, covers.get(e.monthlyReportId)))
     const countedNow = (m: (typeof months)[number]) =>

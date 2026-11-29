@@ -126,11 +126,18 @@ export async function firstChangedMonth(
       },
       select: { monthlyReportId: true, payrollKey: true },
     })
-    const covers = payrollCovers(keyed, new Map(), () => false)
+    const covers = payrollCovers(keyed, new Map())
     counting = rows.filter((r) => countsOnBudget(r, covers.get(r.monthlyReportId)))
   }
+  // A month the match left this kind off for want of a line is matched again once it has one (#146): it changes too.
+  const leftOff = await db.monthlyReport.findFirst({
+    where: { engagementId, payrollLeftOff: { has: kind } },
+    orderBy: { period: 'asc' },
+    select: { period: true },
+  })
   const periods = [
     ...(participant ? [participant] : []),
+    ...(leftOff ? [leftOff.period] : []),
     ...counting.map((r) => r.monthlyReport.period),
   ].sort()
   return periods[0] ?? null

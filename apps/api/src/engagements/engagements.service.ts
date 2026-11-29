@@ -30,12 +30,7 @@ import { allow, tenantWhere, workspaceRole, type Caller } from '../core/caller'
 import { changesOf, howMany, monthName, type Fields } from '../core/changes'
 import { documentDto } from '../documents/document.dto'
 import { PrismaService } from '../prisma/prisma.service'
-import {
-  countsOnBudget,
-  holdsPayroll,
-  participantPaySpend,
-  payrollCovers,
-} from '../reports/report-lines'
+import { countsOnBudget, participantPaySpend, payrollCovers } from '../reports/report-lines'
 import { allTagTypes, cleanTags, tagWords } from '../workspaces/tags'
 import {
   cleanCustomValues,
@@ -300,8 +295,7 @@ export class EngagementsService {
     // participants' pay counts on the line that holds it.
     const covers = payrollCovers(
       spent,
-      new Map(paid.map((g) => [g.monthlyReportId, g._count._all] as const)),
-      () => holdsPayroll(c.budgetLines, 'participant-pay')
+      new Map(paid.map((g) => [g.monthlyReportId, g._count._all] as const))
     )
     const spentByLine = new Map<string | null, number>()
     for (const e of [

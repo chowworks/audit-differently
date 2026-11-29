@@ -583,6 +583,47 @@
 
       <article
         class="entry"
+        id="payroll-after-match"
+        data-status="review"
+        data-short="Payroll stays right when its budget line changes"
+        data-summary="A month the payroll match left pay off for want of a budget line item asks to be matched again once that pay has one, and pay set to Not linked stays off the budget."
+      >
+        <div class="meta">
+          <span class="chip review">IN REVIEW</span><time datetime="2026-11-29">Nov 29, 2026</time>
+        </div>
+        <h2>Payroll stays right when its budget line changes</h2>
+        <p>
+          When the payroll match runs while a kind of pay has no budget line item, it leaves that
+          pay off the month. Once you give it a line on Map Payroll Budget Line Items, the month now
+          asks to be matched again before it can be closed or submitted, so that pay is never left
+          out.
+        </p>
+        <div class="know">
+          <strong>Good to know</strong>
+          <ul>
+            <li>
+              Match the month again on Month End Close with Re-match with same files. A closed or
+              submitted month goes back to draft first, listed before you save.
+            </li>
+            <li>
+              Setting participant pay to Not linked keeps it off the budget. The participant pay
+              rows imported from the books no longer come back onto the line they were imported to.
+            </li>
+            <li>
+              When an engagement's own row says Not linked but the engagement now has the line the
+              every-engagement row uses, Map Payroll Budget Line Items says so, with a button to use
+              that line.
+            </li>
+            <li>
+              Only months matched from now on are checked: earlier matches did not record what they
+              left off.
+            </li>
+          </ul>
+        </div>
+      </article>
+
+      <article
+        class="entry"
         id="custom-fields"
         data-status="shipped"
         data-short="Custom workspace fields on engagements"

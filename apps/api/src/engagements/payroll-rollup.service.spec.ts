@@ -66,12 +66,16 @@ function service(
     engagement: { findMany: jest.fn(async () => months) },
     monthlyReport: {
       // The first month with participant payments.
-      findFirst: jest.fn(async ({ where }: { where: { engagementId: string } }) => {
-        const m = months
-          .find((e) => e.id === where.engagementId)
-          ?.monthlyReports.find((r) => r._count.wexPayments > 0)
-        return m ? { period: m.period } : null
-      }),
+      findFirst: jest.fn(
+        async ({ where }: { where: { engagementId: string; payrollLeftOff?: unknown } }) => {
+          // No month here had payroll the match left off (#146).
+          if (where.payrollLeftOff) return null
+          const m = months
+            .find((e) => e.id === where.engagementId)
+            ?.monthlyReports.find((r) => r._count.wexPayments > 0)
+          return m ? { period: m.period } : null
+        }
+      ),
     },
     expense: {
       // The moved draft rows (`payrollKind`), or the match's own lines on those months (`payrollKey`).

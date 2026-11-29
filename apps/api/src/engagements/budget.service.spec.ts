@@ -195,10 +195,20 @@ function service(
             .filter((m) => !args.where.period || m.period >= args.where.period.gte)
             .map((m) => ({ id: m.id }))
       ),
-      findFirst: jest.fn(async (args: { where: { id?: string } }) => {
-        const m = months.find((x) => x.id === args.where.id)
-        return m ? { ...m } : null
-      }),
+      findFirst: jest.fn(
+        async (args: { where: { id?: string; payrollLeftOff?: { has: string } } }) => {
+          // The first month the match left a kind off (`firstChangedMonth`, #146).
+          const left = args.where.payrollLeftOff
+          const m = left
+            ? [...months]
+                .sort((a, b) => a.period.localeCompare(b.period))
+                .find((x) =>
+                  ((x as { payrollLeftOff?: string[] }).payrollLeftOff ?? []).includes(left.has)
+                )
+            : months.find((x) => x.id === args.where.id)
+          return m ? { ...m } : null
+        }
+      ),
       update: jest.fn(async (args: { where: { id: string }; data: object }) =>
         Object.assign(
           months.find((x) => x.id === args.where.id)!,
@@ -506,6 +516,29 @@ describe('BudgetService', () => {
     const staff = await s.applyRollup(prisma as never, member('owner'), c, true)
     expect(staff).toMatchObject({ changed: true, backed: [] })
     expect(months[0]!.status).toBe('submitted')
+  })
+
+  it("on the rollup's own save, a month the match left staff pay off goes back to draft once a line holds it (#146)", async () => {
+    const lines = [line('b-3', 'Salaries', 'staff-salaries', 0, null)]
+    // September was matched while no line held staff pay, then submitted with the Not linked warning; October is later.
+    const months = [
+      month('r-1', '2026-08', 'submitted', { ...approved }),
+      month('r-2', '2026-09', 'submitted', {
+        ...approved,
+        submittedAt: new Date('2026-10-10'),
+        payrollLeftOff: ['staff-pay'],
+      }),
+      month('r-3', '2026-10', 'closed', { ...approved }),
+    ]
+    const { service: s, prisma } = service(lines, months, [rollup('staff-pay', 'Salaries')])
+    const r = await s.applyRollup(
+      prisma as never,
+      member('owner'),
+      { id: 'e-1', name: 'Coding Pathway', workspaceId: W },
+      true
+    )
+    expect(r.backed.map((m) => m.period)).toEqual(['2026-09', '2026-10'])
+    expect(months.map((m) => m.status)).toEqual(['submitted', 'draft', 'draft'])
   })
 
   it("on the rollup's own save, a staff pay move reopens the locked months after a draft row it moves (#147)", async () => {

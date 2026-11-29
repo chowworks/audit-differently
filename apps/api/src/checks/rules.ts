@@ -129,6 +129,11 @@ export interface RuleMonth {
     engagement: string
     workspace: string
   }[]
+  /**
+   * The kinds of payroll the match left off this month for want of a budget line that a line holds now (#146), with
+   * that line's name: their lines are written only by matching the month again.
+   */
+  payrollRematch?: { label: string; line: string }[]
   /** Expenses from earlier months of the same contract, for duplicate detection. */
   earlierExpenses?: Pick<RuleExpense, 'id' | 'vendor' | 'totalCost' | 'date'>[]
 }
@@ -274,6 +279,14 @@ export function payrollNotLinkedMessage(u: {
     `Payroll Category: "${u.label}" is set in the workspace configuration as "Not linked" to a Budget Line ` +
     `Item. That leaves ${charge} for this month excluded from the budget. Change this in ` +
     `"Map Payroll Budget Line Items" workspace setting.`
+  )
+}
+
+/** What a month's payroll-rematch finding says (#146): what changed since the match, then what to do. */
+export function payrollRematchMessage(u: { label: string; line: string }): string {
+  return (
+    `Payroll changed since the match: "${u.label}" now goes on "${u.line}", but the match left it off this month. ` +
+    `Match this month again on Month End Close (Re-match with same files).`
   )
 }
 
@@ -476,6 +489,15 @@ export function runRules(month: RuleMonth): Finding[] {
       code: 'payroll-not-linked',
       severity: 'attention',
       message: payrollNotLinkedMessage(u),
+    })
+
+  // Payroll the match left off for want of a line that a line holds now: its lines are written only by matching again,
+  // so the month can't be closed or submitted without them (#146).
+  for (const u of month.payrollRematch ?? [])
+    findings.push({
+      code: 'payroll-rematch',
+      severity: 'blocker',
+      message: payrollRematchMessage(u),
     })
 
   // Budget overrun per budget line, as the contract approved it.

@@ -15,7 +15,6 @@ import { PrismaService } from '../prisma/prisma.service'
 import {
   countedTwice,
   countsOnBudget,
-  holdsPayroll,
   participantPaySpend,
   PAYROLL_KIND_OF_COVER,
   payrollCovers,
@@ -183,8 +182,8 @@ export async function payrollUnclearOf(
  * Line Items says Not linked to a Budget Line Item, though it has a line the workspace lists for that pay (#144): a warning, never a blocker, since some
  * funders don't budget that pay. Only pay that truly counts nowhere: participants' payments (amount known), and pay a
  * matched month made that the match wrote no line for (staff pay and taxes when the engagement has staff, participant
- * taxes when it paid participants). A month with a books' row of the kind, or a line the match wrote earlier, is left
- * alone: that row counts on its own line (review of #149).
+ * taxes when it paid participants). A month with a books' row of a staff kind or participant taxes, or a line the match
+ * wrote earlier, is left alone: that row counts on its own line (review of #149).
  */
 export async function payrollNotLinkedOf(
   prisma: PrismaClient,
@@ -196,7 +195,8 @@ export async function payrollNotLinkedOf(
   const written = (k: PayrollBudgetKind) =>
     report.expenses.some((e) => keyKind(e.payrollKey) === k || e.payrollKind === k)
   const paid = report.wexPayments.length > 0
-  const kinds: PayrollBudgetKind[] = paid && !written('participant-pay') ? ['participant-pay'] : []
+  // Participants' payments cover their pay whatever line holds it, so a books' row of it is hidden then, never counted (#146).
+  const kinds: PayrollBudgetKind[] = paid ? ['participant-pay'] : []
   if (report.payrollMatchedAt) {
     if (paid && !written('participant-taxes')) kinds.push('participant-taxes')
     const staff = (['staff-pay', 'staff-taxes'] as const).filter((k) => !written(k))
@@ -226,6 +226,20 @@ export async function payrollNotLinkedOf(
           },
         ]
       : []
+  })
+}
+
+/**
+ * The kinds of payroll the match left off this month because no budget line held them when it saved, that a line holds
+ * now (#146), with that line. Choosing the line writes nothing by itself: the month is matched again.
+ */
+export function payrollRematchOf(report: {
+  payrollLeftOff?: string[]
+  engagement: { budgetLines: { name: string; payroll?: string[] }[] }
+}): { label: string; line: string }[] {
+  return PAYROLL_BUDGET_KINDS.filter((k) => report.payrollLeftOff?.includes(k)).flatMap((k) => {
+    const line = report.engagement.budgetLines.find((l) => l.payroll?.includes(k))
+    return line ? [{ label: PAYROLL_BUDGET_KIND_LABELS[k], line: line.name }] : []
   })
 }
 
@@ -279,8 +293,7 @@ async function findingsOf(prisma: PrismaClient, reportId: string): Promise<Findi
       new Map([
         ...wexByMonth.map((g) => [g.monthlyReportId, g._count._all] as const),
         [report.id, report.wexPayments.length] as const,
-      ]),
-      () => holdsPayroll(report.engagement.budgetLines, 'participant-pay')
+      ])
     )
     const counted = earlier.filter((e) => countsOnBudget(e, covers.get(e.monthlyReportId)))
     const wexBefore = wexByMonth.reduce((t, g) => t + Number(g._sum.grossAmount ?? 0), 0)
@@ -351,6 +364,7 @@ async function findingsOf(prisma: PrismaClient, reportId: string): Promise<Findi
       highlights: await highlightsNow(prisma),
       payrollUnclear: await payrollUnclearOf(prisma, report),
       payrollNotLinked: await payrollNotLinkedOf(prisma, report),
+      payrollRematch: payrollRematchOf(report),
       earlierExpenses: earlier.map((e) => ({
         id: e.id,
         vendor: e.vendor,

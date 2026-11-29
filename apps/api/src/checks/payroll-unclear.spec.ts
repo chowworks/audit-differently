@@ -1,5 +1,5 @@
 import type { PrismaClient } from '@prisma/client'
-import { payrollNotLinkedOf, payrollUnclearOf } from './checks.service'
+import { payrollNotLinkedOf, payrollRematchOf, payrollUnclearOf } from './checks.service'
 
 // Which kinds of a month's payroll are blocked for an unclear line (#138): told apart by the line's key, and staff pay
 // counted on a matched month of an engagement with staff even when the match wrote no line for it.
@@ -145,6 +145,23 @@ describe('payrollNotLinkedOf', () => {
     ])
   })
 
+  it("names participants' pay though the books have a row of it: the payments hide that row (#146)", async () => {
+    expect(
+      await payrollNotLinkedOf(
+        prisma(rows),
+        report({ paid: [50], expenses: [{ payrollKey: null, payrollKind: 'participant-pay' }] })
+      )
+    ).toEqual([
+      {
+        label: 'Participant pay',
+        line: 'WEX',
+        amount: 50,
+        engagement: 'Adult IT',
+        workspace: 'Riverbend',
+      },
+    ])
+  })
+
   it('says nothing for pay that still counts on a line, or a month with no such pay', async () => {
     // Not matched, no participants: an imported staff taxes row still counts on the line it was imported to.
     expect(
@@ -167,21 +184,35 @@ describe('payrollNotLinkedOf', () => {
     const noWex = report({ paid: [50] })
     noWex.engagement.budgetLines = noWex.engagement.budgetLines.filter((l) => l.name !== 'WEX')
     expect(await payrollNotLinkedOf(prisma(rows), noWex)).toEqual([])
-    // An imported participant pay row, or staff taxes row, still counts on the line it was imported to.
+    // An imported staff taxes row still counts on the line it was imported to.
     expect(
       await payrollNotLinkedOf(
         prisma(rows),
-        report({
-          matched: true,
-          paid: [50],
-          expenses: [
-            { payrollKey: null, payrollKind: 'participant-pay' },
-            { payrollKey: null, payrollKind: 'staff-taxes' },
-          ],
-        })
+        report({ matched: true, expenses: [{ payrollKey: null, payrollKind: 'staff-taxes' }] })
       )
     ).toEqual([])
     // Matched, no staff on the engagement.
     expect(await payrollNotLinkedOf(prisma(rows, 0), report({ matched: true }))).toEqual([])
+  })
+})
+
+describe('payrollRematchOf', () => {
+  const lines = [
+    { name: 'Staff Salaries', payroll: ['staff-pay'] },
+    { name: 'WEX', payroll: ['participant-pay'] },
+  ]
+  it('names each kind the match left off that a line holds now, with that line (#146)', () => {
+    expect(
+      payrollRematchOf({
+        payrollLeftOff: ['staff-taxes', 'staff-pay'],
+        engagement: { budgetLines: lines },
+      })
+    ).toEqual([{ label: 'Staff pay', line: 'Staff Salaries' }])
+  })
+  it('says nothing when nothing was left off, or no line holds it yet', () => {
+    expect(payrollRematchOf({ payrollLeftOff: [], engagement: { budgetLines: lines } })).toEqual([])
+    expect(
+      payrollRematchOf({ payrollLeftOff: ['staff-taxes'], engagement: { budgetLines: lines } })
+    ).toEqual([])
   })
 })

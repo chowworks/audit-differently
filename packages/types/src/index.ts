@@ -657,6 +657,7 @@ export const CHECK_CODES = [
   'no-budget-line',
   'payroll-line-unclear',
   'payroll-not-linked',
+  'payroll-rematch',
   'payroll-counted-twice',
   'bills-without-receipt',
   'bills-without-payment',

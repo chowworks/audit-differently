@@ -177,6 +177,20 @@ export function PayrollRollupCard({
         })
       : []
   )
+  // Each engagement whose own row says Not linked though it now has a line the every-engagement row lists (#145): a line
+  // added after its own row was set (by the rollup's migration, or by hand) stays hidden until someone uses it.
+  const hidden = (data?.engagements ?? []).flatMap((e) =>
+    PAYROLL_BUDGET_KINDS.flatMap((k) => {
+      const own = data!.entries.find((x) => x.kind === k && x.engagementId === e.id)
+      if (!own || own.budgetLineName) return []
+      const listed = data!.entries
+        .filter((x) => x.kind === k && x.engagementId === null && x.budgetLineName)
+        .map((x) => lineKey(x.budgetLineName!))
+      const line = e.lines.find((l) => listed.includes(lineKey(l.name)))
+      return line ? [{ kind: k, id: e.id, name: e.name, line: line.name }] : []
+    })
+  )
+  const [using, setUsing] = useState<(typeof hidden)[number] | null>(null)
   // The row of its own an unclear engagement already has (its line was removed): Choose edits that row.
   const ownRow = (u: { kind: PayrollBudgetKind; id: string }) =>
     rows.find((r) => r.kind === u.kind && !r.every && r.engagementIds.includes(u.id))
@@ -297,6 +311,40 @@ export function PayrollRollupCard({
             ))}
           </ul>
         </div>
+      )}
+      {hidden.length > 0 && (
+        <div className="mt-3 grid gap-1 text-sm">
+          <p className="font-bold">
+            <span aria-hidden="true">💡</span> These engagements now have the line the
+            every-engagement row uses, but their own row keeps the pay off the budget:
+          </p>
+          <ul className="ml-5 list-disc">
+            {hidden.map((h) => (
+              <li key={`${h.kind}-${h.id}`}>
+                {h.name}: {PAYROLL_BUDGET_KIND_LABELS[h.kind]} is Not linked, though it has {h.line}
+                .{' '}
+                <button type="button" className="wpd-linkbtn" onClick={() => setUsing(h)}>
+                  Use {h.line}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {using && data && (
+        <UseLineModal
+          path={path}
+          data={data}
+          use={using}
+          onClose={() => setUsing(null)}
+          onSaved={(out) => {
+            setUsing(null)
+            saved(
+              out,
+              `${using.name}'s ${PAYROLL_BUDGET_KIND_LABELS[using.kind].toLowerCase()} now goes on ${using.line}.`
+            )
+          }}
+        />
       )}
       {editing && data && (
         <RowModal
@@ -791,6 +839,70 @@ function RemoveModal({
           </Button>
           <Button kind="danger" onClick={() => void remove()} disabled={busy || waiting}>
             Remove
+          </Button>
+        </div>
+      </div>
+    </Modal>
+  )
+}
+
+/**
+ * "Use WEX" beside an engagement whose own Not linked row hides a line the every-engagement row uses (#145): its own
+ * row goes, so the every-engagement row applies, with what that changes shown first, as every save of the card does.
+ */
+function UseLineModal({
+  path,
+  data,
+  use,
+  onClose,
+  onSaved,
+}: {
+  path: string
+  data: PayrollRollupDto
+  use: { kind: PayrollBudgetKind; id: string; name: string; line: string }
+  onClose: () => void
+  onSaved: (out: PayrollRollupSaved) => void
+}) {
+  const api = useApi()
+  const label = PAYROLL_BUDGET_KIND_LABELS[use.kind]
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const input = useMemo<PayrollRollupInput>(() => {
+    const of = data.entries.filter((e) => e.kind === use.kind)
+    const ws = of.filter((e) => e.engagementId === null)
+    return {
+      every: ws.some((e) => !e.budgetLineName) ? null : ws.map((e) => e.budgetLineName!),
+      own: of
+        .filter((e) => e.engagementId !== null && e.engagementId !== use.id)
+        .map((e) => ({ engagementId: e.engagementId!, budgetLineName: e.budgetLineName })),
+    }
+  }, [data, use])
+  const { preview, error: previewError } = usePreview(path, use.kind, input)
+  const save = async () => {
+    setBusy(true)
+    setError(null)
+    try {
+      onSaved(await api.put<PayrollRollupSaved>(`${path}/${use.kind}`, input))
+    } catch (e) {
+      setError((e as Error).message)
+      setBusy(false)
+    }
+  }
+  return (
+    <Modal title={`Use ${use.line}?`} onClose={onClose} wide>
+      <ErrorNote message={error ?? previewError} />
+      <div className="grid gap-3 text-sm">
+        <p className="font-bold">
+          {use.name}&apos;s {label.toLowerCase()} goes on {use.line}, as the every-engagement row
+          says. Its own Not linked row is removed.
+        </p>
+        {preview && <Changes label={label} preview={preview} />}
+        <div className="flex justify-end gap-2">
+          <Button kind="ghost" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button kind="navy" onClick={() => void save()} disabled={busy || !preview}>
+            Use {use.line}
           </Button>
         </div>
       </div>
