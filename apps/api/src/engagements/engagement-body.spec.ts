@@ -145,6 +145,15 @@ describe('engagement request bodies', () => {
     expect(parseEngagementBody(save, true)).toEqual(save)
   })
 
+  it('passes custom values on to be checked, and leaves them out when a change has none', () => {
+    const customValues = { 'officer-a1b2': 'Dana Reyes', 'counties-c3d4': ['marion-0001'] }
+    expect(
+      parseEngagementBody({ workspaceId: 'w-1', kind: 'grant', name: 'A', customValues }, false)
+    ).toEqual({ workspaceId: 'w-1', kind: 'grant', name: 'A', customValues })
+    expect(parseEngagementBody({ customValues }, true)).toEqual({ customValues })
+    expect(parseEngagementBody({ name: 'A' }, true)).not.toHaveProperty('customValues')
+  })
+
   it('reads the report and participant bodies', () => {
     expect(parseReportBody({ period: '2026-10' })).toEqual({ period: '2026-10' })
     expect(

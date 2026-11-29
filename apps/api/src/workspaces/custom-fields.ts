@@ -1,4 +1,5 @@
-import { BadRequestException } from '@nestjs/common'
+import { BadRequestException, ConflictException } from '@nestjs/common'
+import type { Prisma } from '@prisma/client'
 import { randomBytes } from 'node:crypto'
 import {
   CUSTOM_FIELD_TYPES,
@@ -15,6 +16,35 @@ import {
 } from '@ad/types'
 
 const bad = (m: string) => new BadRequestException(m)
+/** Names the portfolio's search uses for its own filters, so a field of the same name could never be picked there. */
+const RESERVED_LABELS = ['award type']
+
+/**
+ * The workspace's custom fields as they stand, held still until the transaction ends: a save of the fields and a save
+ * of an engagement's values each take the same lock (an advisory lock, parameterized), so a value is never written
+ * against fields another save has just changed. A caller that checked against other fields refuses with STALE_FIELDS.
+ */
+export async function lockedCustomFields(
+  tx: Prisma.TransactionClient,
+  workspaceId: string
+): Promise<CustomField[]> {
+  await tx.$queryRaw`SELECT 1 AS "locked" FROM pg_advisory_xact_lock(hashtext(${`custom-fields:${workspaceId}`}))`
+  const w = await tx.workspace.findFirst({
+    where: { id: workspaceId },
+    select: { customFields: true },
+  })
+  return customFieldsOf(w ?? {})
+}
+
+/** The custom fields changed between the check and the save: nothing is saved. */
+export const staleFields = () =>
+  new ConflictException(
+    "The workspace's custom fields changed while you were saving. Reload the page and try again."
+  )
+
+/** The same fields, compared whole (names, types, kinds, required, values). */
+export const sameFields = (a: CustomField[], b: CustomField[]) =>
+  JSON.stringify(a) === JSON.stringify(b)
 const DAY = /^\d{4}-\d{2}-\d{2}$/
 
 /** A workspace's custom fields as stored (a JSON column, empty until its owners add one). */
@@ -72,6 +102,8 @@ export function cleanCustomFields(given: unknown, before: CustomField[]): Custom
   return given.map((raw) => {
     const f = (raw ?? {}) as Partial<CustomField>
     const label = labelOf(f.label, 'field')
+    if (RESERVED_LABELS.includes(label.toLowerCase()))
+      throw bad(`${label} is a name the engagements search uses already; choose another`)
     if (labels.has(label.toLowerCase())) throw bad(`${label} is in the list twice`)
     labels.add(label.toLowerCase())
     let was: CustomField | undefined

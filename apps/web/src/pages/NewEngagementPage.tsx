@@ -367,7 +367,11 @@ export function NewEngagementPage() {
                   <select
                     className={inputClass}
                     value={form.workspaceId}
-                    onChange={(e) => set('workspaceId', e.target.value)}
+                    // Another workspace has its own custom fields: the values typed for this one go.
+                    onChange={(e) => {
+                      const workspaceId = e.target.value
+                      setForm((f) => ({ ...f, workspaceId, customValues: {} }))
+                    }}
                   >
                     <option value="">Choose a workspace</option>
                     {workspaces.map((w) => (

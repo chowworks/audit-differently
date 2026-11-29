@@ -69,6 +69,8 @@ function service() {
       create: jest.fn().mockResolvedValue({ id: 'e-1' }),
       update: jest.fn(),
     },
+    // The custom fields' lock a save of an engagement takes (pg_advisory_xact_lock).
+    $queryRaw: jest.fn().mockResolvedValue([{ locked: 1 }]),
     monthlyReport: {
       create: jest.fn(async ({ data }: { data: object }) => ({
         id: 'r-1',

@@ -570,6 +570,29 @@ describe('AuditPackageService: the full copy taken before a deletion', () => {
     const e = engagement()
     return {
       ...e,
+      // The workspace's own facts on it (#95): one filled in, one left empty.
+      workspace: {
+        ...e.workspace,
+        customFields: [
+          {
+            key: 'officer-a1b2',
+            label: 'Program officer',
+            type: 'text',
+            kinds: ['grant'],
+            required: true,
+            options: [],
+          },
+          {
+            key: 'counties-c3d4',
+            label: 'Counties served',
+            type: 'multi',
+            kinds: ['grant', 'contract'],
+            required: false,
+            options: [{ key: 'marion-0001', label: 'Marion' }],
+          },
+        ],
+      },
+      customValues: { 'officer-a1b2': 'Dana Reyes' },
       documents: [...e.documents, orphan, personalOrphan],
       budgetLines: [
         {
@@ -643,6 +666,10 @@ describe('AuditPackageService: the full copy taken before a deletion', () => {
       ])
     )
     expect(strFromU8(entries[`${root}/Checks.csv`]!)).toContain('Vendor closed')
+    expect(strFromU8(entries[`${root}/Custom workspace fields.csv`]!).split('\r\n')).toEqual([
+      '"Field","Type","Applies to","Value"',
+      '"Program officer","Text","Grant","Dana Reyes"',
+    ])
     expect(strFromU8(entries[`${root}/Months.csv`]!)).toContain('Approved by phone')
     expect(strFromU8(entries[`${root}/Index.csv`]!)).toContain('Unfiled records')
     expect(strFromU8(entries[`${root}/README.txt`]!)).toContain('before the engagement was deleted')
@@ -655,6 +682,7 @@ describe('AuditPackageService: the full copy taken before a deletion', () => {
     for (const d of fixture().documents) expect(stored).toContain(`bytes of ${d.storageKey}`)
     const plain = await run('owner', false)
     expect(Object.keys(plain.entries).some((p) => p.includes('Unfiled'))).toBe(false)
+    expect(Object.keys(plain.entries).some((p) => p.includes('Custom workspace'))).toBe(false)
   })
 
   it('reads every stored object once while streaming', async () => {

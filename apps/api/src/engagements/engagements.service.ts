@@ -37,7 +37,14 @@ import {
   payrollCovers,
 } from '../reports/report-lines'
 import { allTagTypes, cleanTags, tagWords } from '../workspaces/tags'
-import { cleanCustomValues, customFieldsOf, customValuesOf } from '../workspaces/custom-fields'
+import {
+  cleanCustomValues,
+  customFieldsOf,
+  customValuesOf,
+  lockedCustomFields,
+  sameFields,
+  staleFields,
+} from '../workspaces/custom-fields'
 import { cleanEligibilityItems, eligibilityItemsOf } from './eligibility'
 
 const iso = (d: Date) => d.toISOString()
@@ -484,14 +491,18 @@ export class EngagementsService {
     try {
       created = await this.log.change(
         caller,
-        (tx) =>
-          tx.engagement.create({
+        async (tx) => {
+          // Checked against the fields as they stand: an owner removing one meanwhile must not see it written back.
+          if (!sameFields(await lockedCustomFields(tx, input.workspaceId), customFieldsOf(w)))
+            throw staleFields()
+          return tx.engagement.create({
             data: {
               ...(values as Prisma.EngagementUncheckedCreateInput),
               workspaceId: input.workspaceId,
             },
             select: { id: true },
-          }),
+          })
+        },
         (made) => ({
           workspaceId: input.workspaceId,
           resource: 'engagement',
@@ -550,6 +561,14 @@ export class EngagementsService {
           // Read again inside the transaction, so the line describes the row this update changed.
           const before = await tx.engagement.findFirst({ where: { id, ...tenantWhere(caller) } })
           if (!before) throw new NotFoundException()
+          if (
+            data.customValues !== undefined &&
+            !sameFields(
+              await lockedCustomFields(tx, before.workspaceId),
+              customFieldsOf(c.workspace)
+            )
+          )
+            throw staleFields()
           const change = this.changeOf(before, data, fields)
           await tx.engagement.update({ where: { id }, data: change.values })
           return { before, ...change }

@@ -47,6 +47,10 @@ describe('cleanCustomFields', () => {
     expect(() => cleanCustomFields([officer, { ...officer, key: undefined }], fields)).toThrow(
       /twice/
     )
+    // The engagements search's own filter: a field of that name could never be picked there.
+    expect(() =>
+      cleanCustomFields([{ label: 'Award type', type: 'list', kinds: ['grant'] }], [])
+    ).toThrow(/search uses already/)
   })
 
   it('names what a save takes off engagements: a removed field, a removed list value', () => {

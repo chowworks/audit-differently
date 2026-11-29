@@ -61,9 +61,12 @@ export function CustomFieldsCard({
   } | null>(null)
 
   const uses = (key: string, option?: string) =>
-    engagements.filter((e) =>
-      option ? e.customValues[key] === option : hasCustomValue(e.customValues[key])
-    ).length
+    engagements.filter((e) => {
+      const v = e.customValues[key]
+      if (!option) return hasCustomValue(v)
+      // A pick-several value is a list of the values chosen.
+      return Array.isArray(v) ? v.includes(option) : v === option
+    }).length
   /** What saving `next` takes off engagements, one line each; only what some engagement has. */
   const removals = (next: Draft[]): string[] =>
     fields.flatMap((f) => {
@@ -123,7 +126,9 @@ export function CustomFieldsCard({
           ? 'Give the field a name'
           : taken
             ? 'This workspace already has a field of that name'
-            : null,
+            : d.label.trim().toLowerCase() === 'award type'
+              ? 'The engagements search uses this name already; choose another'
+              : null,
         kinds: d.kinds.length === 0 ? 'Choose at least one award type' : null,
         options:
           (d.type === 'list' || d.type === 'multi') && d.options.length === 0

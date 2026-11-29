@@ -43,7 +43,10 @@ import {
   cleanCustomFields,
   customFieldsOf,
   customFieldWords,
+  lockedCustomFields,
   removedCustomValues,
+  sameFields,
+  staleFields,
 } from './custom-fields'
 
 /** The tag types by their words, "Age group (Participants): Under 18, 18 to 24": owners' labels, never personal. */
@@ -570,11 +573,14 @@ export class WorkspacesService {
       { customFields: clean.map(customFieldWords) },
       CUSTOM_FIELD_FIELDS
     )
-    if (changes.length === 0) return
+    // Compared whole: two lists can read the same in the log ("North, South" as one value or two) and still differ.
+    if (sameFields(before, clean)) return
     const removed = removedCustomValues(before, clean)
     await this.log.change(
       caller,
       async (tx) => {
+        // Another owner's save in between would make this list stale: it could bring back a field just removed.
+        if (!sameFields(await lockedCustomFields(tx, id), before)) throw staleFields()
         const cleared: string[] = []
         for (const r of removed) {
           const n = await clearCustomValue(tx, id, r.field, r.option)

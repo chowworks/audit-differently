@@ -25,7 +25,7 @@ import { PayrollRollupCard } from '@/pages/PayrollRollupCard'
 import { WORKSPACE_ABOUT, WorkspaceSetup } from '@/pages/WorkspaceSetup'
 import { QuickBooksNamesCard } from '@/pages/QuickBooksNamesCard'
 import { CustomFieldsCard } from '@/pages/CustomFieldsCard'
-import { fieldText } from '@/components/CustomFields'
+import { fieldText, liveValues } from '@/components/CustomFields'
 import {
   FilterBar,
   searchOf,
@@ -91,17 +91,29 @@ export function WorkspacePage() {
   // The custom fields this viewer hid from the portfolio (Columns), kept in this browser only.
   const [hidden, setHidden] = useState<string[]>(() => readHidden(id))
   const [columnsOpen, setColumnsOpen] = useState(false)
+  // Another workspace's page reuses this one: its search starts empty and its own Columns choices are read.
+  const [shownId, setShownId] = useState(id)
+  if (shownId !== id) {
+    setShownId(id)
+    setFilter('')
+    setTokens([])
+    setHidden(readHidden(id))
+  }
   const [log, setLog] = useState(false)
   // Bumped when the inbox changes something, so Workspace Owner Actions counts again.
   const [actionsVersion, setActionsVersion] = useState(0)
   if (error) return <ErrorNote message={error} />
   if (!w) return <Empty>Loading…</Empty>
   const today = new Date()
-  const engagements = (all ?? []).filter((c) => c.workspaceId === w.id)
+  const fields = w.customFields ?? []
+  // Values of a field or list value removed since the list was read are gone on the server too: dropped here, so the
+  // portfolio and the next removal's warning count only what is left (read again only when the page is opened).
+  const engagements = (all ?? [])
+    .filter((c) => c.workspaceId === w.id)
+    .map((c) => ({ ...c, customValues: liveValues(fields, c.customValues) }))
   const active = engagements.filter(
     (c) => !c.periodEnd || c.periodEnd >= today.toISOString()
   ).length
-  const fields = w.customFields ?? []
   // Every custom field the viewer didn't hide is a column. Each list or checkbox field is a filter, beside the award
   // type, and the search finds any field's value.
   const columns = fields.filter((f) => !hidden.includes(f.key))
@@ -129,26 +141,38 @@ export function WorkspacePage() {
   ]
   const q = searchOf(filter, choices).toLowerCase()
   // Values of one field are alternatives; different fields must all match.
+  // A field counts only on the award types it applies to: a value kept from an earlier type is not shown, so it does
+  // not match either.
+  const applies = (c: EngagementSummary) => fields.filter((f) => f.kinds.includes(c.kind))
   const matches = (c: EngagementSummary, field: string, want: string) => {
     if (field === 'kind') return c.kind === want
     const f = fields.find((x) => x.key === field)
+    if (!f || !f.kinds.includes(c.kind)) return false
     const v = c.customValues[field]
     if (f?.type === 'checkbox') return (v === true) === (want === 'yes')
     return Array.isArray(v) ? v.includes(want) : v === want
   }
   const byField = new Map<string, string[]>()
-  for (const t of tokens) byField.set(t.field, [...(byField.get(t.field) ?? []), t.value])
+  // A filter on a field or value removed since it was chosen no longer narrows anything.
+  const live = tokens.filter(
+    (t) =>
+      t.field === 'kind' ||
+      choices.some((c) => c.field === t.field && c.options.some((o) => o.value === t.value))
+  )
+  for (const t of live) byField.set(t.field, [...(byField.get(t.field) ?? []), t.value])
   const shown = engagements.filter(
     (c) =>
       (!q ||
-        `${c.name} ${c.number ?? ''} ${c.funder ?? ''} ${ENGAGEMENT_KIND_LABELS[c.kind]} ${fields
+        `${c.name} ${c.number ?? ''} ${c.funder ?? ''} ${ENGAGEMENT_KIND_LABELS[c.kind]} ${applies(
+          c
+        )
           .map((f) => customValueText(f, c.customValues[f.key]))
           .join(' ')}`
           .toLowerCase()
           .includes(q)) &&
       [...byField].every(([field, wants]) => wants.some((v) => matches(c, field, v)))
   )
-  const narrowed = !!q || tokens.length > 0
+  const narrowed = !!q || live.length > 0
   const mayAdd = w.canManage || w.myRole === 'bookkeeper'
   const flows = engagements.map((c) => workflow(c, null, today))
   const readiness = flows.length

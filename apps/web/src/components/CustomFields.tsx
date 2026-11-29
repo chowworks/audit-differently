@@ -100,6 +100,23 @@ export function CustomFieldInputs({
   )
 }
 
+/** The values that still have their field (and, on a list, their value), as the server keeps them after a removal. */
+export function liveValues(fields: CustomField[], values: CustomValues): CustomValues {
+  const out: CustomValues = {}
+  for (const f of fields) {
+    const v = values[f.key]
+    if (!hasCustomValue(v)) continue
+    const known = (k: string) => f.options.some((o) => o.key === k)
+    if (f.type === 'list') {
+      if (typeof v === 'string' && known(v)) out[f.key] = v
+    } else if (f.type === 'multi') {
+      const kept = Array.isArray(v) ? v.filter(known) : []
+      if (kept.length) out[f.key] = kept
+    } else out[f.key] = v
+  }
+  return out
+}
+
 /** The required fields of `kind` the values leave empty, by name. */
 export const missingFieldNames = (fields: CustomField[], kind: EngagementKind, v: CustomValues) =>
   customFieldsFor(fields, kind)

@@ -41,7 +41,19 @@ const fieldFor = (typed: string, fields: FieldChoices[]) => {
 
 /** A field name typed so far, "tag:" and what follows; null when the text is a plain search. */
 export function draftOf(text: string, fields: FieldChoices[]) {
-  const m = /^([a-z0-9]+(?: +[a-z0-9]+)*):(.*)$/i.exec(text.trimStart())
+  const t = text.trimStart()
+  // A name as it is written, any characters (an owner's field may be "Program/County" or hold a colon): the longest
+  // that the text starts with, then its colon.
+  let best: { field: FieldChoices; at: number } | null = null
+  for (const f of fields)
+    for (const name of [f.field, wordOf(f)]) {
+      const at = name.length + 1
+      if (t.toLowerCase().startsWith(`${name.toLowerCase()}:`) && (!best || at > best.at))
+        best = { field: f, at }
+    }
+  if (best) return { field: best.field, rest: t.slice(best.at).trim().toLowerCase() }
+  // Else a name typed with other spacing ("budget  line :").
+  const m = /^([a-z0-9]+(?: +[a-z0-9]+)*) *:(.*)$/i.exec(t)
   const field = m && fieldFor(m[1]!, fields)
   return field ? { field, rest: m[2]!.trim().toLowerCase() } : null
 }
