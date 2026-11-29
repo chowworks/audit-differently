@@ -621,7 +621,7 @@ describe('WorkspacePayrollService', () => {
         where: {
           id: { in: ['r-a', 'r-b'] },
           status: 'draft',
-          NOT: expect.objectContaining({ payrollMatchedAt: null }),
+          NOT: { payrollRematchNeeded: true },
         },
         data: { payrollMatchedAt: expect.any(Date) },
       })

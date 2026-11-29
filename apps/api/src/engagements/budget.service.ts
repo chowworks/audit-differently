@@ -482,17 +482,17 @@ export class BudgetService {
       await tx.budgetLine.update({ where: { id: l.id }, data: { payroll: want.get(l.id)! } })
     const backed = sendBack && from ? await this.backToDraft(tx, caller, c, from) : []
     // The match of each month that handled a kind that moved is out of date: the month shows as not matched, and can't
-    // be closed until it is matched again (owner's decision, 2026-11-29, #146).
+    // be closed until it is matched again (owner's decision, 2026-11-29, #146). A locked month the match handled was
+    // reopened just above, so it is a draft here too (review of #152).
     const handled = moved.flatMap((k) => matchHandled(k) ?? [])
     if (handled.length)
       await tx.monthlyReport.updateMany({
         where: {
           engagementId: c.id,
           status: 'draft',
-          payrollMatchedAt: { not: null },
           OR: handled,
         },
-        data: { payrollMatchedAt: null },
+        data: { payrollMatchedAt: null, payrollRematchNeeded: true },
       })
     for (const a of arrived) {
       const r = await this.moveBooksPayroll(tx, c.id, a.lineId, [a.kind])

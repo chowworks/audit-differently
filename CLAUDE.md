@@ -97,7 +97,7 @@ Decided 2026-10-11 with the owner: one mental model, named from the bookkeeper's
   Save waits for a choice, kept as the engagement's own line, and a blocking month check (`payroll-line-unclear`)
   catches the rest (a budget line change or upload is saved and never asks; owner's decision, 2026-11-27). What the match charged but had no line for is kept on the month (`MonthlyReport.payrollLeftOff`, migration
   `20261129000200`, #146): a mapping change that moves a kind the match handled (lines it wrote, or pay it left off) puts each such
-  month back to not matched (`payrollMatchedAt` null, `matchHandled`; owner's decision, 2026-11-29), locked ones back to
+  month back to not matched (`payrollMatchedAt` null and `payrollRematchNeeded` set, kept on the month and cleared only by a match with payroll details, `matchHandled`; owner's decision, 2026-11-29), locked ones back to
   draft first, and a blocking check (`payroll-rematch`) holds the month, and every later month of its engagement, until
   it is matched again; a re-match with no payroll details leaves it waiting. A month's participants' payments hide the books'
   participant pay rows whichever line holds that pay, Not linked included (`payrollCovers`, #146). A change to a line never moves its payroll by itself.

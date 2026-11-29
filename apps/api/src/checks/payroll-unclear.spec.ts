@@ -202,30 +202,12 @@ describe('payrollNotLinkedOf', () => {
 })
 
 describe('payrollRematchOf', () => {
-  const at = new Date('2026-10-01')
-  it('blocks a month a mapping change put back to not matched, whose match handled payroll (#146)', () => {
-    expect(
-      payrollRematchOf({ payrollMatchedAt: null, payrollLeftOff: ['staff-pay'], expenses: [] })
-    ).toBe(true)
-    expect(
-      payrollRematchOf({
-        payrollMatchedAt: null,
-        payrollLeftOff: [],
-        expenses: [{ payrollKey: 'staff:s1:2026-09-30:pay' }],
-      })
-    ).toBe(true)
+  it('blocks a month a mapping change marked to be matched again (#146)', () => {
+    expect(payrollRematchOf({ payrollRematchNeeded: true })).toBe(true)
   })
-  it('says nothing for a month still matched, or one the match never handled', () => {
-    expect(
-      payrollRematchOf({ payrollMatchedAt: at, payrollLeftOff: ['staff-pay'], expenses: [] })
-    ).toBe(false)
-    expect(
-      payrollRematchOf({
-        payrollMatchedAt: null,
-        payrollLeftOff: [],
-        expenses: [{ payrollKey: null }],
-      })
-    ).toBe(false)
+  it('says nothing otherwise: what the month holds never decides it (review of #152)', () => {
+    expect(payrollRematchOf({ payrollRematchNeeded: false })).toBe(false)
+    expect(payrollRematchOf({})).toBe(false)
   })
 })
 
@@ -239,7 +221,7 @@ describe('earlierRematchOf', () => {
     expect(findFirst.mock.calls[0][0].where).toMatchObject({
       engagementId: 'e-1',
       period: { lt: '2026-10' },
-      payrollMatchedAt: null,
+      payrollRematchNeeded: true,
     })
   })
 })

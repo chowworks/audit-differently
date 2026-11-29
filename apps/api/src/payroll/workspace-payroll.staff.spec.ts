@@ -298,8 +298,8 @@ function setup(
     monthlyReport: {
       // No month here waits to be matched again after a mapping change (#146).
       findMany: jest.fn(
-        async (args?: { where?: { payrollMatchedAt?: null } }): Promise<unknown[]> =>
-          args?.where && 'payrollMatchedAt' in args.where ? [] : months
+        async (args?: { where?: { payrollRematchNeeded?: boolean } }): Promise<unknown[]> =>
+          args?.where && 'payrollRematchNeeded' in args.where ? [] : months
       ),
       updateMany: jest.fn(),
     },

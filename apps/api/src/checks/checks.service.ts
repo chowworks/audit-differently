@@ -231,11 +231,7 @@ export async function payrollNotLinkedOf(
 
 /** A month waiting to be matched again (`payrollRematchOf`), as a query: for Save, and for the months after it. */
 export const REMATCH_PENDING = {
-  payrollMatchedAt: null,
-  OR: [
-    { payrollLeftOff: { isEmpty: false } },
-    { expenses: { some: { payrollKey: { not: null } } } },
-  ],
+  payrollRematchNeeded: true,
 } satisfies Prisma.MonthlyReportWhereInput
 
 /**
@@ -255,19 +251,12 @@ export async function earlierRematchOf(
 }
 
 /**
- * Whether the month's payroll match is out of date (#146): the match handled its payroll (it wrote lines, or left some
- * off for want of a line) and a mapping change since put the month back to not matched (`BudgetService.applyRollup`).
- * Its lines are written again only by matching the month again.
+ * Whether the month's payroll match is out of date (#146): a mapping change moved a kind of payroll the match handled
+ * (`BudgetService.applyRollup` sets `payrollRematchNeeded`), and only matching the month again with payroll details
+ * clears it. Kept on the month, never worked out from its lines (review of #152).
  */
-export function payrollRematchOf(report: {
-  payrollMatchedAt?: Date | null
-  payrollLeftOff?: string[]
-  expenses: { payrollKey: string | null }[]
-}): boolean {
-  return (
-    !report.payrollMatchedAt &&
-    ((report.payrollLeftOff?.length ?? 0) > 0 || report.expenses.some((e) => e.payrollKey))
-  )
+export function payrollRematchOf(report: { payrollRematchNeeded?: boolean }): boolean {
+  return report.payrollRematchNeeded === true
 }
 
 async function findingsOf(prisma: PrismaClient, reportId: string): Promise<Finding[]> {

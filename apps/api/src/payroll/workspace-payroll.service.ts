@@ -1922,7 +1922,10 @@ export class WorkspacePayrollService {
               status: 'draft',
               ...(planned.payrollLines.hasDetails ? {} : { NOT: REMATCH_PENDING }),
             },
-            data: { payrollMatchedAt: new Date() },
+            data: {
+              payrollMatchedAt: new Date(),
+              ...(planned.payrollLines.hasDetails ? { payrollRematchNeeded: false } : {}),
+            },
           })
         // What the match charged but wrote no line for, since no line held that kind: once one does, the month is
         // matched again (#146). Only a set with payroll details says. Kept on a locked month too, so a later mapping

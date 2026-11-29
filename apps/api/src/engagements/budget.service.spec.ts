@@ -533,13 +533,14 @@ describe('BudgetService', () => {
 
   it("on the rollup's own save, a month the match left staff pay off goes back to draft and to not matched once a line holds it (#146)", async () => {
     const lines = [line('b-3', 'Salaries', 'staff-salaries', 0, null)]
-    // September was matched while no line held staff pay, then submitted with the Not linked warning; October is later.
+    // September was first matched while submitted and no line held staff pay, so it never showed as matched; October is
+    // later (review of #152).
     const months = [
       month('r-1', '2026-08', 'submitted', { ...approved }),
       month('r-2', '2026-09', 'submitted', {
         ...approved,
         submittedAt: new Date('2026-10-10'),
-        payrollMatchedAt: new Date('2026-10-01'),
+        payrollMatchedAt: null,
         payrollLeftOff: ['staff-pay'],
       }),
       month('r-3', '2026-10', 'closed', { ...approved }),
@@ -555,6 +556,10 @@ describe('BudgetService', () => {
     expect(months.map((m) => m.status)).toEqual(['submitted', 'draft', 'draft'])
     // September's match is out of date: it shows as not matched until it is matched again.
     expect((months[1] as { payrollMatchedAt?: Date | null }).payrollMatchedAt).toBeNull()
+    // It waits to be matched again; October, which the match never handled, does not.
+    expect(
+      months.map((m) => (m as { payrollRematchNeeded?: boolean }).payrollRematchNeeded)
+    ).toEqual([undefined, true, undefined])
   })
 
   it("on the rollup's own save, a staff pay move reopens the locked months after a draft row it moves (#147)", async () => {
