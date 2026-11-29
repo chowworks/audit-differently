@@ -16,6 +16,7 @@ import { useChanged } from '@/hooks/useChanged'
 import { periodLabel } from '@/lib/format'
 import { Button, Card, ErrorNote, Field, Modal, Notice, inputClass } from '@/components/ui'
 import { MultiSelect } from '@/components/MultiSelect'
+import { HandCard } from '@/components/HandCard'
 
 const NOWHERE = 'Not linked to a Budget Line Item'
 /** The select's value for "Not linked to a Budget Line Item". */
@@ -144,7 +145,11 @@ export function PayrollRollupCard({
   const [editing, setEditing] = useState<{ row: Row | null; start?: Partial<Row> } | null>(null)
   const [removing, setRemoving] = useState<Row | null>(null)
   const [done, setDone] = useState<string | null>(null)
-  const [back, setBack] = useState<string | null>(null)
+  // A save that sent months back to draft ends in a dialog saying so (owner's decision, 2026-11-28), not lines over the grid.
+  const [back, setBack] = useState<{
+    what: string
+    months: PayrollRollupSaved['backToDraft']
+  } | null>(null)
 
   const { hash } = useLocation()
   useEffect(() => {
@@ -180,12 +185,10 @@ export function PayrollRollupCard({
     setData(out)
     setEditing(null)
     setRemoving(null)
-    const months = out.backToDraft.map(
-      (m) => `${m.engagementName} ${periodLabel(m.period)} (was ${m.was})`
-    )
-    setDone(what)
-    // Months that went back to draft are a standing state: that line stays (CLAUDE.md, Notice).
-    setBack(months.length ? `Back to draft: ${months.join(', ')}.` : null)
+    if (out.backToDraft.length) {
+      setDone(null)
+      setBack({ what: what.replace(/\.$/, ''), months: out.backToDraft })
+    } else setDone(what)
   }
 
   return (
@@ -209,7 +212,6 @@ export function PayrollRollupCard({
           {done}
         </Notice>
       )}
-      {back && <Notice tone="warn">{back}</Notice>}
       {data && (
         <div className="ad-tablewrap">
           <table className="ad-table">
@@ -307,6 +309,42 @@ export function PayrollRollupCard({
           onClose={() => setEditing(null)}
           onSaved={(out, kind) => saved(out, `${PAYROLL_BUDGET_KIND_LABELS[kind]} saved.`)}
         />
+      )}
+      {back && (
+        <Modal title={back.what} onClose={() => setBack(null)} wide>
+          <div className="grid gap-4">
+            <div className="ad-done">
+              <span className="ad-done-check" aria-hidden="true">
+                ✓
+              </span>
+              <h3>{back.what}</h3>
+              <p>
+                {back.months.length === 1
+                  ? 'One month went back to draft, because its numbers changed.'
+                  : `${back.months.length} months went back to draft, because their numbers changed.`}
+              </p>
+            </div>
+            <ul className="ad-back-list">
+              {back.months.map((m) => (
+                <li key={`${m.engagementName}-${m.period}`}>
+                  <b>{m.engagementName}</b> {periodLabel(m.period)}
+                  <span>was {m.was}</span>
+                </li>
+              ))}
+            </ul>
+            <HandCard title="What to do next" icon="📝" lead="Close and submit each month again.">
+              <p>
+                Open each month from its engagement, check the new numbers, then close and submit
+                it.
+              </p>
+            </HandCard>
+            <div className="flex justify-end">
+              <Button kind="navy" onClick={() => setBack(null)}>
+                Done
+              </Button>
+            </div>
+          </div>
+        </Modal>
       )}
       {removing && data && (
         <RemoveModal

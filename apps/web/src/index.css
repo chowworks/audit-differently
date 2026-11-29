@@ -1808,6 +1808,30 @@
   .ad-hand .ad-hand-steps + p {
     margin-top: 8px;
   }
+  /* The months a payroll mapping save sent back to draft, in its done dialog. */
+  .ad-back-list {
+    display: grid;
+    gap: 6px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .ad-back-list li {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 14px;
+    border-radius: 10px;
+    background: var(--warn-tint);
+    font-size: 14px;
+  }
+  .ad-back-list span {
+    margin-left: auto;
+    color: var(--warn);
+    font-size: 13px;
+    font-weight: 700;
+  }
   /* Set up your new workspace (#143): a light card with a green glow, a progress ring and the steps as tiles. */
   .ad-setup {
     position: relative;
