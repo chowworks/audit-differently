@@ -27,6 +27,9 @@ const blank = (): Draft => ({
   options: [],
 })
 
+const UNCOUNTED =
+  "The engagements are still loading, so we can't say yet what this removes. Try again in a moment."
+
 /**
  * Custom Fields (GitHub issue #95): the workspace's own fields for its engagements, each with a name, a type, the kinds
  * of engagement that show it and whether it is required. Owners add, edit and remove them; everyone else reads the
@@ -42,8 +45,8 @@ export function CustomFieldsCard({
 }: {
   workspaceId: string
   fields: CustomField[]
-  /** The workspace's engagements, to count what a removal clears. */
-  engagements: EngagementSummary[]
+  /** The workspace's engagements, to count what a removal clears; null until they are read. */
+  engagements: EngagementSummary[] | null
   canManage: boolean
   onChange: () => Promise<void>
 }) {
@@ -55,13 +58,12 @@ export function CustomFieldsCard({
   const [busy, setBusy] = useState(false)
   // What a save would clear, waiting for the owner's yes; `name` when it is one field removed from its row.
   const [confirming, setConfirming] = useState<{
-    lines: string[]
     next: Draft[]
     name?: string
   } | null>(null)
 
   const uses = (key: string, option?: string) =>
-    engagements.filter((e) => {
+    (engagements ?? []).filter((e) => {
       const v = e.customValues[key]
       if (!option) return hasCustomValue(v)
       // A pick-several value is a list of the values chosen.
@@ -85,10 +87,22 @@ export function CustomFieldsCard({
         })
     })
 
+  /** Whether saving `next` takes a field or a list value away, whatever has it. */
+  const removes = (next: Draft[]) =>
+    fields.some((f) => {
+      const kept = next.find((d) => d.key === f.key)
+      return !kept || f.options.some((o) => !kept.options.some((k) => k.key === o.key))
+    })
+
   const save = async (next: Draft[], confirmed = false) => {
+    // Until the engagements are read, the warning can't say what a removal clears: nothing is removed unwarned.
+    if (engagements === null && removes(next)) {
+      setError(UNCOUNTED)
+      return
+    }
     const lines = removals(next)
     if (lines.length && !confirmed) {
-      setConfirming({ lines, next })
+      setConfirming({ next })
       return
     }
     setBusy(true)
@@ -224,7 +238,6 @@ export function CustomFieldsCard({
                           setConfirming({
                             name: f.label,
                             next: fields.filter((_, i) => i !== at),
-                            lines: removals(fields.filter((_, i) => i !== at)),
                           })
                         }}
                         aria-label={`Remove ${f.label}`}
@@ -437,9 +450,12 @@ export function CustomFieldsCard({
                 ? `${confirming.name} will come off every engagement.`
                 : 'Saving clears these values from the engagements that have them.'}
             </p>
-            {confirming.lines.length > 0 ? (
+            {/* Counted as it shows, so engagements read after it opened are counted too. */}
+            {engagements === null ? (
+              <p>{UNCOUNTED}</p>
+            ) : removals(confirming.next).length > 0 ? (
               <ul className="ml-5 list-disc">
-                {confirming.lines.map((l) => (
+                {removals(confirming.next).map((l) => (
                   <li key={l}>{l}</li>
                 ))}
               </ul>
@@ -454,7 +470,7 @@ export function CustomFieldsCard({
               <Button
                 kind="danger"
                 onClick={() => void save(confirming.next, true)}
-                disabled={busy}
+                disabled={busy || engagements === null}
               >
                 {confirming.name ? 'Remove' : 'Clear and save'}
               </Button>

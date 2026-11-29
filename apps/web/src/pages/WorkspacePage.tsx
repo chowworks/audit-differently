@@ -518,10 +518,12 @@ export function WorkspacePage() {
               <Tags w={w} onChange={reload} />
             </div>
             <div id="custom-fields" className="min-w-0">
+              {/* Its own state per workspace: a dialog open on one workspace never saves into the next. */}
               <CustomFieldsCard
+                key={w.id}
                 workspaceId={w.id}
                 fields={fields}
-                engagements={engagements}
+                engagements={all ? engagements : null}
                 canManage={w.myRole === 'owner'}
                 onChange={reload}
               />
