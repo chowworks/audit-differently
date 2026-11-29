@@ -560,7 +560,13 @@ export class WorkspacesService {
    * (trigger Workspace_4_admin_lists). A rename keeps the key, so every engagement keeps its value; a field or a list
    * value removed is cleared from every engagement that has it, in the same transaction, and the line says how many.
    */
-  async setCustomFields(caller: Caller, id: string, given: unknown): Promise<void> {
+  async setCustomFields(
+    caller: Caller,
+    id: string,
+    given: unknown,
+    /** The list as the owner's page read it: a save made from an older page is refused, not applied over newer. */
+    base?: unknown
+  ): Promise<void> {
     const w = await this.load(caller, id)
     allow(
       !caller.admin && workspaceRole(caller, id, ['owner']),
@@ -580,7 +586,10 @@ export class WorkspacesService {
       caller,
       async (tx) => {
         // Another owner's save in between would make this list stale: it could bring back a field just removed.
-        if (!sameFields(await lockedCustomFields(tx, id), before)) throw staleFields()
+        const now = await lockedCustomFields(tx, id)
+        if (!sameFields(now, before)) throw staleFields()
+        if (base !== undefined && !sameFields(now, customFieldsOf({ customFields: base })))
+          throw staleFields()
         const cleared: string[] = []
         for (const r of removed) {
           const n = await clearCustomValue(tx, id, r.field, r.option)

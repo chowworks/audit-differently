@@ -973,6 +973,23 @@ describe('WorkspacesService', () => {
       expect(log.entries).toHaveLength(1)
     })
 
+    it('refuses a save from a page that read an older list, writing nothing', async () => {
+      const { service: s, prisma, log } = service()
+      prisma.workspace.findFirst.mockResolvedValue(withRegion() as never)
+      // The page read no fields; another owner has added Region since. Saving the page's list must not remove it.
+      await expect(
+        s.setCustomFields(
+          member('owner'),
+          W,
+          [{ label: 'Site', type: 'text', kinds: ['grant'] }],
+          []
+        )
+      ).rejects.toThrow(ConflictException)
+      expect(prisma.workspace.update).not.toHaveBeenCalled()
+      expect(prisma.$executeRaw).not.toHaveBeenCalled()
+      expect(log.entries).toEqual([])
+    })
+
     it('saves nothing when the list is the same', async () => {
       const { service: s, prisma, log } = service()
       prisma.workspace.findFirst.mockResolvedValue(withRegion() as never)

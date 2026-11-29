@@ -1,5 +1,10 @@
-import type { CustomField } from '@ad/types'
-import { cleanCustomFields, cleanCustomValues, removedCustomValues } from './custom-fields'
+import { customValueText, type CustomField } from '@ad/types'
+import {
+  cleanCustomFields,
+  cleanCustomValues,
+  removedCustomValues,
+  sameFields,
+} from './custom-fields'
 
 const officer: CustomField = {
   key: 'officer-a1b2',
@@ -109,5 +114,26 @@ describe('cleanCustomValues', () => {
     })
     expect(cleanCustomValues({ m: [] }, [counties], 'grant')).toEqual({})
     expect(() => cleanCustomValues({ m: ['east'] }, [counties], 'grant')).toThrow(/own values/)
+  })
+})
+
+describe('sameFields', () => {
+  it('compares property by property, whatever order the stored JSON gives them', () => {
+    const reordered = JSON.parse(
+      `{"options":${JSON.stringify(region.options)},"required":false,"kinds":["grant","contract","other"],"type":"list","label":"Region","key":"region-c3d4"}`
+    ) as CustomField
+    expect(sameFields([officer, region], [officer, reordered])).toBe(true)
+    expect(sameFields([officer, region], [region, officer])).toBe(false)
+    expect(sameFields([region], [{ ...region, options: [region.options[0]!] }])).toBe(false)
+    // A list a page sent back may hold anything: read, never thrown on.
+    expect(sameFields([region], [null as never])).toBe(false)
+  })
+})
+
+describe('customValueText', () => {
+  it('keeps every decimal a number was saved with', () => {
+    const n: CustomField = { ...officer, type: 'number', required: false }
+    expect(customValueText(n, 1.23456)).toBe('1.23456')
+    expect(customValueText(n, 12000)).toBe('12,000')
   })
 })

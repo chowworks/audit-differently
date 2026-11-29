@@ -818,7 +818,9 @@ export function customValueText(field: CustomField, v: CustomValue | null | unde
       .filter((o) => Array.isArray(v) && v.includes(o.key))
       .map((o) => o.label)
       .join(', ')
-  if (field.type === 'number') return Number(v).toLocaleString('en-US')
+  // Every decimal it was saved with: the default would round 1.23456 to 1.235.
+  if (field.type === 'number')
+    return Number(v).toLocaleString('en-US', { maximumFractionDigits: 20 })
   return String(v)
 }
 

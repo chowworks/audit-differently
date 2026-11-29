@@ -94,7 +94,11 @@ export function CustomFieldsCard({
     setBusy(true)
     setError(null)
     try {
-      await api.patch(`/workspaces/${workspaceId}/lists`, { customFields: next })
+      // The list as this page read it: a save over another owner's newer change is refused, not applied.
+      await api.patch(`/workspaces/${workspaceId}/lists`, {
+        customFields: next,
+        customFieldsBase: fields,
+      })
       await onChange()
       setConfirming(null)
       setEditing(null)

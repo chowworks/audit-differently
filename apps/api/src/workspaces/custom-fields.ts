@@ -42,9 +42,28 @@ export const staleFields = () =>
     "The workspace's custom fields changed while you were saving. Reload the page and try again."
   )
 
-/** The same fields, compared whole (names, types, kinds, required, values). */
-export const sameFields = (a: CustomField[], b: CustomField[]) =>
-  JSON.stringify(a) === JSON.stringify(b)
+/**
+ * The same fields, compared whole and in order (key, name, type, kinds, required, values), property by property:
+ * the database's JSON keeps no order of properties.
+ */
+export const sameFields = (a: CustomField[], b: CustomField[]) => {
+  const flat = (fs: CustomField[]) =>
+    JSON.stringify(
+      // Read loosely: one side may be the list a page sent back.
+      fs.map((raw) => {
+        const f = (raw ?? {}) as Partial<CustomField>
+        return [
+          f.key,
+          f.label,
+          f.type,
+          f.kinds,
+          f.required === true,
+          Array.isArray(f.options) ? f.options.map((o) => [o?.key, o?.label]) : [],
+        ]
+      })
+    )
+  return flat(a) === flat(b)
+}
 const DAY = /^\d{4}-\d{2}-\d{2}$/
 
 /** A workspace's custom fields as stored (a JSON column, empty until its owners add one). */

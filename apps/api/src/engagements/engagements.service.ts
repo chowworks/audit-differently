@@ -558,18 +558,25 @@ export class EngagementsService {
       await this.log.change(
         caller,
         async (tx) => {
+          // A change of the kind or the custom values holds the custom fields' lock first, then reads the row and checks
+          // the values again against both as they stand: another save in between (a new kind, other values, a field
+          // removed) is never undone by this one's earlier reading.
+          const now =
+            data.customValues !== undefined ? await lockedCustomFields(tx, c.workspaceId) : null
           // Read again inside the transaction, so the line describes the row this update changed.
           const before = await tx.engagement.findFirst({ where: { id, ...tenantWhere(caller) } })
           if (!before) throw new NotFoundException()
-          if (
-            data.customValues !== undefined &&
-            !sameFields(
-              await lockedCustomFields(tx, before.workspaceId),
-              customFieldsOf(c.workspace)
-            )
-          )
-            throw staleFields()
-          const change = this.changeOf(before, data, fields)
+          const next = now
+            ? {
+                ...data,
+                customValues: cleanCustomValues(
+                  'customValues' in input ? input.customValues : customValuesOf(before),
+                  now,
+                  (data.kind as EngagementKind | undefined) ?? (before.kind as EngagementKind)
+                ) as unknown as Prisma.InputJsonValue,
+              }
+            : data
+          const change = this.changeOf(before, next, fields)
           await tx.engagement.update({ where: { id }, data: change.values })
           return { before, ...change }
         },
