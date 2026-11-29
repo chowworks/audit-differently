@@ -1,4 +1,4 @@
-import { customValueText, type CustomField } from '@ad/types'
+import { customValueText, missingCustomFields, type CustomField } from '@ad/types'
 import {
   cleanCustomFields,
   cleanCustomValues,
@@ -52,6 +52,16 @@ describe('cleanCustomFields', () => {
     expect(() => cleanCustomFields([officer, { ...officer, key: undefined }], fields)).toThrow(
       /twice/
     )
+    // A saved key twice under two names would share one value on every engagement.
+    expect(() =>
+      cleanCustomFields([officer, { ...officer, label: 'Grant officer' }], fields)
+    ).toThrow(/each field once/)
+    expect(() =>
+      cleanCustomFields(
+        [{ ...region, options: [region.options[0], { ...region.options[0]!, label: 'East' }] }],
+        fields
+      )
+    ).toThrow(/each value once/)
     // The engagements search's own filter: a field of that name could never be picked there.
     expect(() =>
       cleanCustomFields([{ label: 'Award type', type: 'list', kinds: ['grant'] }], [])
@@ -90,6 +100,14 @@ describe('cleanCustomValues', () => {
       cleanCustomValues({ [officer.key]: 'x', [region.key]: 'east' }, fields, 'grant')
     ).toThrow(/Region must be one of its values/)
     expect(() => cleanCustomValues({ unknown: 'x' }, fields, 'contract')).toThrow(/not a custom/)
+    // Every problem in one answer: a wrong value and an empty required field together.
+    expect(() => cleanCustomValues({ [region.key]: 'east' }, fields, 'grant')).toThrow(
+      'Region must be one of its values. Fill in the required field Program officer'
+    )
+    // A required field whose value is wrong is named once, for its value.
+    expect(() => cleanCustomValues({ [officer.key]: 7 }, fields, 'grant')).toThrow(
+      /^Program officer must be text$/
+    )
   })
 
   it('reads numbers, dates and checkboxes', () => {
@@ -103,6 +121,8 @@ describe('cleanCustomValues', () => {
       d: '2026-10-01',
     })
     expect(() => cleanCustomValues({ d: '10/01/2026' }, typed, 'grant')).toThrow(/YYYY-MM-DD/)
+    // A day that does not exist, which Date.parse would roll into March.
+    expect(() => cleanCustomValues({ d: '2026-02-30' }, typed, 'grant')).toThrow(/YYYY-MM-DD/)
     expect(() => cleanCustomValues({ n: 'twelve' }, typed, 'grant')).toThrow(/number/)
   })
 
@@ -135,5 +155,11 @@ describe('customValueText', () => {
     const n: CustomField = { ...officer, type: 'number', required: false }
     expect(customValueText(n, 1.23456)).toBe('1.23456')
     expect(customValueText(n, 12000)).toBe('12,000')
+  })
+})
+
+describe('missingCustomFields', () => {
+  it('counts a text of spaces alone as empty, as the server does', () => {
+    expect(missingCustomFields(fields, 'grant', { [officer.key]: '   ' })).toEqual([officer])
   })
 })

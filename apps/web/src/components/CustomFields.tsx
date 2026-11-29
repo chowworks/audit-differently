@@ -83,14 +83,8 @@ export function CustomFieldInputs({
                 type={f.type === 'number' ? 'number' : f.type === 'date' ? 'date' : 'text'}
                 step={f.type === 'number' ? 'any' : undefined}
                 value={v === undefined ? '' : String(v)}
-                onChange={(e) =>
-                  set(
-                    f.key,
-                    f.type === 'number' && e.target.value !== ''
-                      ? Number(e.target.value)
-                      : e.target.value
-                  )
-                }
+                // The text as typed ("1.0" on the way to "1.05"); the server reads a number from it on Save.
+                onChange={(e) => set(f.key, e.target.value)}
               />
             )}
           </Field>

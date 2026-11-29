@@ -799,7 +799,11 @@ export const customFieldsFor = (fields: CustomField[], kind: EngagementKind) =>
 
 /** Whether an engagement has a value for the field (a checkbox has one when ticked). */
 export const hasCustomValue = (v: CustomValue | null | undefined) =>
-  v !== undefined && v !== null && v !== '' && v !== false && !(Array.isArray(v) && v.length === 0)
+  v !== undefined &&
+  v !== null &&
+  !(typeof v === 'string' && v.trim() === '') &&
+  v !== false &&
+  !(Array.isArray(v) && v.length === 0)
 
 /** The required fields of `kind` an engagement's values leave empty. */
 export const missingCustomFields = (

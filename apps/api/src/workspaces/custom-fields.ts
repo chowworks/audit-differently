@@ -129,6 +129,7 @@ export function cleanCustomFields(given: unknown, before: CustomField[]): Custom
     if (f.key !== undefined && f.key !== null) {
       was = known.get(String(f.key))
       if (!was) throw bad(`${label} is not a field of this list`)
+      if (keys.has(was.key)) throw bad(`${label} uses another field's key; each field once`)
     }
     const type = (was?.type ?? f.type) as CustomFieldType
     if (!CUSTOM_FIELD_TYPES.includes(type))
@@ -178,6 +179,7 @@ function cleanOptions(given: unknown, before: TagValue[], field: string): TagVal
     if (v.key !== undefined && v.key !== null) {
       if (!known.has(String(v.key))) throw bad(`${label} is not a value of ${field}`)
       key = String(v.key)
+      if (keys.has(key)) throw bad(`${label} uses another value's key in ${field}; each value once`)
     } else key = newKey(label, (k) => known.has(k) || keys.has(k))
     keys.add(key)
     return { key, label }
@@ -218,6 +220,7 @@ export function cleanCustomValues(
   const byKey = new Map(fields.map((f) => [f.key, f]))
   const out: CustomValues = {}
   const problems: string[] = []
+  const wrong = new Set<string>()
   for (const [key, raw] of Object.entries(given as Record<string, unknown>)) {
     const f = byKey.get(key)
     if (!f) {
@@ -225,17 +228,20 @@ export function cleanCustomValues(
       continue
     }
     const v = valueOf(f, raw)
-    if (v && typeof v === 'object' && !Array.isArray(v)) problems.push(v.problem)
-    else if (v !== null) out[key] = v
+    if (v && typeof v === 'object' && !Array.isArray(v)) {
+      problems.push(v.problem)
+      wrong.add(key)
+    } else if (v !== null) out[key] = v
   }
-  if (problems.length) throw bad(problems.join('. '))
-  const missing = missingCustomFields(fields, kind, out)
+  // Every problem in one answer; a required field whose value is wrong is named once, for its value.
+  const missing = missingCustomFields(fields, kind, out).filter((f) => !wrong.has(f.key))
   if (missing.length)
-    throw bad(
+    problems.push(
       `Fill in ${missing.length === 1 ? 'the required field' : 'the required fields'} ${missing
         .map((f) => f.label)
         .join(', ')}`
     )
+  if (problems.length) throw bad(problems.join('. '))
   // In the owners' order, so a Save that changes nothing compares equal.
   return Object.fromEntries(fields.filter((f) => f.key in out).map((f) => [f.key, out[f.key]!]))
 }
@@ -257,7 +263,13 @@ function valueOf(f: CustomField, raw: unknown): CustomValue | null | { problem: 
       return n
     }
     case 'date':
-      if (typeof raw !== 'string' || !DAY.test(raw) || Number.isNaN(Date.parse(`${raw}T00:00:00Z`)))
+      // Date.parse rolls 2026-02-30 over to March 2: the day must come back as given.
+      if (
+        typeof raw !== 'string' ||
+        !DAY.test(raw) ||
+        Number.isNaN(Date.parse(`${raw}T00:00:00Z`)) ||
+        new Date(`${raw}T00:00:00Z`).toISOString().slice(0, 10) !== raw
+      )
         return { problem: `${f.label} must be a date, YYYY-MM-DD` }
       return raw
     case 'checkbox':

@@ -36,20 +36,27 @@ const wordOf = (f: FieldChoices) => f.word ?? FIELD_WORDS[f.field] ?? f.field
 /** The field a typed name means: its own name ("line") or its screen words ("budget line"). */
 const fieldFor = (typed: string, fields: FieldChoices[]) => {
   const t = typed.trim().toLowerCase().replace(/\s+/g, ' ')
-  return fields.find((f) => f.field === t || wordOf(f).toLowerCase() === t)
+  // The name on screen first: an owner's field called "Kind" beats the built-in key "kind".
+  return fields.find((f) => wordOf(f).toLowerCase() === t) ?? fields.find((f) => f.field === t)
 }
 
 /** A field name typed so far, "tag:" and what follows; null when the text is a plain search. */
 export function draftOf(text: string, fields: FieldChoices[]) {
   const t = text.trimStart()
   // A name as it is written, any characters (an owner's field may be "Program/County" or hold a colon): the longest
-  // that the text starts with, then its colon.
-  let best: { field: FieldChoices; at: number } | null = null
+  // that the text starts with, then its colon; at the same length the name on screen beats a built-in key.
+  let best: { field: FieldChoices; at: number; shown: boolean } | null = null
   for (const f of fields)
-    for (const name of [f.field, wordOf(f)]) {
+    for (const [name, shown] of [
+      [wordOf(f), true],
+      [f.field, false],
+    ] as const) {
       const at = name.length + 1
-      if (t.toLowerCase().startsWith(`${name.toLowerCase()}:`) && (!best || at > best.at))
-        best = { field: f, at }
+      if (
+        t.toLowerCase().startsWith(`${name.toLowerCase()}:`) &&
+        (!best || at > best.at || (at === best.at && shown && !best.shown))
+      )
+        best = { field: f, at, shown }
     }
   if (best) return { field: best.field, rest: t.slice(best.at).trim().toLowerCase() }
   // Else a name typed with other spacing ("budget  line :").

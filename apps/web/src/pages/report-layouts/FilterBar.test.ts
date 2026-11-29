@@ -27,4 +27,10 @@ describe('draftOf', () => {
     expect(draftOf('north campus', fields)).toBeNull()
     expect(searchOf('north campus', fields)).toBe('north campus')
   })
+
+  it('prefers a field named on screen over a built-in key of the same name', () => {
+    const withKind = [...fields, { field: 'k3', word: 'kind', hint: '', options: [] }]
+    expect(draftOf('kind: no', withKind)).toMatchObject({ field: { field: 'k3' } })
+    expect(draftOf('kind : no', withKind)).toMatchObject({ field: { field: 'k3' } })
+  })
 })
