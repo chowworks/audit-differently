@@ -113,6 +113,8 @@ async function setup(opts: { statusB?: string; links?: Record<string, Link[]> } 
   /** Links saved to a document since the page read it (another tab), as the transaction sees them. */
   const linksNow: { mark: unknown; marks: unknown }[] = []
   const tx = {
+    // Where payroll goes, read again under the lock: as the service read it (no change meanwhile).
+    budgetLine: { findMany: (...a: unknown[]) => (prisma.budgetLine.findMany as jest.Mock)(...a) },
     // The pay line locked FOR UPDATE: the row as it stands.
     $queryRaw: jest.fn(async (_sql: unknown, id: string) => {
       const l = payLines.find((x) => x.id === id)
@@ -598,6 +600,17 @@ describe('WorkspacePayrollService', () => {
         { engagementId: 'e-a', engagementName: 'Riverbend Youth Works', missing: ['budget'] },
         { engagementId: 'e-b', engagementName: 'Harbor Tech Pathways', missing: ['budget'] },
       ])
+    })
+
+    it('refuses a save when where payroll goes changed while it was planned (review of #152)', async () => {
+      const s = await setup()
+      ;(s.tx as unknown as { budgetLine: unknown }).budgetLine = {
+        findMany: jest.fn().mockResolvedValue([{ id: 'b-1', payroll: ['staff-pay'] }]),
+      }
+      await expect(s.service.save(owner, 'run-ws', { links: [] })).rejects.toThrow(
+        'Map Payroll Budget Line Items or a budget changed while you were saving. Save again.'
+      )
+      expect(s.tx.monthlyReport.updateMany).not.toHaveBeenCalled()
     })
 
     it('marks the draft months Save covered as matched', async () => {

@@ -21,6 +21,7 @@ import { changesOf, type Fields } from '../core/changes'
 import { PrismaService } from '../prisma/prisma.service'
 import { backToDraft, BECAUSE } from '../reports/back-to-draft'
 import { countsOnBudget, payrollCovers } from '../reports/report-lines'
+import { lockPayrollMapping } from './payroll-mapping-lock'
 import { DOCUMENT_STORAGE, type DocumentStorage } from '../storage/document-storage.interface'
 import { budgetFile, readBudgetFile } from './budget-file'
 import { EngagementsService } from './engagements.service'
@@ -235,6 +236,7 @@ export class BudgetService {
           // One upload of this engagement at a time, each checked against the budget as the one before it left it:
           // two at once would each plan against the same old budget and leave a mix of both files.
           await tx.$queryRaw`SELECT 1 AS "locked" FROM pg_advisory_xact_lock(hashtext(${`budget-upload:${c.id}`}))`
+          await lockPayrollMapping(tx, c.workspaceId)
           const plan = await this.check(tx, c.id, read)
           refuseProblems(plan.dto)
           if (!changesIn(plan)) throw new NothingChanged()

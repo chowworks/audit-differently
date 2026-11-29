@@ -61,6 +61,7 @@ import {
 } from '@ad/types'
 import { Prisma, type Document } from '@prisma/client'
 import { ChecksService, REMATCH_PENDING } from '../checks/checks.service'
+import { lockPayrollMapping, payrollTicksOf } from '../engagements/payroll-mapping-lock'
 import { AccessLogService, type LogEntry } from '../core/access-log.service'
 import { allow, staffName, tenantWhere, workspaceRole, type Caller } from '../core/caller'
 import { changesOf, howMany, monthName, type Fields } from '../core/changes'
@@ -1667,6 +1668,8 @@ export class WorkspacePayrollService {
     const mode = modeOf(run)
     if (run.files.some((f) => f.status === 'waiting' || f.status === 'reading'))
       throw new BadRequestException('The files are still being read. Save once they are done.')
+    // Where payroll goes as this save plans it: checked again under the lock, so a change meanwhile is never saved over.
+    const ticks = await payrollTicksOf(this.prisma, run.workspaceId)
     const found = await workspaceItems(this.prisma, caller, run.workspaceId, run.period)
     const months = found.months
     const planned = await this.planOf(run, found.items, months)
@@ -1813,6 +1816,11 @@ export class WorkspacePayrollService {
       async (tx) => {
         // One change of a month's set at a time: a second owner's save waits here, then finds the set changed.
         await tx.$queryRaw`SELECT 1 AS "locked" FROM pg_advisory_xact_lock(hashtext(${`payroll-set:${run.workspaceId}:${run.period}`}))`
+        await lockPayrollMapping(tx, run.workspaceId)
+        if ((await payrollTicksOf(tx, run.workspaceId)) !== ticks)
+          throw new ConflictException(
+            'Map Payroll Budget Line Items or a budget changed while you were saving. Save again.'
+          )
         const setNow = await tx.document.findMany({
           where: {
             workspaceId: run.workspaceId,

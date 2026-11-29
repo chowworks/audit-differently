@@ -226,6 +226,8 @@ function setup(
   }))
   let n = 0
   const tx = {
+    // Where payroll goes, read again under the lock: as the service read it (no change meanwhile).
+    budgetLine: { findMany: (...a: unknown[]) => (prisma.budgetLine.findMany as jest.Mock)(...a) },
     $queryRaw: jest.fn(async () => []),
     // Save marks the months it covered as matched.
     monthlyReport: { updateMany: jest.fn() },
