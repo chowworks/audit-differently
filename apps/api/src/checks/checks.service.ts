@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common'
-import type { PrismaClient } from '@prisma/client'
+import type { Prisma, PrismaClient } from '@prisma/client'
 import {
   DEFAULT_HIGHLIGHTS,
   PAYROLL_BUDGET_KINDS,
@@ -229,6 +229,31 @@ export async function payrollNotLinkedOf(
   })
 }
 
+/** A month waiting to be matched again (`payrollRematchOf`), as a query: for Save, and for the months after it. */
+export const REMATCH_PENDING = {
+  payrollMatchedAt: null,
+  OR: [
+    { payrollLeftOff: { isEmpty: false } },
+    { expenses: { some: { payrollKey: { not: null } } } },
+  ],
+} satisfies Prisma.MonthlyReportWhereInput
+
+/**
+ * The first earlier month of the engagement waiting to be matched again: its payroll counts toward this month's totals
+ * to date, so this month waits for it (review of #152).
+ */
+export async function earlierRematchOf(
+  prisma: PrismaClient,
+  report: { engagementId: string; period: string }
+): Promise<string | null> {
+  const m = await prisma.monthlyReport.findFirst({
+    where: { engagementId: report.engagementId, period: { lt: report.period }, ...REMATCH_PENDING },
+    orderBy: { period: 'asc' },
+    select: { period: true },
+  })
+  return m?.period ?? null
+}
+
 /**
  * Whether the month's payroll match is out of date (#146): the match handled its payroll (it wrote lines, or left some
  * off for want of a line) and a mapping change since put the month back to not matched (`BudgetService.applyRollup`).
@@ -367,6 +392,7 @@ async function findingsOf(prisma: PrismaClient, reportId: string): Promise<Findi
       payrollUnclear: await payrollUnclearOf(prisma, report),
       payrollNotLinked: await payrollNotLinkedOf(prisma, report),
       payrollRematch: payrollRematchOf(report),
+      payrollRematchEarlier: await earlierRematchOf(prisma, report),
       earlierExpenses: earlier.map((e) => ({
         id: e.id,
         vendor: e.vendor,

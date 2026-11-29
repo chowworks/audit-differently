@@ -186,8 +186,9 @@ export function PayrollRollupCard({
       const listed = data!.entries
         .filter((x) => x.kind === k && x.engagementId === null && x.budgetLineName)
         .map((x) => lineKey(x.budgetLineName!))
-      const line = e.lines.find((l) => listed.includes(lineKey(l.name)))
-      return line ? [{ kind: k, id: e.id, name: e.name, line: line.name }] : []
+      // Only when exactly one fits: with two, using the every-engagement row would leave it unclear (review of #152).
+      const fits = e.lines.filter((l) => listed.includes(lineKey(l.name)))
+      return fits.length === 1 ? [{ kind: k, id: e.id, name: e.name, line: fits[0]!.name }] : []
     })
   )
   const [using, setUsing] = useState<(typeof hidden)[number] | null>(null)

@@ -9,6 +9,7 @@ import {
   type HighlightField,
   type ReportLine,
 } from '@ad/types'
+import { monthName } from '../core/changes'
 import { dateSpans } from '../payroll/highlights'
 import { amountPattern } from '../payroll/statement-lines'
 
@@ -134,6 +135,8 @@ export interface RuleMonth {
    * Its lines are written again only by matching the month again.
    */
   payrollRematch?: boolean
+  /** An earlier month (yyyy-mm) waiting to be matched again: its payroll counts toward this month's totals to date. */
+  payrollRematchEarlier?: string | null
   /** Expenses from earlier months of the same contract, for duplicate detection. */
   earlierExpenses?: Pick<RuleExpense, 'id' | 'vendor' | 'totalCost' | 'date'>[]
 }
@@ -285,6 +288,11 @@ export function payrollNotLinkedMessage(u: {
 /** What a month's payroll-rematch finding says (owner's wording, 2026-11-29, #146). */
 export const PAYROLL_REMATCH_MESSAGE =
   "Re-match needed: the budget line items for this month's payroll changed after the match. Use Re-match with same files on Month End Close."
+
+/** What a later month's payroll-rematch finding says while an earlier month waits to be matched again (review of #152). */
+export function payrollRematchEarlierMessage(period: string): string {
+  return `Re-match needed first: ${monthName(period)} must be matched again before this month can be closed, since its payroll counts toward this month's totals.`
+}
 
 export function runRules(month: RuleMonth): Finding[] {
   const findings: Finding[] = []
@@ -494,6 +502,12 @@ export function runRules(month: RuleMonth): Finding[] {
       code: 'payroll-rematch',
       severity: 'blocker',
       message: PAYROLL_REMATCH_MESSAGE,
+    })
+  else if (month.payrollRematchEarlier)
+    findings.push({
+      code: 'payroll-rematch',
+      severity: 'blocker',
+      message: payrollRematchEarlierMessage(month.payrollRematchEarlier),
     })
 
   // Budget overrun per budget line, as the contract approved it.

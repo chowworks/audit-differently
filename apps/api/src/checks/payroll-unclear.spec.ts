@@ -1,5 +1,10 @@
 import type { PrismaClient } from '@prisma/client'
-import { payrollNotLinkedOf, payrollRematchOf, payrollUnclearOf } from './checks.service'
+import {
+  earlierRematchOf,
+  payrollNotLinkedOf,
+  payrollRematchOf,
+  payrollUnclearOf,
+} from './checks.service'
 
 // Which kinds of a month's payroll are blocked for an unclear line (#138): told apart by the line's key, and staff pay
 // counted on a matched month of an engagement with staff even when the match wrote no line for it.
@@ -221,5 +226,20 @@ describe('payrollRematchOf', () => {
         expenses: [{ payrollKey: null }],
       })
     ).toBe(false)
+  })
+})
+
+describe('earlierRematchOf', () => {
+  it('names the first earlier month of the engagement waiting to be matched again', async () => {
+    const findFirst = jest.fn().mockResolvedValue({ period: '2026-09' })
+    const prisma = { monthlyReport: { findFirst } } as unknown as PrismaClient
+    expect(await earlierRematchOf(prisma, { engagementId: 'e-1', period: '2026-10' })).toBe(
+      '2026-09'
+    )
+    expect(findFirst.mock.calls[0][0].where).toMatchObject({
+      engagementId: 'e-1',
+      period: { lt: '2026-10' },
+      payrollMatchedAt: null,
+    })
   })
 })

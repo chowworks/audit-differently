@@ -304,6 +304,17 @@ describe('runRules', () => {
     ])
   })
 
+  it('blocks a later month while an earlier one waits to be matched again (review of #152)', () => {
+    expect(runRules(month({ payrollRematchEarlier: '2026-09' }))).toEqual([
+      expect.objectContaining({
+        code: 'payroll-rematch',
+        severity: 'blocker',
+        message:
+          "Re-match needed first: September 2026 must be matched again before this month can be closed, since its payroll counts toward this month's totals.",
+      }),
+    ])
+  })
+
   it('flags a duplicate against this month and earlier months', () => {
     const found = codes(
       month({

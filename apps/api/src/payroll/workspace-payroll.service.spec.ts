@@ -603,8 +603,13 @@ describe('WorkspacePayrollService', () => {
     it('marks the draft months Save covered as matched', async () => {
       const s = await setup()
       await s.service.save(owner, 'run-ws', { links: [] })
+      // This set has no payroll details: a month waiting to be matched again after a mapping change stays waiting.
       expect(s.tx.monthlyReport.updateMany).toHaveBeenCalledWith({
-        where: { id: { in: ['r-a', 'r-b'] }, status: 'draft' },
+        where: {
+          id: { in: ['r-a', 'r-b'] },
+          status: 'draft',
+          NOT: expect.objectContaining({ payrollMatchedAt: null }),
+        },
         data: { payrollMatchedAt: expect.any(Date) },
       })
       // The files this run read are matched now (issue #82), never one that arrived after it started.

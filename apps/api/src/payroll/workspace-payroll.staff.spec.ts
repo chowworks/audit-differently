@@ -293,7 +293,14 @@ function setup(
     },
     payrollMatchFile: { count: jest.fn().mockResolvedValue(0) },
     payrollDroppedDecision: { findMany: jest.fn(async () => dropped) },
-    monthlyReport: { findMany: jest.fn().mockResolvedValue(months), updateMany: jest.fn() },
+    monthlyReport: {
+      // No month here waits to be matched again after a mapping change (#146).
+      findMany: jest.fn(
+        async (args?: { where?: { payrollMatchedAt?: null } }): Promise<unknown[]> =>
+          args?.where && 'payrollMatchedAt' in args.where ? [] : months
+      ),
+      updateMany: jest.fn(),
+    },
     engagement: { findMany: jest.fn().mockResolvedValue([]) },
     expense: {
       groupBy: jest.fn().mockResolvedValue([]),
