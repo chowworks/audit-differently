@@ -130,10 +130,10 @@ export interface RuleMonth {
     workspace: string
   }[]
   /**
-   * The kinds of payroll the match left off this month for want of a budget line that a line holds now (#146), with
-   * that line's name: their lines are written only by matching the month again.
+   * Whether the month's payroll match is out of date: a mapping change since moved payroll the match handled (#146).
+   * Its lines are written again only by matching the month again.
    */
-  payrollRematch?: { label: string; line: string }[]
+  payrollRematch?: boolean
   /** Expenses from earlier months of the same contract, for duplicate detection. */
   earlierExpenses?: Pick<RuleExpense, 'id' | 'vendor' | 'totalCost' | 'date'>[]
 }
@@ -282,13 +282,9 @@ export function payrollNotLinkedMessage(u: {
   )
 }
 
-/** What a month's payroll-rematch finding says (#146): what changed since the match, then what to do. */
-export function payrollRematchMessage(u: { label: string; line: string }): string {
-  return (
-    `Payroll changed since the match: "${u.label}" now goes on "${u.line}", but the match left it off this month. ` +
-    `Match this month again on Month End Close (Re-match with same files).`
-  )
-}
+/** What a month's payroll-rematch finding says (owner's wording, 2026-11-29, #146). */
+export const PAYROLL_REMATCH_MESSAGE =
+  "Re-match needed: the budget line items for this month's payroll changed after the match. Use Re-match with same files on Month End Close."
 
 export function runRules(month: RuleMonth): Finding[] {
   const findings: Finding[] = []
@@ -491,13 +487,13 @@ export function runRules(month: RuleMonth): Finding[] {
       message: payrollNotLinkedMessage(u),
     })
 
-  // Payroll the match left off for want of a line that a line holds now: its lines are written only by matching again,
-  // so the month can't be closed or submitted without them (#146).
-  for (const u of month.payrollRematch ?? [])
+  // A mapping change since the match moved payroll it handled: its lines are written again only by matching again, so
+  // the month can't be closed or submitted meanwhile (#146).
+  if (month.payrollRematch)
     findings.push({
       code: 'payroll-rematch',
       severity: 'blocker',
-      message: payrollRematchMessage(u),
+      message: PAYROLL_REMATCH_MESSAGE,
     })
 
   // Budget overrun per budget line, as the contract approved it.

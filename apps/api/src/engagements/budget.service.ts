@@ -87,6 +87,29 @@ export async function firstParticipantPay(
 }
 
 /**
+ * The months whose payroll match handled this kind: it wrote lines of it (staff pay and taxes, participant taxes, by
+ * their key) or left it off for want of a line (`payrollLeftOff`). A move of the kind to another line, or to none, makes
+ * that match out of date, so those months are matched again (owner's decision, 2026-11-29, #146). Participants' pay is
+ * their payments, counted on whichever line holds it as each month is read: no match to redo. Null for none.
+ */
+export function matchHandled(kind: PayrollBudgetKind): Prisma.MonthlyReportWhereInput | null {
+  const keyed: Prisma.ExpenseWhereInput | null =
+    kind === 'staff-pay'
+      ? {
+          AND: [
+            { payrollKey: { startsWith: 'staff:' } },
+            { NOT: { payrollKey: { endsWith: ':taxes' } } },
+          ],
+        }
+      : kind === 'staff-taxes'
+        ? { payrollKey: { startsWith: 'staff:', endsWith: ':taxes' } }
+        : kind === 'participant-taxes'
+          ? { payrollKey: { startsWith: 'participants:' } }
+          : null
+  return keyed ? { OR: [{ payrollLeftOff: { has: kind } }, { expenses: { some: keyed } }] } : null
+}
+
+/**
  * The first month whose numbers a move of this kind of payroll to `lineId` changes, or null (#147). A draft month's
  * books' payroll row of the kind that still counts on the budget and moves to the line changes that month's spending
  * and every later month's spending to date, so each locked month after it changes too. Participant pay also counts on
@@ -101,7 +124,16 @@ export async function firstChangedMonth(
 ): Promise<string | null> {
   const participant =
     kind === 'participant-pay' ? await firstParticipantPay(db, engagementId) : null
-  if (!lineId) return participant
+  // A month whose match handled the kind is matched again after the move, so its numbers change (#146).
+  const handled = matchHandled(kind)
+  const matched = handled
+    ? await db.monthlyReport.findFirst({
+        where: { engagementId, ...handled },
+        orderBy: { period: 'asc' },
+        select: { period: true },
+      })
+    : null
+  if (!lineId) return [participant, matched?.period].filter((p) => p).sort()[0] ?? null
   const rows = await db.expense.findMany({
     where: {
       engagementId,
@@ -129,15 +161,9 @@ export async function firstChangedMonth(
     const covers = payrollCovers(keyed, new Map())
     counting = rows.filter((r) => countsOnBudget(r, covers.get(r.monthlyReportId)))
   }
-  // A month the match left this kind off for want of a line is matched again once it has one (#146): it changes too.
-  const leftOff = await db.monthlyReport.findFirst({
-    where: { engagementId, payrollLeftOff: { has: kind } },
-    orderBy: { period: 'asc' },
-    select: { period: true },
-  })
   const periods = [
     ...(participant ? [participant] : []),
-    ...(leftOff ? [leftOff.period] : []),
+    ...(matched ? [matched.period] : []),
     ...counting.map((r) => r.monthlyReport.period),
   ].sort()
   return periods[0] ?? null
@@ -435,9 +461,11 @@ export class BudgetService {
     }
     // The first month whose numbers change, worked out before anything is written (#147).
     let from: string | null = null
+    const moved: PayrollBudgetKind[] = []
     for (const kind of PAYROLL_BUDGET_KINDS) {
       const before = lines.find((l) => l.payroll.includes(kind))?.id ?? null
       const after = [...want].find(([, kinds]) => kinds.includes(kind))?.[0] ?? null
+      if (before !== after) moved.push(kind)
       if (before === after || !sendBack) continue
       const first = await firstChangedMonth(tx, c.id, kind, after)
       if (first && (!from || first < from)) from = first
@@ -451,6 +479,19 @@ export class BudgetService {
     for (const l of differs)
       await tx.budgetLine.update({ where: { id: l.id }, data: { payroll: want.get(l.id)! } })
     const backed = sendBack && from ? await this.backToDraft(tx, caller, c, from) : []
+    // The match of each month that handled a kind that moved is out of date: the month shows as not matched, and can't
+    // be closed until it is matched again (owner's decision, 2026-11-29, #146).
+    const handled = moved.flatMap((k) => matchHandled(k) ?? [])
+    if (handled.length)
+      await tx.monthlyReport.updateMany({
+        where: {
+          engagementId: c.id,
+          status: 'draft',
+          payrollMatchedAt: { not: null },
+          OR: handled,
+        },
+        data: { payrollMatchedAt: null },
+      })
     for (const a of arrived) {
       const r = await this.moveBooksPayroll(tx, c.id, a.lineId, [a.kind])
       rows.moved += r.moved

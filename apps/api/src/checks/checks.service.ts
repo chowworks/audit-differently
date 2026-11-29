@@ -230,17 +230,19 @@ export async function payrollNotLinkedOf(
 }
 
 /**
- * The kinds of payroll the match left off this month because no budget line held them when it saved, that a line holds
- * now (#146), with that line. Choosing the line writes nothing by itself: the month is matched again.
+ * Whether the month's payroll match is out of date (#146): the match handled its payroll (it wrote lines, or left some
+ * off for want of a line) and a mapping change since put the month back to not matched (`BudgetService.applyRollup`).
+ * Its lines are written again only by matching the month again.
  */
 export function payrollRematchOf(report: {
+  payrollMatchedAt?: Date | null
   payrollLeftOff?: string[]
-  engagement: { budgetLines: { name: string; payroll?: string[] }[] }
-}): { label: string; line: string }[] {
-  return PAYROLL_BUDGET_KINDS.filter((k) => report.payrollLeftOff?.includes(k)).flatMap((k) => {
-    const line = report.engagement.budgetLines.find((l) => l.payroll?.includes(k))
-    return line ? [{ label: PAYROLL_BUDGET_KIND_LABELS[k], line: line.name }] : []
-  })
+  expenses: { payrollKey: string | null }[]
+}): boolean {
+  return (
+    !report.payrollMatchedAt &&
+    ((report.payrollLeftOff?.length ?? 0) > 0 || report.expenses.some((e) => e.payrollKey))
+  )
 }
 
 async function findingsOf(prisma: PrismaClient, reportId: string): Promise<Finding[]> {

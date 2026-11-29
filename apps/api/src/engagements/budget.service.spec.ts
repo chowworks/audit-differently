@@ -58,6 +58,7 @@ const month = (id: string, period: string, status: string, extra: object = {}) =
   ...extra,
 })
 const drafts = () => [month('r-1', '2026-08', 'draft'), month('r-2', '2026-09', 'draft')]
+const leftOffOf = (m: object) => (m as { payrollLeftOff?: string[] }).payrollLeftOff ?? []
 const approved = { authorizedByName: 'Dana Director', authorizedAt: new Date('2026-10-05') }
 /** A submitted August, a closed September and a draft October. */
 const mixed = () => [
@@ -196,17 +197,29 @@ function service(
             .map((m) => ({ id: m.id }))
       ),
       findFirst: jest.fn(
-        async (args: { where: { id?: string; payrollLeftOff?: { has: string } } }) => {
-          // The first month the match left a kind off (`firstChangedMonth`, #146).
-          const left = args.where.payrollLeftOff
-          const m = left
+        async (args: { where: { id?: string; OR?: { payrollLeftOff?: { has: string } }[] } }) => {
+          // The first month whose match handled a kind (`matchHandled`, #146): here, by what it left off.
+          const kind = args.where.OR?.[0]?.payrollLeftOff?.has
+          const m = args.where.OR
             ? [...months]
                 .sort((a, b) => a.period.localeCompare(b.period))
-                .find((x) =>
-                  ((x as { payrollLeftOff?: string[] }).payrollLeftOff ?? []).includes(left.has)
-                )
+                .find((x) => leftOffOf(x).includes(kind!))
             : months.find((x) => x.id === args.where.id)
           return m ? { ...m } : null
+        }
+      ),
+      // A mapping move puts the draft months whose match handled the kind back to not matched (#146).
+      updateMany: jest.fn(
+        async (args: {
+          where: { status: string; OR: { OR: { payrollLeftOff?: { has: string } }[] }[] }
+          data: object
+        }) => {
+          const kinds = args.where.OR.map((o) => o.OR[0]?.payrollLeftOff?.has)
+          const hit = months.filter(
+            (m) => m.status === args.where.status && leftOffOf(m).some((k) => kinds.includes(k))
+          )
+          for (const m of hit) Object.assign(m, args.data)
+          return { count: hit.length }
         }
       ),
       update: jest.fn(async (args: { where: { id: string }; data: object }) =>
@@ -518,7 +531,7 @@ describe('BudgetService', () => {
     expect(months[0]!.status).toBe('submitted')
   })
 
-  it("on the rollup's own save, a month the match left staff pay off goes back to draft once a line holds it (#146)", async () => {
+  it("on the rollup's own save, a month the match left staff pay off goes back to draft and to not matched once a line holds it (#146)", async () => {
     const lines = [line('b-3', 'Salaries', 'staff-salaries', 0, null)]
     // September was matched while no line held staff pay, then submitted with the Not linked warning; October is later.
     const months = [
@@ -526,6 +539,7 @@ describe('BudgetService', () => {
       month('r-2', '2026-09', 'submitted', {
         ...approved,
         submittedAt: new Date('2026-10-10'),
+        payrollMatchedAt: new Date('2026-10-01'),
         payrollLeftOff: ['staff-pay'],
       }),
       month('r-3', '2026-10', 'closed', { ...approved }),
@@ -539,6 +553,8 @@ describe('BudgetService', () => {
     )
     expect(r.backed.map((m) => m.period)).toEqual(['2026-09', '2026-10'])
     expect(months.map((m) => m.status)).toEqual(['submitted', 'draft', 'draft'])
+    // September's match is out of date: it shows as not matched until it is matched again.
+    expect((months[1] as { payrollMatchedAt?: Date | null }).payrollMatchedAt).toBeNull()
   })
 
   it("on the rollup's own save, a staff pay move reopens the locked months after a draft row it moves (#147)", async () => {

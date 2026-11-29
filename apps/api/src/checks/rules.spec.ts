@@ -293,16 +293,13 @@ describe('runRules', () => {
     ])
   })
 
-  it('blocks a month whose payroll the match left off once a line holds it (#146)', () => {
-    const found = runRules(
-      month({ payrollRematch: [{ label: 'Staff pay', line: 'Staff Salaries' }] })
-    )
-    expect(found).toEqual([
+  it('blocks a month whose payroll match is out of date (#146)', () => {
+    expect(runRules(month({ payrollRematch: true }))).toEqual([
       expect.objectContaining({
         code: 'payroll-rematch',
         severity: 'blocker',
         message:
-          'Payroll changed since the match: "Staff pay" now goes on "Staff Salaries", but the match left it off this month. Match this month again on Month End Close (Re-match with same files).',
+          "Re-match needed: the budget line items for this month's payroll changed after the match. Use Re-match with same files on Month End Close.",
       }),
     ])
   })

@@ -586,17 +586,17 @@
         id="payroll-after-match"
         data-status="review"
         data-short="Payroll stays right when its budget line changes"
-        data-summary="A month the payroll match left pay off for want of a budget line item asks to be matched again once that pay has one, and pay set to Not linked stays off the budget."
+        data-summary="A change to Map Payroll Budget Line Items that moves pay the payroll match already handled puts that month back to not matched until it is matched again, and pay set to Not linked stays off the budget."
       >
         <div class="meta">
           <span class="chip review">IN REVIEW</span><time datetime="2026-11-29">Nov 29, 2026</time>
         </div>
         <h2>Payroll stays right when its budget line changes</h2>
         <p>
-          When the payroll match runs while a kind of pay has no budget line item, it leaves that
-          pay off the month. Once you give it a line on Map Payroll Budget Line Items, the month now
-          asks to be matched again before it can be closed or submitted, so that pay is never left
-          out.
+          When you change which budget line item holds a kind of pay, any month whose payroll match
+          already handled that pay now goes back to not matched on Month End Close. That covers pay
+          the match wrote onto the old line, and pay it left off because no line held it. The month
+          can't be closed or submitted until it is matched again.
         </p>
         <div class="know">
           <strong>Good to know</strong>
@@ -615,8 +615,8 @@
               that line.
             </li>
             <li>
-              Only months matched from now on are checked: earlier matches did not record what they
-              left off.
+              Pay a match left off is recorded from now on: months matched earlier are caught only
+              for the lines their match wrote.
             </li>
           </ul>
         </div>
