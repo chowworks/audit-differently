@@ -306,7 +306,14 @@ export function WorkspacePage() {
               <div className="mb-3">
                 <FilterBar
                   fields={choices}
-                  tokens={tokens}
+                  // The filters that still apply, each named as the list names its value now (a rename shows).
+                  tokens={live.map((t) => ({
+                    ...t,
+                    label:
+                      choices
+                        .find((c) => c.field === t.field)
+                        ?.options.find((o) => o.value === t.value)?.label ?? t.label,
+                  }))}
                   onTokens={setTokens}
                   text={filter}
                   onText={setFilter}

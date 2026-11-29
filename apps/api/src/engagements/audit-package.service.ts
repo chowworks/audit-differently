@@ -11,7 +11,9 @@ import {
   REPORT_LINE_LABELS,
   customValueText,
   personalRolesFor,
+  type CustomField,
   type DocumentPurpose,
+  type EngagementKind,
   type ReportLine,
   type Role,
   type BooksSplitDto,
@@ -573,7 +575,12 @@ export class AuditPackageService {
       )
       // The workspace's own facts on it (#95), each with its field, so the copy reads without the workspace.
       const values = customValuesOf(c)
-      const custom = customFieldsOf(c.workspace).filter((f) => customValueText(f, values[f.key]))
+      // An unticked checkbox of this kind is an answer, "No", as the page shows it.
+      const unticked = (f: CustomField) =>
+        f.type === 'checkbox' && f.kinds.includes(c.kind as EngagementKind)
+      const text = (f: CustomField) =>
+        customValueText(f, values[f.key]) || (unticked(f) ? 'No' : '')
+      const custom = customFieldsOf(c.workspace).filter((f) => text(f))
       if (custom.length)
         files[`${root}/Custom workspace fields.csv`] = strToU8(
           csv([
@@ -582,7 +589,7 @@ export class AuditPackageService {
               f.label,
               CUSTOM_FIELD_TYPE_LABELS[f.type],
               f.kinds.map((k) => ENGAGEMENT_KIND_LABELS[k]).join(', '),
-              customValueText(f, values[f.key]),
+              text(f),
             ]),
           ])
         )

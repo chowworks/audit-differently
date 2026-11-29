@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { CustomField } from '@ad/types'
-import { customValueProblem, missingFieldNames } from './CustomFields'
+import { customValueProblem, missingFieldNames, sendableValues } from './CustomFields'
 
 const base = { kinds: ['grant' as const], required: false, options: [] }
 const note: CustomField = { ...base, key: 't', label: 'Note', type: 'text' }
@@ -20,5 +20,16 @@ describe('customValueProblem', () => {
       'Note',
     ])
     expect(missingFieldNames([note, seats], 'grant', {})).toEqual(['Seats'])
+  })
+})
+
+describe('sendableValues', () => {
+  it('drops a refused value of a field this kind does not show, and keeps the rest', () => {
+    const grantNote: CustomField = { ...note, kinds: ['grant'] }
+    const long = 'x'.repeat(501)
+    expect(sendableValues([grantNote, seats], 'contract', { t: long })).toEqual({})
+    expect(sendableValues([grantNote, seats], 'contract', { t: 'kept' })).toEqual({ t: 'kept' })
+    // Shown: kept, so the field shows its problem rather than losing it.
+    expect(sendableValues([grantNote, seats], 'grant', { t: long })).toEqual({ t: long })
   })
 })

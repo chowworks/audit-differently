@@ -12,7 +12,7 @@ import {
 import { useApi } from '@/hooks/useApi'
 import { Button, ErrorNote, Field, Modal, MoneyInput, inputClass } from '@/components/ui'
 import { TagPicker } from '@/components/Tags'
-import { CustomFieldInputs, missingFieldNames } from '@/components/CustomFields'
+import { CustomFieldInputs, missingFieldNames, sendableValues } from '@/components/CustomFields'
 
 const day = (iso: string | null) => (iso ? iso.slice(0, 10) : '')
 
@@ -101,6 +101,7 @@ export function EditEngagementModal({
     try {
       const saved = await api.patch<EngagementDetail>(`/engagements/${c.id}`, {
         ...form,
+        customValues: sendableValues(c.customFields, form.kind!, form.customValues ?? {}),
         requestedAmount: form.requestedAmount || null,
         awardAmount: form.awardAmount || null,
         reportDueDay: Number(form.reportDueDay),

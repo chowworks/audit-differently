@@ -570,6 +570,7 @@ describe('AuditPackageService: the full copy taken before a deletion', () => {
     const e = engagement()
     return {
       ...e,
+      kind: 'grant',
       // The workspace's own facts on it (#95): one filled in, one left empty.
       workspace: {
         ...e.workspace,
@@ -589,6 +590,23 @@ describe('AuditPackageService: the full copy taken before a deletion', () => {
             kinds: ['grant', 'contract'],
             required: false,
             options: [{ key: 'marion-0001', label: 'Marion' }],
+          },
+          // Unticked on a grant: an answer, "No". One for contracts only doesn't apply here.
+          {
+            key: 'insured-e5f6',
+            label: 'Insured',
+            type: 'checkbox',
+            kinds: ['grant'],
+            required: false,
+            options: [],
+          },
+          {
+            key: 'bonded-a7b8',
+            label: 'Bonded',
+            type: 'checkbox',
+            kinds: ['contract'],
+            required: false,
+            options: [],
           },
         ],
       },
@@ -669,6 +687,7 @@ describe('AuditPackageService: the full copy taken before a deletion', () => {
     expect(strFromU8(entries[`${root}/Custom workspace fields.csv`]!).split('\r\n')).toEqual([
       '"Field","Type","Applies to","Value"',
       '"Program officer","Text","Grant","Dana Reyes"',
+      '"Insured","Checkbox","Grant","No"',
     ])
     expect(strFromU8(entries[`${root}/Months.csv`]!)).toContain('Approved by phone')
     expect(strFromU8(entries[`${root}/Index.csv`]!)).toContain('Unfiled records')

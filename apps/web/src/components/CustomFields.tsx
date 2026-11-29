@@ -126,6 +126,20 @@ export function customValueProblem(f: CustomField, v: CustomValue | undefined): 
   return null
 }
 
+/**
+ * The values to send: a value of a field `kind` doesn't show (kept for when the kind changes back) is dropped when the
+ * server would refuse it, since nobody can see it here to fix it.
+ */
+export function sendableValues(fields: CustomField[], kind: EngagementKind, v: CustomValues) {
+  const shown = new Set(customFieldsFor(fields, kind).map((f) => f.key))
+  return Object.fromEntries(
+    Object.entries(v).filter(([key, value]) => {
+      const f = fields.find((x) => x.key === key)
+      return !f || shown.has(key) || !customValueProblem(f, value)
+    })
+  ) as CustomValues
+}
+
 /** The fields of `kind` still to fix before going on, by name: a required one left empty, or a value refused. */
 export const missingFieldNames = (fields: CustomField[], kind: EngagementKind, v: CustomValues) =>
   customFieldsFor(fields, kind)

@@ -156,16 +156,29 @@ export function CustomFieldsCard({
     ? {
         label: !d.label.trim()
           ? 'Give the field a name'
-          : taken
-            ? 'This workspace already has a field of that name'
-            : d.label.trim().toLowerCase() === 'award type'
-              ? 'The engagements search uses this name already; choose another'
-              : null,
+          : d.label.trim().length > 60
+            ? 'Keep the name under 60 characters'
+            : taken
+              ? 'This workspace already has a field of that name'
+              : d.label.trim().toLowerCase() === 'award type'
+                ? 'The engagements search uses this name already; choose another'
+                : null,
         kinds: d.kinds.length === 0 ? 'Choose at least one award type' : null,
-        options:
-          (d.type === 'list' || d.type === 'multi') && d.options.length === 0
+        // As the server checks them: a name each, under 60 characters, each once, up to 50.
+        options: !(d.type === 'list' || d.type === 'multi')
+          ? null
+          : d.options.length === 0
             ? 'Add at least one value'
-            : null,
+            : d.options.length > 50
+              ? 'Up to 50 values'
+              : d.options.some((o) => !o.label.trim())
+                ? 'Give each value a name'
+                : d.options.some((o) => o.label.trim().length > 60)
+                  ? 'Keep each value under 60 characters'
+                  : new Set(d.options.map((o) => o.label.trim().toLowerCase())).size <
+                      d.options.length
+                    ? 'Each value once: two have the same name'
+                    : null,
       }
     : null
   const blocked = !!problems && Object.values(problems).some(Boolean)

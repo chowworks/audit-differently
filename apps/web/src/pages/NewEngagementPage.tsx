@@ -28,7 +28,7 @@ import {
 } from '@/components/ui'
 import { HandCard } from '@/components/HandCard'
 import { TagPicker } from '@/components/Tags'
-import { CustomFieldInputs, missingFieldNames } from '@/components/CustomFields'
+import { CustomFieldInputs, missingFieldNames, sendableValues } from '@/components/CustomFields'
 
 const KIND_BLURB: Record<EngagementKind, string> = {
   grant: 'Money awarded to run a program. Reports by budget line, proof per expense.',
@@ -182,6 +182,8 @@ export function NewEngagementPage() {
     if (!kind) problems.push('a kind')
     if (!form.name.trim()) problems.push('a name')
     if (!form.workspaceId) problems.push('a workspace')
+    // Its custom fields are asked for on this step: wait for them rather than skip a required one.
+    else if (!workspace) problems.push('the workspace to finish loading')
     // The workspace's required custom fields of this kind are asked for here (#95).
     if (kind && workspace)
       for (const name of missingFieldNames(
@@ -205,7 +207,17 @@ export function NewEngagementPage() {
     setBusy(true)
     setError(null)
     try {
-      const c = await api.post<EngagementDetail>('/engagements', engagementBody(form, kind, tracks))
+      const sent = kind
+        ? {
+            ...form,
+            customValues: sendableValues(
+              workspace?.customFields ?? [],
+              kind,
+              form.customValues ?? {}
+            ),
+          }
+        : form
+      const c = await api.post<EngagementDetail>('/engagements', engagementBody(sent, kind, tracks))
       // A file chosen for a record the person then stopped tracking stays behind.
       const kept = (Object.entries(files) as [DocumentKind, File][]).filter(([k]) =>
         tracks.includes(k as EngagementTrack)
