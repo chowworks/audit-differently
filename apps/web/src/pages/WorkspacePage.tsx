@@ -166,7 +166,11 @@ export function WorkspacePage() {
         `${c.name} ${c.number ?? ''} ${c.funder ?? ''} ${ENGAGEMENT_KIND_LABELS[c.kind]} ${applies(
           c
         )
-          .map((f) => customValueText(f, c.customValues[f.key]))
+          // As stored and as the column shows it ("2026-10-14" and "Oct 14", a checkbox's "No").
+          .map(
+            (f) =>
+              `${customValueText(f, c.customValues[f.key])} ${fieldText(f, c.customValues[f.key])}`
+          )
           .join(' ')}`
           .toLowerCase()
           .includes(q)) &&

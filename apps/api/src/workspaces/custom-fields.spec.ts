@@ -124,6 +124,8 @@ describe('cleanCustomValues', () => {
     // A day that does not exist, which Date.parse would roll into March.
     expect(() => cleanCustomValues({ d: '2026-02-30' }, typed, 'grant')).toThrow(/YYYY-MM-DD/)
     expect(() => cleanCustomValues({ n: 'twelve' }, typed, 'grant')).toThrow(/number/)
+    // Spaces alone are no value, not a zero: a required number stays unfilled.
+    expect(cleanCustomValues({ n: '  ' }, typed, 'grant')).toEqual({})
   })
 
   it("keeps a pick-several field's values once each, in the list's order", () => {
@@ -155,6 +157,7 @@ describe('customValueText', () => {
     const n: CustomField = { ...officer, type: 'number', required: false }
     expect(customValueText(n, 1.23456)).toBe('1.23456')
     expect(customValueText(n, 12000)).toBe('12,000')
+    expect(customValueText(n, 1e-21)).toBe('0.000000000000000000001')
   })
 })
 

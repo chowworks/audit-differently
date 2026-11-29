@@ -1,5 +1,10 @@
 import { Prisma } from '@prisma/client'
-import { BadRequestException, ForbiddenException, NotFoundException } from '@nestjs/common'
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  NotFoundException,
+} from '@nestjs/common'
 import {
   DEFAULT_ELIGIBILITY_ITEMS,
   DEFAULT_TAG_TYPES,
@@ -403,6 +408,28 @@ describe('EngagementsService', () => {
     // The engagement holds no checklist of its own, so the modal shows (and sends back) the defaults.
     eligibilityItems: DEFAULT_ELIGIBILITY_ITEMS.map((i) => ({ ...i })),
     waivers: {},
+  })
+
+  it('refuses a Save whose custom fields an owner changed while it waited for them (#95)', async () => {
+    const { service: s, prisma, log } = service()
+    // Read without custom fields; under the lock, the workspace has one.
+    prisma.workspace.findFirst.mockResolvedValue({
+      customFields: [
+        {
+          key: 'officer-a1b2',
+          label: 'Program officer',
+          type: 'text',
+          kinds: ['grant'],
+          required: false,
+          options: [],
+        },
+      ],
+    } as never)
+    await expect(
+      s.update(member('owner'), 'e-1', { kind: 'contract', customValues: {} })
+    ).rejects.toThrow(ConflictException)
+    expect(prisma.engagement.update).not.toHaveBeenCalled()
+    expect(log.entries).toEqual([])
   })
 
   it('writes nothing and logs nothing for a Save that changes nothing', async () => {

@@ -257,6 +257,8 @@ function valueOf(f: CustomField, raw: unknown): CustomValue | null | { problem: 
       return t || null
     }
     case 'number': {
+      // Spaces alone are no number: Number('') would read them as 0.
+      if (typeof raw === 'string' && raw.trim() === '') return null
       const n = typeof raw === 'number' ? raw : typeof raw === 'string' ? Number(raw.trim()) : NaN
       if (!Number.isFinite(n) || Math.abs(n) >= 1e12)
         return { problem: `${f.label} must be a number` }

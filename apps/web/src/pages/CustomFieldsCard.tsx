@@ -28,7 +28,7 @@ const blank = (): Draft => ({
 })
 
 const UNCOUNTED =
-  "The engagements are still loading, so we can't say yet what this removes. Try again in a moment."
+  "The engagements haven't loaded, so we can't say yet what a removal clears. Wait a moment, or reload the page."
 
 /**
  * Custom Fields (GitHub issue #95): the workspace's own fields for its engagements, each with a name, a type, the kinds
@@ -233,6 +233,8 @@ export function CustomFieldsCard({
                         size="sm"
                         kind="ghost"
                         className="text-danger"
+                        disabled={engagements === null}
+                        title={engagements === null ? UNCOUNTED : undefined}
                         onClick={() => {
                           setError(null)
                           setConfirming({

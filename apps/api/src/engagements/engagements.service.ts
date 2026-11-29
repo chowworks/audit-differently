@@ -563,6 +563,8 @@ export class EngagementsService {
           // removed) is never undone by this one's earlier reading.
           const now =
             data.customValues !== undefined ? await lockedCustomFields(tx, c.workspaceId) : null
+          // The fields changed while this waited: the values and the line would read two different lists.
+          if (now && !sameFields(now, customFieldsOf(c.workspace))) throw staleFields()
           // Read again inside the transaction, so the line describes the row this update changed.
           const before = await tx.engagement.findFirst({ where: { id, ...tenantWhere(caller) } })
           if (!before) throw new NotFoundException()
