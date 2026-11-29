@@ -226,6 +226,8 @@ function setup(
   }))
   let n = 0
   const tx = {
+    // Where payroll goes, read again under the lock: as the service read it (no change meanwhile).
+    budgetLine: { findMany: (...a: unknown[]) => (prisma.budgetLine.findMany as jest.Mock)(...a) },
     $queryRaw: jest.fn(async () => []),
     // Save marks the months it covered as matched.
     monthlyReport: { updateMany: jest.fn() },
@@ -293,7 +295,14 @@ function setup(
     },
     payrollMatchFile: { count: jest.fn().mockResolvedValue(0) },
     payrollDroppedDecision: { findMany: jest.fn(async () => dropped) },
-    monthlyReport: { findMany: jest.fn().mockResolvedValue(months), updateMany: jest.fn() },
+    monthlyReport: {
+      // No month here waits to be matched again after a mapping change (#146).
+      findMany: jest.fn(
+        async (args?: { where?: { payrollRematchNeeded?: boolean } }): Promise<unknown[]> =>
+          args?.where && 'payrollRematchNeeded' in args.where ? [] : months
+      ),
+      updateMany: jest.fn(),
+    },
     engagement: { findMany: jest.fn().mockResolvedValue([]) },
     expense: {
       groupBy: jest.fn().mockResolvedValue([]),

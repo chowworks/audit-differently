@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common'
-import type { PrismaClient } from '@prisma/client'
+import type { Prisma, PrismaClient } from '@prisma/client'
 import {
   DEFAULT_HIGHLIGHTS,
   PAYROLL_BUDGET_KINDS,
@@ -15,7 +15,6 @@ import { PrismaService } from '../prisma/prisma.service'
 import {
   countedTwice,
   countsOnBudget,
-  holdsPayroll,
   participantPaySpend,
   PAYROLL_KIND_OF_COVER,
   payrollCovers,
@@ -183,8 +182,8 @@ export async function payrollUnclearOf(
  * Line Items says Not linked to a Budget Line Item, though it has a line the workspace lists for that pay (#144): a warning, never a blocker, since some
  * funders don't budget that pay. Only pay that truly counts nowhere: participants' payments (amount known), and pay a
  * matched month made that the match wrote no line for (staff pay and taxes when the engagement has staff, participant
- * taxes when it paid participants). A month with a books' row of the kind, or a line the match wrote earlier, is left
- * alone: that row counts on its own line (review of #149).
+ * taxes when it paid participants). A month with a books' row of a staff kind or participant taxes, or a line the match
+ * wrote earlier, is left alone: that row counts on its own line (review of #149).
  */
 export async function payrollNotLinkedOf(
   prisma: PrismaClient,
@@ -196,7 +195,8 @@ export async function payrollNotLinkedOf(
   const written = (k: PayrollBudgetKind) =>
     report.expenses.some((e) => keyKind(e.payrollKey) === k || e.payrollKind === k)
   const paid = report.wexPayments.length > 0
-  const kinds: PayrollBudgetKind[] = paid && !written('participant-pay') ? ['participant-pay'] : []
+  // Participants' payments cover their pay whatever line holds it, so a books' row of it is hidden then, never counted (#146).
+  const kinds: PayrollBudgetKind[] = paid ? ['participant-pay'] : []
   if (report.payrollMatchedAt) {
     if (paid && !written('participant-taxes')) kinds.push('participant-taxes')
     const staff = (['staff-pay', 'staff-taxes'] as const).filter((k) => !written(k))
@@ -227,6 +227,36 @@ export async function payrollNotLinkedOf(
         ]
       : []
   })
+}
+
+/** A month waiting to be matched again (`payrollRematchOf`), as a query: for Save, and for the months after it. */
+export const REMATCH_PENDING = {
+  payrollRematchNeeded: true,
+} satisfies Prisma.MonthlyReportWhereInput
+
+/**
+ * The first earlier month of the engagement waiting to be matched again: its payroll counts toward this month's totals
+ * to date, so this month waits for it (review of #152).
+ */
+export async function earlierRematchOf(
+  prisma: PrismaClient,
+  report: { engagementId: string; period: string }
+): Promise<string | null> {
+  const m = await prisma.monthlyReport.findFirst({
+    where: { engagementId: report.engagementId, period: { lt: report.period }, ...REMATCH_PENDING },
+    orderBy: { period: 'asc' },
+    select: { period: true },
+  })
+  return m?.period ?? null
+}
+
+/**
+ * Whether the month's payroll match is out of date (#146): a mapping change moved a kind of payroll the match handled
+ * (`BudgetService.applyRollup` sets `payrollRematchNeeded`), and only matching the month again with payroll details
+ * clears it. Kept on the month, never worked out from its lines (review of #152).
+ */
+export function payrollRematchOf(report: { payrollRematchNeeded?: boolean }): boolean {
+  return report.payrollRematchNeeded === true
 }
 
 async function findingsOf(prisma: PrismaClient, reportId: string): Promise<Finding[]> {
@@ -279,8 +309,7 @@ async function findingsOf(prisma: PrismaClient, reportId: string): Promise<Findi
       new Map([
         ...wexByMonth.map((g) => [g.monthlyReportId, g._count._all] as const),
         [report.id, report.wexPayments.length] as const,
-      ]),
-      () => holdsPayroll(report.engagement.budgetLines, 'participant-pay')
+      ])
     )
     const counted = earlier.filter((e) => countsOnBudget(e, covers.get(e.monthlyReportId)))
     const wexBefore = wexByMonth.reduce((t, g) => t + Number(g._sum.grossAmount ?? 0), 0)
@@ -351,6 +380,8 @@ async function findingsOf(prisma: PrismaClient, reportId: string): Promise<Findi
       highlights: await highlightsNow(prisma),
       payrollUnclear: await payrollUnclearOf(prisma, report),
       payrollNotLinked: await payrollNotLinkedOf(prisma, report),
+      payrollRematch: payrollRematchOf(report),
+      payrollRematchEarlier: await earlierRematchOf(prisma, report),
       earlierExpenses: earlier.map((e) => ({
         id: e.id,
         vendor: e.vendor,

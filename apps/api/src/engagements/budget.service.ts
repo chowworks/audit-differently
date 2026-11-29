@@ -21,6 +21,7 @@ import { changesOf, type Fields } from '../core/changes'
 import { PrismaService } from '../prisma/prisma.service'
 import { backToDraft, BECAUSE } from '../reports/back-to-draft'
 import { countsOnBudget, payrollCovers } from '../reports/report-lines'
+import { lockPayrollMapping } from './payroll-mapping-lock'
 import { DOCUMENT_STORAGE, type DocumentStorage } from '../storage/document-storage.interface'
 import { budgetFile, readBudgetFile } from './budget-file'
 import { EngagementsService } from './engagements.service'
@@ -87,6 +88,29 @@ export async function firstParticipantPay(
 }
 
 /**
+ * The months whose payroll match handled this kind: it wrote lines of it (staff pay and taxes, participant taxes, by
+ * their key) or left it off for want of a line (`payrollLeftOff`). A move of the kind to another line, or to none, makes
+ * that match out of date, so those months are matched again (owner's decision, 2026-11-29, #146). Participants' pay is
+ * their payments, counted on whichever line holds it as each month is read: no match to redo. Null for none.
+ */
+export function matchHandled(kind: PayrollBudgetKind): Prisma.MonthlyReportWhereInput | null {
+  const keyed: Prisma.ExpenseWhereInput | null =
+    kind === 'staff-pay'
+      ? {
+          AND: [
+            { payrollKey: { startsWith: 'staff:' } },
+            { NOT: { payrollKey: { endsWith: ':taxes' } } },
+          ],
+        }
+      : kind === 'staff-taxes'
+        ? { payrollKey: { startsWith: 'staff:', endsWith: ':taxes' } }
+        : kind === 'participant-taxes'
+          ? { payrollKey: { startsWith: 'participants:' } }
+          : null
+  return keyed ? { OR: [{ payrollLeftOff: { has: kind } }, { expenses: { some: keyed } }] } : null
+}
+
+/**
  * The first month whose numbers a move of this kind of payroll to `lineId` changes, or null (#147). A draft month's
  * books' payroll row of the kind that still counts on the budget and moves to the line changes that month's spending
  * and every later month's spending to date, so each locked month after it changes too. Participant pay also counts on
@@ -101,7 +125,16 @@ export async function firstChangedMonth(
 ): Promise<string | null> {
   const participant =
     kind === 'participant-pay' ? await firstParticipantPay(db, engagementId) : null
-  if (!lineId) return participant
+  // A month whose match handled the kind is matched again after the move, so its numbers change (#146).
+  const handled = matchHandled(kind)
+  const matched = handled
+    ? await db.monthlyReport.findFirst({
+        where: { engagementId, ...handled },
+        orderBy: { period: 'asc' },
+        select: { period: true },
+      })
+    : null
+  if (!lineId) return [participant, matched?.period].filter((p) => p).sort()[0] ?? null
   const rows = await db.expense.findMany({
     where: {
       engagementId,
@@ -126,11 +159,12 @@ export async function firstChangedMonth(
       },
       select: { monthlyReportId: true, payrollKey: true },
     })
-    const covers = payrollCovers(keyed, new Map(), () => false)
+    const covers = payrollCovers(keyed, new Map())
     counting = rows.filter((r) => countsOnBudget(r, covers.get(r.monthlyReportId)))
   }
   const periods = [
     ...(participant ? [participant] : []),
+    ...(matched ? [matched.period] : []),
     ...counting.map((r) => r.monthlyReport.period),
   ].sort()
   return periods[0] ?? null
@@ -202,6 +236,7 @@ export class BudgetService {
           // One upload of this engagement at a time, each checked against the budget as the one before it left it:
           // two at once would each plan against the same old budget and leave a mix of both files.
           await tx.$queryRaw`SELECT 1 AS "locked" FROM pg_advisory_xact_lock(hashtext(${`budget-upload:${c.id}`}))`
+          await lockPayrollMapping(tx, c.workspaceId)
           const plan = await this.check(tx, c.id, read)
           refuseProblems(plan.dto)
           if (!changesIn(plan)) throw new NothingChanged()
@@ -428,9 +463,11 @@ export class BudgetService {
     }
     // The first month whose numbers change, worked out before anything is written (#147).
     let from: string | null = null
+    const moved: PayrollBudgetKind[] = []
     for (const kind of PAYROLL_BUDGET_KINDS) {
       const before = lines.find((l) => l.payroll.includes(kind))?.id ?? null
       const after = [...want].find(([, kinds]) => kinds.includes(kind))?.[0] ?? null
+      if (before !== after) moved.push(kind)
       if (before === after || !sendBack) continue
       const first = await firstChangedMonth(tx, c.id, kind, after)
       if (first && (!from || first < from)) from = first
@@ -444,6 +481,19 @@ export class BudgetService {
     for (const l of differs)
       await tx.budgetLine.update({ where: { id: l.id }, data: { payroll: want.get(l.id)! } })
     const backed = sendBack && from ? await this.backToDraft(tx, caller, c, from) : []
+    // The match of each month that handled a kind that moved is out of date: the month shows as not matched, and can't
+    // be closed until it is matched again (owner's decision, 2026-11-29, #146). A locked month the match handled was
+    // reopened just above, so it is a draft here too (review of #152).
+    const handled = moved.flatMap((k) => matchHandled(k) ?? [])
+    if (handled.length)
+      await tx.monthlyReport.updateMany({
+        where: {
+          engagementId: c.id,
+          status: 'draft',
+          OR: handled,
+        },
+        data: { payrollMatchedAt: null, payrollRematchNeeded: true },
+      })
     for (const a of arrived) {
       const r = await this.moveBooksPayroll(tx, c.id, a.lineId, [a.kind])
       rows.moved += r.moved

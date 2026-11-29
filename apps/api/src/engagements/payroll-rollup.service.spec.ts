@@ -66,7 +66,9 @@ function service(
     engagement: { findMany: jest.fn(async () => months) },
     monthlyReport: {
       // The first month with participant payments.
-      findFirst: jest.fn(async ({ where }: { where: { engagementId: string } }) => {
+      findFirst: jest.fn(async ({ where }: { where: { engagementId: string; OR?: unknown } }) => {
+        // No month here had payroll the match left off (#146).
+        if (where.OR) return null
         const m = months
           .find((e) => e.id === where.engagementId)
           ?.monthlyReports.find((r) => r._count.wexPayments > 0)

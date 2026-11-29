@@ -24,6 +24,7 @@ import {
 import { AccessLogService } from '../core/access-log.service'
 import { allow, workspaceRole, type Caller } from '../core/caller'
 import { PrismaService } from '../prisma/prisma.service'
+import { lockPayrollMapping } from './payroll-mapping-lock'
 import { BudgetService, firstChangedMonth } from './budget.service'
 
 const NOWHERE = 'Not linked to a Budget Line Item'
@@ -304,6 +305,7 @@ export class PayrollRollupService {
           // One save of a category at a time per workspace: two at once would each delete nothing and insert their own
           // names, keeping both (review, 2026-11-28).
           await tx.$queryRaw`SELECT 1 AS "locked" FROM pg_advisory_xact_lock(hashtext(${`payroll-rollup:${workspaceId}:${k}`}))`
+          await lockPayrollMapping(tx, workspaceId)
           await tx.lineAlias.deleteMany({ where: { workspaceId, list: 'payroll', name: k } })
           const row = (engagementId: string | null, budgetLineName: string | null) => ({
             workspaceId,

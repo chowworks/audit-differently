@@ -113,6 +113,8 @@ async function setup(opts: { statusB?: string; links?: Record<string, Link[]> } 
   /** Links saved to a document since the page read it (another tab), as the transaction sees them. */
   const linksNow: { mark: unknown; marks: unknown }[] = []
   const tx = {
+    // Where payroll goes, read again under the lock: as the service read it (no change meanwhile).
+    budgetLine: { findMany: (...a: unknown[]) => (prisma.budgetLine.findMany as jest.Mock)(...a) },
     // The pay line locked FOR UPDATE: the row as it stands.
     $queryRaw: jest.fn(async (_sql: unknown, id: string) => {
       const l = payLines.find((x) => x.id === id)
@@ -600,11 +602,27 @@ describe('WorkspacePayrollService', () => {
       ])
     })
 
+    it('refuses a save when where payroll goes changed while it was planned (review of #152)', async () => {
+      const s = await setup()
+      ;(s.tx as unknown as { budgetLine: unknown }).budgetLine = {
+        findMany: jest.fn().mockResolvedValue([{ id: 'b-1', payroll: ['staff-pay'] }]),
+      }
+      await expect(s.service.save(owner, 'run-ws', { links: [] })).rejects.toThrow(
+        'Map Payroll Budget Line Items or a budget changed while you were saving. Save again.'
+      )
+      expect(s.tx.monthlyReport.updateMany).not.toHaveBeenCalled()
+    })
+
     it('marks the draft months Save covered as matched', async () => {
       const s = await setup()
       await s.service.save(owner, 'run-ws', { links: [] })
+      // This set has no payroll details: a month waiting to be matched again after a mapping change stays waiting.
       expect(s.tx.monthlyReport.updateMany).toHaveBeenCalledWith({
-        where: { id: { in: ['r-a', 'r-b'] }, status: 'draft' },
+        where: {
+          id: { in: ['r-a', 'r-b'] },
+          status: 'draft',
+          NOT: { payrollRematchNeeded: true },
+        },
         data: { payrollMatchedAt: expect.any(Date) },
       })
       // The files this run read are matched now (issue #82), never one that arrived after it started.

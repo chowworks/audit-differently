@@ -2,7 +2,6 @@ import {
   computeBudgetLines,
   countedTwice,
   countsOnBudget,
-  holdsPayroll,
   participantPaySpend,
   payrollCovers,
   payrollRowKind,
@@ -38,8 +37,7 @@ describe("the books' payroll transactions on the budget", () => {
         { monthlyReportId: 'r-sep', payrollKey: 'staff:s-1:2026-09-20:pay' },
         { monthlyReportId: 'r-sep', payrollKey: null },
       ],
-      new Map([['r-sep', 3]]),
-      () => true
+      new Map([['r-sep', 3]])
     )
     const sep = covers.get('r-sep')
     // The participants' payments and the staff pay are the match's; their taxes are not covered yet.
@@ -54,25 +52,24 @@ describe("the books' payroll transactions on the budget", () => {
     expect(countsOnBudget({ payrollKind: null }, sep)).toBe(true)
   })
 
-  it("keeps the books' participant pay counting when no budget line holds the participants' pay", () => {
+  it("hides the books' participant pay on a month with payments, whichever line holds it (#146)", () => {
     const budget = [
       { id: 'b-wex', reportLine: 'participant-wages', payroll: ['participant-taxes'] },
     ]
-    const sep = payrollCovers([], new Map([['r-sep', 3]]), () =>
-      holdsPayroll(budget, 'participant-pay')
-    ).get('r-sep')
-    // The payments land on no line, so the books' row is still the spending: counted once, not zero times.
+    const sep = payrollCovers([], new Map([['r-sep', 3]])).get('r-sep')
+    // Participant pay set to Not linked: the payments land on no line, and the books' row, already proved by the
+    // match, does not count again on the line it was imported to.
     expect(participantPaySpend(budget, 1200)).toEqual([])
-    expect(countsOnBudget({ payrollKind: 'participant-pay' }, sep)).toBe(true)
-    // Once a line holds it, the payments are the pay on that line and the books' row stops counting.
+    expect(countsOnBudget({ payrollKind: 'participant-pay' }, sep)).toBe(false)
+    // Once a line holds it, the payments are the pay on that line, and the books' row is still hidden.
     const held = [{ ...budget[0]!, payroll: ['participant-pay', 'participant-taxes'] }]
-    const covered = payrollCovers([], new Map([['r-sep', 3]]), () =>
-      holdsPayroll(held, 'participant-pay')
-    ).get('r-sep')
     expect(participantPaySpend(held, 1200)).toEqual([
       { budgetLineId: 'b-wex', reportLine: 'participant-wages', allocatedAmount: 1200 },
     ])
-    expect(countsOnBudget({ payrollKind: 'participant-pay' }, covered)).toBe(false)
+    expect(countsOnBudget({ payrollKind: 'participant-pay' }, sep)).toBe(false)
+    // A month with no payments: the books' row counts.
+    const oct = payrollCovers([], new Map([['r-oct', 0]])).get('r-oct')
+    expect(countsOnBudget({ payrollKind: 'participant-pay' }, oct)).toBe(true)
   })
 
   it('finds a payroll line typed on a month whose pay the match counts there too', () => {

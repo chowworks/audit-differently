@@ -27,12 +27,7 @@ import { customFieldsOf, customValuesOf } from '../workspaces/custom-fields'
 import { zipEntries, type ZipSource } from './zip-stream'
 import { splitParts, streamPart, type ExportObject, type PartLayout } from './export-parts'
 import { staffName, tenantWhere, workspaceRole, type Caller } from '../core/caller'
-import {
-  countsOnBudget,
-  holdsPayroll,
-  participantPaySpend,
-  payrollCovers,
-} from '../reports/report-lines'
+import { countsOnBudget, participantPaySpend, payrollCovers } from '../reports/report-lines'
 import { howMany } from '../core/changes'
 import { splitMarks } from '../expenses/books-note'
 import { itemCopy, markPlace, NOT_DRAWN } from '../payroll/mark-pdf'
@@ -491,8 +486,7 @@ export class AuditPackageService {
     // A books' payroll transaction stops counting once the match covers its kind of payroll on its month.
     const covers = payrollCovers(
       c.monthlyReports.flatMap((r) => r.expenses.map((e) => ({ ...e, monthlyReportId: r.id }))),
-      new Map(c.monthlyReports.map((r) => [r.id, r.wexPayments.length] as const)),
-      () => holdsPayroll(c.budgetLines, 'participant-pay')
+      new Map(c.monthlyReports.map((r) => [r.id, r.wexPayments.length] as const))
     )
     for (const r of c.monthlyReports)
       for (const e of [

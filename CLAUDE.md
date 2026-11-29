@@ -95,7 +95,12 @@ Decided 2026-10-11 with the owner: one mental model, named from the bookkeeper's
   line; the workspace's "Not linked"; the one listed name the engagement has; else **unclear** (two names, or none; nothing is guessed from a
   line's report line or fixed in code, owner's decision, 2026-11-28): that pay counts on no line until someone chooses, and someone must: the mapping dialog's
   Save waits for a choice, kept as the engagement's own line, and a blocking month check (`payroll-line-unclear`)
-  catches the rest (a budget line change or upload is saved and never asks; owner's decision, 2026-11-27). A change to a line never moves its payroll by itself.
+  catches the rest (a budget line change or upload is saved and never asks; owner's decision, 2026-11-27). What the match charged but had no line for is kept on the month (`MonthlyReport.payrollLeftOff`, migration
+  `20261129000200`, #146): a mapping change that moves a kind the match handled (lines it wrote, or pay it left off) puts each such
+  month back to not matched (`payrollMatchedAt` null and `payrollRematchNeeded` set, kept on the month and cleared only by a match with payroll details, `matchHandled`; owner's decision, 2026-11-29), locked ones back to
+  draft first, and a blocking check (`payroll-rematch`) holds the month, and every later month of its engagement, until
+  it is matched again; a re-match with no payroll details leaves it waiting. A month's participants' payments hide the books'
+  participant pay rows whichever line holds that pay, Not linked included (`payrollCovers`, #146). A change to a line never moves its payroll by itself.
   `BudgetLine.payroll` (migration `20261020000100`) is written only from it (`BudgetService.applyRollup`) and every
   reader keeps reading it. Saving a category moves it on every engagement whose line changes, and the dialog lists those
   and the months that go back to draft first: only the months whose numbers change (participant pay, from the first

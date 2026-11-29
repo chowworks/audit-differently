@@ -293,6 +293,28 @@ describe('runRules', () => {
     ])
   })
 
+  it('blocks a month whose payroll match is out of date (#146)', () => {
+    expect(runRules(month({ payrollRematch: true }))).toEqual([
+      expect.objectContaining({
+        code: 'payroll-rematch',
+        severity: 'blocker',
+        message:
+          "Re-match needed: the budget line items for this month's payroll changed after the match. Use Re-match with same files on Month End Close.",
+      }),
+    ])
+  })
+
+  it('blocks a later month while an earlier one waits to be matched again (review of #152)', () => {
+    expect(runRules(month({ payrollRematchEarlier: '2026-09' }))).toEqual([
+      expect.objectContaining({
+        code: 'payroll-rematch',
+        severity: 'blocker',
+        message:
+          "Re-match needed first: September 2026 must be matched again before this month can be closed, since its payroll counts toward this month's totals.",
+      }),
+    ])
+  })
+
   it('flags a duplicate against this month and earlier months', () => {
     const found = codes(
       month({

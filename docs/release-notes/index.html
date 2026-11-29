@@ -583,6 +583,47 @@
 
       <article
         class="entry"
+        id="payroll-after-match"
+        data-status="review"
+        data-short="Payroll stays right when its budget line changes"
+        data-summary="A change to Map Payroll Budget Line Items that moves pay the payroll match already handled puts that month back to not matched until it is matched again, and pay set to Not linked stays off the budget."
+      >
+        <div class="meta">
+          <span class="chip review">IN REVIEW</span><time datetime="2026-11-29">Nov 29, 2026</time>
+        </div>
+        <h2>Payroll stays right when its budget line changes</h2>
+        <p>
+          When you change which budget line item holds a kind of pay, any month whose payroll match
+          already handled that pay now goes back to not matched on Month End Close. That covers pay
+          the match wrote onto the old line, and pay it left off because no line held it. The month
+          can't be closed or submitted until it is matched again.
+        </p>
+        <div class="know">
+          <strong>Good to know</strong>
+          <ul>
+            <li>
+              Match the month again on Month End Close with Re-match with same files. A closed or
+              submitted month goes back to draft first, listed before you save.
+            </li>
+            <li>
+              Setting participant pay to Not linked keeps it off the budget. The participant pay
+              rows imported from the books no longer come back onto the line they were imported to.
+            </li>
+            <li>
+              When an engagement's own row says Not linked but the engagement now has the line the
+              every-engagement row uses, Map Payroll Budget Line Items says so, with a button to use
+              that line.
+            </li>
+            <li>
+              Pay a match left off is recorded from now on: months matched earlier are caught only
+              for the lines their match wrote.
+            </li>
+          </ul>
+        </div>
+      </article>
+
+      <article
+        class="entry"
         id="custom-fields"
         data-status="shipped"
         data-short="Custom workspace fields on engagements"

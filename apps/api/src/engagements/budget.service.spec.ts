@@ -58,6 +58,7 @@ const month = (id: string, period: string, status: string, extra: object = {}) =
   ...extra,
 })
 const drafts = () => [month('r-1', '2026-08', 'draft'), month('r-2', '2026-09', 'draft')]
+const leftOffOf = (m: object) => (m as { payrollLeftOff?: string[] }).payrollLeftOff ?? []
 const approved = { authorizedByName: 'Dana Director', authorizedAt: new Date('2026-10-05') }
 /** A submitted August, a closed September and a draft October. */
 const mixed = () => [
@@ -195,10 +196,32 @@ function service(
             .filter((m) => !args.where.period || m.period >= args.where.period.gte)
             .map((m) => ({ id: m.id }))
       ),
-      findFirst: jest.fn(async (args: { where: { id?: string } }) => {
-        const m = months.find((x) => x.id === args.where.id)
-        return m ? { ...m } : null
-      }),
+      findFirst: jest.fn(
+        async (args: { where: { id?: string; OR?: { payrollLeftOff?: { has: string } }[] } }) => {
+          // The first month whose match handled a kind (`matchHandled`, #146): here, by what it left off.
+          const kind = args.where.OR?.[0]?.payrollLeftOff?.has
+          const m = args.where.OR
+            ? [...months]
+                .sort((a, b) => a.period.localeCompare(b.period))
+                .find((x) => leftOffOf(x).includes(kind!))
+            : months.find((x) => x.id === args.where.id)
+          return m ? { ...m } : null
+        }
+      ),
+      // A mapping move puts the draft months whose match handled the kind back to not matched (#146).
+      updateMany: jest.fn(
+        async (args: {
+          where: { status: string; OR: { OR: { payrollLeftOff?: { has: string } }[] }[] }
+          data: object
+        }) => {
+          const kinds = args.where.OR.map((o) => o.OR[0]?.payrollLeftOff?.has)
+          const hit = months.filter(
+            (m) => m.status === args.where.status && leftOffOf(m).some((k) => kinds.includes(k))
+          )
+          for (const m of hit) Object.assign(m, args.data)
+          return { count: hit.length }
+        }
+      ),
       update: jest.fn(async (args: { where: { id: string }; data: object }) =>
         Object.assign(
           months.find((x) => x.id === args.where.id)!,
@@ -506,6 +529,37 @@ describe('BudgetService', () => {
     const staff = await s.applyRollup(prisma as never, member('owner'), c, true)
     expect(staff).toMatchObject({ changed: true, backed: [] })
     expect(months[0]!.status).toBe('submitted')
+  })
+
+  it("on the rollup's own save, a month the match left staff pay off goes back to draft and to not matched once a line holds it (#146)", async () => {
+    const lines = [line('b-3', 'Salaries', 'staff-salaries', 0, null)]
+    // September was first matched while submitted and no line held staff pay, so it never showed as matched; October is
+    // later (review of #152).
+    const months = [
+      month('r-1', '2026-08', 'submitted', { ...approved }),
+      month('r-2', '2026-09', 'submitted', {
+        ...approved,
+        submittedAt: new Date('2026-10-10'),
+        payrollMatchedAt: null,
+        payrollLeftOff: ['staff-pay'],
+      }),
+      month('r-3', '2026-10', 'closed', { ...approved }),
+    ]
+    const { service: s, prisma } = service(lines, months, [rollup('staff-pay', 'Salaries')])
+    const r = await s.applyRollup(
+      prisma as never,
+      member('owner'),
+      { id: 'e-1', name: 'Coding Pathway', workspaceId: W },
+      true
+    )
+    expect(r.backed.map((m) => m.period)).toEqual(['2026-09', '2026-10'])
+    expect(months.map((m) => m.status)).toEqual(['submitted', 'draft', 'draft'])
+    // September's match is out of date: it shows as not matched until it is matched again.
+    expect((months[1] as { payrollMatchedAt?: Date | null }).payrollMatchedAt).toBeNull()
+    // It waits to be matched again; October, which the match never handled, does not.
+    expect(
+      months.map((m) => (m as { payrollRematchNeeded?: boolean }).payrollRematchNeeded)
+    ).toEqual([undefined, true, undefined])
   })
 
   it("on the rollup's own save, a staff pay move reopens the locked months after a draft row it moves (#147)", async () => {
