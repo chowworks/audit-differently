@@ -59,6 +59,11 @@ export class WorkspacesController {
     @Body()
     body: {
       tagTypes?: unknown
+      customFields?: unknown
+      /** The custom fields as the page read them, sent with a change of them. */
+      customFieldsBase?: unknown
+      /** How many engagement values the owner agreed to clear: a save that would clear more is refused. */
+      customFieldsClears?: unknown
       receiptsAddress?: unknown
       readEmailedReceiptsWithAi?: unknown
     }
@@ -68,6 +73,14 @@ export class WorkspacesController {
     if (body.readEmailedReceiptsWithAi !== undefined)
       await this.workspaces.setReadEmailedReceiptsWithAi(caller, id, body.readEmailedReceiptsWithAi)
     if (body.tagTypes !== undefined) await this.workspaces.setTagTypes(caller, id, body.tagTypes)
+    if (body.customFields !== undefined)
+      await this.workspaces.setCustomFields(
+        caller,
+        id,
+        body.customFields,
+        body.customFieldsBase,
+        body.customFieldsClears
+      )
     if (body.receiptsAddress !== undefined)
       await this.workspaces.setReceiptsAddress(caller, id, body.receiptsAddress)
     return this.workspaces.get(caller, id)

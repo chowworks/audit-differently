@@ -28,6 +28,7 @@ import {
 } from '@/components/ui'
 import { HandCard } from '@/components/HandCard'
 import { TagPicker } from '@/components/Tags'
+import { CustomFieldInputs, missingFieldNames, sendableValues } from '@/components/CustomFields'
 
 const KIND_BLURB: Record<EngagementKind, string> = {
   grant: 'Money awarded to run a program. Reports by budget line, proof per expense.',
@@ -138,6 +139,7 @@ export function NewEngagementPage() {
     reportTo: '',
     preparerName: '',
     authorizerName: '',
+    customValues: {},
   })
   const [files, setFiles] = useState<Files>({})
   // The workspace's budget items this engagement does not use; every item is ticked to start with.
@@ -180,6 +182,16 @@ export function NewEngagementPage() {
     if (!kind) problems.push('a kind')
     if (!form.name.trim()) problems.push('a name')
     if (!form.workspaceId) problems.push('a workspace')
+    // Its custom fields are asked for on this step: wait for them rather than skip a required one.
+    else if (!workspace) problems.push('the workspace to finish loading')
+    // The workspace's required custom fields of this kind are asked for here (#95).
+    if (kind && workspace)
+      for (const name of missingFieldNames(
+        workspace.customFields ?? [],
+        kind,
+        form.customValues ?? {}
+      ))
+        problems.push(name)
   }
   if (stepKey === funderHere && !form.funder?.trim()) problems.push('the funding organization')
   // Amounts and dates may not exist yet: the engagement page asks for them until they do.
@@ -195,7 +207,17 @@ export function NewEngagementPage() {
     setBusy(true)
     setError(null)
     try {
-      const c = await api.post<EngagementDetail>('/engagements', engagementBody(form, kind, tracks))
+      const sent = kind
+        ? {
+            ...form,
+            customValues: sendableValues(
+              workspace?.customFields ?? [],
+              kind,
+              form.customValues ?? {}
+            ),
+          }
+        : form
+      const c = await api.post<EngagementDetail>('/engagements', engagementBody(sent, kind, tracks))
       // A file chosen for a record the person then stopped tracking stays behind.
       const kept = (Object.entries(files) as [DocumentKind, File][]).filter(([k]) =>
         tracks.includes(k as EngagementTrack)
@@ -357,7 +379,11 @@ export function NewEngagementPage() {
                   <select
                     className={inputClass}
                     value={form.workspaceId}
-                    onChange={(e) => set('workspaceId', e.target.value)}
+                    // Another workspace has its own custom fields: the values typed for this one go.
+                    onChange={(e) => {
+                      const workspaceId = e.target.value
+                      setForm((f) => ({ ...f, workspaceId, customValues: {} }))
+                    }}
                   >
                     <option value="">Choose a workspace</option>
                     {workspaces.map((w) => (
@@ -374,6 +400,21 @@ export function NewEngagementPage() {
                   </p>
                 )
               )}
+              {kind &&
+                workspace &&
+                (workspace.customFields ?? []).some((f) => f.kinds.includes(kind)) && (
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <p className="ad-group-title !mb-0 sm:col-span-2">Custom Workspace Fields</p>
+                    <CustomFieldInputs
+                      fields={workspace.customFields}
+                      kind={kind}
+                      values={form.customValues ?? {}}
+                      onChange={(v) => set('customValues', v)}
+                      // Next waits for them, so each required one says so beside it from the start.
+                      showMissing
+                    />
+                  </div>
+                )}
               <fieldset className="ad-field">
                 <span>What do you want to track for this {kindWord}?</span>
                 <div className="grid gap-2 text-sm">

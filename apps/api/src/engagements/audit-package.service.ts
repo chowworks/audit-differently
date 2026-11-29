@@ -1,14 +1,19 @@
 import { Inject, Injectable, Logger, NotFoundException } from '@nestjs/common'
 import { strToU8, zipSync, type Zippable } from 'fflate'
 import {
+  CUSTOM_FIELD_TYPE_LABELS,
   DOCUMENT_PURPOSE_LABELS,
+  ENGAGEMENT_KIND_LABELS,
   ENGAGEMENT_TRACK_LABELS,
   ENGAGEMENT_TRACKS,
   PAYROLL_DOCUMENT_KINDS,
   PERSONAL_DOCUMENT_ROLES,
   REPORT_LINE_LABELS,
+  customValueText,
   personalRolesFor,
+  type CustomField,
   type DocumentPurpose,
+  type EngagementKind,
   type ReportLine,
   type Role,
   type BooksSplitDto,
@@ -18,6 +23,7 @@ import {
 import { AccessLogService } from '../core/access-log.service'
 import { keyInWorkspace } from '../documents/documents.service'
 import { eligibilityItemsOf } from './eligibility'
+import { customFieldsOf, customValuesOf } from '../workspaces/custom-fields'
 import { zipEntries, type ZipSource } from './zip-stream'
 import { splitParts, streamPart, type ExportObject, type PartLayout } from './export-parts'
 import { staffName, tenantWhere, workspaceRole, type Caller } from '../core/caller'
@@ -567,6 +573,26 @@ export class AuditPackageService {
           ]),
         ])
       )
+      // The workspace's own facts on it (#95), each with its field, so the copy reads without the workspace.
+      const values = customValuesOf(c)
+      // An unticked checkbox of this kind is an answer, "No", as the page shows it.
+      const unticked = (f: CustomField) =>
+        f.type === 'checkbox' && f.kinds.includes(c.kind as EngagementKind)
+      const text = (f: CustomField) =>
+        customValueText(f, values[f.key]) || (unticked(f) ? 'No' : '')
+      const custom = customFieldsOf(c.workspace).filter((f) => text(f))
+      if (custom.length)
+        files[`${root}/Custom workspace fields.csv`] = strToU8(
+          csv([
+            ['Field', 'Type', 'Applies to', 'Value'],
+            ...custom.map((f) => [
+              f.label,
+              CUSTOM_FIELD_TYPE_LABELS[f.type],
+              f.kinds.map((k) => ENGAGEMENT_KIND_LABELS[k]).join(', '),
+              text(f),
+            ]),
+          ])
+        )
       files[`${root}/Checks.csv`] = strToU8(
         csv([
           ['Month', 'Code', 'Severity', 'Source', 'Message', 'Status', 'Resolution', 'Resolved'],

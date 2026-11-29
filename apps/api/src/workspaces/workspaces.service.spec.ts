@@ -940,6 +940,107 @@ describe('WorkspacesService', () => {
     })
   })
 
+  describe('the custom fields (#95)', () => {
+    const region = {
+      key: 'region-c3d4',
+      label: 'Region',
+      type: 'list',
+      kinds: ['grant'],
+      required: false,
+      options: [
+        { key: 'north-0001', label: 'North' },
+        { key: 'south-0002', label: 'South' },
+      ],
+    }
+    const withRegion = () => ({ ...workspace(), customFields: [region] })
+
+    it('saves a list whose values read the same in the log but differ, and clears the removed ones', async () => {
+      const { service: s, prisma, log } = service()
+      prisma.workspace.findFirst.mockResolvedValue(withRegion() as never)
+      // One value named "North, South" in place of North and South: the log's words are alike, the list is not.
+      await s.setCustomFields(member('owner'), W, [
+        { ...region, options: [{ label: 'North, South' }] },
+      ])
+      expect(prisma.workspace.update.mock.calls[0][0].data.customFields[0].options).toEqual([
+        { key: expect.stringMatching(/^north-south-/), label: 'North, South' },
+      ])
+      // The lock first, then one clearing per removed value.
+      expect((prisma.$queryRaw.mock.calls[0][0] as string[]).join('?')).toMatch(
+        /pg_advisory_xact_lock\(hashtext\(\?\)\)/
+      )
+      expect(prisma.$queryRaw.mock.calls[0][1]).toBe(`custom-fields:${W}`)
+      expect(prisma.$executeRaw).toHaveBeenCalledTimes(2)
+      expect(log.entries).toHaveLength(1)
+    })
+
+    it('refuses a save from a page that read an older list, writing nothing', async () => {
+      const { service: s, prisma, log } = service()
+      prisma.workspace.findFirst.mockResolvedValue(withRegion() as never)
+      // The page read no fields; another owner has added Region since. Saving the page's list must not remove it.
+      await expect(
+        s.setCustomFields(
+          member('owner'),
+          W,
+          [{ label: 'Site', type: 'text', kinds: ['grant'] }],
+          []
+        )
+      ).rejects.toThrow(ConflictException)
+      expect(prisma.workspace.update).not.toHaveBeenCalled()
+      expect(prisma.$executeRaw).not.toHaveBeenCalled()
+      expect(log.entries).toEqual([])
+    })
+
+    it('refuses a removal that would clear more values than the owner was warned of, writing nothing', async () => {
+      const { service: s, prisma, log } = service()
+      prisma.workspace.findFirst.mockResolvedValue(withRegion() as never)
+      // The page counted South on no engagement; a bookkeeper has chosen it on one since.
+      prisma.$executeRaw.mockResolvedValueOnce(1)
+      await expect(
+        s.setCustomFields(
+          member('owner'),
+          W,
+          [{ ...region, options: [region.options[0]] }],
+          [region],
+          0
+        )
+      ).rejects.toThrow(/more engagements were given a value/)
+      expect(prisma.workspace.update).not.toHaveBeenCalled()
+      expect(log.entries).toEqual([])
+      // As many as it was warned of: saved.
+      prisma.$executeRaw.mockResolvedValueOnce(1)
+      await s.setCustomFields(
+        member('owner'),
+        W,
+        [{ ...region, options: [region.options[0]] }],
+        [region],
+        1
+      )
+      expect(prisma.workspace.update).toHaveBeenCalledTimes(1)
+    })
+
+    it('saves nothing when the list is the same', async () => {
+      const { service: s, prisma, log } = service()
+      prisma.workspace.findFirst.mockResolvedValue(withRegion() as never)
+      await s.setCustomFields(member('owner'), W, [region])
+      expect(prisma.workspace.update).not.toHaveBeenCalled()
+      expect(log.entries).toEqual([])
+    })
+
+    it('refuses a list made before another save changed the fields, writing nothing', async () => {
+      const { service: s, prisma, log } = service()
+      // Read as it was; by the time the save holds the lock, another owner has removed Region.
+      prisma.workspace.findFirst
+        .mockResolvedValueOnce(withRegion() as never)
+        .mockResolvedValue({ ...workspace(), customFields: [] } as never)
+      await expect(
+        s.setCustomFields(member('owner'), W, [{ ...region, label: 'Area' }])
+      ).rejects.toThrow(ConflictException)
+      expect(prisma.workspace.update).not.toHaveBeenCalled()
+      expect(prisma.$executeRaw).not.toHaveBeenCalled()
+      expect(log.entries).toEqual([])
+    })
+  })
+
   describe('renaming a workspace', () => {
     it('lets an owner rename theirs, trimmed, with the line in the words of the screen', async () => {
       const { service: s, prisma, log } = service()
