@@ -42,6 +42,10 @@ const ITEMS: Record<WorkspaceSetupItem, { icon: string; title: string; what: str
     },
   }
 
+/** What a workspace is, in the setup card while it shows and in its own card after (owner's words, 2026-11-28). */
+export const WORKSPACE_ABOUT =
+  "Your workspace is your organization's own private, secured space in Audit Differently. Every engagement and program record lives here, walled off from every other organization, and only the people you invite can see it."
+
 /**
  * Setting up a new workspace (#143): shown to owners until every item is set, never a blocker.
  * Nothing is filled in for them (owner's decision, 2026-11-29); each step goes to where it is set.
@@ -67,6 +71,7 @@ export function WorkspaceSetup({ w }: { w: Pick<WorkspaceDetail, 'id' | 'setup'>
             <span aria-hidden="true">🚀</span> Getting started
           </p>
           <h2 id="ad-setup-title">Set up your new workspace</h2>
+          <p className="ad-setup-about">{WORKSPACE_ABOUT}</p>
           <p className="ad-setup-lead">
             {done === 0
               ? `${total} quick steps and your team is ready for its first month-end.`
