@@ -1835,7 +1835,7 @@
     border-radius: 50%;
     background: conic-gradient(var(--brand) calc(var(--pct) * 1%), #dcefe3 0);
   }
-  .ad-setup-ring span {
+  .ad-setup-ring > span {
     display: grid;
     place-items: center;
     width: 60px;
@@ -1893,7 +1893,7 @@
   }
   .ad-setup-steps {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 12px;
     margin: 0;
     padding: 0;
@@ -1997,6 +1997,11 @@
   .ad-setup-step:hover .ad-setup-go {
     transform: translateX(3px);
   }
+  @media (max-width: 1000px) {
+    .ad-setup-steps {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
   @media (max-width: 520px) {
     .ad-setup {
       padding: 18px;
@@ -2005,7 +2010,7 @@
       width: 60px;
       height: 60px;
     }
-    .ad-setup-ring span {
+    .ad-setup-ring > span {
       width: 48px;
       height: 48px;
     }
