@@ -284,11 +284,11 @@ describe('runRules', () => {
         code: 'payroll-not-linked',
         severity: 'attention',
         message:
-          'Not on the budget: participant pay ($1250.00). It\'s set to Not linked, but this engagement has a "WEX" line. Fix it in Map Payroll Budget Line Items.',
+          'Payroll Category: "Participant pay" is set in the workspace configuration as "Not linked" to a Budget Line Item. That leaves the $1250.00 charge for this month excluded from the budget. Change this in "Map Payroll Budget Line Items" workspace setting.',
       }),
       expect.objectContaining({
         message:
-          'Not on the budget: staff taxes and benefits. It\'s set to Not linked, but this engagement has a "Staff Salaries" line. Fix it in Map Payroll Budget Line Items.',
+          'Payroll Category: "Staff taxes and benefits" is set in the workspace configuration as "Not linked" to a Budget Line Item. That leaves the charge for this month excluded from the budget. Change this in "Map Payroll Budget Line Items" workspace setting.',
       }),
     ])
   })

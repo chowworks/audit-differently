@@ -263,16 +263,17 @@ export function payrollUnclearMessage(u: {
  * What a month's payroll-not-linked warning says (#144): what was paid and why it counts nowhere, then the path to the
  * card, which the month page links as it does the unclear check's.
  */
-/** Short on purpose (owner, 2026-11-28): what isn't counted, why, and where to fix it. */
+/** In the owner's words (2026-11-28): the category, its setting, what it leaves out, and where to change it. */
 export function payrollNotLinkedMessage(u: {
   label: string
   line: string
   amount: number | null
 }): string {
-  const what = `${u.label.toLowerCase()}${u.amount !== null ? ` (${money(u.amount)})` : ''}`
+  const charge = u.amount !== null ? `the ${money(u.amount)} charge` : 'the charge'
   return (
-    `Not on the budget: ${what}. It's set to Not linked, but this engagement has a "${u.line}" line. ` +
-    `Fix it in Map Payroll Budget Line Items.`
+    `Payroll Category: "${u.label}" is set in the workspace configuration as "Not linked" to a Budget Line ` +
+    `Item. That leaves ${charge} for this month excluded from the budget. Change this in ` +
+    `"Map Payroll Budget Line Items" workspace setting.`
   )
 }
 
