@@ -431,6 +431,9 @@ of two.
 - Migrations are hand-written SQL in `apps/api/prisma/migrations/<timestamp>_<name>/migration.sql`, applied
   with `prisma migrate deploy`. Never run `prisma migrate dev`, `migrate reset` or anything that needs a
   shadow database against a shared database: Prisma resets the shadow database it is given.
+- Never edit a migration once any database has applied it, dev included (a branch deployed for a tour counts): add a
+  new one. `migrate deploy` skips a migration it has already recorded, so the edit never reaches that database
+  (#152's review fix added a column to an applied migration and stopped `api-dev`; repaired by `20261130000100`).
 - No ad-hoc write to a shared database (scripts, Prisma calls, `db execute`, seed re-runs) without saying
   exactly what will change and getting a yes. Reads are fine.
 
