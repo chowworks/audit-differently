@@ -3044,3 +3044,38 @@
   margin-right: 6px;
   vertical-align: -1px;
 }
+
+/* ─── #113 prefill MOCKUP toggle — review-only, delete with AwardPrefillMock.tsx ─ */
+.ad-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.ad-toggle-track {
+  position: relative;
+  width: 2.25rem;
+  height: 1.25rem;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.18);
+  transition: background 0.15s;
+}
+.ad-toggle[aria-pressed='true'] .ad-toggle-track {
+  background: #6b34db;
+}
+.ad-toggle-knob {
+  position: absolute;
+  top: 0.15rem;
+  left: 0.15rem;
+  width: 0.95rem;
+  height: 0.95rem;
+  border-radius: 999px;
+  background: #fff;
+  transition: transform 0.15s;
+}
+.ad-toggle[aria-pressed='true'] .ad-toggle-knob {
+  transform: translateX(1rem);
+}
+/* ─── end #113 prefill MOCKUP toggle ───────────────────────────────────────── */
