@@ -96,11 +96,15 @@ export function BudgetDraftMock({
             ✨ Drafted from the budget in the document. Check every line — nothing is saved until
             you press Save.
           </Notice>
+          {/* Proposed warning banner — needs owner sign-off before it ships (CLAUDE.md: no new boxes). */}
           {hasBudget && (
-            <Notice tone="warn">
-              This engagement already has a budget. Saving replaces it; the old one stays in Budget
-              history.
-            </Notice>
+            <div className="ad-warnbanner" role="status">
+              <span aria-hidden="true">⚠️</span>
+              <span>
+                This engagement already has a budget. Saving replaces it; the old one stays in
+                Budget history.
+              </span>
+            </div>
           )}
           <table className="ad-table w-full text-sm">
             <thead>
