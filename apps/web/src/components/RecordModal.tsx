@@ -8,6 +8,8 @@ import {
 import { useApi } from '@/hooks/useApi'
 import { Button, ErrorNote, Field, Modal, inputClass } from '@/components/ui'
 import { kindLabel } from '@/components/AttachModal'
+// #113 prefill MOCKUP — same award read & prefill as the New Engagement award step. Delete with AwardPrefillMock.tsx.
+import { AwardPrefillReading, AwardPrefillReview } from '@/components/AwardPrefillMock'
 
 /**
  * What a RecordModal action changed: the engagement as a reason's save answered it, or the uploaded file (which, the
@@ -43,6 +45,14 @@ export function RecordModal({
   const [reason, setReason] = useState(existing)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  // #113 prefill MOCKUP — review-only; delete these and the award branches with AwardPrefillMock.tsx.
+  const isAward = kind === 'award-letter'
+  const [aiOn, setAiOn] = useState(false)
+  const [awardMock, setAwardMock] = useState<'off' | 'reading' | 'review'>('off')
+  const autoRead = () => {
+    setAwardMock('reading')
+    setTimeout(() => setAwardMock('review'), 900)
+  }
 
   const run = async (fn: () => Promise<RecordChange | null>) => {
     setBusy(true)
@@ -113,22 +123,58 @@ export function RecordModal({
           <p className="text-sm">
             <span className="font-bold">Document type:</span> {kindLabel(kind)}
           </p>
-          <Field label="File" hint="PDF, PNG, JPG, XLSX or DOCX, up to 25 MB" required>
-            <input
-              type="file"
-              accept=".pdf,.png,.jpg,.jpeg,.xlsx,.docx"
-              className="block w-full text-sm"
-              onChange={(e) => setFile(e.target.files?.[0] ?? null)}
-            />
-          </Field>
-          <div className="flex justify-end gap-2">
-            <Button type="button" onClick={onClose}>
-              Cancel
-            </Button>
-            <Button kind="primary" onClick={upload} disabled={!file || busy}>
-              Upload
-            </Button>
-          </div>
+          {/* #113 prefill MOCKUP — read the award letter with AI and fill the award in. Delete with AwardPrefillMock.tsx. */}
+          {isAward && awardMock === 'reading' ? (
+            <AwardPrefillReading />
+          ) : isAward && awardMock === 'review' ? (
+            <AwardPrefillReview onUse={onClose} onBack={() => setAwardMock('off')} />
+          ) : (
+            <>
+              {isAward && (
+                <button
+                  type="button"
+                  className="ad-toggle"
+                  aria-pressed={aiOn}
+                  onClick={() => {
+                    const next = !aiOn
+                    setAiOn(next)
+                    if (next && file && awardMock === 'off') autoRead()
+                  }}
+                >
+                  <span className="ad-toggle-track" aria-hidden="true">
+                    <span className="ad-toggle-knob" />
+                  </span>
+                  ✨ Read the award letter with AI and fill in the award
+                </button>
+              )}
+              <Field label="File" hint="PDF, PNG, JPG, XLSX or DOCX, up to 25 MB" required>
+                <input
+                  type="file"
+                  accept=".pdf,.png,.jpg,.jpeg,.xlsx,.docx"
+                  className="block w-full text-sm"
+                  onChange={(e) => {
+                    const f = e.target.files?.[0] ?? null
+                    setFile(f)
+                    if (f && isAward && aiOn && awardMock === 'off') autoRead()
+                  }}
+                />
+              </Field>
+              {isAward && aiOn && (
+                <small className="text-soft">
+                  ✨ Only this file is sent to our AI service to fill in the award; nothing else of
+                  yours is sent.
+                </small>
+              )}
+              <div className="flex justify-end gap-2">
+                <Button type="button" onClick={onClose}>
+                  Cancel
+                </Button>
+                <Button kind="primary" onClick={upload} disabled={!file || busy}>
+                  Upload
+                </Button>
+              </div>
+            </>
+          )}
         </div>
       ) : (
         <div className="grid gap-4">

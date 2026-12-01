@@ -27,6 +27,12 @@ import {
   inputClass,
 } from '@/components/ui'
 import { HandCard } from '@/components/HandCard'
+// #113 prefill MOCKUP — delete this import and the award-step block with AwardPrefillMock.tsx.
+import {
+  AwardPrefillReading,
+  AwardPrefillReview,
+  type AwardPrefill,
+} from '@/components/AwardPrefillMock'
 import { TagPicker } from '@/components/Tags'
 import { CustomFieldInputs, missingFieldNames, sendableValues } from '@/components/CustomFields'
 
@@ -147,6 +153,21 @@ export function NewEngagementPage() {
   const [busy, setBusy] = useState(false)
   const set = <K extends keyof EngagementInput>(k: K, v: EngagementInput[K]) =>
     setForm((f) => ({ ...f, [k]: v }))
+  // #113 prefill MOCKUP — review-only; delete these, the award-step block, and the import with AwardPrefillMock.tsx.
+  const [aiOn, setAiOn] = useState(false)
+  const [awardMock, setAwardMock] = useState<'off' | 'reading' | 'review'>('off')
+  const autoRead = () => {
+    setAwardMock('reading')
+    setTimeout(() => setAwardMock('review'), 900)
+  }
+  // The award letter states only these; the rest are added on later steps (see the review's "not in the letter" list).
+  const applyPrefill = (v: AwardPrefill) => {
+    set('name', 'Youth Coding Pathways')
+    set('funder', v.funder)
+    set('awardAmount', v.amount)
+    set('awardedOn', '2027-04-24')
+    setAwardMock('off')
+  }
   useEffect(() => {
     // One workspace: no choice to make. Several: the person picks, unless the link named one.
     if (workspaces?.length === 1 && form.workspaceId !== workspaces[0].id)
@@ -497,10 +518,54 @@ export function NewEngagementPage() {
                   onChange={(e) => set('awardedOn', e.target.value)}
                 />
               </Field>
-              {fileField(
-                'award-letter',
-                'Award letter',
-                'PDF, PNG, JPG or DOCX. Optional now; it is step 2 of the workflow.'
+              {/* #113 prefill MOCKUP — toggle AI, then uploading the award letter reads it. Delete with AwardPrefillMock.tsx. */}
+              <div className="sm:col-span-2">
+                <button
+                  type="button"
+                  className="ad-toggle"
+                  aria-pressed={aiOn}
+                  onClick={() => {
+                    const next = !aiOn
+                    setAiOn(next)
+                    if (next && files['award-letter'] && awardMock === 'off') autoRead()
+                  }}
+                >
+                  <span className="ad-toggle-track" aria-hidden="true">
+                    <span className="ad-toggle-knob" />
+                  </span>
+                  ✨ Read the award letter with AI and fill in the award
+                </button>
+              </div>
+              <Field label="Award letter" hint="PDF, PNG, JPG or DOCX." className="sm:col-span-2">
+                <input
+                  type="file"
+                  accept=".pdf,.png,.jpg,.jpeg,.docx,.xlsx"
+                  className="block w-full text-sm"
+                  onChange={(e) => {
+                    const f = e.target.files?.[0]
+                    setFiles((prev) => ({ ...prev, 'award-letter': f ?? undefined }))
+                    if (f && aiOn && awardMock === 'off') autoRead()
+                  }}
+                />
+                {aiOn && (
+                  <small className="text-soft">
+                    ✨ Only this file is sent to our AI service to fill in the award; nothing else
+                    of yours is sent.
+                  </small>
+                )}
+              </Field>
+              {awardMock === 'reading' && (
+                <div className="mt-3 sm:col-span-2">
+                  <AwardPrefillReading />
+                </div>
+              )}
+              {awardMock === 'review' && (
+                <div className="mt-3 sm:col-span-2">
+                  <AwardPrefillReview
+                    onUse={(v: AwardPrefill) => applyPrefill(v)}
+                    onBack={() => setAwardMock('off')}
+                  />
+                </div>
               )}
             </div>
           )}
