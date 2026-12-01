@@ -3079,3 +3079,18 @@
   transform: translateX(1rem);
 }
 /* ─── end #113 prefill MOCKUP toggle ───────────────────────────────────────── */
+
+/* ─── #113 prefill MOCKUP warn banner (proposed component, needs owner sign-off) — delete with BudgetDraftMock.tsx ─ */
+.ad-warnbanner {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  margin: 0 0 14px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: var(--warn-tint);
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--warn);
+}
+/* ─── end #113 prefill MOCKUP warn banner ──────────────────────────────────── */
