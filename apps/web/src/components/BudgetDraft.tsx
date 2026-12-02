@@ -1,8 +1,8 @@
 /*
- * MOCKUP for issue #113 (surface 2 — budget draft, A-05) — review-only, non-functional, fictional data.
- * Opened from Manage Budget's "✨ Draft from document" button: upload the award/proposal/contract,
- * AI reads the budget and drafts the lines, with the draft total beside the award amount and the
- * lines it could not place listed. Delete this file and its button in BudgetSummary.tsx when real.
+ * Budget draft from a document (issue #113, surface 2 — A-05). Opened from Manage Budget's
+ * "✨ Draft from document" button: upload the award/proposal/contract, the reader drafts the budget lines,
+ * with the draft total beside the award amount and the lines it could not place listed.
+ * Until the reader is wired, the drafted lines show placeholder values (see the TODO(#113) marker).
  */
 import { useState } from 'react'
 import { Button, Chip, Field, Modal, Notice } from '@/components/ui'
@@ -36,13 +36,7 @@ function Source({ page, quote }: { page: number; quote: string }) {
   )
 }
 
-export function BudgetDraftMock({
-  hasBudget,
-  onClose,
-}: {
-  hasBudget: boolean
-  onClose: () => void
-}) {
+export function BudgetDraft({ hasBudget, onClose }: { hasBudget: boolean; onClose: () => void }) {
   const [step, setStep] = useState<'upload' | 'reading' | 'review'>('upload')
   const onFile = (f?: File) => {
     if (!f) return
@@ -86,7 +80,10 @@ export function BudgetDraftMock({
 
       {step === 'reading' && (
         <p className="text-sm font-semibold" role="status">
-          <span aria-hidden="true">⏳</span> ✨ Reading the budget in the document…
+          <span className="ad-hourglass" aria-hidden="true">
+            ⏳
+          </span>{' '}
+          ✨ Reading the budget in the document…
         </p>
       )}
 

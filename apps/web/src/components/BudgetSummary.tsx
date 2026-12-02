@@ -2,8 +2,8 @@ import { useState } from 'react'
 import { PAYROLL_BUDGET_KIND_LABELS, REPORT_LINE_LABELS, type EngagementDetail } from '@ad/types'
 import { money } from '@/lib/format'
 import { Button, Modal } from '@/components/ui'
-// #113 prefill MOCKUP (surface 2) — the "✨ Draft from document" button below. Delete with BudgetDraftMock.tsx.
-import { BudgetDraftMock } from '@/components/BudgetDraftMock'
+// #113 prefill (surface 2) — the "✨ Draft from document" button below.
+import { BudgetDraft } from '@/components/BudgetDraft'
 
 type Line = EngagementDetail['budgetLines'][number]
 
@@ -136,7 +136,7 @@ export function ManageBudgetModal({
   onHistory: () => void
   onClose: () => void
 }) {
-  // #113 prefill MOCKUP (surface 2) — review-only; delete this and the button/branch below with BudgetDraftMock.tsx.
+  // #113 prefill (surface 2)
   const [draftOpen, setDraftOpen] = useState(false)
   return (
     <Modal title="Manage Budget" onClose={onClose} wide>
@@ -156,14 +156,14 @@ export function ManageBudgetModal({
           <Button size="sm" onClick={onHistory}>
             Budget history
           </Button>
-          {/* #113 prefill MOCKUP (surface 2) */}
+          {/* #113 prefill (surface 2) */}
           <Button size="sm" onClick={() => setDraftOpen(true)}>
             ✨ Draft from document
           </Button>
         </div>
       )}
       {draftOpen && (
-        <BudgetDraftMock hasBudget={lines.length > 0} onClose={() => setDraftOpen(false)} />
+        <BudgetDraft hasBudget={lines.length > 0} onClose={() => setDraftOpen(false)} />
       )}
     </Modal>
   )

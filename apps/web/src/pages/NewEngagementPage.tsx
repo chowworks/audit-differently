@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { Fragment, useEffect, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import {
   ENGAGEMENT_KINDS,
@@ -27,12 +27,15 @@ import {
   inputClass,
 } from '@/components/ui'
 import { HandCard } from '@/components/HandCard'
-// #113 prefill MOCKUP — delete this import and the award-step block with AwardPrefillMock.tsx.
+// #113 prefill — the read-my-documents path's components.
 import {
-  AwardPrefillReading,
-  AwardPrefillReview,
-  type AwardPrefill,
-} from '@/components/AwardPrefillMock'
+  ClassifyDocs,
+  ProcessingDocs,
+  ReviewDetails,
+  ReviewBudget,
+  guessDocKind,
+  type DocKind,
+} from '@/components/AwardPrefill'
 import { TagPicker } from '@/components/Tags'
 import { CustomFieldInputs, missingFieldNames, sendableValues } from '@/components/CustomFields'
 
@@ -42,8 +45,71 @@ const KIND_BLURB: Record<EngagementKind, string> = {
   other: 'Anything else you must account for to a funder.',
 }
 
-type StepKey = 'what' | 'proposal' | 'award' | 'contract' | 'review'
+// #113 prefill — 'path'|'upload'|'classify'|'processing'|'details'|'budget' are the read-my-documents path's steps.
+type StepKey =
+  | 'path'
+  | 'upload'
+  | 'classify'
+  | 'processing'
+  | 'details'
+  | 'review-docs'
+  | 'budget'
+  | 'what'
+  | 'proposal'
+  | 'award'
+  | 'contract'
+  | 'review'
 const STEPS: { key: StepKey; title: string; blurb: string; help: string; later: string }[] = [
+  // #113 prefill — the choose-a-path step and the read-my-documents path's steps.
+  {
+    key: 'path',
+    title: 'Choose your path',
+    blurb: 'Read your documents for you, or enter the details yourself.',
+    help: 'Have the award letter, proposal or contract? The system can read them, fill in the award and draft the budget — you review everything before it is created. Or set it all up by hand.',
+    later: '',
+  },
+  {
+    key: 'upload',
+    title: 'Upload your documents',
+    blurb: 'The award letter, proposal and contract — add them together.',
+    help: 'Add every document you have, in one go. You can remove any file before moving on. Nothing is read until the next steps.',
+    later: '',
+  },
+  {
+    key: 'classify',
+    title: 'What is each file?',
+    blurb: 'Say what each document is, so its details land on the right record.',
+    help: 'We take a guess from the file name; correct any that are wrong. The award letter fills the award, the contract fills the contract and reporting, the proposal fills the proposal.',
+    later: '',
+  },
+  {
+    key: 'processing',
+    title: 'Processing',
+    blurb: 'We read the files and get your review ready.',
+    help: 'This reads your documents and prefills what it can. When it is done, it explains how to read the review before you go on.',
+    later: '',
+  },
+  {
+    key: 'details',
+    title: 'The engagement',
+    blurb: 'The engagement and funder — prefilled for you to confirm.',
+    help: 'Values prefilled from your documents sit on a purple background. Change anything that looks off, and fill the few that are blank. Nothing is created until the budget step.',
+    later: '',
+  },
+  {
+    key: 'review-docs',
+    title: 'Award & contract',
+    blurb: 'The proposal, the award, and the contract and reporting.',
+    help: 'The proposal, the award and the contract, prefilled from your documents where we found the values. Change anything that looks off, and fill anything blank.',
+    later: '',
+  },
+  {
+    key: 'budget',
+    title: 'Review the budget',
+    blurb: 'The drafted budget by line. Create when it looks right.',
+    help: 'The budget drafted from your documents, line by line, with the draft total against the award amount. Create the engagement when it looks right.',
+    later: '',
+  },
   {
     key: 'what',
     title: 'What are you tracking?',
@@ -88,6 +154,58 @@ const STEP_FOR: Partial<Record<EngagementTrack, StepKey>> = {
 /** What the financials checkbox covers, in the words of the steps it keeps. */
 const FINANCIALS_BLURB =
   'Budget narrative, contract dates and approved budget, participants, monthly reports. Always kept.'
+
+// #113 prefill — the read-my-documents path's stepper, grouped: some steps are substeps under a
+// parent section. The Review section's substeps follow what is tracked, so it is built per render (aiStepperOf).
+type StepGroup = {
+  num: number
+  title: string
+  blurb: string
+  head?: StepKey
+  subs: { key: StepKey; title: string }[]
+}
+function aiStepperOf(): StepGroup[] {
+  return [
+    {
+      num: 1,
+      title: 'Choose your path',
+      blurb: 'Read your documents for you, or enter the details yourself.',
+      head: 'path',
+      subs: [],
+    },
+    {
+      num: 2,
+      title: 'Upload your documents',
+      blurb: 'The award letter, proposal and contract — add them together.',
+      head: 'upload',
+      subs: [],
+    },
+    {
+      num: 3,
+      title: 'What is each file?',
+      blurb: 'Say what each document is.',
+      head: 'classify',
+      subs: [],
+    },
+    {
+      num: 4,
+      title: 'Processing',
+      blurb: 'We read the files and get your review ready.',
+      head: 'processing',
+      subs: [],
+    },
+    {
+      num: 5,
+      title: 'Review',
+      blurb: 'Confirm each section, then the budget.',
+      subs: [
+        { key: 'details', title: 'The engagement' },
+        { key: 'review-docs', title: 'Award & contract' },
+        { key: 'budget', title: 'The budget' },
+      ],
+    },
+  ]
+}
 
 type Files = Partial<Record<'proposal' | 'award-letter' | 'contract', File>>
 
@@ -151,22 +269,27 @@ export function NewEngagementPage() {
   // The workspace's budget items this engagement does not use; every item is ticked to start with.
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  // The sidebar "Need a hand?" card is hidden behind a '?' so the page does not feel crowded.
+  const [showHelp, setShowHelp] = useState(false)
   const set = <K extends keyof EngagementInput>(k: K, v: EngagementInput[K]) =>
     setForm((f) => ({ ...f, [k]: v }))
-  // #113 prefill MOCKUP — review-only; delete these, the award-step block, and the import with AwardPrefillMock.tsx.
-  const [aiOn, setAiOn] = useState(false)
-  const [awardMock, setAwardMock] = useState<'off' | 'reading' | 'review'>('off')
-  const autoRead = () => {
-    setAwardMock('reading')
-    setTimeout(() => setAwardMock('review'), 900)
-  }
-  // The award letter states only these; the rest are added on later steps (see the review's "not in the letter" list).
-  const applyPrefill = (v: AwardPrefill) => {
+  // #113 prefill
+  const [path, setPath] = useState<'ai' | 'manual' | null>(null)
+  // The documents dropped on the upload step, each with the kind the person confirms on the classify step.
+  const [docs, setDocs] = useState<{ name: string; kind: DocKind }[]>([])
+  // The processing step runs its staged animation, then marks the documents processed (unlocks Continue).
+  const [processed, setProcessed] = useState(false)
+  // What the system "reads": every field a Source cites on the review is filled here; the rest stay blank.
+  const prefill = () => {
+    setKind('grant')
     set('name', 'Youth Coding Pathways')
-    set('funder', v.funder)
-    set('awardAmount', v.amount)
+    set('funder', 'Lakeshore Workforce Board')
+    set('awardAmount', 120000)
     set('awardedOn', '2027-04-24')
-    setAwardMock('off')
+    set('number', 'LWB-2027-0481')
+    set('periodStart', '2027-07-01')
+    set('periodEnd', '2028-06-30')
+    set('reportDueDay', 12)
   }
   useEffect(() => {
     // One workspace: no choice to make. Several: the person picks, unless the link named one.
@@ -177,16 +300,24 @@ export function NewEngagementPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [workspaces])
   const workspace = workspaces?.find((w) => w.id === form.workspaceId)
-  const active: StepKey[] = [
+  const detailSteps: StepKey[] = [
     'what',
     ...ENGAGEMENT_TRACKS.flatMap((t) => (tracks.includes(t) && STEP_FOR[t] ? [STEP_FOR[t]!] : [])),
     'contract',
     'review',
   ]
+  // #113 prefill — the path step gates the wizard; the AI path has its own steps.
+  const aiStepper = aiStepperOf()
+  const active: StepKey[] =
+    path === 'ai'
+      ? ['path', 'upload', 'classify', 'processing', 'details', 'review-docs', 'budget']
+      : path === 'manual'
+        ? ['path', ...detailSteps]
+        : ['path']
   // The proposal step asks for the funder and the award step for the amount: when a step is not kept, the
-  // first step that is asks for them instead.
-  const funderHere = active[1]
-  const amountHere = active.includes('award') ? 'award' : 'contract'
+  // first step that is asks for them instead. (Computed on the manual steps, which start at 'what'.)
+  const funderHere = detailSteps[1]
+  const amountHere = detailSteps.includes('award') ? 'award' : 'contract'
   const toggle = (t: EngagementTrack) =>
     setTracks((ts) =>
       ts.includes(t)
@@ -197,8 +328,21 @@ export function NewEngagementPage() {
     kind === 'other' || !kind ? 'engagement' : ENGAGEMENT_KIND_LABELS[kind].toLowerCase()
   const stepKey = active[Math.min(at, active.length - 1)]
   const step = STEPS.find((s) => s.key === stepKey)!
-
+  // #113 prefill — with no path chosen only the path step exists; don't offer Create there.
+  const isLast = path != null && at === active.length - 1
+  // #113 prefill — a step's status for the grouped stepper, and the current section number.
+  const stepStatus = (k: StepKey): 'done' | 'current' | 'later' => {
+    const i = active.indexOf(k)
+    if (i < 0 || i > at) return 'later'
+    return i < at ? 'done' : 'current'
+  }
+  const aiGroupNum = aiStepper.find(
+    (g) => g.head === stepKey || g.subs.some((s) => s.key === stepKey)
+  )?.num
   const problems: string[] = []
+  if (stepKey === 'path' && !path) problems.push('a path')
+  if (stepKey === 'upload' && docs.length === 0) problems.push('at least one document')
+  if (stepKey === 'processing' && !processed) problems.push('the documents to finish processing')
   if (stepKey === 'what') {
     if (!kind) problems.push('a kind')
     if (!form.name.trim()) problems.push('a name')
@@ -340,31 +484,238 @@ export function NewEngagementPage() {
       <div className="ad-wizard">
         <div className="grid content-start gap-4">
           <Card>
-            <ol className="ad-steps ad-steps-compact">
-              {active.map((key, i) => {
-                const s = STEPS.find((x) => x.key === key)!
-                const cls = i < at ? 'ad-step-done' : i === at ? 'ad-step-current' : 'ad-step-later'
-                return (
-                  <li key={s.key} className={`ad-step ${cls}`}>
-                    <span className="ad-step-dot" aria-hidden="true">
-                      {i < at ? '✓' : i + 1}
-                    </span>
-                    <div className="ad-step-body">
-                      <h3 className="ad-step-title">{s.title}</h3>
-                      <p className="ad-step-blurb !mb-0">{s.blurb}</p>
-                    </div>
-                  </li>
-                )
-              })}
-            </ol>
+            {/* #113 prefill — the AI path shows substeps nested under their section. */}
+            {path === 'ai' ? (
+              <ol className="ad-steps ad-steps-compact">
+                {aiStepper.map((g) => {
+                  const headStatus = g.head ? stepStatus(g.head) : null
+                  const subStatuses = g.subs.map((s) => stepStatus(s.key))
+                  const mainStatus =
+                    headStatus ??
+                    (subStatuses.every((x) => x === 'done')
+                      ? 'done'
+                      : subStatuses.some((x) => x === 'current')
+                        ? 'current'
+                        : 'later')
+                  return (
+                    <Fragment key={g.num}>
+                      <li
+                        className={`ad-step ad-step-${mainStatus}${g.subs.length ? ' ad-step-hassub' : ''}`}
+                      >
+                        <span className="ad-step-dot" aria-hidden="true">
+                          {mainStatus === 'done' ? '✓' : g.num}
+                        </span>
+                        <div className="ad-step-body">
+                          <h3 className="ad-step-title">{g.title}</h3>
+                          <p className="ad-step-blurb !mb-0">{g.blurb}</p>
+                        </div>
+                      </li>
+                      {g.subs.map((s, j) => {
+                        const st = stepStatus(s.key)
+                        return (
+                          <li
+                            key={s.key}
+                            className={`ad-step ad-substep ad-step-${st}${j === g.subs.length - 1 ? ' ad-substep-last' : ''}`}
+                          >
+                            <span className="ad-step-dot" aria-hidden="true">
+                              {st === 'done' ? '✓' : '•'}
+                            </span>
+                            <div className="ad-step-body">
+                              <h3 className="ad-step-title">{s.title}</h3>
+                            </div>
+                          </li>
+                        )
+                      })}
+                    </Fragment>
+                  )
+                })}
+              </ol>
+            ) : (
+              <ol className="ad-steps ad-steps-compact">
+                {active.map((key, i) => {
+                  const s = STEPS.find((x) => x.key === key)!
+                  const cls =
+                    i < at ? 'ad-step-done' : i === at ? 'ad-step-current' : 'ad-step-later'
+                  return (
+                    <li key={s.key} className={`ad-step ${cls}`}>
+                      <span className="ad-step-dot" aria-hidden="true">
+                        {i < at ? '✓' : i + 1}
+                      </span>
+                      <div className="ad-step-body">
+                        <h3 className="ad-step-title">{s.title}</h3>
+                        <p className="ad-step-blurb !mb-0">{s.blurb}</p>
+                      </div>
+                    </li>
+                  )
+                })}
+              </ol>
+            )}
           </Card>
-          <HandCard lead={step.title}>
-            <p>{step.help}</p>
-          </HandCard>
+          <div className="grid justify-items-start gap-2">
+            <button
+              type="button"
+              className="ad-help-toggle"
+              aria-expanded={showHelp}
+              onClick={() => setShowHelp((s) => !s)}
+            >
+              <span className="ad-help-q" aria-hidden="true">
+                ?
+              </span>
+              Need a hand?
+            </button>
+            {showHelp && (
+              <HandCard lead={step.title}>
+                <p>{step.help}</p>
+              </HandCard>
+            )}
+          </div>
         </div>
 
-        <Card eyebrow={`Step ${at + 1} of ${active.length}`} title={step.title}>
+        <Card
+          eyebrow={
+            path === 'ai' && aiGroupNum
+              ? `Step ${aiGroupNum} of ${aiStepper.length}`
+              : `Step ${at + 1} of ${active.length}`
+          }
+          title={step.title}
+        >
           <ErrorNote message={error} />
+          {/* #113 prefill — step 1: choose a path; the stepper rebuilds from it. */}
+          {stepKey === 'path' && (
+            <div className="ad-pathpick">
+              <label className="ad-pathcard ad-pathcard-ai">
+                <input
+                  type="radio"
+                  name="path"
+                  checked={path === 'ai'}
+                  onChange={() => setPath('ai')}
+                />
+                <span className="ad-pathcard-sheen" aria-hidden="true" />
+                <span className="ad-ai-tag">✨ Optional AI Automation</span>
+                <b>Read my documents for me</b>
+                <span>
+                  Upload the award letter, proposal or contract. The system fills in the award,
+                  drafts the budget, and shows where each value came from. You review everything
+                  before it is created.
+                </span>
+                <span className="ad-pathcard-points" aria-hidden="true">
+                  <span className="ad-pathcard-point">Fills the award</span>
+                  <span className="ad-pathcard-point">Drafts the budget</span>
+                  <span className="ad-pathcard-point">Cites every source</span>
+                </span>
+              </label>
+              <label className="ad-pathcard">
+                <input
+                  type="radio"
+                  name="path"
+                  checked={path === 'manual'}
+                  onChange={() => setPath('manual')}
+                />
+                <b>Enter the details myself</b>
+                <span>
+                  Type the award details and set the budget up by hand. You can still upload
+                  documents as you go.
+                </span>
+              </label>
+            </div>
+          )}
+
+          {/* #113 prefill — step 2: upload the documents, remove any before moving on. */}
+          {stepKey === 'upload' && (
+            <div className="grid gap-4">
+              <p className="text-sm text-soft">
+                <b className="text-ink">Add all your documents at once.</b> Select the award letter,
+                and the proposal and contract if you have them — several files together. You can
+                remove any file before moving on.
+              </p>
+              {/* Native file-input text is hidden; our list below is the only place files show. */}
+              <div className="ad-field">
+                <span>Your documents</span>
+                <label className="ad-filebtn">
+                  <span aria-hidden="true">📎</span> Choose files
+                  <input
+                    type="file"
+                    multiple
+                    accept=".pdf,.docx"
+                    className="sr-only"
+                    onChange={(e) => {
+                      const picked = Array.from(e.target.files ?? []).map((f) => ({
+                        name: f.name,
+                        kind: guessDocKind(f.name),
+                      }))
+                      if (picked.length) setDocs((d) => [...d, ...picked])
+                      // Clear the native input so the same file can be re-added after removal.
+                      e.target.value = ''
+                    }}
+                  />
+                </label>
+                <small>Select one or more files — PDF or Word</small>
+              </div>
+              {docs.length > 0 && (
+                <ul className="grid gap-2">
+                  {docs.map((d, i) => (
+                    <li
+                      key={d.name}
+                      className="flex items-center justify-between gap-2 rounded-lg border border-line px-3 py-2 text-sm"
+                    >
+                      <span className="font-medium">📄 {d.name}</span>
+                      <button
+                        type="button"
+                        className="text-sm font-semibold text-danger hover:underline"
+                        onClick={() => setDocs((ds) => ds.filter((_, j) => j !== i))}
+                      >
+                        Remove
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <small className="text-soft">
+                Only the files you upload are sent to be read; nothing is kept after it answers, and
+                nothing else of yours is sent.
+              </small>
+            </div>
+          )}
+
+          {/* #113 prefill — step 3: choose what each file is. */}
+          {stepKey === 'classify' && (
+            <ClassifyDocs
+              docs={docs}
+              onKind={(i, k) =>
+                setDocs((ds) => ds.map((d, j) => (j === i ? { ...d, kind: k } : d)))
+              }
+            />
+          )}
+
+          {/* #113 prefill — step 3 (processing): read the files, explain the colours. */}
+          {stepKey === 'processing' && (
+            <ProcessingDocs
+              done={processed}
+              onDone={() => {
+                setProcessed(true)
+                prefill()
+              }}
+            />
+          )}
+
+          {/* #113 prefill — review substeps: details, then proposal + contract together. */}
+          {(stepKey === 'details' || stepKey === 'review-docs') && (
+            <ReviewDetails
+              section={stepKey === 'review-docs' ? 'documents' : 'details'}
+              form={form}
+              set={set}
+              kind={kind}
+              setKind={setKind}
+              tracks={tracks}
+              onToggleTrack={toggle}
+              workspaces={workspaces}
+              workspace={workspace}
+            />
+          )}
+
+          {/* #113 prefill — step 4 (budget): the drafted budget. */}
+          {stepKey === 'budget' && <ReviewBudget />}
+
           {stepKey === 'what' && (
             <div className="grid gap-5">
               <fieldset className="ad-field">
@@ -518,55 +869,7 @@ export function NewEngagementPage() {
                   onChange={(e) => set('awardedOn', e.target.value)}
                 />
               </Field>
-              {/* #113 prefill MOCKUP — toggle AI, then uploading the award letter reads it. Delete with AwardPrefillMock.tsx. */}
-              <div className="sm:col-span-2">
-                <button
-                  type="button"
-                  className="ad-toggle"
-                  aria-pressed={aiOn}
-                  onClick={() => {
-                    const next = !aiOn
-                    setAiOn(next)
-                    if (next && files['award-letter'] && awardMock === 'off') autoRead()
-                  }}
-                >
-                  <span className="ad-toggle-track" aria-hidden="true">
-                    <span className="ad-toggle-knob" />
-                  </span>
-                  ✨ Read the award letter with AI and fill in the award
-                </button>
-              </div>
-              <Field label="Award letter" hint="PDF, PNG, JPG or DOCX." className="sm:col-span-2">
-                <input
-                  type="file"
-                  accept=".pdf,.png,.jpg,.jpeg,.docx,.xlsx"
-                  className="block w-full text-sm"
-                  onChange={(e) => {
-                    const f = e.target.files?.[0]
-                    setFiles((prev) => ({ ...prev, 'award-letter': f ?? undefined }))
-                    if (f && aiOn && awardMock === 'off') autoRead()
-                  }}
-                />
-                {aiOn && (
-                  <small className="text-soft">
-                    ✨ Only this file is sent to our AI service to fill in the award; nothing else
-                    of yours is sent.
-                  </small>
-                )}
-              </Field>
-              {awardMock === 'reading' && (
-                <div className="mt-3 sm:col-span-2">
-                  <AwardPrefillReading />
-                </div>
-              )}
-              {awardMock === 'review' && (
-                <div className="mt-3 sm:col-span-2">
-                  <AwardPrefillReview
-                    onUse={(v: AwardPrefill) => applyPrefill(v)}
-                    onBack={() => setAwardMock('off')}
-                  />
-                </div>
-              )}
+              {fileField('award-letter', 'Award letter', 'PDF, PNG, JPG or DOCX.')}
             </div>
           )}
 
@@ -740,7 +1043,7 @@ export function NewEngagementPage() {
                   Back
                 </Button>
               )}
-              {at < active.length - 1 ? (
+              {!isLast ? (
                 <Button
                   kind="primary"
                   onClick={() => setAt(at + 1)}
