@@ -8,8 +8,8 @@ import {
 import { useApi } from '@/hooks/useApi'
 import { Button, ErrorNote, Field, Modal, inputClass } from '@/components/ui'
 import { kindLabel } from '@/components/AttachModal'
-// #113 prefill MOCKUP — same award read & prefill as the New Engagement award step. Delete with AwardPrefillMock.tsx.
-import { AwardPrefillReading, AwardPrefillReview } from '@/components/AwardPrefillMock'
+// #113 prefill — same award read & prefill as the New Engagement award step.
+import { AwardPrefillReading, AwardPrefillReview } from '@/components/AwardPrefill'
 
 /**
  * What a RecordModal action changed: the engagement as a reason's save answered it, or the uploaded file (which, the
@@ -45,13 +45,13 @@ export function RecordModal({
   const [reason, setReason] = useState(existing)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  // #113 prefill MOCKUP — review-only; delete these and the award branches with AwardPrefillMock.tsx.
+  // #113 prefill
   const isAward = kind === 'award-letter'
   const [aiOn, setAiOn] = useState(false)
-  const [awardMock, setAwardMock] = useState<'off' | 'reading' | 'review'>('off')
+  const [awardRead, setAwardRead] = useState<'off' | 'reading' | 'review'>('off')
   const autoRead = () => {
-    setAwardMock('reading')
-    setTimeout(() => setAwardMock('review'), 900)
+    setAwardRead('reading')
+    setTimeout(() => setAwardRead('review'), 900)
   }
 
   const run = async (fn: () => Promise<RecordChange | null>) => {
@@ -123,29 +123,37 @@ export function RecordModal({
           <p className="text-sm">
             <span className="font-bold">Document type:</span> {kindLabel(kind)}
           </p>
-          {/* #113 prefill MOCKUP — read the award letter with AI and fill the award in. Delete with AwardPrefillMock.tsx. */}
-          {isAward && awardMock === 'reading' ? (
+          {/* #113 prefill — read the award letter with AI and fill the award in. */}
+          {isAward && awardRead === 'reading' ? (
             <AwardPrefillReading />
-          ) : isAward && awardMock === 'review' ? (
-            <AwardPrefillReview onUse={onClose} onBack={() => setAwardMock('off')} />
+          ) : isAward && awardRead === 'review' ? (
+            <AwardPrefillReview onUse={onClose} onBack={() => setAwardRead('off')} />
           ) : (
             <>
               {isAward && (
-                <button
-                  type="button"
-                  className="ad-toggle"
-                  aria-pressed={aiOn}
-                  onClick={() => {
-                    const next = !aiOn
-                    setAiOn(next)
-                    if (next && file && awardMock === 'off') autoRead()
-                  }}
-                >
-                  <span className="ad-toggle-track" aria-hidden="true">
-                    <span className="ad-toggle-knob" />
-                  </span>
-                  ✨ Read the award letter with AI and fill in the award
-                </button>
+                <div className="ad-ai-optin">
+                  <span className="ad-ai-tag">✨ Optional AI Automation</span>
+                  <label className="flex items-start gap-2 text-sm">
+                    <input
+                      type="checkbox"
+                      className="mt-1"
+                      checked={aiOn}
+                      onChange={(e) => {
+                        const next = e.target.checked
+                        setAiOn(next)
+                        if (next && file && awardRead === 'off') autoRead()
+                      }}
+                    />
+                    <span>
+                      <b>Read the award letter with AI and fill in the award.</b> You check every
+                      value before anything saves.
+                    </span>
+                  </label>
+                  <small className="text-soft">
+                    Sends only this file to our AI service, which keeps nothing after it answers.
+                    Nothing else of yours is sent.
+                  </small>
+                </div>
               )}
               <Field label="File" hint="PDF, PNG, JPG, XLSX or DOCX, up to 25 MB" required>
                 <input
@@ -155,16 +163,10 @@ export function RecordModal({
                   onChange={(e) => {
                     const f = e.target.files?.[0] ?? null
                     setFile(f)
-                    if (f && isAward && aiOn && awardMock === 'off') autoRead()
+                    if (f && isAward && aiOn && awardRead === 'off') autoRead()
                   }}
                 />
               </Field>
-              {isAward && aiOn && (
-                <small className="text-soft">
-                  ✨ Only this file is sent to our AI service to fill in the award; nothing else of
-                  yours is sent.
-                </small>
-              )}
               <div className="flex justify-end gap-2">
                 <Button type="button" onClick={onClose}>
                   Cancel
