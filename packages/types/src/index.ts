@@ -440,6 +440,7 @@ export const DOCUMENT_KINDS = [
   'proposal',
   'award-letter',
   'budget-narrative',
+  'budget-approval',
   'contract',
   'mou',
   'signed-report',
@@ -467,6 +468,7 @@ export const DOCUMENT_KIND_LABELS: Record<DocumentKind, string> = {
   proposal: 'proposal',
   'award-letter': 'award letter',
   'budget-narrative': 'budget narrative',
+  'budget-approval': 'funder budget approval',
   contract: 'contract',
   mou: 'MOU',
   'signed-report': 'signed report',
@@ -499,6 +501,7 @@ export const DOCUMENT_SENSITIVITY: Record<DocumentKind, DocumentSensitivity> = {
   proposal: 'financial',
   'award-letter': 'financial',
   'budget-narrative': 'financial',
+  'budget-approval': 'financial',
   contract: 'financial',
   mou: 'financial',
   'signed-report': 'financial',
@@ -621,6 +624,14 @@ export const REPORT_STATUS_LABELS: Record<ReportStatus, string> = {
   closed: 'closing approved',
   submitted: 'submitted',
 }
+
+/**
+ * A budget modification (#93): a funder-approved change to an engagement's approved budget. A `draft` counts
+ * nowhere until it is `saved`; saving needs the funder's approval document attached. A saved modification is
+ * append-only — to change the budget again, add another modification.
+ */
+export const BUDGET_MODIFICATION_STATUSES = ['draft', 'saved'] as const
+export type BudgetModificationStatus = (typeof BUDGET_MODIFICATION_STATUSES)[number]
 
 /** Where an engagement is in its life: proposed (nothing awarded yet), awarded, active (contract signed, months running), closed. */
 export const ENGAGEMENT_STATUSES = ['proposed', 'awarded', 'active', 'closed'] as const

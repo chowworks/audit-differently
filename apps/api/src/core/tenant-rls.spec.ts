@@ -75,6 +75,17 @@ suite('tenant isolation', () => {
         lineCount: 1,
         uploadedById: `owner-${w}`,
       })
+      await insert(db, 'BudgetModification', {
+        id: `BM-${w}`,
+        engagementId: `E-${w}`,
+        createdById: `owner-${w}`,
+      })
+      await insert(db, 'BudgetModificationLine', {
+        id: `BML-${w}`,
+        modificationId: `BM-${w}`,
+        budgetLineId: `BL-${w}`,
+        delta: 100,
+      })
       await insert(db, 'MonthlyReport', { id: `R-${w}`, engagementId: `E-${w}`, period: '2026-07' })
       await insert(db, 'Expense', {
         id: `X-${w}`,
@@ -156,6 +167,8 @@ suite('tenant isolation', () => {
       for (const [table, id] of [
         ['BudgetLine', 'BL-W1'],
         ['BudgetFile', 'BF-W1'],
+        ['BudgetModification', 'BM-W1'],
+        ['BudgetModificationLine', 'BML-W1'],
         ['MonthlyReport', 'R-W1'],
         ['Expense', 'X-W1'],
         ['ExpenseDocument', 'X-W1'],
@@ -260,6 +273,8 @@ suite('tenant isolation', () => {
         expect(await ids('Engagement')).toEqual(['E-W1'])
         expect(await ids('BudgetLine')).toEqual(['BL-W1'])
         expect(await ids('BudgetFile')).toEqual(['BF-W1'])
+        expect(await ids('BudgetModification')).toEqual(['BM-W1'])
+        expect(await ids('BudgetModificationLine')).toEqual(['BML-W1'])
         expect(await ids('MonthlyReport')).toEqual(['R-W1'])
         expect(await ids('Expense')).toEqual(['X-W1'])
         expect(await ids('Document')).toEqual(['D-W1'])
@@ -1363,6 +1378,69 @@ suite('tenant isolation', () => {
       })
       await as({ workspaces: ['W2'], user: 'owner-W2' }, async () => {
         expect(await ids('BudgetFile')).toEqual(['BF-W2'])
+      })
+    })
+  })
+
+  describe('budget modifications (migration 20261202000100)', () => {
+    const mod = (id: string, engagement: string, by: string) =>
+      `INSERT INTO "BudgetModification"
+         ("id","engagementId","effectiveDate","description","status","createdById","createdByEmail")
+       VALUES ('${id}','${engagement}','2026-08-01','amend','draft','${by}','${by}@example.org')`
+
+    it('lets a member add a modification of their workspace, in their own name, under its engagement', async () => {
+      await as({ workspaces: ['W1'], user: 'book-W1' }, async () => {
+        expect((await attempt(mod('BM-n1', 'E-W1', 'book-W1'))).rows).toBe(1)
+        expect(
+          await one(`SELECT "workspaceId" FROM "BudgetModification" WHERE id = 'BM-n1'`)
+        ).toEqual({ workspaceId: 'W1' })
+        // In someone else's name, or on another workspace's engagement: refused.
+        expect((await attempt(mod('BM-n2', 'E-W1', 'owner-W1'))).error).toMatch(
+          /row-level security/
+        )
+        expect((await attempt(mod('BM-n3', 'E-W2', 'book-W1'))).error).toMatch(/row-level security/)
+      })
+    })
+
+    it('needs the funder document to save, then keeps the saved modification', async () => {
+      await as({ workspaces: ['W1'], user: 'owner-W1' }, async () => {
+        // The seed BM-W1 is a draft with no document; saving it without one is refused by the CHECK.
+        expect(
+          (await attempt(`UPDATE "BudgetModification" SET "status" = 'saved' WHERE id = 'BM-W1'`))
+            .error
+        ).toMatch(/BudgetModification_saved_has_document/)
+        // With this workspace's document it saves...
+        expect(
+          (
+            await attempt(
+              `UPDATE "BudgetModification" SET "status" = 'saved', "documentId" = 'D-W1' WHERE id = 'BM-W1'`
+            )
+          ).rows
+        ).toBe(1)
+        // ...and is then append-only: no further change, and no delete.
+        expect(
+          (await attempt(`UPDATE "BudgetModification" SET "description" = 'x' WHERE id = 'BM-W1'`))
+            .error
+        ).toMatch(/saved budget modification cannot be changed/)
+        expect((await attempt(`DELETE FROM "BudgetModification" WHERE id = 'BM-W1'`)).rows).toBe(0)
+      })
+    })
+
+    it('removes a draft (its lines cascade), refuses a zero delta, and shows none of another workspace', async () => {
+      await as({ workspaces: ['W1'], user: 'owner-W1' }, async () => {
+        await attempt(mod('BM-d', 'E-W1', 'owner-W1'))
+        expect(
+          (
+            await attempt(
+              `INSERT INTO "BudgetModificationLine" ("id","modificationId","budgetLineId","delta")
+               VALUES ('BML-z','BM-d','BL-W1',0)`
+            )
+          ).error
+        ).toMatch(/BudgetModificationLine_delta_check/)
+        expect((await attempt(`DELETE FROM "BudgetModification" WHERE id = 'BM-W1'`)).rows).toBe(1)
+      })
+      await as({ workspaces: ['W2'], user: 'owner-W2' }, async () => {
+        expect(await ids('BudgetModification')).toEqual(['BM-W2'])
       })
     })
   })
