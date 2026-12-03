@@ -22,7 +22,8 @@ const line = (
   amount: number,
   narrative: string | null,
   expenses = 0,
-  payroll: string[] = []
+  payroll: string[] = [],
+  modificationLines = 0
 ) => ({
   id,
   workspaceId: W,
@@ -33,7 +34,7 @@ const line = (
   narrative,
   sortOrder: 0,
   payroll,
-  _count: { expenses },
+  _count: { expenses, modificationLines },
 })
 /** Travel (no spending), Staff Salaries (spending, holding staff pay) and Rent (no spending). */
 const budget = () => [
@@ -310,6 +311,25 @@ describe('BudgetService', () => {
     expect(read.removed).toEqual(['Rent'])
     expect(read.problems).toEqual([])
     for (const w of writes) expect(w).not.toHaveBeenCalled()
+  })
+
+  it('keeps a line a budget modification touched, as it keeps a line with spending (#93)', async () => {
+    // Rent has a saved modification (its _count.modificationLines is 1) and no spending.
+    const withMod = [
+      line('b-1', 'Travel', 'program-costs', 1500, 'Site visits'),
+      line('b-3', 'Rent', 'program-costs', 1200, null, 0, [], 1),
+    ]
+    const { service: s } = service(withMod)
+    const read = await s.readFile(
+      member('owner'),
+      'e-1',
+      csv('Travel,Program Costs,1500,Site visits')
+    )
+    // Rent is left out of the file, but it is not removed: a problem says it must stay.
+    expect(read.removed).toEqual([])
+    expect(read.problems).toEqual([
+      { row: null, reason: 'Rent has budget modifications, so it must stay in the file' },
+    ])
   })
 
   it('refuses to leave out or move a line with spending, and counts a refused row as in the file', async () => {

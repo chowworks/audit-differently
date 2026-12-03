@@ -633,6 +633,54 @@ export const REPORT_STATUS_LABELS: Record<ReportStatus, string> = {
 export const BUDGET_MODIFICATION_STATUSES = ['draft', 'saved'] as const
 export type BudgetModificationStatus = (typeof BUDGET_MODIFICATION_STATUSES)[number]
 
+/** A change to an existing budget line in a modification (#93): a signed delta (+ raises, − lowers). */
+export interface BudgetModificationLineInput {
+  budgetLineId: string
+  delta: number
+}
+
+/** A new budget line added by a modification (#93): created at approved $0, with the delta its current amount. */
+export interface BudgetModificationNewLineInput {
+  name: string
+  reportLine: ReportLine
+  delta: number
+}
+
+/** Create or replace a budget-modification draft (#93). */
+export interface BudgetModificationInput {
+  /** The date the funder approved the change, YYYY-MM-DD. */
+  effectiveDate: string
+  description: string
+  /** The funder's approval document; required to save, optional on a draft. */
+  documentId?: string | null
+  lines: BudgetModificationLineInput[]
+  newLines?: BudgetModificationNewLineInput[]
+}
+
+/** One line of a budget modification as shown (#93). */
+export interface BudgetModificationLineDto {
+  budgetLineId: string
+  lineName: string
+  delta: number
+}
+
+/** A budget modification as shown (#93): its lines, the funder's document, and the net change. */
+export interface BudgetModificationDto {
+  id: string
+  /** YYYY-MM-DD */
+  effectiveDate: string
+  description: string
+  status: BudgetModificationStatus
+  /** When it was saved, or null while a draft. */
+  savedAt: string | null
+  createdByEmail: string
+  /** The funder's approval document, or null while a draft without one. */
+  document: { id: string; fileName: string } | null
+  lines: BudgetModificationLineDto[]
+  /** The net of its line deltas. */
+  total: number
+}
+
 /** Where an engagement is in its life: proposed (nothing awarded yet), awarded, active (contract signed, months running), closed. */
 export const ENGAGEMENT_STATUSES = ['proposed', 'awarded', 'active', 'closed'] as const
 export type EngagementStatus = (typeof ENGAGEMENT_STATUSES)[number]
@@ -1145,7 +1193,12 @@ export interface EngagementDetail extends EngagementSummary {
     /** The line as the contract's approved budget names it. */
     name: string
     reportLine: ReportLine
+    /** The approved amount, as the contract states it; never changed by a modification (#93). */
     amount: number
+    /** The net of every saved budget modification on this line (#93): what the funder approved raising or lowering it. */
+    modifications: number
+    /** The current (revised) budget: `amount` + `modifications`. Every check and view compares against this. */
+    current: number
     narrative: string | null
     /** The payroll from the match it holds. */
     payroll: PayrollBudgetKind[]

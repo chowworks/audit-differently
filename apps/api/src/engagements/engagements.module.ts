@@ -5,16 +5,32 @@ import { CoreModule } from '../core/core.module'
 import { PrismaModule } from '../prisma/prisma.module'
 import { StorageModule } from '../storage/storage.module'
 import { AuditPackageService } from './audit-package.service'
-import { BudgetController, PayrollRollupController } from './budget.controller'
+import {
+  BudgetController,
+  BudgetModificationController,
+  PayrollRollupController,
+} from './budget.controller'
 import { BudgetService } from './budget.service'
+import { BudgetModificationService } from './budget-modification.service'
 import { PayrollRollupService } from './payroll-rollup.service'
 import { EngagementsController } from './engagements.controller'
 import { EngagementsService } from './engagements.service'
 
 @Module({
   imports: [PrismaModule, CoreModule, ChecksModule, AuthModule, StorageModule],
-  controllers: [EngagementsController, BudgetController, PayrollRollupController],
-  providers: [EngagementsService, AuditPackageService, BudgetService, PayrollRollupService],
+  controllers: [
+    EngagementsController,
+    BudgetController,
+    BudgetModificationController,
+    PayrollRollupController,
+  ],
+  providers: [
+    EngagementsService,
+    AuditPackageService,
+    BudgetService,
+    BudgetModificationService,
+    PayrollRollupService,
+  ],
   exports: [EngagementsService, AuditPackageService],
 })
 export class EngagementsModule {}
