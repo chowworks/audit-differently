@@ -127,6 +127,17 @@ describe('POST /api/documents', () => {
     expect(r.status).toBeLessThan(500)
     expect(r.status).toBeGreaterThanOrEqual(400)
   })
+  it('refuses a form field sent twice with 400, never reaching the service (#107)', async () => {
+    upload.mockClear()
+    const f = form(10, 'file', { engagementId: 'e1' })
+    f.append('engagementId', 'e2')
+    f.append('attachId', 'x1')
+    f.append('attachId', 'x2')
+    const r = await post(f)
+    expect(r.status).toBe(400)
+    expect((await r.json()).message).toBe('engagementId must be text. attachId must be text')
+    expect(upload).not.toHaveBeenCalled()
+  })
   it('refuses without a token', async () => {
     expect((await post(form(10), false)).status).toBe(401)
   })
