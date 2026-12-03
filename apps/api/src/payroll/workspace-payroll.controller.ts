@@ -20,7 +20,6 @@ import {
 import { FileInterceptor, FilesInterceptor } from '@nestjs/platform-express'
 import type { Response } from 'express'
 import type {
-  PayLineLinkInput,
   PayrollMatchProgress,
   PayrollReconciliationDto,
   ProgramNamesDto,
@@ -31,8 +30,6 @@ import type {
   WorkspacePayrollOutputDto,
   WorkspacePayrollPeriodDto,
   WorkspacePayrollRunDto,
-  WorkspacePayrollSaveInput,
-  WorkspacePayrollStartInput,
 } from '@ad/types'
 import { Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
@@ -45,6 +42,17 @@ import { MAX_UPLOAD_BYTES } from '../documents/documents.service'
 import { sendInline } from './payroll-match.controller'
 import { MAX_PAYROLL_FILES } from './payroll.service'
 import { WorkspacePayrollService } from './workspace-payroll.service'
+import {
+  parseAddParticipantBody,
+  parseAddStaffBody,
+  parseFileKindsBody,
+  parseLinkBody,
+  parseNotFundedBody,
+  parseProgramNamesBody,
+  parseSaveBody,
+  parseSeeStaffPayrollBody,
+  parseStartBody,
+} from './workspace-payroll-body'
 
 /**
  * "Match payroll & timecards" for the whole workspace and a month, and its reconciliation. Each month has one set of
@@ -74,13 +82,10 @@ export class WorkspacePayrollController {
   async setting(
     @UserId() userId: string,
     @Param('id') id: string,
-    @Body() body: { bookkeepersSeeStaffPayroll?: unknown }
+    @Body() body: unknown
   ): Promise<{ bookkeepersSeeStaffPayroll: boolean }> {
-    return this.payroll.setBookkeepersSeeStaffPayroll(
-      await this.callers.load(userId),
-      id,
-      body?.bookkeepersSeeStaffPayroll
-    )
+    const on = parseSeeStaffPayrollBody(body)
+    return this.payroll.setBookkeepersSeeStaffPayroll(await this.callers.load(userId), id, on)
   }
 
   /** The workspace's program names: each program's names in the books and the payroll company's files. */
@@ -106,9 +111,10 @@ export class WorkspacePayrollController {
   async setProgramNames(
     @UserId() userId: string,
     @Param('id') id: string,
-    @Body() body: { programs?: unknown }
+    @Body() body: unknown
   ): Promise<ProgramNamesDto> {
-    return this.payroll.setProgramNames(await this.callers.load(userId), id, body?.programs)
+    const programs = parseProgramNamesBody(body)
+    return this.payroll.setProgramNames(await this.callers.load(userId), id, programs)
   }
 
   @Get('workspaces/:id/payroll/:period/reconciliation')
@@ -233,9 +239,10 @@ export class WorkspacePayrollController {
     @UserId() userId: string,
     @Param('id') id: string,
     @Param('period') period: string,
-    @Body() body: WorkspacePayrollStartInput
+    @Body() body: unknown
   ): Promise<WorkspacePayrollRunDto> {
-    return this.payroll.start(await this.callers.load(userId), id, period, body ?? {})
+    const input = parseStartBody(body)
+    return this.payroll.start(await this.callers.load(userId), id, period, input)
   }
 
   /** The caller's unsaved run of the month, if any: the page picks it up where it was. */
@@ -253,9 +260,10 @@ export class WorkspacePayrollController {
     @UserId() userId: string,
     @Param('id') id: string,
     @Param('lineId') lineId: string,
-    @Body() body: PayLineLinkInput
+    @Body() body: unknown
   ): Promise<PayrollReconciliationDto> {
-    return this.payroll.linkLine(await this.callers.load(userId), id, lineId, body)
+    const input = parseLinkBody(body)
+    return this.payroll.linkLine(await this.callers.load(userId), id, lineId, input)
   }
 
   @Post('workspaces/:id/payroll/lines/:lineId/not-funded')
@@ -263,9 +271,10 @@ export class WorkspacePayrollController {
     @UserId() userId: string,
     @Param('id') id: string,
     @Param('lineId') lineId: string,
-    @Body() body: { reason?: unknown }
+    @Body() body: unknown
   ): Promise<PayrollReconciliationDto> {
-    return this.payroll.markNotFunded(await this.callers.load(userId), id, lineId, body?.reason)
+    const reason = parseNotFundedBody(body)
+    return this.payroll.markNotFunded(await this.callers.load(userId), id, lineId, reason)
   }
 
   @Delete('workspaces/:id/payroll/lines/:lineId/not-funded')
@@ -289,9 +298,10 @@ export class WorkspacePayrollController {
     @UserId() userId: string,
     @Param('runId') runId: string,
     @UploadedFiles() files: Express.Multer.File[] | undefined,
-    @Body() body: { kinds?: string | string[] }
+    @Body() body: unknown
   ): Promise<WorkspacePayrollRunDto> {
-    return this.payroll.add(await this.callers.load(userId), runId, files ?? [], body?.kinds)
+    const kinds = parseFileKindsBody(body)
+    return this.payroll.add(await this.callers.load(userId), runId, files ?? [], kinds)
   }
 
   /** Polled while the job reads: counts only. */
@@ -320,19 +330,19 @@ export class WorkspacePayrollController {
   async addStaff(
     @UserId() userId: string,
     @Param('runId') runId: string,
-    @Body() body: { name?: unknown; role?: unknown; engagementIds?: unknown }
+    @Body() body: unknown
   ): Promise<{ run: WorkspacePayrollRunDto; staff: StaffListDto }> {
+    const input = parseAddStaffBody(body)
     const caller = await this.callers.load(userId)
     let staff: StaffListDto | null = null
     const run = await this.payroll.afterAdding(caller, runId, async (workspaceId) => {
-      const name = typeof body?.name === 'string' ? body.name : ''
-      const role = typeof body?.role === 'string' && body.role.trim() ? body.role : null
+      const name = input.name
+      const role = input.role?.trim() ? input.role : null
       staff = await this.staff.add(caller, workspaceId, { staff: [{ name, role }] })
       const key = name.replace(/\s+/g, ' ').trim().toLowerCase()
       const person = staff.staff.find((s) => s.name.toLowerCase() === key)
-      const ids = Array.isArray(body?.engagementIds) ? body.engagementIds : []
-      for (const id of ids)
-        if (person && typeof id === 'string')
+      for (const id of input.engagementIds)
+        if (person)
           staff = await this.staff.assign(caller, person.id, id).catch((e: Error) => {
             throw new BadRequestException(
               `${person.name} is on the staff list, but tagging an engagement failed: ${e.message}`
@@ -347,22 +357,15 @@ export class WorkspacePayrollController {
   async addParticipant(
     @UserId() userId: string,
     @Param('runId') runId: string,
-    @Body()
-    body: {
-      engagementId?: unknown
-      participantId: string
-      displayName: string
-      enrollmentStatus?: string
-      tags?: unknown
-    }
+    @Body() body: unknown
   ): Promise<WorkspacePayrollRunDto> {
+    const { engagementId, ...participant } = parseAddParticipantBody(body)
     const caller = await this.callers.load(userId)
     return this.payroll.afterAdding(caller, runId, async (workspaceId) => {
-      const engagementId = typeof body?.engagementId === 'string' ? body.engagementId : ''
       // An engagement of this workspace only: any other is not there.
       if (!(await this.payroll.isEngagementOf(caller, workspaceId, engagementId)))
         throw new BadRequestException('Choose an engagement')
-      await this.engagementsService.createParticipant(caller, engagementId, body)
+      await this.engagementsService.createParticipant(caller, engagementId, participant)
     })
   }
 
@@ -409,9 +412,10 @@ export class WorkspacePayrollController {
   async save(
     @UserId() userId: string,
     @Param('runId') runId: string,
-    @Body() body: WorkspacePayrollSaveInput
+    @Body() body: unknown
   ): Promise<PayrollReconciliationDto> {
-    return this.payroll.save(await this.callers.load(userId), runId, body)
+    const input = parseSaveBody(body)
+    return this.payroll.save(await this.callers.load(userId), runId, input)
   }
 
   @Delete('workspace-payroll-match/:runId')
