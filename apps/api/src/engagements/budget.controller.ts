@@ -42,26 +42,31 @@ function fileOf(file: Express.Multer.File | undefined): Express.Multer.File {
   return file
 }
 
-/** The budget lines the person approved on the draft review (#113, A-05), checked into shape before saving. */
+/**
+ * The budget lines the person approved on the draft review (#113, A-05), checked into shape before saving. An amount
+ * must be a number as sent (null, false or [] is not $0), and every problem is named in one answer.
+ */
 function parseDraftRows(body: unknown): AwardBudgetSaveRow[] {
   const rows = (body as { rows?: unknown })?.rows
   if (!Array.isArray(rows)) throw new BadRequestException('Send the budget lines to save')
-  return rows.map((r, i) => {
+  const problems: string[] = []
+  const out = rows.map((r, i) => {
     const o = (r && typeof r === 'object' ? r : {}) as Record<string, unknown>
     const name = typeof o.name === 'string' ? o.name.trim() : ''
-    const amount = Number(o.amount)
-    if (!name) throw new BadRequestException(`Line ${i + 1} has no name`)
-    if (
-      typeof o.reportLine !== 'string' ||
-      !(REPORT_LINES as readonly string[]).includes(o.reportLine)
-    )
-      throw new BadRequestException(`Line ${i + 1} has no monthly report line`)
-    if (!Number.isFinite(amount) || amount < 0)
-      throw new BadRequestException(`Line ${i + 1} has no amount`)
+    const amount = typeof o.amount === 'number' ? o.amount : NaN
+    if (!name) problems.push(`line ${i + 1} has no name`)
+    const reportLine =
+      typeof o.reportLine === 'string' && (REPORT_LINES as readonly string[]).includes(o.reportLine)
+        ? (o.reportLine as ReportLine)
+        : null
+    if (!reportLine) problems.push(`line ${i + 1} has no monthly report line`)
+    if (!Number.isFinite(amount) || amount < 0) problems.push(`line ${i + 1} has no amount`)
     const narrative =
       typeof o.narrative === 'string' && o.narrative.trim() ? o.narrative.trim() : null
-    return { name, reportLine: o.reportLine as ReportLine, amount, narrative }
+    return { name, reportLine: reportLine!, amount, narrative }
   })
+  if (problems.length) throw new BadRequestException(`Check the lines: ${problems.join('; ')}`)
+  return out
 }
 
 /** Sends a file as a download, under a name the header can carry. */

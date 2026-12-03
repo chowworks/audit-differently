@@ -21,7 +21,7 @@ import {
   type EngagementTrack,
   type WorkspaceDto,
 } from '@ad/types'
-import { Button, Field, MoneyInput, Notice, inputClass } from '@/components/ui'
+import { Field, MoneyInput, Notice, inputClass } from '@/components/ui'
 import { TagPicker } from '@/components/Tags'
 import { CustomFieldInputs } from '@/components/CustomFields'
 import { AwardSource, BudgetDraftReview } from '@/components/award-budget'
@@ -49,100 +49,6 @@ export const AWARD_FIELD_LABELS: Record<AwardField, string> = {
   reportTo: 'Submitted to',
   preparerName: 'Prepared by',
   authorizerName: 'Authorized by',
-}
-
-/**
- * A placeholder source for the existing-engagement award dialog (RecordModal), which is still a mock and not
- * wired to the reader. The New Engagement path uses the real AwardSource.
- */
-function MockSource({ page, quote }: { page: number; quote: string }) {
-  return (
-    <div className="mt-1">
-      <span className="ad-source">
-        <span className="ad-spark" aria-hidden="true">
-          ✨
-        </span>
-        <span>
-          📄 From the award letter, page {page}: <span className="italic">“{quote}”</span>
-        </span>
-      </span>
-    </div>
-  )
-}
-
-/** Played while the award letter is read, right after the upload (used by the existing award dialog). */
-export function AwardPrefillReading() {
-  return (
-    <div className="grid gap-3">
-      <p className="text-sm font-semibold" role="status">
-        <span className="ad-hourglass" aria-hidden="true">
-          ⏳
-        </span>{' '}
-        ✨ Reading the award letter: pulling the award details…
-      </p>
-      {['Funder', 'Award amount', 'Award letter dated'].map((l) => (
-        <div key={l} className="grid gap-1">
-          <span className="text-xs text-soft">{l}</span>
-          <div className="h-9 rounded bg-alt" />
-        </div>
-      ))}
-    </div>
-  )
-}
-
-/** What the review hands back when the person accepts it. */
-export interface AwardPrefill {
-  funder: string
-  amount: number | null
-}
-
-/** The review after the award letter is read: what was filled, with sources (used by the existing award dialog). */
-export function AwardPrefillReview({
-  onUse,
-  onBack,
-}: {
-  onUse: (v: AwardPrefill) => void
-  onBack: () => void
-}) {
-  const [amount, setAmount] = useState<number | null>(120000)
-  const [funder, setFunder] = useState('Lakeshore Workforce Board')
-  return (
-    <div className="grid gap-4">
-      <Notice tone="info">
-        ✨ Read from <b>award-letter.pdf</b>. We filled what the letter states; the rest is added on
-        later steps.
-      </Notice>
-      <div>
-        <p className="mb-2 text-sm font-semibold">Filled from the letter</p>
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Funder">
-            <input
-              className={inputClass}
-              value={funder}
-              onChange={(e) => setFunder(e.target.value)}
-            />
-            <MockSource page={1} quote="Lakeshore Workforce Board (LWB)" />
-          </Field>
-          <Field label="Award amount">
-            <MoneyInput value={amount} onChange={setAmount} />
-            <MockSource page={1} quote="in the amount of $120,000.00" />
-          </Field>
-          <Field label="Award letter dated" className="sm:col-span-2">
-            <input className={inputClass} defaultValue="2027-04-24" />
-            <MockSource page={1} quote="April 24, 2027" />
-          </Field>
-        </div>
-      </div>
-      <div className="flex justify-end gap-3">
-        <Button kind="ghost" onClick={onBack}>
-          Back
-        </Button>
-        <Button kind="navy" onClick={() => onUse({ funder, amount })}>
-          Use these details
-        </Button>
-      </div>
-    </div>
-  )
 }
 
 /* ------------------------------------------------------------------ *
@@ -314,6 +220,7 @@ export function ReviewDetails({
   unsure = [],
   notFound = [],
   files = [],
+  errors = {},
 }: {
   /** Which review subsection to show: the core details, or the documents (proposal + contract). */
   section: 'details' | 'documents'
@@ -332,6 +239,8 @@ export function ReviewDetails({
   notFound: AwardField[]
   /** The uploaded documents, in the order the sources index them, to open at a value's page. */
   files: File[]
+  /** What is still wrong, beside its field: Continue waits for these, as on the manual path. */
+  errors?: Partial<Record<'kind' | 'name' | 'funder' | 'periodEnd', string>>
 }) {
   const hasCustomFields =
     !!kind && !!workspace && (workspace.customFields ?? []).some((f) => f.kinds.includes(kind))
@@ -373,8 +282,13 @@ export function ReviewDetails({
                 ))}
               </div>
               <AwardSource cite={sources.kind} files={files} unsure={unsure.includes('kind')} />
+              {errors.kind && (
+                <small className="ad-field-error" role="alert">
+                  {errors.kind}
+                </small>
+              )}
             </fieldset>
-            <Field label="Name" required>
+            <Field label="Name" required error={errors.name}>
               <input
                 className={inputClass}
                 value={form.name}
@@ -429,7 +343,7 @@ export function ReviewDetails({
         <div>
           <p className="ad-group-title !mb-2">The funder</p>
           <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="Funding organization">
+            <Field label="Funding organization" required error={errors.funder}>
               <input
                 className={inputClass}
                 value={form.funder ?? ''}
@@ -569,7 +483,7 @@ export function ReviewDetails({
                 unsure={unsure.includes('periodStart')}
               />
             </Field>
-            <Field label="Ends">
+            <Field label="Ends" error={errors.periodEnd}>
               <input
                 type="date"
                 className={inputClass}

@@ -17,14 +17,20 @@ import {
 } from '@ad/types'
 import { Chip, Modal, MoneyInput, inputClass } from '@/components/ui'
 import { StatementViewer } from '@/components/StatementViewer'
+import { DocxViewer, ImageViewer } from '@/components/FileViewers'
+import { money } from '@/lib/format'
 
-const usd = (n: number) => `$${Math.round(n).toLocaleString()}`
 const isPdf = (file: File) => file.type === 'application/pdf' || /\.pdf$/i.test(file.name)
+const isDocx = (file: File) =>
+  file.type === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' ||
+  /\.docx$/i.test(file.name)
+const isImage = (file: File) =>
+  /^image\/(png|jpeg)$/.test(file.type) || /\.(png|jpe?g)$/i.test(file.name)
 
 /**
- * Where a prefilled value was read: the file, the page and the exact words. For a PDF with a page, clicking opens
- * the document at that page (in the app's viewer, fed the file the browser still holds — nothing is stored yet);
- * otherwise it shows the words with no open. Renders nothing when there is no source.
+ * Where a prefilled value was read: the file, the page and the exact words. Clicking opens the document in the app's
+ * viewer, fed the file the browser still holds (nothing is stored yet): a PDF at that page (its first when the reader
+ * gave none), a Word file or a picture as itself. Renders nothing when there is no source.
  */
 export function AwardSource({
   cite,
@@ -40,11 +46,10 @@ export function AwardSource({
   const [bytes, setBytes] = useState<ArrayBuffer | null>(null)
   const file = cite ? files[cite.doc] : undefined
   if (!cite && !unsure) return null
-  const canOpen = !!cite && !!file && isPdf(file) && cite.page != null
+  const canOpen = !!cite && !!file && (isPdf(file) || isDocx(file) || isImage(file))
   const open = async () => {
     if (!cite || !file || !canOpen) return
-    const data = bytes ?? (await file.arrayBuffer())
-    if (!bytes) setBytes(data)
+    if (isPdf(file) && !bytes) setBytes(await file.arrayBuffer())
     setViewing(true)
   }
   const label = cite && file && (
@@ -82,16 +87,23 @@ export function AwardSource({
         </p>
       )}
       {viewing &&
-        bytes &&
         cite &&
         file &&
         createPortal(
           <Modal title={`Source: ${file.name}`} onClose={() => setViewing(false)} wide>
-            <StatementViewer
-              doc={{ id: 'prefill', sensitivity: 'financial' }}
-              bytes={bytes}
-              page={cite.page ?? 1}
-            />
+            {isDocx(file) ? (
+              <DocxViewer file={file} downloadName={file.name} />
+            ) : isImage(file) ? (
+              <ImageViewer file={file} type={file.type || 'image/png'} downloadName={file.name} />
+            ) : (
+              bytes && (
+                <StatementViewer
+                  doc={{ id: 'prefill', sensitivity: 'financial' }}
+                  bytes={bytes}
+                  page={cite.page ?? 1}
+                />
+              )
+            )}
           </Modal>,
           document.body
         )}
@@ -190,7 +202,7 @@ export function BudgetDraftReview({
               <td colSpan={2} className="font-bold">
                 Draft total
               </td>
-              <td className="ad-num font-bold">{usd(draftTotal)}</td>
+              <td className="ad-num font-bold">{money(draftTotal)}</td>
               <td />
             </tr>
             {award != null && (
@@ -198,14 +210,14 @@ export function BudgetDraftReview({
                 <td colSpan={2} className="text-soft">
                   Award amount
                 </td>
-                <td className="ad-num text-soft">{usd(award)}</td>
+                <td className="ad-num text-soft">{money(award)}</td>
                 <td>
                   {diff === 0 ? (
                     <Chip tone="ok">matches</Chip>
                   ) : (
                     <Chip tone="warn">
                       {diff! > 0 ? '+' : '−'}
-                      {usd(Math.abs(diff!))} vs award
+                      {money(Math.abs(diff!))} vs award
                     </Chip>
                   )}
                 </td>
@@ -222,7 +234,7 @@ export function BudgetDraftReview({
             {unplaceable.map((u, i) => (
               <li key={i}>
                 {u.text}
-                {u.amount != null ? ` — ${usd(u.amount)}` : ''}
+                {u.amount != null ? ` — ${money(u.amount)}` : ''}
                 <AwardSource cite={u.cite} files={files} />
               </li>
             ))}

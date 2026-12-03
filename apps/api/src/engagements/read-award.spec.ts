@@ -1,6 +1,6 @@
 import { Logger } from '@nestjs/common'
 import type { AwardPrefillRead } from '@ad/types'
-import { aiReadAward, aiReadBudget, classifyDoc, mergeAwardReads } from './read-award'
+import { aiReadAward, aiReadBudget, classifyDoc, mergeAwardReads, uniqueNames } from './read-award'
 import type { AwardReadResult } from './read-award'
 
 /** The SDK's client, with its messages.create replaced: no request ever leaves a test. */
@@ -269,5 +269,20 @@ describe('classifyDoc', () => {
     expect(await classifyDoc(PNG, 'image/png', true, KEY)).toBe('contract')
     mockCreate.mockResolvedValueOnce(answer('{"kind":"invoice"}'))
     expect(await classifyDoc(PNG, 'image/png', true, KEY)).toBeNull()
+  })
+})
+
+describe('uniqueNames', () => {
+  const line = (name: string) => ({
+    name,
+    reportLine: 'program-costs' as const,
+    amount: 1,
+    narrative: null,
+    cite: null,
+  })
+  it('numbers a repeated name past any name the document already uses', () => {
+    expect(
+      uniqueNames([line('Supplies'), line('supplies'), line('Supplies (2)')]).map((l) => l.name)
+    ).toEqual(['Supplies', 'supplies (3)', 'Supplies (2)'])
   })
 })

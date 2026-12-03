@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useState } from 'react'
+import { Fragment, useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import {
   ENGAGEMENT_KINDS,
@@ -299,9 +299,35 @@ export function NewEngagementPage() {
   const [notFound, setNotFound] = useState<AwardPrefillResult['unsure']>([])
   const [reading, setReading] = useState<'idle' | 'loading' | 'done' | 'error'>('idle')
   const [readError, setReadError] = useState<string | null>(null)
+  // Which file set a read belongs to: adding or removing a file starts a new one, so an answer for the old set is
+  // dropped and its fields, sources and budget are cleared (a citation indexes the files by position).
+  const readRound = useRef(0)
+  // The engagement Create made, kept when its documents or budget failed to save: pressing Create again finishes
+  // those (the files not yet filed, then the budget) and never makes a second engagement.
+  const [created, setCreated] = useState<{ id: string; workspaceId: string; filed: number } | null>(
+    null
+  )
+
+  // The file set changed after a read: forget the read, so the next step reads the new set again.
+  const changeDocs = (
+    next: (ds: { file: File; kind: DocKind }[]) => { file: File; kind: DocKind }[]
+  ) => {
+    readRound.current++
+    setDocs(next)
+    setReading('idle')
+    setReadError(null)
+    setProcessed(false)
+    setFields(null)
+    setSources({})
+    setUnsure([])
+    setNotFound([])
+    setBudgetLines([])
+    setBudgetUnplaced([])
+  }
 
   // Send the uploaded documents to the reader: it fills each file's kind and returns the fields to confirm.
   const runPrefill = async () => {
+    const round = readRound.current
     setReading('loading')
     setReadError(null)
     try {
@@ -310,6 +336,7 @@ export function NewEngagementPage() {
       body.append('workspaceId', form.workspaceId)
       body.append('ai', 'true')
       const res = await api.upload<AwardPrefillResult>('/engagements/prefill', body)
+      if (round !== readRound.current) return
       setDocs((ds) =>
         ds.map((d, i) => {
           const k = res.documents[i]?.kind
@@ -329,6 +356,7 @@ export function NewEngagementPage() {
       setBudgetUnplaced(res.budget?.unplaceable ?? [])
       setReading('done')
     } catch (e) {
+      if (round !== readRound.current) return
       setReadError((e as Error).message)
       setReading('error')
     }
@@ -364,6 +392,10 @@ export function NewEngagementPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [workspaces])
   const workspace = workspaces?.find((w) => w.id === form.workspaceId)
+  // Someone in several workspaces who came from a link naming none (the overview's) picks one first: the AI path
+  // is offered by the workspace's server, and the later steps show the workspace rather than ask for it.
+  const [pickWorkspace] = useState(() => !params.get('workspace'))
+  const askWorkspace = pickWorkspace && !!workspaces && workspaces.length > 1
   const detailSteps: StepKey[] = [
     'what',
     ...ENGAGEMENT_TRACKS.flatMap((t) => (tracks.includes(t) && STEP_FOR[t] ? [STEP_FOR[t]!] : [])),
@@ -410,6 +442,7 @@ export function NewEngagementPage() {
     (g) => g.head === stepKey || g.subs.some((s) => s.key === stepKey)
   )?.num
   const problems: string[] = []
+  if (stepKey === 'path' && askWorkspace && !form.workspaceId) problems.push('a workspace')
   if (stepKey === 'path' && !path) problems.push('a path')
   if (stepKey === 'upload' && docs.length === 0) problems.push('at least one document')
   if (stepKey === 'classify' && reading === 'loading')
@@ -420,7 +453,8 @@ export function NewEngagementPage() {
     const names = budgetLines.map((l) => l.name.trim().toLowerCase()).filter(Boolean)
     if (new Set(names).size < names.length) problems.push('each budget line a different name')
   }
-  if (stepKey === 'what') {
+  // The AI path's details step asks what the manual path's first step asks, and is checked the same way.
+  if (stepKey === 'what' || stepKey === 'details') {
     if (!kind) problems.push('a kind')
     if (!form.name.trim()) problems.push('a name')
     if (!form.workspaceId) problems.push('a workspace')
@@ -435,19 +469,25 @@ export function NewEngagementPage() {
       ))
         problems.push(name)
   }
-  if (stepKey === funderHere && !form.funder?.trim()) problems.push('the funding organization')
+  if ((stepKey === funderHere || stepKey === 'details') && !form.funder?.trim())
+    problems.push('the funding organization')
   // Amounts and dates may not exist yet: the engagement page asks for them until they do.
-  if (
-    stepKey === 'contract' &&
-    form.periodStart &&
-    form.periodEnd &&
-    form.periodEnd < form.periodStart
-  )
+  const endsBeforeStart =
+    !!form.periodStart && !!form.periodEnd && form.periodEnd < form.periodStart
+  if ((stepKey === 'contract' || stepKey === 'review-docs') && endsBeforeStart)
     problems.push('an end date after the start')
+  // The same problems beside their fields on the AI review (the manual steps name them in the footer).
+  const reviewErrors = {
+    kind: !kind ? 'Choose a kind' : undefined,
+    name: !form.name.trim() ? 'Give it a name' : undefined,
+    funder: !form.funder?.trim() ? 'Name the funding organization' : undefined,
+    periodEnd: endsBeforeStart ? 'Choose an end date after the start' : undefined,
+  }
 
   const create = async () => {
     setBusy(true)
     setError(null)
+    let c = created
     try {
       const sent = kind
         ? {
@@ -459,7 +499,14 @@ export function NewEngagementPage() {
             ),
           }
         : form
-      const c = await api.post<EngagementDetail>('/engagements', engagementBody(sent, kind, tracks))
+      if (!c) {
+        const made = await api.post<EngagementDetail>(
+          '/engagements',
+          engagementBody(sent, kind, tracks)
+        )
+        c = { id: made.id, workspaceId: made.workspaceId, filed: 0 }
+        setCreated(c)
+      }
       // The documents to file: the AI path's uploads (each with its confirmed kind), else the manual
       // path's per-record files. Either way, a file for a record the person stopped tracking stays behind.
       const toFile: [DocumentKind, File][] =
@@ -467,32 +514,36 @@ export function NewEngagementPage() {
           ? docs.map((d) => [d.kind as DocumentKind, d.file])
           : (Object.entries(files) as [DocumentKind, File][])
       const kept = toFile.filter(([k]) => tracks.includes(k as EngagementTrack))
-      for (const [kind, file] of kept) {
+      for (const [i, [kind, file]] of kept.entries()) {
+        if (i < c.filed) continue
         const body = new FormData()
         body.append('file', file)
         body.append('workspaceId', c.workspaceId)
         body.append('engagementId', c.id)
         body.append('kind', kind)
         await api.upload<DocumentDto>('/documents', body)
+        c = { ...c, filed: i + 1 }
+        setCreated(c)
       }
-      // Save the budget drafted from the documents (A-05). The engagement already exists, so a failure here
-      // opens it anyway — the budget can be set on its budget screen — rather than stranding a created engagement.
+      // Save the budget drafted from the documents (A-05). A failure keeps the person here with the draft as they
+      // edited it: Create again saves only the budget, or they open the engagement and set it there.
       if (path === 'ai' && budgetLines.length)
-        try {
-          await api.post(`/engagements/${c.id}/budget-lines/draft-save`, {
-            rows: budgetLines.map((l) => ({
-              name: l.name.trim(),
-              reportLine: l.reportLine,
-              amount: l.amount,
-              narrative: l.narrative,
-            })),
-          })
-        } catch {
-          // Left for the budget screen; the engagement opens below.
-        }
+        await api.post(`/engagements/${c.id}/budget-lines/draft-save`, {
+          rows: budgetLines.map((l) => ({
+            name: l.name.trim(),
+            reportLine: l.reportLine,
+            amount: l.amount,
+            narrative: l.narrative,
+          })),
+        })
       navigate(`/engagements/${c.id}`)
     } catch (e) {
-      setError((e as Error).message)
+      const message = (e as Error).message
+      setError(
+        c
+          ? `The engagement was created, but not everything saved: ${message} Fix it and press Create and open again to save the rest, or open the engagement and finish there.`
+          : message
+      )
       setBusy(false)
     }
   }
@@ -676,7 +727,33 @@ export function NewEngagementPage() {
         >
           <ErrorNote message={error} />
           {/* #113 prefill — step 1: choose a path; the stepper rebuilds from it. */}
-          {stepKey === 'path' && (
+          {stepKey === 'path' && askWorkspace && (
+            <Field
+              label="Workspace"
+              required
+              hint="Which team keeps this engagement"
+              className="mb-4"
+            >
+              <select
+                className={inputClass}
+                value={form.workspaceId}
+                // Another workspace has its own custom fields and may not offer AI: start the choice again.
+                onChange={(e) => {
+                  const workspaceId = e.target.value
+                  setForm((f) => ({ ...f, workspaceId, customValues: {} }))
+                  setPath(null)
+                }}
+              >
+                <option value="">Choose a workspace</option>
+                {workspaces!.map((w) => (
+                  <option key={w.id} value={w.id}>
+                    {w.name}
+                  </option>
+                ))}
+              </select>
+            </Field>
+          )}
+          {stepKey === 'path' && (!askWorkspace || form.workspaceId) && (
             <div className="ad-pathpick">
               {/* Shown only when the server can read documents (AI in the app); never shown disabled. */}
               {workspace?.aiAvailable && (
@@ -739,7 +816,7 @@ export function NewEngagementPage() {
                     onChange={(e) => {
                       const files = Array.from(e.target.files ?? [])
                       if (files.length)
-                        setDocs((d) => [
+                        changeDocs((d) => [
                           ...d,
                           ...files.map((f, i) => ({
                             file: f,
@@ -767,7 +844,7 @@ export function NewEngagementPage() {
                       <button
                         type="button"
                         className="text-sm font-semibold text-danger hover:underline"
-                        onClick={() => setDocs((ds) => ds.filter((_, j) => j !== i))}
+                        onClick={() => changeDocs((ds) => ds.filter((_, j) => j !== i))}
                       >
                         Remove
                       </button>
@@ -826,6 +903,7 @@ export function NewEngagementPage() {
               unsure={unsure}
               notFound={notFound}
               files={docs.map((d) => d.file)}
+              errors={reviewErrors}
             />
           )}
 

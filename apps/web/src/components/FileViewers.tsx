@@ -16,16 +16,23 @@ export function saveBlob(blob: Blob, name: string) {
   setTimeout(() => URL.revokeObjectURL(url), 10_000)
 }
 
-/** The file's bytes through the API (which logs the open), fetched once per `src`, with Download's copy kept. */
-function useFileBytes(src: string, type: string) {
+/**
+ * The file's bytes through the API (which logs the open), fetched once per `src`, with Download's copy kept. A file
+ * the browser already holds (`local`: an upload not stored yet, the #113 prefill review) is shown as it is, unfetched.
+ */
+function useFileBytes(src: string | undefined, type: string, local?: Blob) {
   const api = useApi()
   const apiRef = useRef(api)
   apiRef.current = api
-  const [blob, setBlob] = useState<Blob | null>(null)
+  const [blob, setBlob] = useState<Blob | null>(local ?? null)
   const [error, setError] = useState<string | null>(null)
   useEffect(() => {
     let done = false
     setError(null)
+    if (local || !src) {
+      setBlob(local ?? null)
+      return
+    }
     setBlob(null)
     ;(async () => {
       try {
@@ -38,7 +45,7 @@ function useFileBytes(src: string, type: string) {
     return () => {
       done = true
     }
-  }, [src, type])
+  }, [src, type, local])
   return { blob, error }
 }
 
@@ -56,14 +63,17 @@ function Bar({ blob, downloadName }: { blob: Blob; downloadName: string }) {
 /** A picture (a receipt photo, a scanned record) shown in the app, with Download under its own name. */
 export function ImageViewer({
   src,
+  file,
   type,
   downloadName,
 }: {
-  src: string
+  src?: string
+  /** A picture the browser already holds, shown without fetching. */
+  file?: Blob
   type: string
   downloadName: string
 }) {
-  const { blob, error } = useFileBytes(src, type)
+  const { blob, error } = useFileBytes(src, type, file)
   const [url, setUrl] = useState<string | null>(null)
   useEffect(() => {
     if (!blob) return
@@ -89,10 +99,20 @@ export function ImageViewer({
  * (docx-preview; nothing is sent anywhere), its pages broken where Word last broke them. Each page is drawn in a
  * sandboxed frame that runs no script, scaled to the pane's width.
  */
-export function DocxViewer({ src, downloadName }: { src: string; downloadName: string }) {
+export function DocxViewer({
+  src,
+  file,
+  downloadName,
+}: {
+  src?: string
+  /** A Word file the browser already holds, shown without fetching. */
+  file?: Blob
+  downloadName: string
+}) {
   const { blob, error } = useFileBytes(
     src,
-    'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+    'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    file
   )
   const [pages, setPages] = useState<{ html: string; width: number }[] | null>(null)
   const [styles, setStyles] = useState('')
