@@ -374,14 +374,25 @@ function isTotalRow(name: string): boolean {
   return /\b(?:sub[-\s]*total|grand[-\s]*total|totals?)\b/i.test(name)
 }
 
-/** De-duplicates line names case-insensitively (a budget line's name is its key), numbering the later ones. */
-function uniqueNames(lines: AwardBudgetLine[]): AwardBudgetLine[] {
-  const seen = new Map<string, number>()
+/**
+ * De-duplicates line names case-insensitively (a budget line's name is its key), numbering the later ones. A number
+ * is skipped when the document already uses that name ("Supplies", "Supplies", "Supplies (2)" gives "Supplies",
+ * "Supplies (3)", "Supplies (2)").
+ */
+export function uniqueNames(lines: AwardBudgetLine[]): AwardBudgetLine[] {
+  const taken = new Set(lines.map((l) => l.name.toLowerCase()))
+  const used = new Set<string>()
   return lines.map((l) => {
     const key = l.name.toLowerCase()
-    const n = (seen.get(key) ?? 0) + 1
-    seen.set(key, n)
-    return n === 1 ? l : { ...l, name: `${l.name} (${n})` }
+    if (!used.has(key)) {
+      used.add(key)
+      return l
+    }
+    let n = 2
+    while (taken.has(`${key} (${n})`) || used.has(`${key} (${n})`)) n++
+    const name = `${l.name} (${n})`
+    used.add(name.toLowerCase())
+    return { ...l, name }
   })
 }
 

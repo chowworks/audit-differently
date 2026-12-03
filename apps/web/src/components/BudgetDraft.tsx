@@ -15,6 +15,7 @@ import type {
 import { useApi } from '@/hooks/useApi'
 import { Button, ErrorNote, Field, Modal, Notice } from '@/components/ui'
 import { BudgetDraftReview } from '@/components/award-budget'
+import { recheckWarning } from '@/lib/budget-recheck'
 
 export function BudgetDraft({
   engagement,
@@ -145,7 +146,13 @@ export function BudgetDraft({
             award={engagement.awardAmount ?? null}
             files={file ? [file] : []}
           />
-          <div className="flex justify-end gap-3">
+          <div className="flex flex-wrap items-center justify-end gap-3">
+            {/* Saving re-checks every month, as a budget upload does: say which go back to draft first. */}
+            {recheckWarning(engagement) && (
+              <span className="max-w-[320px] text-right text-xs text-soft">
+                {recheckWarning(engagement)}
+              </span>
+            )}
             <Button kind="ghost" onClick={() => setStep('upload')} disabled={busy}>
               Back
             </Button>

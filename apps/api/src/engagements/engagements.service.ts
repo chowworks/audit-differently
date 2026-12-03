@@ -99,6 +99,7 @@ const ENGAGEMENT_FIELDS: Fields = {
   reportDueDay: { label: 'Monthly report due on day', show: 'text' },
   // On no screen today; kept for an API caller.
   indirectTerms: { label: 'Indirect terms' },
+  paymentMethod: { label: 'How we’re paid' },
   reportTo: { label: 'Submitted to' },
   submissionMethod: { label: 'How it is submitted' },
   preparerName: { label: 'Prepared by' },
@@ -295,7 +296,8 @@ export class EngagementsService {
       workspaceRole(caller, workspaceId, WRITE_ROLES),
       'Only an owner or bookkeeper of the workspace reads documents to pre-fill an engagement'
     )
-    const slice = files.slice(0, MAX_PREFILL_FILES)
+    // Multer hands over an array; anything else (a tampered request) reads as no files.
+    const slice = (Array.isArray(files) ? files : []).slice(0, MAX_PREFILL_FILES)
     const documents: AwardPrefillResult['documents'] = []
     // One slot per document, so a field's source names the document by its index (null = not read with AI).
     const results: (AwardReadResult | null)[] = []
@@ -320,7 +322,9 @@ export class EngagementsService {
     // readable one). Keeps the costly file-block read off documents that plainly have no budget table.
     const bearing = readable.filter(({ i }) => {
       const k = documents[i]!.kind
-      return k === 'budget-narrative' || k === 'proposal' || k === 'contract'
+      return (
+        k === 'budget-narrative' || k === 'proposal' || k === 'contract' || k === 'award-letter'
+      )
     })
     const forBudget = bearing.length ? bearing : readable
     const budgets = (
@@ -468,6 +472,7 @@ export class EngagementsService {
         | 'solicitation'
         | 'number'
         | 'indirectTerms'
+        | 'paymentMethod'
         | 'reportTo'
         | 'submissionMethod'
         | 'preparerName'
@@ -488,6 +493,7 @@ export class EngagementsService {
       out.code = code
     }
     text('indirectTerms')
+    text('paymentMethod')
     text('reportTo')
     text('submissionMethod')
     text('preparerName')
