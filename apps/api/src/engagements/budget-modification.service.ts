@@ -57,6 +57,7 @@ export class BudgetModificationService {
     input: BudgetModificationInput
   ): Promise<BudgetModificationDto> {
     const c = await this.writable(caller, engagementId)
+    if (input.documentId) await this.ownDocument(caller, c.id, input.documentId)
     const id = await this.log.change(
       caller,
       async (tx) => {
@@ -92,6 +93,7 @@ export class BudgetModificationService {
     input: BudgetModificationInput
   ): Promise<BudgetModificationDto> {
     const { c, mod } = await this.draft(caller, modificationId)
+    if (input.documentId) await this.ownDocument(caller, c.id, input.documentId)
     await this.log.change(
       caller,
       async (tx) => {
@@ -260,7 +262,7 @@ export class BudgetModificationService {
     return { c, mod }
   }
 
-  /** Confirms a document is of this engagement and is a funder budget approval. */
+  /** Confirms a document is of this engagement and is a funder budget approval: on a draft and again on save. */
   private async ownDocument(caller: Caller, engagementId: string, documentId: string) {
     const doc = await this.prisma.document.findFirst({
       where: { id: documentId, engagementId, ...tenantWhere(caller) },

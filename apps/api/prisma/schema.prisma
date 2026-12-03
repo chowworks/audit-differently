@@ -254,7 +254,8 @@ model BudgetModification {
   createdById    String
   createdByEmail String
   engagement     Engagement               @relation(fields: [engagementId], references: [id], onDelete: Cascade)
-  document       Document?                @relation(fields: [documentId], references: [id], onDelete: SetNull)
+  /// Refuses at commit (DEFERRABLE INITIALLY DEFERRED in migration 20261203000300, which Prisma cannot write).
+  document       Document?                @relation(fields: [documentId], references: [id], onDelete: NoAction)
   lines          BudgetModificationLine[]
 
   @@index([engagementId])

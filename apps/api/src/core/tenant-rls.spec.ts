@@ -1445,6 +1445,132 @@ suite('tenant isolation', () => {
     })
   })
 
+  describe('budget modification guards (migration 20261203000300)', () => {
+    const line = (id: string, mod: string, budgetLine: string) =>
+      `INSERT INTO "BudgetModificationLine" ("id","modificationId","budgetLineId","delta")
+       VALUES ('${id}','${mod}','${budgetLine}',50)`
+    const save = (mod: string, doc: string) =>
+      `UPDATE "BudgetModification" SET "status" = 'saved', "documentId" = '${doc}' WHERE id = '${mod}'`
+    /** Rows set up as the database owner, inside the test's transaction (rolled back with it). */
+    const asOwner = async (fn: () => Promise<unknown>) => {
+      await db.exec('RESET ROLE')
+      await fn()
+      await db.exec('SET LOCAL ROLE ad_app')
+    }
+    /** The funder's approval, filed under the engagement as the app files it. */
+    const approval = (id: string) =>
+      insert(db, 'Document', {
+        id,
+        workspaceId: 'W1',
+        engagementId: 'E-W1',
+        kind: 'budget-approval',
+        storageKey: `W1/E-W1/general/00000000-0000-0000-0000-0000000000${id.slice(-2)}.pdf`,
+      })
+
+    it('refuses another workspace’s document as the funder’s approval, and checks none on a draft without one', async () => {
+      await as({ workspaces: ['W1'], user: 'owner-W1' }, async () => {
+        expect((await attempt(save('BM-W1', 'D-W2'))).error).toMatch(/does not belong/)
+        expect(
+          (await attempt(`UPDATE "BudgetModification" SET "description" = 'x' WHERE id = 'BM-W1'`))
+            .rows
+        ).toBe(1)
+      })
+    })
+
+    it('refuses a line on another workspace’s budget, or on another engagement’s of the same workspace', async () => {
+      await as({ workspaces: ['W1'], user: 'owner-W1' }, async () => {
+        await asOwner(async () => {
+          await insert(db, 'Engagement', {
+            id: 'E-W1b',
+            workspaceId: 'W1',
+            name: 'b',
+            number: 'N-b',
+          })
+          await insert(db, 'BudgetLine', { id: 'BL-W1b', engagementId: 'E-W1b', name: 'Other' })
+        })
+        expect((await attempt(line('BML-x1', 'BM-W1', 'BL-W2'))).error).toMatch(
+          /not on this modification's engagement/
+        )
+        expect((await attempt(line('BML-x2', 'BM-W1', 'BL-W1b'))).error).toMatch(
+          /not on this modification's engagement/
+        )
+        expect(
+          (
+            await attempt(
+              `UPDATE "BudgetModificationLine" SET "budgetLineId" = 'BL-W1b' WHERE id = 'BML-W1'`
+            )
+          ).error
+        ).toMatch(/not on this modification's engagement/)
+      })
+    })
+
+    it('keeps a saved modification’s lines: none added, changed or removed, and its budget line stays', async () => {
+      await as({ workspaces: ['W1'], user: 'owner-W1' }, async () => {
+        await asOwner(() =>
+          insert(db, 'BudgetLine', { id: 'BL-W1c', engagementId: 'E-W1', name: 'C' })
+        )
+        // While a draft, its lines change freely.
+        expect((await attempt(line('BML-d1', 'BM-W1', 'BL-W1c'))).rows).toBe(1)
+        expect(
+          (await attempt(`DELETE FROM "BudgetModificationLine" WHERE id = 'BML-d1'`)).rows
+        ).toBe(1)
+        expect((await attempt(save('BM-W1', 'D-W1'))).rows).toBe(1)
+        const kept = /saved budget modification's lines cannot be changed/
+        expect((await attempt(line('BML-d2', 'BM-W1', 'BL-W1c'))).error).toMatch(kept)
+        expect(
+          (await attempt(`UPDATE "BudgetModificationLine" SET "delta" = 9 WHERE id = 'BML-W1'`))
+            .error
+        ).toMatch(kept)
+        expect(
+          (await attempt(`DELETE FROM "BudgetModificationLine" WHERE id = 'BML-W1'`)).error
+        ).toMatch(kept)
+        // Its budget line would take the saved line with it: refused too.
+        expect((await attempt(`DELETE FROM "BudgetLine" WHERE id = 'BL-W1'`)).error).toMatch(kept)
+      })
+    })
+
+    it('keeps a saved modification’s document, and lets a draft’s go once the draft lets go of it', async () => {
+      await as({ workspaces: ['W1'], user: 'owner-W1' }, async () => {
+        await asOwner(async () => {
+          await approval('D-a1')
+          await approval('D-a2')
+        })
+        expect((await attempt(save('BM-W1', 'D-a1'))).rows).toBe(1)
+        // The link is checked at commit; asked for now, removing the saved one's document is refused.
+        await db.exec('SAVEPOINT doc')
+        await db.query(`DELETE FROM "Document" WHERE id = 'D-a1'`)
+        expect(
+          (await attempt('SET CONSTRAINTS "BudgetModification_documentId_fkey" IMMEDIATE')).error
+        ).toMatch(/BudgetModification_documentId_fkey/)
+        await db.exec('ROLLBACK TO SAVEPOINT doc')
+        // A draft that named a document lets it go when the API clears it first.
+        await db.query(
+          `INSERT INTO "BudgetModification"
+             ("id","engagementId","effectiveDate","description","status","createdById","createdByEmail")
+           VALUES ('BM-d','E-W1','2026-08-01','amend','draft','owner-W1','owner-W1@example.org')`
+        )
+        await db.query(`UPDATE "BudgetModification" SET "documentId" = 'D-a2' WHERE id = 'BM-d'`)
+        await db.query(`UPDATE "BudgetModification" SET "documentId" = NULL WHERE id = 'BM-d'`)
+        await db.query(`DELETE FROM "Document" WHERE id = 'D-a2'`)
+        expect((await attempt('SET CONSTRAINTS ALL IMMEDIATE')).error).toBeUndefined()
+      })
+    })
+
+    it('deletes an engagement with a saved modification, in the order the deletion service uses', async () => {
+      await as({ workspaces: ['W1'], user: 'owner-W1' }, async () => {
+        await asOwner(() => approval('D-a3'))
+        expect((await attempt(save('BM-W1', 'D-a3'))).rows).toBe(1)
+        // Documents first, then months, then the engagement (deletion.service.ts), in one transaction, as the API.
+        await db.query(`DELETE FROM "Document" WHERE "engagementId" = 'E-W1'`)
+        await db.query(`DELETE FROM "MonthlyReport" WHERE "engagementId" = 'E-W1'`)
+        expect((await attempt(`DELETE FROM "Engagement" WHERE id = 'E-W1'`)).rows).toBe(1)
+        expect((await attempt('SET CONSTRAINTS ALL IMMEDIATE')).error).toBeUndefined()
+        expect(await count('BudgetModification')).toBe(0)
+        expect(await count('BudgetModificationLine')).toBe(0)
+      })
+    })
+  })
+
   describe('reopening history (migration 20261015001500)', () => {
     const reopening = (id: string, month: string, by: string) =>
       `INSERT INTO "ReportReopening" ("id","monthlyReportId","reopenedById","reopenedByEmail","reason","submittedAt")

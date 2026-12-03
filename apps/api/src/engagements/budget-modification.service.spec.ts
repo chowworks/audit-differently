@@ -80,6 +80,20 @@ describe('BudgetModificationService', () => {
     expect(log.entries.map((e) => e.action)).toEqual(['create'])
   })
 
+  it('refuses a draft naming a document that is not this engagement’s funder budget approval', async () => {
+    const { svc, prisma } = service()
+    prisma.document.findFirst.mockResolvedValueOnce(null)
+    await expect(
+      svc.create(member('owner'), 'e-1', { ...input(), documentId: 'd-other' })
+    ).rejects.toBeInstanceOf(BadRequestException)
+    expect(prisma.budgetModification.create).not.toHaveBeenCalled()
+    prisma.document.findFirst.mockResolvedValueOnce({ kind: 'invoice' })
+    await expect(
+      svc.update(member('owner'), 'm-1', { ...input(), documentId: 'd-inv' })
+    ).rejects.toBeInstanceOf(BadRequestException)
+    expect(prisma.budgetModification.update).not.toHaveBeenCalled()
+  })
+
   it('refuses to save a draft without the funder’s approval document', async () => {
     const { svc } = service(modRow({ documentId: null }))
     await expect(svc.save(member('owner'), 'm-1')).rejects.toBeInstanceOf(BadRequestException)
