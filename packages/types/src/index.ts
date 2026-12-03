@@ -441,6 +441,9 @@ export const DOCUMENT_KINDS = [
   'award-letter',
   'budget-narrative',
   'budget-approval',
+  // A change to the contract, usually to its budget (#93): what optional AI reads into a budget modification, and
+  // what the modification keeps as its proof.
+  'contract-modification',
   'contract',
   'mou',
   'signed-report',
@@ -469,6 +472,7 @@ export const DOCUMENT_KIND_LABELS: Record<DocumentKind, string> = {
   'award-letter': 'award letter',
   'budget-narrative': 'budget narrative',
   'budget-approval': 'funder budget approval',
+  'contract-modification': 'contract modification',
   contract: 'contract',
   mou: 'MOU',
   'signed-report': 'signed report',
@@ -502,6 +506,7 @@ export const DOCUMENT_SENSITIVITY: Record<DocumentKind, DocumentSensitivity> = {
   'award-letter': 'financial',
   'budget-narrative': 'financial',
   'budget-approval': 'financial',
+  'contract-modification': 'financial',
   contract: 'financial',
   mou: 'financial',
   'signed-report': 'financial',
