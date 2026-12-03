@@ -30,15 +30,19 @@ export function parseProgramNamesBody(body: unknown): unknown[] {
   return programs as unknown[]
 }
 
-/** POST /workspaces/:id/payroll/:period/match: Replace all (with how many files) or Add files. */
+/**
+ * POST /workspaces/:id/payroll/:period/match: Replace all (with how many files) or Add files. Either left blank is
+ * not sent, as before: no mode is Add files, and Replace all with no count gets the service's own words.
+ */
 export function parseStartBody(body: unknown): WorkspacePayrollStartInput {
   const r = new BodyReader(body)
-  const mode = r.string('mode', { optional: true }) as WorkspacePayrollStartInput['mode']
+  const mode = (r.string('mode', { optional: true, nullable: true }) ??
+    undefined) as WorkspacePayrollStartInput['mode']
   const expected = r.any('expected')
-  if (expected !== undefined && typeof expected !== 'number')
+  if (expected != null && typeof expected !== 'number')
     r.problem('expected', 'expected must be a number')
   r.done()
-  return { mode, expected: expected as number | undefined }
+  return { mode, expected: (expected ?? undefined) as number | undefined }
 }
 
 /** POST /workspaces/:id/payroll/lines/:lineId/link: the payroll item a pay is linked to. */

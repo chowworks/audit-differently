@@ -1,5 +1,6 @@
 import type { StatementLinkInput, StatementMark } from '@ad/types'
 import { BodyReader } from '../core/body'
+import { parseMatchKindsBody } from './payroll-match-body'
 
 /**
  * The request bodies of a month's payroll proof routes (the bookkeeper's, per engagement), with the type of each field
@@ -7,15 +8,8 @@ import { BodyReader } from '../core/body'
  * values (each file's kind, that the files are this month's, the box's page and size in cleanMark).
  */
 
-/** POST /reports/:id/payroll-documents: each file's kind, a form field sent once per file (one is text). */
-export function parsePayrollKindsBody(body: unknown): string[] {
-  const r = new BodyReader(body)
-  const kinds = r.any('kinds')
-  const list = kinds === undefined ? [] : Array.isArray(kinds) ? kinds : [kinds]
-  if (!list.every((k) => typeof k === 'string')) r.problem('kinds', 'kinds must be text')
-  r.done()
-  return list as string[]
-}
+/** POST /reports/:id/payroll-documents: each file's kind, read as the payroll match's upload reads it. */
+export const parsePayrollKindsBody = parseMatchKindsBody
 
 /** POST /reports/:id/payroll-documents/replace: the month's payroll files to replace. */
 export function parseReplaceBody(body: unknown): string[] {

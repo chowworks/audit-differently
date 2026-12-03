@@ -116,6 +116,12 @@ describe('workspace payroll request bodies (#107)', () => {
       mode: undefined,
       expected: undefined,
     })
+    // A blank mode and count are not sent, as before: Add files, or the service's own words for Replace all.
+    await c.start('u', 'w-1', '2027-01', { mode: null, expected: null })
+    expect(payroll.start).toHaveBeenLastCalledWith({}, 'w-1', '2027-01', {
+      mode: undefined,
+      expected: undefined,
+    })
     // A form field sent once is text; sent per file, a list.
     await c.add('u', 'run-1', [], { kinds: 'timesheet' })
     expect(payroll.add).toHaveBeenCalledWith({}, 'run-1', [], ['timesheet'])
