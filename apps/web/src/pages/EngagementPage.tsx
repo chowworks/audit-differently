@@ -4,6 +4,7 @@ import {
   ENGAGEMENT_KIND_LABELS,
   tagValueLabel,
   type AuditPackagePartsDto,
+  type BudgetModificationDto,
   type DocumentDto,
   type DocumentKind,
   type EngagementDetail,
@@ -38,6 +39,7 @@ import { DeleteModal } from '@/components/DeleteModal'
 import { AttachModal } from '@/components/AttachModal'
 import { AddParticipantModal } from '@/components/AddParticipantModal'
 import { BudgetHistoryModal } from '@/components/BudgetHistoryModal'
+import { BudgetModificationModal } from '@/components/BudgetModificationModal'
 import { BudgetSummary, ManageBudgetModal } from '@/components/BudgetSummary'
 import { BudgetUploadModal } from '@/components/BudgetUploadModal'
 import { recheckNotice } from '@/lib/budget-recheck'
@@ -91,8 +93,11 @@ export function EngagementPage() {
   const [importing, setImporting] = useState(false)
   // Manage Budget is open.
   const [managing, setManaging] = useState(false)
-  // The budget upload and the budget history (GitHub issue #98), opened from Manage Budget; it shows again after.
-  const [budgetDialog, setBudgetDialog] = useState<'upload' | 'history' | null>(null)
+  // The budget upload and the budget history (GitHub issue #98), and a budget modification to add or finish (#93),
+  // opened from Manage Budget; it shows again after.
+  const [budgetDialog, setBudgetDialog] = useState<
+    'upload' | 'history' | { modify: BudgetModificationDto | null } | null
+  >(null)
   const [menu, setMenu] = useState<{
     doc: DocumentDto
     kind: DocumentKind
@@ -590,10 +595,10 @@ export function EngagementPage() {
       )}
       {managing && !budgetDialog && (
         <ManageBudgetModal
-          lines={c.budgetLines}
-          canManage={c.canManage}
+          engagement={c}
           onUpload={() => setBudgetDialog('upload')}
           onHistory={() => setBudgetDialog('history')}
+          onModify={(draft) => setBudgetDialog({ modify: draft })}
           onClose={() => setManaging(false)}
         />
       )}
@@ -610,6 +615,36 @@ export function EngagementPage() {
             setNotice({
               tone: months ? 'danger' : 'ok',
               text: [did, months].filter(Boolean).join(' '),
+            })
+          }}
+        />
+      )}
+      {typeof budgetDialog === 'object' && budgetDialog && (
+        <BudgetModificationModal
+          engagement={c}
+          draft={budgetDialog.modify}
+          onClose={() => setBudgetDialog(null)}
+          onDocument={(doc) => changeDocuments(doc)}
+          onDraftSaved={() => {
+            setBudgetDialog(null)
+            setManaging(false)
+            setNotice({ tone: 'ok', text: 'Draft saved: finish it from Manage Budget.' })
+          }}
+          onDiscarded={() => {
+            setBudgetDialog(null)
+            setManaging(false)
+            setNotice({ tone: 'ok', text: 'Draft discarded.' })
+          }}
+          onSaved={(saved) => {
+            setBudgetDialog(null)
+            setManaging(false)
+            setData(saved)
+            const months = recheckNotice(saved)
+            setNotice({
+              tone: months ? 'danger' : 'ok',
+              text: ['Budget modification saved: the current budget includes it.', months]
+                .filter(Boolean)
+                .join(' '),
             })
           }}
         />
