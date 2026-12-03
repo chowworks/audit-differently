@@ -14,7 +14,8 @@ import type { Response } from 'express'
 import type { DeletionExportDto, DeletionSummaryDto } from '@ad/types'
 import { AuthenticatedGuard } from '../auth/authenticated.guard'
 import { CallerService, UserId } from '../core/caller'
-import { DeletionService, type ConfirmBody, type PartFile } from './deletion.service'
+import { parseConfirmBody } from './deletion-body'
+import { DeletionService, type PartFile } from './deletion.service'
 
 /**
  * Headers of one part: the file, its exact size and sha256 (the browser checks what it received against both),
@@ -80,9 +81,10 @@ export class EngagementDeletionController {
   async remove(
     @UserId() userId: string,
     @Param('id') id: string,
-    @Body() body: ConfirmBody
+    @Body() body: unknown
   ): Promise<void> {
-    await this.deletion.deleteEngagement(await this.callers.load(userId), id, body)
+    const confirm = parseConfirmBody(body)
+    await this.deletion.deleteEngagement(await this.callers.load(userId), id, confirm)
   }
 }
 
@@ -133,8 +135,9 @@ export class WorkspaceDeletionController {
   async remove(
     @UserId() userId: string,
     @Param('id') id: string,
-    @Body() body: ConfirmBody
+    @Body() body: unknown
   ): Promise<void> {
-    await this.deletion.deleteWorkspace(await this.callers.load(userId), id, body)
+    const confirm = parseConfirmBody(body)
+    await this.deletion.deleteWorkspace(await this.callers.load(userId), id, confirm)
   }
 }
