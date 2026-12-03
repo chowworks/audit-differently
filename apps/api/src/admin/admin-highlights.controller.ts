@@ -3,6 +3,7 @@ import type { HighlightSettingDto } from '@ad/types'
 import { AdminGuard } from '../auth/admin.guard'
 import { AuthenticatedGuard } from '../auth/authenticated.guard'
 import { CallerService, UserId } from '../core/caller'
+import { parseHighlightsBody } from './admin-body'
 import { HighlightSettingsService } from '../payroll/highlight-settings.service'
 
 /** Admin tools → Highlights: what is highlighted on each payroll proof type, for the whole system. */
@@ -24,8 +25,9 @@ export class AdminHighlightsController {
   async set(
     @UserId() userId: string,
     @Param('kind') kind: string,
-    @Body() body: { fields?: unknown }
+    @Body() body: unknown
   ): Promise<HighlightSettingDto[]> {
-    return this.highlights.set(await this.callers.loadAdmin(userId), kind, body?.fields)
+    const fields = parseHighlightsBody(body)
+    return this.highlights.set(await this.callers.loadAdmin(userId), kind, fields)
   }
 }
