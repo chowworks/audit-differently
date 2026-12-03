@@ -2,6 +2,11 @@ import { Body, Controller, Delete, HttpCode, Param, Patch, Post, UseGuards } fro
 import type { ParticipantDto } from '@ad/types'
 import { AuthenticatedGuard } from '../auth/authenticated.guard'
 import { CallerService, UserId } from '../core/caller'
+import {
+  parseParticipantAttachBody,
+  parseParticipantTagsBody,
+  parseParticipantUpdateBody,
+} from './participant-body'
 import { ParticipantsService } from './participants.service'
 
 @Controller('participants')
@@ -16,9 +21,10 @@ export class ParticipantsController {
   async update(
     @UserId() userId: string,
     @Param('id') id: string,
-    @Body() body: { participantId?: unknown; displayName?: unknown; enrollmentStatus?: unknown }
+    @Body() body: unknown
   ): Promise<ParticipantDto> {
-    return this.participants.update(await this.callers.load(userId), id, body ?? {})
+    const input = parseParticipantUpdateBody(body)
+    return this.participants.update(await this.callers.load(userId), id, input)
   }
 
   @Delete(':id')
@@ -31,9 +37,10 @@ export class ParticipantsController {
   async setTags(
     @UserId() userId: string,
     @Param('id') id: string,
-    @Body() body: { tags?: unknown }
+    @Body() body: unknown
   ): Promise<ParticipantDto> {
-    return this.participants.setTags(await this.callers.load(userId), id, body?.tags)
+    const tags = parseParticipantTagsBody(body)
+    return this.participants.setTags(await this.callers.load(userId), id, tags)
   }
 
   @Post(':id/documents')
@@ -41,14 +48,10 @@ export class ParticipantsController {
   async attach(
     @UserId() userId: string,
     @Param('id') id: string,
-    @Body() body: { documentId: string; purpose: string }
+    @Body() body: unknown
   ): Promise<void> {
-    await this.participants.attach(
-      await this.callers.load(userId),
-      id,
-      body.purpose,
-      body.documentId
-    )
+    const { documentId, purpose } = parseParticipantAttachBody(body)
+    await this.participants.attach(await this.callers.load(userId), id, purpose, documentId)
   }
 
   @Delete(':id/documents/:documentId')
