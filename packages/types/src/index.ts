@@ -687,6 +687,106 @@ export const WRITE_ROLES: Role[] = ['owner', 'bookkeeper']
 /** What a workspace tracks. An Engagement row is one of these kinds. */
 export const ENGAGEMENT_KINDS = ['grant', 'contract', 'other'] as const
 export type EngagementKind = (typeof ENGAGEMENT_KINDS)[number]
+
+/**
+ * The engagement header fields a document reader pulls from the award/contract/proposal to pre-fill a new
+ * engagement (#113). Null for anything it could not read; the person confirms each on the review step.
+ */
+export interface AwardPrefillRead {
+  name: string | null
+  funder: string | null
+  /** A contact name or email at the funder (the program or contract officer). */
+  funderContact: string | null
+  kind: EngagementKind | null
+  /** The proposal or solicitation name or number. */
+  solicitation: string | null
+  /** The amount requested in the proposal. */
+  requestedAmount: number | null
+  /** The date the proposal was submitted, YYYY-MM-DD. */
+  proposalSubmittedOn: string | null
+  /** YYYY-MM-DD */
+  awardedOn: string | null
+  awardAmount: number | null
+  number: string | null
+  /** YYYY-MM-DD */
+  periodStart: string | null
+  /** YYYY-MM-DD */
+  periodEnd: string | null
+  /** Day of the month the monthly report is due, 1–28. */
+  reportDueDay: number | null
+  /** The indirect-cost rate or terms in words (e.g. "10% de minimis", or "none"). */
+  indirectTerms: string | null
+  /** How the grantee is paid (e.g. "Cost reimbursement, monthly"). */
+  paymentMethod: string | null
+  /** Who monthly reports are submitted to — the funder's contract specialist, name and email. */
+  reportTo: string | null
+  /** The person who prepares and signs the report for the grantee organization. */
+  preparerName: string | null
+  /** The person authorized to sign for the grantee organization. */
+  authorizerName: string | null
+}
+
+/** The fields a citation can point at: the keys of the header read (#113). */
+export type AwardField = keyof AwardPrefillRead
+
+/**
+ * Where in an uploaded document a prefilled value was read (#113). The review viewer opens that file at `page`,
+ * so the person can check the value against the source.
+ */
+export interface AwardCite {
+  /** Index into AwardPrefillResult.documents — which uploaded file the value came from. */
+  doc: number
+  /** 1-based page the value sits on, or null when the reader could not place it (e.g. an image). */
+  page: number | null
+  /** The exact words read, shown beside the field. */
+  quote: string | null
+}
+
+/**
+ * One budget line drafted from a document (#113, A-05): a line the document names, mapped to a monthly report
+ * line, with the amount read and where it came from. The person reviews and edits each before it is saved.
+ */
+export interface AwardBudgetLine {
+  /** The line name as the document gives it; defaults to the report-line label when it names only a line. */
+  name: string
+  reportLine: ReportLine
+  amount: number
+  narrative: string | null
+  cite: AwardCite | null
+}
+
+/** A budget row the reader could not place on a report line: listed for the person, never dropped (#113, A-05). */
+export interface AwardBudgetUnplaced {
+  text: string
+  amount: number | null
+  cite: AwardCite | null
+}
+
+/** The budget drafted from the documents (#113, A-05): lines to review and save, plus what could not be placed. */
+export interface AwardBudgetDraft {
+  lines: AwardBudgetLine[]
+  unplaceable: AwardBudgetUnplaced[]
+}
+
+/** A budget line as the person approves it on the draft review, sent to save (#113, A-05). */
+export interface AwardBudgetSaveRow {
+  name: string
+  reportLine: ReportLine
+  amount: number
+  narrative: string | null
+}
+
+/** What the prefill endpoint returns: each uploaded file's discerned kind, and the merged header fields (#113). */
+export interface AwardPrefillResult {
+  documents: { fileName: string; kind: DocumentKind | null }[]
+  fields: AwardPrefillRead
+  /** Where each prefilled value was read from; a field is absent when it was not read. */
+  sources: Partial<Record<AwardField, AwardCite>>
+  /** Fields the reader filled but is not confident about: the review asks the person to double-check them (#113). */
+  unsure: AwardField[]
+  /** The budget drafted from the documents (A-05), or null when none was found. */
+  budget: AwardBudgetDraft | null
+}
 export const ENGAGEMENT_KIND_LABELS: Record<EngagementKind, string> = {
   grant: 'Grant',
   contract: 'Contract',
@@ -1120,6 +1220,8 @@ export interface EngagementDetail extends EngagementSummary {
   tags: string[]
   reportDueDay: number
   indirectTerms: string | null
+  /** How the grantee is paid (e.g. "Cost reimbursement, monthly"); distinct from submissionMethod (#113). */
+  paymentMethod: string | null
   /** Reporting, as the funder's form names it. */
   reportTo: string | null
   submissionMethod: string | null
@@ -1152,6 +1254,8 @@ export interface EngagementDetail extends EngagementSummary {
   participants: ParticipantDto[]
   /** Owners and bookkeepers: may change the engagement, add months and participants. */
   canManage: boolean
+  /** Whether this server can use AI at all (it has a key): the AI options are hidden when it cannot (#113). */
+  aiAvailable: boolean
 }
 
 /** A new or changed engagement. Everything but the kind, the name and the workspace may come later. */
@@ -1176,6 +1280,7 @@ export interface EngagementInput {
   tags?: string[]
   reportDueDay?: number
   indirectTerms?: string | null
+  paymentMethod?: string | null
   waivers?: Partial<Record<DocumentKind, string>>
   reportTo?: string | null
   submissionMethod?: string | null

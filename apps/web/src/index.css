@@ -1298,6 +1298,15 @@
     border-radius: 8px;
     font-weight: 600;
   }
+  /* A read-only field value: sits under its label like an input, but filled and non-editable. */
+  .ad-static {
+    padding: 9px 12px;
+    border-radius: var(--radius);
+    background: var(--tint);
+    color: var(--ink);
+    font-size: 14px;
+    font-weight: 600;
+  }
   textarea.ad-input {
     resize: vertical;
     line-height: 1.5;
@@ -3310,9 +3319,68 @@
   font-size: 15px;
   color: var(--ink);
 }
+/* "What comes next?" points: a left-aligned list with purple bullets, centred as a block. */
+.ad-proc-points {
+  display: inline-grid;
+  justify-self: center;
+  gap: 7px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  text-align: left;
+  font-size: 15px;
+  color: var(--ink);
+}
+.ad-proc-points li {
+  position: relative;
+  padding-left: 20px;
+}
+.ad-proc-points li::before {
+  content: '•';
+  position: absolute;
+  left: 4px;
+  color: #6d28d9;
+  font-weight: 800;
+}
 .ad-ink-purple {
   color: #6d28d9;
   font-weight: 700;
+}
+/* Step 3 "What is each file?": one grid so every dropdown starts at the same vertical line. */
+.ad-classify {
+  display: grid;
+  gap: 8px;
+}
+.ad-classify-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 15rem;
+  align-items: center;
+  gap: 12px;
+}
+.ad-classify-name {
+  overflow: hidden;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--ink);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+@media (max-width: 560px) {
+  .ad-classify-row {
+    grid-template-columns: 1fr;
+    gap: 4px;
+  }
+}
+/* A styled dropdown: hides the bare native arrow and draws a chevron with room to breathe. */
+.ad-select {
+  width: 100%;
+  appearance: none;
+  -webkit-appearance: none;
+  padding-right: 2.2rem;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%234a5d6c' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.7rem center;
+  background-size: 1rem;
 }
 @media (prefers-reduced-motion: reduce) {
   .ad-spark,

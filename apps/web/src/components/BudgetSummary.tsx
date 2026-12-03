@@ -1,9 +1,6 @@
-import { useState } from 'react'
 import { PAYROLL_BUDGET_KIND_LABELS, REPORT_LINE_LABELS, type EngagementDetail } from '@ad/types'
 import { money } from '@/lib/format'
 import { Button, Modal } from '@/components/ui'
-// #113 prefill (surface 2) — the "✨ Draft from document" button below.
-import { BudgetDraft } from '@/components/BudgetDraft'
 
 type Line = EngagementDetail['budgetLines'][number]
 
@@ -126,18 +123,21 @@ export function BudgetSummary({ lines, onManage }: { lines: Line[]; onManage: ()
 export function ManageBudgetModal({
   lines,
   canManage,
+  aiAvailable,
   onUpload,
   onHistory,
+  onDraft,
   onClose,
 }: {
   lines: Line[]
   canManage: boolean
+  /** Whether the server can read documents: the "Draft from document" button is hidden when it cannot (#113). */
+  aiAvailable: boolean
   onUpload: () => void
   onHistory: () => void
+  onDraft: () => void
   onClose: () => void
 }) {
-  // #113 prefill (surface 2)
-  const [draftOpen, setDraftOpen] = useState(false)
   return (
     <Modal title="Manage Budget" onClose={onClose} wide>
       {lines.length === 0 ? (
@@ -156,14 +156,13 @@ export function ManageBudgetModal({
           <Button size="sm" onClick={onHistory}>
             Budget history
           </Button>
-          {/* #113 prefill (surface 2) */}
-          <Button size="sm" onClick={() => setDraftOpen(true)}>
-            ✨ Draft from document
-          </Button>
+          {/* #113 prefill (surface 2) — only when the server can read documents. */}
+          {aiAvailable && (
+            <Button size="sm" onClick={onDraft}>
+              ✨ Draft from document
+            </Button>
+          )}
         </div>
-      )}
-      {draftOpen && (
-        <BudgetDraft hasBudget={lines.length > 0} onClose={() => setDraftOpen(false)} />
       )}
     </Modal>
   )

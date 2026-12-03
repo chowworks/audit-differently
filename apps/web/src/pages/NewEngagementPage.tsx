@@ -13,6 +13,10 @@ import {
   type EngagementKind,
   type EngagementTrack,
   type WorkspaceDto,
+  type AwardBudgetLine,
+  type AwardBudgetUnplaced,
+  type AwardPrefillRead,
+  type AwardPrefillResult,
 } from '@ad/types'
 import { useApi, useLoad } from '@/hooks/useApi'
 import { money, shortDate } from '@/lib/format'
@@ -33,11 +37,14 @@ import {
   ProcessingDocs,
   ReviewDetails,
   ReviewBudget,
-  guessDocKind,
   type DocKind,
 } from '@/components/AwardPrefill'
 import { TagPicker } from '@/components/Tags'
 import { CustomFieldInputs, missingFieldNames, sendableValues } from '@/components/CustomFields'
+
+// #113 prefill — placeholder document types until the AI classifier is wired; it will discern each file's
+// type and pre-fill these (the person only corrects them). Cycled just so the demo shows distinct types.
+const PLACEHOLDER_DOC_KINDS: DocKind[] = ['award-letter', 'contract', 'proposal']
 
 const KIND_BLURB: Record<EngagementKind, string> = {
   grant: 'Money awarded to run a program. Reports by budget line, proof per expense.',
@@ -79,7 +86,7 @@ const STEPS: { key: StepKey; title: string; blurb: string; help: string; later: 
     key: 'classify',
     title: 'What is each file?',
     blurb: 'Say what each document is, so its details land on the right record.',
-    help: 'We take a guess from the file name; correct any that are wrong. The award letter fills the award, the contract fills the contract and reporting, the proposal fills the proposal.',
+    help: 'We work out what each file is by reading it; correct any we got wrong. The award letter fills the award, the contract fills the contract and reporting, the proposal fills the proposal.',
     later: '',
   },
   {
@@ -275,21 +282,78 @@ export function NewEngagementPage() {
     setForm((f) => ({ ...f, [k]: v }))
   // #113 prefill
   const [path, setPath] = useState<'ai' | 'manual' | null>(null)
-  // The documents dropped on the upload step, each with the kind the person confirms on the classify step.
-  const [docs, setDocs] = useState<{ name: string; kind: DocKind }[]>([])
+  // The uploaded files (kept, to read on the classify step and attach on Create), each with the kind the
+  // reader discerns and the person corrects — never guessed from the file name.
+  const [docs, setDocs] = useState<{ file: File; kind: DocKind }[]>([])
   // The processing step runs its staged animation, then marks the documents processed (unlocks Continue).
   const [processed, setProcessed] = useState(false)
-  // What the system "reads": every field a Source cites on the review is filled here; the rest stay blank.
-  const prefill = () => {
-    setKind('grant')
-    set('name', 'Youth Coding Pathways')
-    set('funder', 'Lakeshore Workforce Board')
-    set('awardAmount', 120000)
-    set('awardedOn', '2027-04-24')
-    set('number', 'LWB-2027-0481')
-    set('periodStart', '2027-07-01')
-    set('periodEnd', '2028-06-30')
-    set('reportDueDay', 12)
+  // The reader's result: the merged header fields, applied to the form at the processing step.
+  const [fields, setFields] = useState<AwardPrefillRead | null>(null)
+  // Where each prefilled value was read from (the ✨ sources beside the fields).
+  const [sources, setSources] = useState<AwardPrefillResult['sources']>({})
+  // The budget drafted from the documents (A-05), editable on the budget step and saved on Create.
+  const [budgetLines, setBudgetLines] = useState<AwardBudgetLine[]>([])
+  const [budgetUnplaced, setBudgetUnplaced] = useState<AwardBudgetUnplaced[]>([])
+  // Fields the reader was unsure of (double-check), and ones it could not find (left blank, listed).
+  const [unsure, setUnsure] = useState<AwardPrefillResult['unsure']>([])
+  const [notFound, setNotFound] = useState<AwardPrefillResult['unsure']>([])
+  const [reading, setReading] = useState<'idle' | 'loading' | 'done' | 'error'>('idle')
+  const [readError, setReadError] = useState<string | null>(null)
+
+  // Send the uploaded documents to the reader: it fills each file's kind and returns the fields to confirm.
+  const runPrefill = async () => {
+    setReading('loading')
+    setReadError(null)
+    try {
+      const body = new FormData()
+      for (const d of docs) body.append('files', d.file)
+      body.append('workspaceId', form.workspaceId)
+      body.append('ai', 'true')
+      const res = await api.upload<AwardPrefillResult>('/engagements/prefill', body)
+      setDocs((ds) =>
+        ds.map((d, i) => {
+          const k = res.documents[i]?.kind
+          // The dropdown offers only award-letter/contract/proposal; keep the placeholder for anything else.
+          return {
+            ...d,
+            kind: k && PLACEHOLDER_DOC_KINDS.includes(k as DocKind) ? (k as DocKind) : d.kind,
+          }
+        })
+      )
+      setFields(res.fields)
+      setSources(res.sources)
+      setUnsure(res.unsure)
+      const ff = res.fields
+      setNotFound((Object.keys(ff) as (keyof typeof ff)[]).filter((f) => ff[f] == null))
+      setBudgetLines(res.budget?.lines ?? [])
+      setBudgetUnplaced(res.budget?.unplaceable ?? [])
+      setReading('done')
+    } catch (e) {
+      setReadError((e as Error).message)
+      setReading('error')
+    }
+  }
+
+  // Put the reader's fields on the form — only what it found; the rest stay blank for the person to fill.
+  const applyFields = (f: AwardPrefillRead) => {
+    if (f.kind) setKind(f.kind)
+    if (f.name) set('name', f.name)
+    if (f.funder) set('funder', f.funder)
+    if (f.funderContact) set('funderContact', f.funderContact)
+    if (f.solicitation) set('solicitation', f.solicitation)
+    if (f.requestedAmount != null) set('requestedAmount', f.requestedAmount)
+    if (f.proposalSubmittedOn) set('proposalSubmittedOn', f.proposalSubmittedOn)
+    if (f.awardAmount != null) set('awardAmount', f.awardAmount)
+    if (f.awardedOn) set('awardedOn', f.awardedOn)
+    if (f.number) set('number', f.number)
+    if (f.periodStart) set('periodStart', f.periodStart)
+    if (f.periodEnd) set('periodEnd', f.periodEnd)
+    if (f.reportDueDay != null) set('reportDueDay', f.reportDueDay)
+    if (f.indirectTerms) set('indirectTerms', f.indirectTerms)
+    if (f.paymentMethod) set('paymentMethod', f.paymentMethod)
+    if (f.reportTo) set('reportTo', f.reportTo)
+    if (f.preparerName) set('preparerName', f.preparerName)
+    if (f.authorizerName) set('authorizerName', f.authorizerName)
   }
   useEffect(() => {
     // One workspace: no choice to make. Several: the person picks, unless the link named one.
@@ -328,6 +392,12 @@ export function NewEngagementPage() {
     kind === 'other' || !kind ? 'engagement' : ENGAGEMENT_KIND_LABELS[kind].toLowerCase()
   const stepKey = active[Math.min(at, active.length - 1)]
   const step = STEPS.find((s) => s.key === stepKey)!
+  // #113 prefill — read the uploaded documents once, when the person reaches the classify step.
+  useEffect(() => {
+    if (path === 'ai' && stepKey === 'classify' && reading === 'idle' && docs.length > 0)
+      runPrefill()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [path, stepKey])
   // #113 prefill — with no path chosen only the path step exists; don't offer Create there.
   const isLast = path != null && at === active.length - 1
   // #113 prefill — a step's status for the grouped stepper, and the current section number.
@@ -342,7 +412,14 @@ export function NewEngagementPage() {
   const problems: string[] = []
   if (stepKey === 'path' && !path) problems.push('a path')
   if (stepKey === 'upload' && docs.length === 0) problems.push('at least one document')
+  if (stepKey === 'classify' && reading === 'loading')
+    problems.push('the documents to finish reading')
   if (stepKey === 'processing' && !processed) problems.push('the documents to finish processing')
+  if (stepKey === 'budget') {
+    if (budgetLines.some((l) => !l.name.trim())) problems.push('a name on every budget line')
+    const names = budgetLines.map((l) => l.name.trim().toLowerCase()).filter(Boolean)
+    if (new Set(names).size < names.length) problems.push('each budget line a different name')
+  }
   if (stepKey === 'what') {
     if (!kind) problems.push('a kind')
     if (!form.name.trim()) problems.push('a name')
@@ -383,10 +460,13 @@ export function NewEngagementPage() {
           }
         : form
       const c = await api.post<EngagementDetail>('/engagements', engagementBody(sent, kind, tracks))
-      // A file chosen for a record the person then stopped tracking stays behind.
-      const kept = (Object.entries(files) as [DocumentKind, File][]).filter(([k]) =>
-        tracks.includes(k as EngagementTrack)
-      )
+      // The documents to file: the AI path's uploads (each with its confirmed kind), else the manual
+      // path's per-record files. Either way, a file for a record the person stopped tracking stays behind.
+      const toFile: [DocumentKind, File][] =
+        path === 'ai'
+          ? docs.map((d) => [d.kind as DocumentKind, d.file])
+          : (Object.entries(files) as [DocumentKind, File][])
+      const kept = toFile.filter(([k]) => tracks.includes(k as EngagementTrack))
       for (const [kind, file] of kept) {
         const body = new FormData()
         body.append('file', file)
@@ -395,6 +475,21 @@ export function NewEngagementPage() {
         body.append('kind', kind)
         await api.upload<DocumentDto>('/documents', body)
       }
+      // Save the budget drafted from the documents (A-05). The engagement already exists, so a failure here
+      // opens it anyway — the budget can be set on its budget screen — rather than stranding a created engagement.
+      if (path === 'ai' && budgetLines.length)
+        try {
+          await api.post(`/engagements/${c.id}/budget-lines/draft-save`, {
+            rows: budgetLines.map((l) => ({
+              name: l.name.trim(),
+              reportLine: l.reportLine,
+              amount: l.amount,
+              narrative: l.narrative,
+            })),
+          })
+        } catch {
+          // Left for the budget screen; the engagement opens below.
+        }
       navigate(`/engagements/${c.id}`)
     } catch (e) {
       setError((e as Error).message)
@@ -583,27 +678,30 @@ export function NewEngagementPage() {
           {/* #113 prefill — step 1: choose a path; the stepper rebuilds from it. */}
           {stepKey === 'path' && (
             <div className="ad-pathpick">
-              <label className="ad-pathcard ad-pathcard-ai">
-                <input
-                  type="radio"
-                  name="path"
-                  checked={path === 'ai'}
-                  onChange={() => setPath('ai')}
-                />
-                <span className="ad-pathcard-sheen" aria-hidden="true" />
-                <span className="ad-ai-tag">✨ Optional AI Automation</span>
-                <b>Read my documents for me</b>
-                <span>
-                  Upload the award letter, proposal or contract. The system fills in the award,
-                  drafts the budget, and shows where each value came from. You review everything
-                  before it is created.
-                </span>
-                <span className="ad-pathcard-points" aria-hidden="true">
-                  <span className="ad-pathcard-point">Fills the award</span>
-                  <span className="ad-pathcard-point">Drafts the budget</span>
-                  <span className="ad-pathcard-point">Cites every source</span>
-                </span>
-              </label>
+              {/* Shown only when the server can read documents (AI in the app); never shown disabled. */}
+              {workspace?.aiAvailable && (
+                <label className="ad-pathcard ad-pathcard-ai">
+                  <input
+                    type="radio"
+                    name="path"
+                    checked={path === 'ai'}
+                    onChange={() => setPath('ai')}
+                  />
+                  <span className="ad-pathcard-sheen" aria-hidden="true" />
+                  <span className="ad-ai-tag">✨ Optional AI Automation</span>
+                  <b>Read my documents for me</b>
+                  <span>
+                    Upload the award letter, proposal or contract. The system fills in the award,
+                    drafts the budget, and shows where each value came from. You review everything
+                    before it is created.
+                  </span>
+                  <span className="ad-pathcard-points" aria-hidden="true">
+                    <span className="ad-pathcard-point">Fills the award</span>
+                    <span className="ad-pathcard-point">Drafts the budget</span>
+                    <span className="ad-pathcard-point">Cites every source</span>
+                  </span>
+                </label>
+              )}
               <label className="ad-pathcard">
                 <input
                   type="radio"
@@ -639,11 +737,18 @@ export function NewEngagementPage() {
                     accept=".pdf,.docx"
                     className="sr-only"
                     onChange={(e) => {
-                      const picked = Array.from(e.target.files ?? []).map((f) => ({
-                        name: f.name,
-                        kind: guessDocKind(f.name),
-                      }))
-                      if (picked.length) setDocs((d) => [...d, ...picked])
+                      const files = Array.from(e.target.files ?? [])
+                      if (files.length)
+                        setDocs((d) => [
+                          ...d,
+                          ...files.map((f, i) => ({
+                            file: f,
+                            // Placeholder until the reader runs on the classify step; the person may correct it.
+                            kind: PLACEHOLDER_DOC_KINDS[
+                              (d.length + i) % PLACEHOLDER_DOC_KINDS.length
+                            ]!,
+                          })),
+                        ])
                       // Clear the native input so the same file can be re-added after removal.
                       e.target.value = ''
                     }}
@@ -655,10 +760,10 @@ export function NewEngagementPage() {
                 <ul className="grid gap-2">
                   {docs.map((d, i) => (
                     <li
-                      key={d.name}
+                      key={`${d.file.name}-${i}`}
                       className="flex items-center justify-between gap-2 rounded-lg border border-line px-3 py-2 text-sm"
                     >
-                      <span className="font-medium">📄 {d.name}</span>
+                      <span className="font-medium">📄 {d.file.name}</span>
                       <button
                         type="button"
                         className="text-sm font-semibold text-danger hover:underline"
@@ -677,23 +782,31 @@ export function NewEngagementPage() {
             </div>
           )}
 
-          {/* #113 prefill — step 3: choose what each file is. */}
+          {/* #113 prefill — step 3: the reader works out what each file is; the person corrects it. */}
           {stepKey === 'classify' && (
-            <ClassifyDocs
-              docs={docs}
-              onKind={(i, k) =>
-                setDocs((ds) => ds.map((d, j) => (j === i ? { ...d, kind: k } : d)))
-              }
-            />
+            <>
+              {reading === 'error' && (
+                <ErrorNote
+                  message={`We couldn’t read your documents.${readError ? ` ${readError}` : ''}`}
+                />
+              )}
+              <ClassifyDocs
+                docs={docs.map((d) => ({ name: d.file.name, kind: d.kind }))}
+                loading={reading === 'loading'}
+                onKind={(i, k) =>
+                  setDocs((ds) => ds.map((d, j) => (j === i ? { ...d, kind: k } : d)))
+                }
+              />
+            </>
           )}
 
-          {/* #113 prefill — step 3 (processing): read the files, explain the colours. */}
+          {/* #113 prefill — step 3 (processing): put the fields the reader found onto the form. */}
           {stepKey === 'processing' && (
             <ProcessingDocs
               done={processed}
               onDone={() => {
                 setProcessed(true)
-                prefill()
+                if (fields) applyFields(fields)
               }}
             />
           )}
@@ -708,13 +821,24 @@ export function NewEngagementPage() {
               setKind={setKind}
               tracks={tracks}
               onToggleTrack={toggle}
-              workspaces={workspaces}
               workspace={workspace}
+              sources={sources}
+              unsure={unsure}
+              notFound={notFound}
+              files={docs.map((d) => d.file)}
             />
           )}
 
-          {/* #113 prefill — step 4 (budget): the drafted budget. */}
-          {stepKey === 'budget' && <ReviewBudget />}
+          {/* #113 prefill — step 4 (budget): the drafted budget (A-05). */}
+          {stepKey === 'budget' && (
+            <ReviewBudget
+              lines={budgetLines}
+              onLines={setBudgetLines}
+              unplaceable={budgetUnplaced}
+              award={form.awardAmount ?? null}
+              files={docs.map((d) => d.file)}
+            />
+          )}
 
           {stepKey === 'what' && (
             <div className="grid gap-5">
@@ -746,31 +870,11 @@ export function NewEngagementPage() {
                   autoFocus
                 />
               </Field>
-              {workspaces && workspaces.length > 1 ? (
-                <Field label="Workspace" required hint="Which team keeps this engagement">
-                  <select
-                    className={inputClass}
-                    value={form.workspaceId}
-                    // Another workspace has its own custom fields: the values typed for this one go.
-                    onChange={(e) => {
-                      const workspaceId = e.target.value
-                      setForm((f) => ({ ...f, workspaceId, customValues: {} }))
-                    }}
-                  >
-                    <option value="">Choose a workspace</option>
-                    {workspaces.map((w) => (
-                      <option key={w.id} value={w.id}>
-                        {w.name}
-                      </option>
-                    ))}
-                  </select>
+              {/* The workspace is fixed to the one this flow was opened from; shown, not chosen. */}
+              {workspace && (
+                <Field label="Workspace" hint="The workspace this engagement is added to">
+                  <div className="ad-static">{workspace.name}</div>
                 </Field>
-              ) : (
-                workspace && (
-                  <p className="text-sm text-soft">
-                    Kept in <b className="text-ink">{workspace.name}</b>.
-                  </p>
-                )
               )}
               {kind &&
                 workspace &&
@@ -1053,7 +1157,12 @@ export function NewEngagementPage() {
                   Continue
                 </Button>
               ) : (
-                <Button kind="primary" onClick={create} disabled={busy} data-testid="wizard-create">
+                <Button
+                  kind="primary"
+                  onClick={create}
+                  disabled={busy || problems.length > 0}
+                  data-testid="wizard-create"
+                >
                   Create and open
                 </Button>
               )}
