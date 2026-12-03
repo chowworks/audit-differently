@@ -11,9 +11,10 @@ import {
   UseInterceptors,
 } from '@nestjs/common'
 import { FilesInterceptor } from '@nestjs/platform-express'
-import type { ReceiptInput, ReceiptUploadResult, ReportDetail } from '@ad/types'
+import type { ReceiptUploadResult, ReportDetail } from '@ad/types'
 import { AuthenticatedGuard } from '../auth/authenticated.guard'
 import { CallerService, UserId } from '../core/caller'
+import { parseDismissBody, parseMatchBody, parseReceiptBody, parseUploadBody } from './receipt-body'
 import { MAX_RECEIPT_BYTES, MAX_RECEIPTS, ReceiptsService } from './receipts.service'
 
 /** A month's receipts: upload many at once, correct what was read, match, unmatch, dismiss. */
@@ -36,34 +37,31 @@ export class ReceiptsController {
     @UserId() userId: string,
     @Param('id') id: string,
     @UploadedFiles() files: Express.Multer.File[] | undefined,
-    @Body() body: { kind?: string; ai?: string }
+    @Body() body: unknown
   ): Promise<ReceiptUploadResult> {
     // AI reads them only when the person ticked "Read the amount, date and vendor with AI" (the form sends "true").
-    return this.receipts.upload(
-      await this.callers.load(userId),
-      id,
-      files ?? [],
-      body?.kind,
-      body?.ai === 'true'
-    )
+    const { kind, ai } = parseUploadBody(body)
+    return this.receipts.upload(await this.callers.load(userId), id, files ?? [], kind, ai)
   }
 
   @Patch('receipts/:id')
   async edit(
     @UserId() userId: string,
     @Param('id') id: string,
-    @Body() body: ReceiptInput
+    @Body() body: unknown
   ): Promise<ReportDetail> {
-    return this.receipts.edit(await this.callers.load(userId), id, body)
+    const input = parseReceiptBody(body)
+    return this.receipts.edit(await this.callers.load(userId), id, input)
   }
 
   @Post('receipts/:id/match')
   async match(
     @UserId() userId: string,
     @Param('id') id: string,
-    @Body() body: { expenseId: string }
+    @Body() body: unknown
   ): Promise<ReportDetail> {
-    return this.receipts.match(await this.callers.load(userId), id, body?.expenseId)
+    const expenseId = parseMatchBody(body)
+    return this.receipts.match(await this.callers.load(userId), id, expenseId)
   }
 
   @Delete('receipts/:id/match/:expenseId')
@@ -79,8 +77,9 @@ export class ReceiptsController {
   async dismiss(
     @UserId() userId: string,
     @Param('id') id: string,
-    @Body() body: { dismissed: boolean }
+    @Body() body: unknown
   ): Promise<ReportDetail> {
-    return this.receipts.dismiss(await this.callers.load(userId), id, body?.dismissed)
+    const dismissed = parseDismissBody(body)
+    return this.receipts.dismiss(await this.callers.load(userId), id, dismissed)
   }
 }
