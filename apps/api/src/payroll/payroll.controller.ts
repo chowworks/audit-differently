@@ -14,14 +14,10 @@ import {
 } from '@nestjs/common'
 import { FilesInterceptor } from '@nestjs/platform-express'
 import type { Response } from 'express'
-import type {
-  PayrollLineSearch,
-  PayrollUploadResult,
-  ReportDetail,
-  StatementLinkInput,
-} from '@ad/types'
+import type { PayrollLineSearch, PayrollUploadResult, ReportDetail } from '@ad/types'
 import { AuthenticatedGuard } from '../auth/authenticated.guard'
 import { CallerService, UserId } from '../core/caller'
+import { parsePayrollKindsBody, parseReplaceBody, parseStatementLinkBody } from './payroll-body'
 import { MAX_UPLOAD_BYTES } from '../documents/documents.service'
 import { sendInline } from './payroll-match.controller'
 import { MAX_PAYROLL_FILES, PayrollService, type PayrollTarget } from './payroll.service'
@@ -51,9 +47,10 @@ export class PayrollController {
     @UserId() userId: string,
     @Param('id') id: string,
     @UploadedFiles() files: Express.Multer.File[] | undefined,
-    @Body() body: { kinds?: string | string[] }
+    @Body() body: unknown
   ): Promise<PayrollUploadResult> {
-    return this.payroll.upload(await this.callers.load(userId), id, files ?? [], body?.kinds)
+    const kinds = parsePayrollKindsBody(body)
+    return this.payroll.upload(await this.callers.load(userId), id, files ?? [], kinds)
   }
 
   @Throttle({ default: { limit: 10, ttl: 60_000 } })
@@ -61,9 +58,10 @@ export class PayrollController {
   async replace(
     @UserId() userId: string,
     @Param('id') id: string,
-    @Body() body: { documentIds?: unknown }
+    @Body() body: unknown
   ): Promise<ReportDetail> {
-    return this.payroll.replace(await this.callers.load(userId), id, body?.documentIds)
+    const documentIds = parseReplaceBody(body)
+    return this.payroll.replace(await this.callers.load(userId), id, documentIds)
   }
 
   @Throttle({ default: { limit: 30, ttl: 60_000 } })
@@ -112,8 +110,9 @@ export class PayrollController {
     @UserId() userId: string,
     @Param('target') t: string,
     @Param('id') id: string,
-    @Body() body: StatementLinkInput
+    @Body() body: unknown
   ): Promise<ReportDetail> {
-    return this.payroll.link(await this.callers.load(userId), target(t), id, body)
+    const input = parseStatementLinkBody(body)
+    return this.payroll.link(await this.callers.load(userId), target(t), id, input)
   }
 }
