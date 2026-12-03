@@ -21,7 +21,15 @@ const modRow = (over: Record<string, unknown> = {}) => ({
   savedAt: null as Date | null,
   createdByEmail: 'owner@ws-1.example.org',
   document: null as { id: string; fileName: string } | null,
-  lines: [{ budgetLineId: 'b-1', delta: 500, budgetLine: { name: 'Supplies' } }],
+  lines: [
+    {
+      budgetLineId: 'b-1',
+      newName: null,
+      newReportLine: null,
+      delta: 500,
+      budgetLine: { name: 'Supplies' },
+    },
+  ],
   ...over,
 })
 
@@ -42,11 +50,14 @@ function service(mod = modRow()) {
       delete: jest.fn().mockResolvedValue({}),
     },
     budgetModificationLine: {
-      create: jest.fn().mockResolvedValue({}),
+      createMany: jest.fn().mockResolvedValue({ count: 0 }),
       deleteMany: jest.fn().mockResolvedValue({ count: 0 }),
+      // A draft's new lines, which saving turns into budget lines.
+      findMany: jest.fn().mockResolvedValue([]),
+      update: jest.fn().mockResolvedValue({}),
     },
     budgetLine: {
-      findMany: jest.fn().mockResolvedValue([{ id: 'b-1', sortOrder: 0 }]),
+      findMany: jest.fn().mockResolvedValue([{ id: 'b-1', name: 'Supplies', sortOrder: 0 }]),
       create: jest.fn().mockResolvedValue({ id: 'b-new' }),
     },
     monthlyReport: { findMany: jest.fn().mockResolvedValue([]) },
@@ -67,17 +78,40 @@ function service(mod = modRow()) {
 }
 
 describe('BudgetModificationService', () => {
-  it('starts a draft with the deltas and any new line (created at $0), and logs it', async () => {
+  it('starts a draft with the deltas and any new line by name, creating no budget line, and logs it', async () => {
     const { svc, prisma, log } = service()
     await svc.create(member('owner'), 'e-1', input())
     expect(prisma.budgetModification.create).toHaveBeenCalled()
-    // The new line becomes a budget line at approved $0.
-    expect(prisma.budgetLine.create).toHaveBeenCalledWith(
-      expect.objectContaining({ data: expect.objectContaining({ amount: '0', name: 'Printing' }) })
-    )
-    // One modification line for the existing delta and one for the new line.
-    expect(prisma.budgetModificationLine.create).toHaveBeenCalledTimes(2)
+    // A draft counts nowhere: its new line waits on the modification line, with no budget line yet.
+    expect(prisma.budgetLine.create).not.toHaveBeenCalled()
+    expect(prisma.budgetModificationLine.createMany).toHaveBeenCalledWith({
+      data: [
+        { modificationId: 'm-1', budgetLineId: 'b-1', delta: '500.00' },
+        {
+          modificationId: 'm-1',
+          newName: 'Printing',
+          newReportLine: 'program-costs',
+          delta: '200.00',
+        },
+      ],
+    })
     expect(log.entries.map((e) => e.action)).toEqual(['create'])
+  })
+
+  it('refuses, all at once, a new line named like one on the budget, a line changed twice, and a $0 change', async () => {
+    const { svc, prisma } = service()
+    const bad = {
+      ...input(),
+      lines: [
+        { budgetLineId: 'b-1', delta: 0 },
+        { budgetLineId: 'b-1', delta: 10 },
+      ],
+      newLines: [{ name: ' supplies ', reportLine: 'program-costs' as const, delta: 5 }],
+    }
+    await expect(svc.create(member('owner'), 'e-1', bad)).rejects.toThrow(
+      'Check the lines: a change of $0 changes nothing; a line is changed twice; the budget already has a line named “supplies”.'
+    )
+    expect(prisma.budgetModificationLine.createMany).not.toHaveBeenCalled()
   })
 
   it('refuses a draft naming a document that is not this engagement’s funder budget approval', async () => {
@@ -107,6 +141,36 @@ describe('BudgetModificationService', () => {
     )
     expect(budget.recheck).toHaveBeenCalledWith('e-1')
     expect(out.backToDraft).toEqual([])
+  })
+
+  it('creates a draft’s new lines when it is saved, at approved $0 after the others, and points the change at them', async () => {
+    const { svc, prisma } = service(modRow({ documentId: 'doc-1' }))
+    prisma.budgetModificationLine.findMany.mockResolvedValueOnce([
+      { id: 'ml-2', newName: 'Printing', newReportLine: 'program-costs', delta: 200 },
+    ])
+    await svc.save(member('owner'), 'm-1')
+    expect(prisma.budgetLine.create).toHaveBeenCalledWith({
+      data: {
+        engagementId: 'e-1',
+        name: 'Printing',
+        reportLine: 'program-costs',
+        amount: '0',
+        sortOrder: 1,
+      },
+    })
+    expect(prisma.budgetModificationLine.update).toHaveBeenCalledWith({
+      where: { id: 'ml-2' },
+      data: { budgetLineId: 'b-new', newName: null, newReportLine: null },
+    })
+    // A line of the same name added to the budget since the draft was written: refused, nothing saved.
+    const late = service(modRow({ documentId: 'doc-1' }))
+    late.prisma.budgetModificationLine.findMany.mockResolvedValueOnce([
+      { id: 'ml-2', newName: 'Supplies', newReportLine: 'program-costs', delta: 200 },
+    ])
+    await expect(late.svc.save(member('owner'), 'm-1')).rejects.toThrow(
+      'The budget already has a line named “Supplies”: change that line instead.'
+    )
+    expect(late.prisma.budgetModification.update).not.toHaveBeenCalled()
   })
 
   it('refuses to change or discard a saved modification (append-only)', async () => {

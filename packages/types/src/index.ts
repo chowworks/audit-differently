@@ -639,7 +639,7 @@ export interface BudgetModificationLineInput {
   delta: number
 }
 
-/** A new budget line added by a modification (#93): created at approved $0, with the delta its current amount. */
+/** A new budget line added by a modification (#93): created at approved $0 when the modification is saved, with the delta its current amount. */
 export interface BudgetModificationNewLineInput {
   name: string
   reportLine: ReportLine
@@ -659,8 +659,11 @@ export interface BudgetModificationInput {
 
 /** One line of a budget modification as shown (#93). */
 export interface BudgetModificationLineDto {
-  budgetLineId: string
+  /** The budget line it changes; null on a draft's new line, which saving creates. */
+  budgetLineId: string | null
   lineName: string
+  /** A draft's new line: the monthly report line it will be on. Null on a line of the budget. */
+  newReportLine: ReportLine | null
   delta: number
 }
 

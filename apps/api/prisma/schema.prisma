@@ -268,10 +268,14 @@ model BudgetModificationLine {
   id             String             @id @default(uuid())
   workspaceId    String? // set by trigger
   modificationId String
-  budgetLineId   String
+  /// The line it changes; null only on a draft's new line, which saving creates (migration 20261203000200).
+  budgetLineId   String?
+  /// A draft's new line: its name and monthly report line, until saving creates the budget line.
+  newName        String?
+  newReportLine  String?
   delta          Decimal            @db.Decimal(12, 2) // signed: + raises the line, - lowers it
   modification   BudgetModification @relation(fields: [modificationId], references: [id], onDelete: Cascade)
-  budgetLine     BudgetLine         @relation(fields: [budgetLineId], references: [id], onDelete: Cascade)
+  budgetLine     BudgetLine?        @relation(fields: [budgetLineId], references: [id], onDelete: Cascade)
 
   @@unique([modificationId, budgetLineId])
   @@index([budgetLineId])

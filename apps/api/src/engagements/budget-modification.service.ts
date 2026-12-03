@@ -5,6 +5,7 @@ import {
   type BudgetChange,
   type BudgetModificationDto,
   type BudgetModificationInput,
+  type ReportLine,
 } from '@ad/types'
 import type { Prisma } from '@prisma/client'
 import { AccessLogService } from '../core/access-log.service'
@@ -139,6 +140,7 @@ export class BudgetModificationService {
     const backed = await this.log.change(
       caller,
       async (tx) => {
+        await this.createNewLines(tx, c, mod.id)
         await tx.budgetModification.update({
           where: { id: mod.id },
           data: { status: 'saved', savedAt: new Date(), documentId: docId },
@@ -189,7 +191,11 @@ export class BudgetModificationService {
     )
   }
 
-  /** Writes a modification's lines: the deltas on existing budget lines, and any new line (created at $0). */
+  /**
+   * Writes a draft's lines: the deltas on existing budget lines, and each new line by its name and monthly report
+   * line. A draft creates no budget line, so it counts nowhere and discarding it leaves nothing behind; saving
+   * creates them (`createNewLines`). Every problem is answered at once.
+   */
   private async writeLines(
     tx: Prisma.TransactionClient,
     c: Engagement,
@@ -198,39 +204,88 @@ export class BudgetModificationService {
   ): Promise<void> {
     const lines = await tx.budgetLine.findMany({
       where: { engagementId: c.id },
-      select: { id: true, sortOrder: true },
+      select: { id: true, name: true },
     })
     const ids = new Set(lines.map((l) => l.id))
-    for (const l of input.lines)
-      if (!ids.has(l.budgetLineId))
-        throw new BadRequestException('A line to change is not on this budget')
-    let order = lines.reduce((m, l) => Math.max(m, l.sortOrder), -1) + 1
-    const rows: { budgetLineId: string; delta: number }[] = input.lines.map((l) => ({
-      budgetLineId: l.budgetLineId,
-      delta: l.delta,
-    }))
+    const names = new Set(lines.map((l) => l.name.trim().toLowerCase()))
+    const problems: string[] = []
+    const seen = new Set<string>()
+    for (const l of input.lines) {
+      if (!ids.has(l.budgetLineId)) problems.push('a line to change is not on this budget')
+      else if (seen.has(l.budgetLineId)) problems.push('a line is changed twice')
+      seen.add(l.budgetLineId)
+      if (l.delta === 0) problems.push('a change of $0 changes nothing')
+    }
+    const newNames = new Set<string>()
     for (const n of input.newLines ?? []) {
+      const name = n.name.trim()
+      const key = name.toLowerCase()
+      if (!name) problems.push('a new line has no name')
+      else if (names.has(key)) problems.push(`the budget already has a line named “${name}”`)
+      else if (newNames.has(key)) problems.push(`“${name}” is added twice`)
+      newNames.add(key)
       if (!(REPORT_LINES as readonly string[]).includes(n.reportLine))
-        throw new BadRequestException('A new line has no monthly report line')
-      if (!n.name.trim()) throw new BadRequestException('A new line has no name')
+        problems.push('a new line has no monthly report line')
+      if (n.delta === 0) problems.push('a new line of $0 adds nothing')
+    }
+    if (problems.length)
+      throw new BadRequestException(`Check the lines: ${[...new Set(problems)].join('; ')}.`)
+    await tx.budgetModificationLine.createMany({
+      data: [
+        ...input.lines.map((l) => ({
+          modificationId,
+          budgetLineId: l.budgetLineId,
+          delta: l.delta.toFixed(2),
+        })),
+        ...(input.newLines ?? []).map((n) => ({
+          modificationId,
+          newName: n.name.trim(),
+          newReportLine: n.reportLine,
+          delta: n.delta.toFixed(2),
+        })),
+      ],
+    })
+  }
+
+  /**
+   * On save: each new line of the draft becomes a budget line at approved $0 (the modification's delta is its whole
+   * current amount), placed after the others, and the modification line points at it. Refused if a line of the same
+   * name was added to the budget since the draft was written (a line's name is its key).
+   */
+  private async createNewLines(
+    tx: Prisma.TransactionClient,
+    c: Engagement,
+    modificationId: string
+  ): Promise<void> {
+    const adds = await tx.budgetModificationLine.findMany({
+      where: { modificationId, budgetLineId: null },
+      orderBy: { id: 'asc' },
+    })
+    if (adds.length === 0) return
+    const lines = await tx.budgetLine.findMany({
+      where: { engagementId: c.id },
+      select: { name: true, sortOrder: true },
+    })
+    const names = new Set(lines.map((l) => l.name.trim().toLowerCase()))
+    const taken = adds.filter((a) => names.has((a.newName ?? '').trim().toLowerCase()))
+    if (taken.length)
+      throw new BadRequestException(
+        `The budget already has a line named ${taken.map((a) => `“${a.newName}”`).join(', ')}: change that line instead.`
+      )
+    let order = lines.reduce((m, l) => Math.max(m, l.sortOrder), -1) + 1
+    for (const a of adds) {
       const created = await tx.budgetLine.create({
         data: {
           engagementId: c.id,
-          name: n.name.trim(),
-          reportLine: n.reportLine,
+          name: a.newName!,
+          reportLine: a.newReportLine!,
           amount: '0',
           sortOrder: order++,
         },
       })
-      rows.push({ budgetLineId: created.id, delta: n.delta })
-    }
-    const seen = new Set<string>()
-    for (const r of rows) {
-      if (seen.has(r.budgetLineId))
-        throw new BadRequestException('A line is changed twice in one modification')
-      seen.add(r.budgetLineId)
-      await tx.budgetModificationLine.create({
-        data: { modificationId, budgetLineId: r.budgetLineId, delta: r.delta.toFixed(2) },
+      await tx.budgetModificationLine.update({
+        where: { id: a.id },
+        data: { budgetLineId: created.id, newName: null, newReportLine: null },
       })
     }
   }
@@ -293,11 +348,18 @@ export class BudgetModificationService {
     savedAt: Date | null
     createdByEmail: string
     document: { id: string; fileName: string } | null
-    lines: { budgetLineId: string; delta: Prisma.Decimal; budgetLine: { name: string } }[]
+    lines: {
+      budgetLineId: string | null
+      newName: string | null
+      newReportLine: string | null
+      delta: Prisma.Decimal
+      budgetLine: { name: string } | null
+    }[]
   }): BudgetModificationDto {
     const lines = m.lines.map((l) => ({
       budgetLineId: l.budgetLineId,
-      lineName: l.budgetLine.name,
+      lineName: l.budgetLine?.name ?? l.newName ?? '',
+      newReportLine: l.budgetLineId ? null : (l.newReportLine as ReportLine),
       delta: Number(l.delta),
     }))
     return {

@@ -1571,6 +1571,60 @@ suite('tenant isolation', () => {
     })
   })
 
+  describe('a draft modification’s new lines (migration 20261203000400)', () => {
+    const newLine = (id: string, name: string | null, reportLine: string | null) =>
+      `INSERT INTO "BudgetModificationLine" ("id","modificationId","newName","newReportLine","delta")
+       VALUES ('${id}','BM-W1',${name === null ? 'NULL' : `'${name}'`},${reportLine === null ? 'NULL' : `'${reportLine}'`},75)`
+
+    it('keeps a draft’s new line by name with no budget line, and needs one or the other, never both', async () => {
+      await as({ workspaces: ['W1'], user: 'owner-W1' }, async () => {
+        expect((await attempt(newLine('BML-n1', 'Printing', 'program-costs'))).rows).toBe(1)
+        const either = /BudgetModificationLine_line_or_new_check/
+        expect((await attempt(newLine('BML-n2', null, null))).error).toMatch(either)
+        expect((await attempt(newLine('BML-n3', '  ', 'program-costs'))).error).toMatch(either)
+        expect((await attempt(newLine('BML-n4', 'Rent', null))).error).toMatch(either)
+        expect(
+          (
+            await attempt(
+              `INSERT INTO "BudgetModificationLine" ("id","modificationId","budgetLineId","newName","newReportLine","delta")
+               VALUES ('BML-n5','BM-W1','BL-W1','Rent','program-costs',75)`
+            )
+          ).error
+        ).toMatch(either)
+      })
+    })
+
+    it('saves it as the API does: the new budget line, the change pointed at it, then the modification saved', async () => {
+      await as({ workspaces: ['W1'], user: 'owner-W1' }, async () => {
+        await db.query(newLine('BML-n1', 'Printing', 'program-costs'))
+        await db.query(
+          `INSERT INTO "BudgetLine" ("id","engagementId","name","reportLine","amount","sortOrder")
+           VALUES ('BL-new','E-W1','Printing','program-costs',0,1)`
+        )
+        expect(
+          (
+            await attempt(
+              `UPDATE "BudgetModificationLine" SET "budgetLineId" = 'BL-new', "newName" = NULL, "newReportLine" = NULL
+               WHERE id = 'BML-n1'`
+            )
+          ).rows
+        ).toBe(1)
+        expect(
+          (
+            await attempt(
+              `UPDATE "BudgetModification" SET "status" = 'saved', "documentId" = 'D-W1' WHERE id = 'BM-W1'`
+            )
+          ).rows
+        ).toBe(1)
+        // Saved, its lines are kept: the new one included.
+        expect(
+          (await attempt(`UPDATE "BudgetModificationLine" SET "delta" = 1 WHERE id = 'BML-n1'`))
+            .error
+        ).toMatch(/saved budget modification's lines cannot be changed/)
+      })
+    })
+  })
+
   describe('reopening history (migration 20261015001500)', () => {
     const reopening = (id: string, month: string, by: string) =>
       `INSERT INTO "ReportReopening" ("id","monthlyReportId","reopenedById","reopenedByEmail","reason","submittedAt")

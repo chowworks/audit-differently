@@ -61,6 +61,7 @@ import {
 } from '@ad/types'
 import { Prisma, type Document } from '@prisma/client'
 import { ChecksService, REMATCH_PENDING } from '../checks/checks.service'
+import { withCurrentAmounts } from '../engagements/budget-current'
 import { lockPayrollMapping, payrollTicksOf } from '../engagements/payroll-mapping-lock'
 import { AccessLogService, type LogEntry } from '../core/access-log.service'
 import { allow, staffName, tenantWhere, workspaceRole, type Caller } from '../core/caller'
@@ -3330,7 +3331,7 @@ export class WorkspacePayrollService {
     const p = this.period(period)
     const staffLines = [...STAFF_REPORT_LINES]
     const wexLines = [...WEX_REPORT_LINES]
-    const [months, before, staff, proofs, wexBefore] = await Promise.all([
+    const [loaded, before, staff, proofs, wexBefore] = await Promise.all([
       this.prisma.monthlyReport.findMany({
         where: { workspaceId, period: p },
         orderBy: { engagement: { name: 'asc' } },
@@ -3397,6 +3398,16 @@ export class WorkspacePayrollService {
         },
       }),
     ])
+    // Each engagement's budget tracking compares with its current budget, as the checks do (#93).
+    const months = await Promise.all(
+      loaded.map(async (m) => ({
+        ...m,
+        engagement: {
+          ...m.engagement,
+          budgetLines: await withCurrentAmounts(this.prisma, m.engagement.budgetLines),
+        },
+      }))
+    )
     // A books' payroll transaction stops counting once the match covers its kind of payroll on its month.
     const paymentsOf = new Map<string, number>()
     for (const w of wexBefore)
