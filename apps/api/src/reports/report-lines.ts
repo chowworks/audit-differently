@@ -69,14 +69,13 @@ export const holdsPayroll = (lines: { payroll?: string[] }[], kind: string) =>
 
 /**
  * Each month's cover, from its lines (the match's own, by key) and how many participants' payments it has (payments are
- * the participants' pay, owner's decision, 2026-10-20). The payments cover the participants' pay only on a month whose
- * engagement has a budget line holding it (`paysOnBudget`): otherwise they count nowhere, so the books' rows still do.
- * The match's own lines need no such test: the match writes one only onto a line that holds its kind.
+ * the participants' pay, owner's decision, 2026-10-20). The cover is what the match proved on the month, whichever line
+ * holds the pay: a month with payments covers the participants' pay even when no line holds it (Not linked, or unclear),
+ * so the books' rows of it never count again when its line is removed (#146).
  */
 export function payrollCovers(
   lines: { monthlyReportId: string; payrollKey?: string | null }[],
-  payments: Map<string, number>,
-  paysOnBudget: (monthlyReportId: string) => boolean
+  payments: Map<string, number>
 ): Map<string, PayrollCover> {
   const out = new Map<string, PayrollCover>()
   const of = (id: string) => {
@@ -85,7 +84,7 @@ export function payrollCovers(
       c = {
         staffPay: false,
         staffTaxes: false,
-        participantPay: (payments.get(id) ?? 0) > 0 && paysOnBudget(id),
+        participantPay: (payments.get(id) ?? 0) > 0,
         participantTaxes: false,
       }
       out.set(id, c)

@@ -12,6 +12,7 @@ import {
   type PayrollRollupSaved,
 } from '@ad/types'
 import { useApi, useLoad } from '@/hooks/useApi'
+import { useChanged } from '@/hooks/useChanged'
 import { periodLabel } from '@/lib/format'
 import { Button, Card, ErrorNote, Field, Modal, Notice, inputClass } from '@/components/ui'
 import { MultiSelect } from '@/components/MultiSelect'
@@ -129,13 +130,25 @@ function lineOn(data: PayrollRollupDto, engagementId: string, names: string[]): 
  * that payroll on every engagement whose line changes, so the dialog lists those engagements, and the closed and
  * submitted months that go back to draft, before Save. Owners and bookkeepers.
  */
-export function PayrollRollupCard({ workspaceId }: { workspaceId: string }) {
+export function PayrollRollupCard({
+  workspaceId,
+  onChanged,
+}: {
+  workspaceId: string
+  /** After a save: the workspace page works out its setup list again. */
+  onChanged?: () => void
+}) {
   const path = `/workspaces/${workspaceId}/payroll-rollup`
   const { data, error, setData } = useLoad<PayrollRollupDto>(path)
+  useChanged(data, onChanged)
   const [editing, setEditing] = useState<{ row: Row | null; start?: Partial<Row> } | null>(null)
   const [removing, setRemoving] = useState<Row | null>(null)
   const [done, setDone] = useState<string | null>(null)
-  const [back, setBack] = useState<string | null>(null)
+  // A save that sent months back to draft ends in a dialog saying so (owner's decision, 2026-11-28), not lines over the grid.
+  const [back, setBack] = useState<{
+    what: string
+    months: PayrollRollupSaved['backToDraft']
+  } | null>(null)
 
   const { hash } = useLocation()
   useEffect(() => {
@@ -164,6 +177,21 @@ export function PayrollRollupCard({ workspaceId }: { workspaceId: string }) {
         })
       : []
   )
+  // Each engagement whose own row says Not linked though it now has a line the every-engagement row lists (#145): a line
+  // added after its own row was set (by the rollup's migration, or by hand) stays hidden until someone uses it.
+  const hidden = (data?.engagements ?? []).flatMap((e) =>
+    PAYROLL_BUDGET_KINDS.flatMap((k) => {
+      const own = data!.entries.find((x) => x.kind === k && x.engagementId === e.id)
+      if (!own || own.budgetLineName) return []
+      const listed = data!.entries
+        .filter((x) => x.kind === k && x.engagementId === null && x.budgetLineName)
+        .map((x) => lineKey(x.budgetLineName!))
+      // Only when exactly one fits: with two, using the every-engagement row would leave it unclear (review of #152).
+      const fits = e.lines.filter((l) => listed.includes(lineKey(l.name)))
+      return fits.length === 1 ? [{ kind: k, id: e.id, name: e.name, line: fits[0]!.name }] : []
+    })
+  )
+  const [using, setUsing] = useState<(typeof hidden)[number] | null>(null)
   // The row of its own an unclear engagement already has (its line was removed): Choose edits that row.
   const ownRow = (u: { kind: PayrollBudgetKind; id: string }) =>
     rows.find((r) => r.kind === u.kind && !r.every && r.engagementIds.includes(u.id))
@@ -171,12 +199,10 @@ export function PayrollRollupCard({ workspaceId }: { workspaceId: string }) {
     setData(out)
     setEditing(null)
     setRemoving(null)
-    const months = out.backToDraft.map(
-      (m) => `${m.engagementName} ${periodLabel(m.period)} (was ${m.was})`
-    )
-    setDone(what)
-    // Months that went back to draft are a standing state: that line stays (CLAUDE.md, Notice).
-    setBack(months.length ? `Back to draft: ${months.join(', ')}.` : null)
+    if (out.backToDraft.length) {
+      setDone(null)
+      setBack({ what: what.replace(/\.$/, ''), months: out.backToDraft })
+    } else setDone(what)
   }
 
   return (
@@ -200,7 +226,6 @@ export function PayrollRollupCard({ workspaceId }: { workspaceId: string }) {
           {done}
         </Notice>
       )}
-      {back && <Notice tone="warn">{back}</Notice>}
       {data && (
         <div className="ad-tablewrap">
           <table className="ad-table">
@@ -226,7 +251,7 @@ export function PayrollRollupCard({ workspaceId }: { workspaceId: string }) {
                     )}
                   </td>
                   <td>{appliesTo(r)}</td>
-                  <td className="whitespace-nowrap text-right">
+                  <td className="ad-num">
                     <Button
                       kind="navy"
                       size="sm"
@@ -288,6 +313,40 @@ export function PayrollRollupCard({ workspaceId }: { workspaceId: string }) {
           </ul>
         </div>
       )}
+      {hidden.length > 0 && (
+        <div className="mt-3 grid gap-1 text-sm">
+          <p className="font-bold">
+            <span aria-hidden="true">💡</span> These engagements now have the line the
+            every-engagement row uses, but their own row keeps the pay off the budget:
+          </p>
+          <ul className="ml-5 list-disc">
+            {hidden.map((h) => (
+              <li key={`${h.kind}-${h.id}`}>
+                {h.name}: {PAYROLL_BUDGET_KIND_LABELS[h.kind]} is Not linked, though it has {h.line}
+                .{' '}
+                <button type="button" className="wpd-linkbtn" onClick={() => setUsing(h)}>
+                  Use {h.line}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {using && data && (
+        <UseLineModal
+          path={path}
+          data={data}
+          use={using}
+          onClose={() => setUsing(null)}
+          onSaved={(out) => {
+            setUsing(null)
+            saved(
+              out,
+              `${using.name}'s ${PAYROLL_BUDGET_KIND_LABELS[using.kind].toLowerCase()} now goes on ${using.line}.`
+            )
+          }}
+        />
+      )}
       {editing && data && (
         <RowModal
           path={path}
@@ -298,6 +357,42 @@ export function PayrollRollupCard({ workspaceId }: { workspaceId: string }) {
           onClose={() => setEditing(null)}
           onSaved={(out, kind) => saved(out, `${PAYROLL_BUDGET_KIND_LABELS[kind]} saved.`)}
         />
+      )}
+      {back && (
+        <Modal title={back.what} onClose={() => setBack(null)} wide>
+          <div className="grid gap-4">
+            <div className="ad-done">
+              <span className="ad-done-check" aria-hidden="true">
+                ✓
+              </span>
+              <h3>{back.what}</h3>
+              <p>
+                {back.months.length === 1
+                  ? 'One month went back to draft, because its numbers changed.'
+                  : `${back.months.length} months went back to draft, because their numbers changed.`}
+              </p>
+            </div>
+            <ul className="ad-back-list">
+              {back.months.map((m) => (
+                <li key={`${m.engagementName}-${m.period}`}>
+                  <b>
+                    {m.engagementName} - {periodLabel(m.period)}:
+                  </b>{' '}
+                  Was {m.was}, reopened due to this change.
+                </li>
+              ))}
+            </ul>
+            <p className="ad-back-next">
+              <span aria-hidden="true">📝</span> <b>What to do next:</b> close and submit each month
+              again.
+            </p>
+            <div className="flex justify-end">
+              <Button kind="navy" onClick={() => setBack(null)}>
+                Close
+              </Button>
+            </div>
+          </div>
+        </Modal>
       )}
       {removing && data && (
         <RemoveModal
@@ -745,6 +840,70 @@ function RemoveModal({
           </Button>
           <Button kind="danger" onClick={() => void remove()} disabled={busy || waiting}>
             Remove
+          </Button>
+        </div>
+      </div>
+    </Modal>
+  )
+}
+
+/**
+ * "Use WEX" beside an engagement whose own Not linked row hides a line the every-engagement row uses (#145): its own
+ * row goes, so the every-engagement row applies, with what that changes shown first, as every save of the card does.
+ */
+function UseLineModal({
+  path,
+  data,
+  use,
+  onClose,
+  onSaved,
+}: {
+  path: string
+  data: PayrollRollupDto
+  use: { kind: PayrollBudgetKind; id: string; name: string; line: string }
+  onClose: () => void
+  onSaved: (out: PayrollRollupSaved) => void
+}) {
+  const api = useApi()
+  const label = PAYROLL_BUDGET_KIND_LABELS[use.kind]
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const input = useMemo<PayrollRollupInput>(() => {
+    const of = data.entries.filter((e) => e.kind === use.kind)
+    const ws = of.filter((e) => e.engagementId === null)
+    return {
+      every: ws.some((e) => !e.budgetLineName) ? null : ws.map((e) => e.budgetLineName!),
+      own: of
+        .filter((e) => e.engagementId !== null && e.engagementId !== use.id)
+        .map((e) => ({ engagementId: e.engagementId!, budgetLineName: e.budgetLineName })),
+    }
+  }, [data, use])
+  const { preview, error: previewError } = usePreview(path, use.kind, input)
+  const save = async () => {
+    setBusy(true)
+    setError(null)
+    try {
+      onSaved(await api.put<PayrollRollupSaved>(`${path}/${use.kind}`, input))
+    } catch (e) {
+      setError((e as Error).message)
+      setBusy(false)
+    }
+  }
+  return (
+    <Modal title={`Use ${use.line}?`} onClose={onClose} wide>
+      <ErrorNote message={error ?? previewError} />
+      <div className="grid gap-3 text-sm">
+        <p className="font-bold">
+          {use.name}&apos;s {label.toLowerCase()} goes on {use.line}, as the every-engagement row
+          says. Its own Not linked row is removed.
+        </p>
+        {preview && <Changes label={label} preview={preview} />}
+        <div className="flex justify-end gap-2">
+          <Button kind="ghost" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button kind="navy" onClick={() => void save()} disabled={busy || !preview}>
+            Use {use.line}
           </Button>
         </div>
       </div>

@@ -2,6 +2,7 @@ import { payrollDetailsXlsx, RUNS } from '../../prisma/payroll-workspace-sample'
 import { chargesOf, sheetLines, type PayrollCharge } from './payroll-details'
 import {
   engagementOfCharge,
+  leftOffByMonth,
   payrollItemNumber,
   payrollLinesOf,
   type LineMonth,
@@ -248,6 +249,25 @@ describe('payrollLinesOf', () => {
     )
     expect(payrollItemNumber(writes.find((w) => w.kind === 'participant-taxes')!)).toBe(
       `PR-${RUN1.end.replace(/-/g, '')}-PART-T`
+    )
+  })
+})
+
+describe('leftOffByMonth', () => {
+  it("keeps each month's kinds the match wrote no line for, once each, and [] for a month with none (#146)", () => {
+    const out = leftOffByMonth(
+      [
+        { reportId: 'r-a', kind: 'staff-taxes' },
+        { reportId: 'r-a', kind: 'staff-pay' },
+        { reportId: 'r-a', kind: 'staff-pay' },
+      ],
+      ['r-a', 'r-b']
+    )
+    expect(out).toEqual(
+      new Map([
+        ['r-a', ['staff-pay', 'staff-taxes']],
+        ['r-b', []],
+      ])
     )
   })
 })

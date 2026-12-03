@@ -3,6 +3,7 @@ export type IconName =
   | 'briefcase'
   | 'people'
   | 'sliders'
+  | 'gear'
   | 'key'
   | 'pencil'
   | 'shield'
@@ -25,6 +26,12 @@ const PATHS: Record<IconName, React.ReactNode> = {
     <>
       <circle cx="9" cy="8" r="3.2" />
       <path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6M16 4.5a3 3 0 0 1 0 6M21 20c0-2.6-1.6-4.8-4-5.6" />
+    </>
+  ),
+  gear: (
+    <>
+      <circle cx="12" cy="12" r="3" />
+      <path d="M12 2v3M12 19v3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M2 12h3M19 12h3M4.9 19.1 7 17M17 7l2.1-2.1" />
     </>
   ),
   sliders: (

@@ -60,7 +60,8 @@ import {
   type ReportDetail,
 } from '@ad/types'
 import { Prisma, type Document } from '@prisma/client'
-import { ChecksService } from '../checks/checks.service'
+import { ChecksService, REMATCH_PENDING } from '../checks/checks.service'
+import { lockPayrollMapping, payrollTicksOf } from '../engagements/payroll-mapping-lock'
 import { AccessLogService, type LogEntry } from '../core/access-log.service'
 import { allow, staffName, tenantWhere, workspaceRole, type Caller } from '../core/caller'
 import { changesOf, howMany, monthName, type Fields } from '../core/changes'
@@ -131,6 +132,7 @@ import { payFactsOf, type PayFacts } from './pay-facts'
 import { chargesOf } from './payroll-details'
 import { cleanProgramNames, programNameRows, programNamesIn } from './program-names'
 import {
+  leftOffByMonth,
   payrollItemNumber,
   payrollLinesOf,
   type LineMonth,
@@ -1666,6 +1668,8 @@ export class WorkspacePayrollService {
     const mode = modeOf(run)
     if (run.files.some((f) => f.status === 'waiting' || f.status === 'reading'))
       throw new BadRequestException('The files are still being read. Save once they are done.')
+    // Where payroll goes as this save plans it: checked again under the lock, so a change meanwhile is never saved over.
+    const ticks = await payrollTicksOf(this.prisma, run.workspaceId)
     const found = await workspaceItems(this.prisma, caller, run.workspaceId, run.period)
     const months = found.months
     const planned = await this.planOf(run, found.items, months)
@@ -1719,6 +1723,14 @@ export class WorkspacePayrollService {
     // The months the save changes; a closed or submitted one is reopened in the save, before anything is written to it.
     const monthById = new Map(months.map((m) => [m.reportId, m]))
     const touched = new Set([...planned.touched, ...chosen.map((c) => c.reportId)])
+    // The months waiting to be matched again after a mapping change (#146): this save may clear them, and the later
+    // months that wait for them, so all are checked again after it (review of #152).
+    const waiting = months.length
+      ? await this.prisma.monthlyReport.findMany({
+          where: { id: { in: months.map((m) => m.reportId) }, ...REMATCH_PENDING },
+          select: { id: true, engagementId: true, period: true },
+        })
+      : []
     const locked = [...touched]
       .map((id) => monthById.get(id))
       .filter((m): m is (typeof months)[number] => !!m && m.status !== 'draft')
@@ -1804,6 +1816,11 @@ export class WorkspacePayrollService {
       async (tx) => {
         // One change of a month's set at a time: a second owner's save waits here, then finds the set changed.
         await tx.$queryRaw`SELECT 1 AS "locked" FROM pg_advisory_xact_lock(hashtext(${`payroll-set:${run.workspaceId}:${run.period}`}))`
+        await lockPayrollMapping(tx, run.workspaceId)
+        if ((await payrollTicksOf(tx, run.workspaceId)) !== ticks)
+          throw new ConflictException(
+            'Map Payroll Budget Line Items or a budget changed while you were saving. Save again.'
+          )
         const setNow = await tx.document.findMany({
           where: {
             workspaceId: run.workspaceId,
@@ -1896,11 +1913,32 @@ export class WorkspacePayrollService {
           data: { addedSinceMatch: false },
         })
         // Each draft month the match covered is matched as of now: one started after this shows it is not yet.
+        // A set without payroll details rewrites no payroll line, so a month waiting to be matched again after a mapping
+        // change stays waiting (#146, review of #152).
         if (months.length)
           await tx.monthlyReport.updateMany({
-            where: { id: { in: months.map((m) => m.reportId) }, status: 'draft' },
-            data: { payrollMatchedAt: new Date() },
+            where: {
+              id: { in: months.map((m) => m.reportId) },
+              status: 'draft',
+              ...(planned.payrollLines.hasDetails ? {} : { NOT: REMATCH_PENDING }),
+            },
+            data: {
+              payrollMatchedAt: new Date(),
+              ...(planned.payrollLines.hasDetails ? { payrollRematchNeeded: false } : {}),
+            },
           })
+        // What the match charged but wrote no line for, since no line held that kind: once one does, the month is
+        // matched again (#146). Only a set with payroll details says. Kept on a locked month too, so a later mapping
+        // change that gives the pay a line still reopens it (review of #152).
+        if (planned.payrollLines.hasDetails)
+          for (const [id, leftOff] of leftOffByMonth(
+            planned.payrollLines.unbudgeted,
+            months.map((m) => m.reportId)
+          ))
+            await tx.monthlyReport.updateMany({
+              where: { id, NOT: { payrollLeftOff: { equals: leftOff } } },
+              data: { payrollLeftOff: leftOff },
+            })
         if (leavingDocs.length) {
           await tx.document.deleteMany({ where: { id: { in: leavingIds } } })
           for (const l of change.leaving) {
@@ -2322,7 +2360,17 @@ export class WorkspacePayrollService {
           )
         )
     await this.stats.recordWith('payroll', () => this.match.statOf(caller, run, 'saved'))
-    for (const id of touched) await this.checks.refresh(id)
+    // A month that was waiting to be matched again, and the later months of its engagement, which wait for it.
+    const later = waiting.length
+      ? await this.prisma.monthlyReport.findMany({
+          where: {
+            OR: waiting.map((w) => ({ engagementId: w.engagementId, period: { gt: w.period } })),
+          },
+          select: { id: true },
+        })
+      : []
+    for (const id of new Set([...touched, ...waiting.map((w) => w.id), ...later.map((m) => m.id)]))
+      await this.checks.refresh(id)
     return this.reconciliationOf(caller, run.workspaceId, run.period)
   }
 
@@ -2453,12 +2501,7 @@ export class WorkspacePayrollService {
         {
           staffPay: false,
           staffTaxes: false,
-          participantPay:
-            paidMonths.has(m.reportId) &&
-            holdsPayroll(
-              lines.filter((l) => l.engagementId === m.engagementId),
-              'participant-pay'
-            ),
+          participantPay: paidMonths.has(m.reportId),
           participantTaxes: false,
         },
       ])
@@ -2504,6 +2547,8 @@ export class WorkspacePayrollService {
       remove,
       skipped,
       unbudgeted,
+      /** Whether the set has payroll details: a set without them changes no payroll line, nor what was left off. */
+      hasDetails: charges.length > 0,
       keep,
       books,
       /** Every line payroll details asks for, written or already as written: the files that prove them reach their months. */
@@ -3362,15 +3407,7 @@ export class WorkspacePayrollService {
         ...before,
         ...months.flatMap((m) => m.expenses.map((e) => ({ ...e, monthlyReportId: m.id }))),
       ],
-      paymentsOf,
-      (id) => {
-        const e =
-          months.find((m) => m.id === id)?.engagementId ??
-          wexBefore.find((w) => w.monthlyReportId === id)?.monthlyReport.engagementId
-        return months.some(
-          (m) => m.engagementId === e && holdsPayroll(m.engagement.budgetLines, 'participant-pay')
-        )
-      }
+      paymentsOf
     )
     const counted = before.filter((e) => countsOnBudget(e, covers.get(e.monthlyReportId)))
     const countedNow = (m: (typeof months)[number]) =>

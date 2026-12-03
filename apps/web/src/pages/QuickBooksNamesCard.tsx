@@ -8,6 +8,7 @@ import {
   type LineAliasesMergeDto,
 } from '@ad/types'
 import { useApi, useLoad } from '@/hooks/useApi'
+import { useChanged } from '@/hooks/useChanged'
 import { BulkAddModal } from '@/components/BulkAddModal'
 import { MultiSelect } from '@/components/MultiSelect'
 import { Button, Card, ErrorNote, Field, Modal, Notice, inputClass } from '@/components/ui'
@@ -97,10 +98,18 @@ function groupsOf(aliases: LineAliasDto[], nameOf: (id: string) => string): Grou
  * with engagements' own entries where they differ. Import transactions and Month End Close both read it. Owners and
  * bookkeepers keep it.
  */
-export function QuickBooksNamesCard({ workspaceId }: { workspaceId: string }) {
+export function QuickBooksNamesCard({
+  workspaceId,
+  onChanged,
+}: {
+  workspaceId: string
+  /** After a save: the workspace page works out its setup list again. */
+  onChanged?: () => void
+}) {
   const api = useApi()
   const path = `/workspaces/${workspaceId}/line-aliases`
   const { data, error: loadError, setData } = useLoad<LineAliasesDto>(path)
+  useChanged(data, onChanged)
   const [error, setError] = useState<string | null>(null)
   const [done, setDone] = useState<string | null>(null)
   const [editing, setEditing] = useState<Group | 'new' | null>(null)
@@ -242,7 +251,7 @@ export function QuickBooksNamesCard({ workspaceId }: { workspaceId: string }) {
                     )}
                   </td>
                   <td>{appliesTo(g)}</td>
-                  <td className="whitespace-nowrap text-right">
+                  <td className="ad-num">
                     <Button
                       kind="navy"
                       size="sm"

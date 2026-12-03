@@ -28,6 +28,9 @@ model Workspace {
   // The owners' tag types ({ key, label, appliesTo, values: { key, label }[] }[], TagType in packages/types), "Funding
   // source" among them (DEFAULT_TAG_TYPES for a new workspace). Keys never change, so a rename keeps every record's tags.
   tagTypes                   Json                     @default("[]")
+  // The owners' custom fields for engagements ({ key, label, type, kinds, required, options }[], CustomField in
+  // packages/types; GitHub issue #95). Keys never change, so a rename keeps every engagement's value.
+  customFields               Json                     @default("[]")
   // The local part of the workspace's receipts address (`<receiptsAddress>@<RECEIPTS_DOMAIN>`), unique; null until set.
   // Its owners change it, never clear it (migration 20261017000400); every address it used is kept in ReceiptsAddress.
   receiptsAddress            String?                  @unique
@@ -171,6 +174,7 @@ model Engagement {
   periodStart            DateTime?
   periodEnd              DateTime?
   tags                   String[]          @default([]) // `<type key>:<value key>`, of the types that apply to engagements
+  customValues           Json              @default("{}") // the workspace's custom fields' values, by field key (#95)
   // Day of the following month the monthly report is due (the form says the 12th); a month can override it.
   reportDueDay           Int               @default(12)
   // The contract's indirect-cost terms in words (rate, base, or "none"), so the indirect-as-direct check is a
@@ -278,6 +282,10 @@ model MonthlyReport {
   isFinal               Boolean           @default(false)
   // When the workspace's payroll match last saved this month (draft months only): null, it was never matched.
   payrollMatchedAt      DateTime?
+  // The kinds of payroll that match charged but wrote no line for, since no budget line held them (#146).
+  payrollLeftOff        String[]          @default([])
+  // Set when a mapping change makes the match out of date; cleared by matching again with payroll details (#146).
+  payrollRematchNeeded  Boolean           @default(false)
   createdAt             DateTime          @default(now())
   updatedAt             DateTime          @updatedAt
   engagement            Engagement        @relation(fields: [engagementId], references: [id], onDelete: Cascade)

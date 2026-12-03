@@ -1,4 +1,4 @@
-import type { PayrollBudgetKind, PayrollSplitDto } from '@ad/types'
+import { PAYROLL_BUDGET_KINDS, type PayrollBudgetKind, type PayrollSplitDto } from '@ad/types'
 import { personIn } from './match-proof'
 import { payMonthOf } from './pay-runs'
 import { engagementOfCharge, type PayrollCharge } from './payroll-details'
@@ -68,6 +68,22 @@ export interface PayrollLineUnbudgeted {
 }
 
 const cents = (n: number) => Math.round(n * 100) / 100
+
+/**
+ * Each month's kinds of payroll the match charged but wrote no line for, as Save keeps them on the month
+ * (`MonthlyReport.payrollLeftOff`, #146): once a line holds one, the month is matched again. A month with none is [].
+ */
+export function leftOffByMonth(
+  unbudgeted: Pick<PayrollLineUnbudgeted, 'reportId' | 'kind'>[],
+  reportIds: string[]
+): Map<string, PayrollBudgetKind[]> {
+  return new Map(
+    reportIds.map((id) => [
+      id,
+      PAYROLL_BUDGET_KINDS.filter((k) => unbudgeted.some((u) => u.reportId === id && u.kind === k)),
+    ])
+  )
+}
 
 /** The line ticked for a kind on an engagement's month; null when no line holds it. */
 const lineFor = (m: LineMonth, kind: PayrollBudgetKind) =>

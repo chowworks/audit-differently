@@ -48,6 +48,7 @@ import { HandCard } from '@/components/HandCard'
 import { ParticipantsModal } from '@/components/ParticipantsModal'
 import { StepSummary, type SummaryRow } from '@/components/StepSummary'
 import { RecordModal } from '@/components/RecordModal'
+import { CustomFieldPills } from '@/components/CustomFields'
 
 type Upload = { kind: DocumentKind; period: string | null; title: string }
 type Focus = 'proposal' | 'award-letter' | 'contract' | 'waivers'
@@ -398,6 +399,7 @@ export function EngagementPage() {
               </p>
               <h1 className="ad-h1">{c.name}</h1>
               <p className="ad-sub">{facts.join(' · ')}</p>
+              <CustomFieldPills fields={c.customFields} kind={c.kind} values={c.customValues} />
               <p className="mt-3 flex flex-wrap items-center gap-2 text-sm">
                 <Chip tone={c.status === 'proposed' ? 'warn' : remaining < 0 ? 'danger' : 'ok'}>
                   {c.status}

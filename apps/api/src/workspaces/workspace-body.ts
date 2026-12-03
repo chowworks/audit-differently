@@ -28,22 +28,30 @@ export function parseRenameBody(body: unknown): string {
   return name
 }
 
+/** The fields a lists card may send; each card sends only its own. */
+interface ListsBody {
+  tagTypes?: unknown
+  customFields?: unknown
+  /** The custom fields as the page read them, sent with a change of them. */
+  customFieldsBase?: unknown
+  /** How many engagement values the owner agreed to clear: a save that would clear more is refused. */
+  customFieldsClears?: unknown
+  receiptsAddress?: string | null
+  readEmailedReceiptsWithAi?: boolean
+}
+
 /**
  * PATCH /workspaces/:id/lists and /admin/workspaces/:id/lists: each card saves its own list, so only the fields sent
  * are kept. The tag types are checked whole by cleanTagTypes, which takes any value.
  */
-export function parseListsBody(body: unknown): {
-  tagTypes?: unknown
-  receiptsAddress?: string | null
-  readEmailedReceiptsWithAi?: boolean
-} {
+export function parseListsBody(body: unknown): ListsBody {
   const r = new BodyReader(body)
-  const out: {
-    tagTypes?: unknown
-    receiptsAddress?: string | null
-    readEmailedReceiptsWithAi?: boolean
-  } = {}
+  const out: ListsBody = {}
+  // The lists and the custom fields are checked whole by the service, in its own words (cleanCustomFields).
   if (r.has('tagTypes')) out.tagTypes = r.any('tagTypes')
+  if (r.has('customFields')) out.customFields = r.any('customFields')
+  if (r.has('customFieldsBase')) out.customFieldsBase = r.any('customFieldsBase')
+  if (r.has('customFieldsClears')) out.customFieldsClears = r.any('customFieldsClears')
   if (r.has('receiptsAddress')) out.receiptsAddress = r.string('receiptsAddress', optional)
   if (r.has('readEmailedReceiptsWithAi'))
     out.readEmailedReceiptsWithAi = r.boolean('readEmailedReceiptsWithAi') as boolean

@@ -9,6 +9,7 @@ import {
   type HighlightField,
   type ReportLine,
 } from '@ad/types'
+import { monthName } from '../core/changes'
 import { dateSpans } from '../payroll/highlights'
 import { amountPattern } from '../payroll/statement-lines'
 
@@ -118,6 +119,24 @@ export interface RuleMonth {
    * be, or none fits), with the lines it could be.
    */
   payrollUnclear?: { label: string; choices: string[]; engagement: string; workspace: string }[]
+  /**
+   * The kinds of payroll the month paid that count on no budget line because they are set to Not linked to a Budget
+   * Line Item (#144), with the amount when it is known (participants' payments).
+   */
+  payrollNotLinked?: {
+    label: string
+    line: string
+    amount: number | null
+    engagement: string
+    workspace: string
+  }[]
+  /**
+   * Whether the month's payroll match is out of date: a mapping change since moved payroll the match handled (#146).
+   * Its lines are written again only by matching the month again.
+   */
+  payrollRematch?: boolean
+  /** An earlier month (yyyy-mm) waiting to be matched again: its payroll counts toward this month's totals to date. */
+  payrollRematchEarlier?: string | null
   /** Expenses from earlier months of the same contract, for duplicate detection. */
   earlierExpenses?: Pick<RuleExpense, 'id' | 'vendor' | 'totalCost' | 'date'>[]
 }
@@ -246,6 +265,33 @@ export function payrollUnclearMessage(u: {
     `Workspace Manager > ${u.workspace} > Configuration Data > Map Payroll Budget Line Items: ` +
     `press Choose beside ${u.engagement} and pick one.`
   )
+}
+
+/**
+ * What a month's payroll-not-linked warning says (#144): what was paid and why it counts nowhere, then the path to the
+ * card, which the month page links as it does the unclear check's.
+ */
+/** In the owner's words (2026-11-28): the category, its setting, what it leaves out, and where to change it. */
+export function payrollNotLinkedMessage(u: {
+  label: string
+  line: string
+  amount: number | null
+}): string {
+  const charge = u.amount !== null ? `the ${money(u.amount)} charge` : 'the charge'
+  return (
+    `Payroll Category: "${u.label}" is set in the workspace configuration as "Not linked" to a Budget Line ` +
+    `Item. That leaves ${charge} for this month excluded from the budget. Change this in ` +
+    `"Map Payroll Budget Line Items" workspace setting.`
+  )
+}
+
+/** What a month's payroll-rematch finding says (owner's wording, 2026-11-29, #146). */
+export const PAYROLL_REMATCH_MESSAGE =
+  "Re-match needed: the budget line items for this month's payroll changed after the match. Use Re-match with same files on Month End Close."
+
+/** What a later month's payroll-rematch finding says while an earlier month waits to be matched again (review of #152). */
+export function payrollRematchEarlierMessage(period: string): string {
+  return `Re-match needed first: ${monthName(period)} must be matched again before this month can be closed, since its payroll counts toward this month's totals.`
 }
 
 export function runRules(month: RuleMonth): Finding[] {
@@ -438,6 +484,30 @@ export function runRules(month: RuleMonth): Finding[] {
       code: 'payroll-line-unclear',
       severity: 'blocker',
       message: payrollUnclearMessage(u),
+    })
+
+  // Payroll set to Not linked to a Budget Line Item counts on no line: said every month it happens, never blocking,
+  // since some funders don't budget that pay (#144).
+  for (const u of month.payrollNotLinked ?? [])
+    findings.push({
+      code: 'payroll-not-linked',
+      severity: 'attention',
+      message: payrollNotLinkedMessage(u),
+    })
+
+  // A mapping change since the match moved payroll it handled: its lines are written again only by matching again, so
+  // the month can't be closed or submitted meanwhile (#146).
+  if (month.payrollRematch)
+    findings.push({
+      code: 'payroll-rematch',
+      severity: 'blocker',
+      message: PAYROLL_REMATCH_MESSAGE,
+    })
+  else if (month.payrollRematchEarlier)
+    findings.push({
+      code: 'payroll-rematch',
+      severity: 'blocker',
+      message: payrollRematchEarlierMessage(month.payrollRematchEarlier),
     })
 
   // Budget overrun per budget line, as the contract approved it.

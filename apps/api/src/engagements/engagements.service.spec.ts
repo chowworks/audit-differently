@@ -1,5 +1,10 @@
 import { Prisma } from '@prisma/client'
-import { BadRequestException, ForbiddenException, NotFoundException } from '@nestjs/common'
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  NotFoundException,
+} from '@nestjs/common'
 import {
   DEFAULT_ELIGIBILITY_ITEMS,
   DEFAULT_TAG_TYPES,
@@ -69,6 +74,8 @@ function service() {
       create: jest.fn().mockResolvedValue({ id: 'e-1' }),
       update: jest.fn(),
     },
+    // The custom fields' lock a save of an engagement takes (pg_advisory_xact_lock).
+    $queryRaw: jest.fn().mockResolvedValue([{ locked: 1 }]),
     monthlyReport: {
       create: jest.fn(async ({ data }: { data: object }) => ({
         id: 'r-1',
@@ -403,6 +410,28 @@ describe('EngagementsService', () => {
     waivers: {},
   })
 
+  it('refuses a Save whose custom fields an owner changed while it waited for them (#95)', async () => {
+    const { service: s, prisma, log } = service()
+    // Read without custom fields; under the lock, the workspace has one.
+    prisma.workspace.findFirst.mockResolvedValue({
+      customFields: [
+        {
+          key: 'officer-a1b2',
+          label: 'Program officer',
+          type: 'text',
+          kinds: ['grant'],
+          required: false,
+          options: [],
+        },
+      ],
+    } as never)
+    await expect(
+      s.update(member('owner'), 'e-1', { kind: 'contract', customValues: {} })
+    ).rejects.toThrow(ConflictException)
+    expect(prisma.engagement.update).not.toHaveBeenCalled()
+    expect(log.entries).toEqual([])
+  })
+
   it('writes nothing and logs nothing for a Save that changes nothing', async () => {
     const { service: s, log, prisma } = service()
     const detail = await s.update(member('owner'), 'e-1', detailsForm())
@@ -433,6 +462,26 @@ describe('EngagementsService', () => {
     expect(log.entries.map((e) => e.description)).toEqual([
       'Recorded that Coding Pathway has no signed contract',
     ])
+  })
+
+  it('words a custom checkbox named like a waiver as a change of the details, not the waiver', async () => {
+    const { service: s, prisma, log } = service()
+    const box = {
+      key: 'nsc-a1b2',
+      label: 'No signed contract',
+      type: 'checkbox',
+      kinds: ['grant'],
+      required: false,
+      options: [],
+    }
+    const withBox = {
+      ...engagement(),
+      workspace: { ...engagement().workspace, customFields: [box] },
+    }
+    prisma.engagement.findFirst.mockResolvedValue(withBox as never)
+    prisma.workspace.findFirst.mockResolvedValue({ customFields: [box] } as never)
+    await s.update(member('owner'), 'e-1', { customValues: { 'nsc-a1b2': true } })
+    expect(log.entries.map((e) => e.description)).toEqual(['Changed the details of Coding Pathway'])
   })
 
   it('logs a changed checklist by name alone', async () => {

@@ -656,6 +656,8 @@ export const CHECK_CODES = [
   'proof-mismatch',
   'no-budget-line',
   'payroll-line-unclear',
+  'payroll-not-linked',
+  'payroll-rematch',
   'payroll-counted-twice',
   'bills-without-receipt',
   'bills-without-payment',
@@ -753,6 +755,78 @@ export function tagLabel(types: TagType[], tag: string): string {
   const type = types.find((t) => t.key === tag.slice(0, at))
   const value = type?.values.find((v) => v.key === tag.slice(at + 1))
   return type && value ? `${type.label}: ${value.label}` : tag
+}
+
+// ── Custom fields ───────────────────────────────────────────────────────────
+// Fields a workspace's owners add to its engagements (Workspace.customFields, GitHub issue #95): each with a name, a
+// type, the kinds of engagement it applies to (the award class, for now: #91) and whether it is required. An
+// engagement keeps one value per field (Engagement.customValues, keyed by the field's key).
+
+export const CUSTOM_FIELD_TYPES = ['text', 'number', 'date', 'checkbox', 'list', 'multi'] as const
+export type CustomFieldType = (typeof CUSTOM_FIELD_TYPES)[number]
+export const CUSTOM_FIELD_TYPE_LABELS: Record<CustomFieldType, string> = {
+  text: 'Text',
+  number: 'Number',
+  date: 'Date',
+  checkbox: 'Checkbox',
+  list: 'List, pick one',
+  multi: 'List, pick several',
+}
+
+export interface CustomField {
+  /** Never changes, so a rename keeps every engagement's value. */
+  key: string
+  label: string
+  /** Fixed once the field is saved: a new type is a new field. */
+  type: CustomFieldType
+  /** The kinds of engagement that show it (at least one). */
+  kinds: EngagementKind[]
+  /** An engagement of those kinds can't be saved without a value. A checkbox is never required. */
+  required: boolean
+  /** A list's values (pick one or pick several); empty for the other types. */
+  options: TagValue[]
+}
+
+/**
+ * A value as stored: text, a number, a day (YYYY-MM-DD), true for a ticked checkbox, a list value's key, or the keys
+ * of a pick-several list's values (in the list's order).
+ */
+export type CustomValue = string | number | boolean | string[]
+export type CustomValues = Record<string, CustomValue>
+
+/** The fields an engagement of `kind` shows, in the owners' order. */
+export const customFieldsFor = (fields: CustomField[], kind: EngagementKind) =>
+  fields.filter((f) => f.kinds.includes(kind))
+
+/** Whether an engagement has a value for the field (a checkbox has one when ticked). */
+export const hasCustomValue = (v: CustomValue | null | undefined) =>
+  v !== undefined &&
+  v !== null &&
+  !(typeof v === 'string' && v.trim() === '') &&
+  v !== false &&
+  !(Array.isArray(v) && v.length === 0)
+
+/** The required fields of `kind` an engagement's values leave empty. */
+export const missingCustomFields = (
+  fields: CustomField[],
+  kind: EngagementKind,
+  values: CustomValues
+) => customFieldsFor(fields, kind).filter((f) => f.required && !hasCustomValue(values[f.key]))
+
+/** A value in the screen's words: "Yes" for a ticked checkbox, a list value's name, a day as 2026-10-01; '' for none. */
+export function customValueText(field: CustomField, v: CustomValue | null | undefined): string {
+  if (!hasCustomValue(v)) return ''
+  if (field.type === 'checkbox') return 'Yes'
+  if (field.type === 'list') return field.options.find((o) => o.key === v)?.label ?? ''
+  if (field.type === 'multi')
+    return field.options
+      .filter((o) => Array.isArray(v) && v.includes(o.key))
+      .map((o) => o.label)
+      .join(', ')
+  // Every digit it was saved with: the default would round 1.23456 to 1.235, a fixed number of decimals 1e-21 to 0.
+  if (field.type === 'number')
+    return Number(v).toLocaleString('en-US', { maximumSignificantDigits: 21 })
+  return String(v)
 }
 
 /** Roles that may open a 'personal' document. A bookkeeper attaches them; they do not read them back. */
@@ -1033,6 +1107,8 @@ export interface EngagementSummary {
   /** Participants enrolled, and how many have every required item of the eligibility checklist on file. */
   participantCount: number
   participantsComplete: number
+  /** Its values of the workspace's custom fields, by field key. */
+  customValues: CustomValues
 }
 
 export interface EngagementDetail extends EngagementSummary {
@@ -1071,6 +1147,8 @@ export interface EngagementDetail extends EngagementSummary {
   budgetNameSuggestions: string[]
   /** Every tag type of the workspace, for tagging the engagement and its participants. */
   tagTypes: TagType[]
+  /** The workspace's custom fields, every kind's: the page shows those of the engagement's kind. */
+  customFields: CustomField[]
   participants: ParticipantDto[]
   /** Owners and bookkeepers: may change the engagement, add months and participants. */
   canManage: boolean
@@ -1106,6 +1184,8 @@ export interface EngagementInput {
   authorizerName?: string | null
   authorizerOrganization?: string | null
   eligibilityItems?: EligibilityItemDef[]
+  /** Every value of the workspace's custom fields, by field key; what it leaves out is cleared. */
+  customValues?: CustomValues
 }
 
 /** A workspace: the team's container for its engagements, people and lists. */
@@ -1120,6 +1200,8 @@ export interface WorkspaceDto {
   engagementCount: number
   /** The owners' tag types, "Funding source" among them like any other. */
   tagTypes: TagType[]
+  /** The owners' custom fields for its engagements. */
+  customFields: CustomField[]
   /** Owners: people, lists, settings. */
   canManage: boolean
   /** The local part of the receipts address, as the owner set it; null until then. */
@@ -1225,7 +1307,23 @@ export interface SuggestionDto {
   createdAt: string
 }
 
+/**
+ * What a new workspace's first month-end needs, in order (#143; owner's decision, 2026-11-29: nothing is filled in for
+ * the owner, the list points to each). Shown to owners on the workspace page until every item is set, never a blocker.
+ */
+export const WORKSPACE_SETUP_ITEMS = [
+  'payroll-rollup',
+  'financial-categories',
+  'program-names',
+  'receipts-address',
+  'tags',
+  'staff',
+] as const
+export type WorkspaceSetupItem = (typeof WORKSPACE_SETUP_ITEMS)[number]
+
 export interface WorkspaceDetail extends WorkspaceDto {
+  /** Owners only: whether each item of the setup list is set (`WORKSPACE_SETUP_ITEMS`); empty for anyone else. */
+  setup: { key: WorkspaceSetupItem; done: boolean }[]
   members: WorkspaceMemberDto[]
   /** What members asked to add to the lists. */
   suggestions: SuggestionDto[]

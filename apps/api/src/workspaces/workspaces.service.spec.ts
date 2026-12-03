@@ -95,7 +95,13 @@ function service() {
       })),
     },
     dataAccessLog: { findMany: jest.fn().mockResolvedValue([]) },
-    engagement: { findMany: jest.fn(), count: jest.fn() },
+    // The setup list (#143): nothing mapped and no staff unless a test says so.
+    lineAlias: {
+      findMany: jest.fn().mockResolvedValue([] as { name: string }[]),
+      count: jest.fn().mockResolvedValue(0),
+    },
+    staffMember: { count: jest.fn().mockResolvedValue(0) },
+    engagement: { findMany: jest.fn().mockResolvedValue([]), count: jest.fn() },
     // Records of a closed or submitted month that hold a tag being removed: none unless a test says so.
     expense: { count: jest.fn().mockResolvedValue(0) },
     wexPayment: { count: jest.fn().mockResolvedValue(0) },
@@ -405,6 +411,64 @@ describe('WorkspacesService', () => {
       expect((await s.get(member('bookkeeper'), W)).tagUses).toEqual({})
       expect(prisma.$queryRaw).toHaveBeenCalledTimes(1)
     })
+  })
+
+  it('lists, for an owner only, what a first month-end still needs (#143)', async () => {
+    const { service: s, prisma } = service()
+    const none = (await s.get(member('owner'), W)).setup
+    expect(none.map((x) => [x.key, x.done])).toEqual([
+      ['payroll-rollup', false],
+      ['financial-categories', false],
+      ['program-names', false],
+      ['receipts-address', false],
+      // The fixture's tags are not the sample list a workspace starts with.
+      ['tags', true],
+      ['staff', false],
+    ])
+    // Every payroll category mapped, one financial category, staff all on an engagement.
+    prisma.lineAlias.findMany.mockResolvedValue(
+      ['staff-pay', 'staff-taxes', 'participant-pay', 'participant-taxes'].map((name) => ({
+        name,
+        engagementId: null,
+      }))
+    )
+    prisma.lineAlias.count.mockResolvedValue(1)
+    prisma.staffMember.count.mockImplementation(async (a: { where: { assignments?: unknown } }) =>
+      a.where.assignments ? 0 : 3
+    )
+    const set = (await s.get(member('owner'), W)).setup
+    expect(set.filter((x) => !x.done).map((x) => x.key)).toEqual([
+      'program-names',
+      'receipts-address',
+    ])
+    // Three of four categories: not set. A staff member on no engagement: not set.
+    prisma.lineAlias.findMany.mockResolvedValue([{ name: 'staff-pay', engagementId: null }])
+    prisma.staffMember.count.mockResolvedValue(1)
+    const part = (await s.get(member('owner'), W)).setup
+    expect(part.find((x) => x.key === 'payroll-rollup')!.done).toBe(false)
+    expect(part.find((x) => x.key === 'staff')!.done).toBe(false)
+    // Each category set by a row of its own on every engagement counts as set.
+    prisma.engagement.findMany.mockResolvedValue([{ id: 'e-1' }, { id: 'e-2' }])
+    prisma.lineAlias.findMany.mockResolvedValue(
+      ['staff-pay', 'staff-taxes', 'participant-pay', 'participant-taxes'].flatMap((name) =>
+        ['e-1', 'e-2'].map((engagementId) => ({ name, engagementId }))
+      )
+    )
+    expect(
+      (await s.get(member('owner'), W)).setup.find((x) => x.key === 'payroll-rollup')!.done
+    ).toBe(true)
+    // The sample tags, as the database gives them back (its own key order), are not set.
+    prisma.workspace.findFirst.mockResolvedValueOnce({
+      ...workspace(),
+      tagTypes: DEFAULT_TAG_TYPES.map(({ values, appliesTo, label, key }) => ({
+        values,
+        appliesTo,
+        label,
+        key,
+      })),
+    } as never)
+    expect((await s.get(member('owner'), W)).setup.find((x) => x.key === 'tags')!.done).toBe(false)
+    expect((await s.get(member('bookkeeper'), W)).setup).toEqual([])
   })
 
   it('keeps at least one owner', async () => {
@@ -882,6 +946,107 @@ describe('WorkspacesService', () => {
         BadRequestException
       )
       expect(prisma.workspace.update).not.toHaveBeenCalled()
+      expect(log.entries).toEqual([])
+    })
+  })
+
+  describe('the custom fields (#95)', () => {
+    const region = {
+      key: 'region-c3d4',
+      label: 'Region',
+      type: 'list',
+      kinds: ['grant'],
+      required: false,
+      options: [
+        { key: 'north-0001', label: 'North' },
+        { key: 'south-0002', label: 'South' },
+      ],
+    }
+    const withRegion = () => ({ ...workspace(), customFields: [region] })
+
+    it('saves a list whose values read the same in the log but differ, and clears the removed ones', async () => {
+      const { service: s, prisma, log } = service()
+      prisma.workspace.findFirst.mockResolvedValue(withRegion() as never)
+      // One value named "North, South" in place of North and South: the log's words are alike, the list is not.
+      await s.setCustomFields(member('owner'), W, [
+        { ...region, options: [{ label: 'North, South' }] },
+      ])
+      expect(prisma.workspace.update.mock.calls[0][0].data.customFields[0].options).toEqual([
+        { key: expect.stringMatching(/^north-south-/), label: 'North, South' },
+      ])
+      // The lock first, then one clearing per removed value.
+      expect((prisma.$queryRaw.mock.calls[0][0] as string[]).join('?')).toMatch(
+        /pg_advisory_xact_lock\(hashtext\(\?\)\)/
+      )
+      expect(prisma.$queryRaw.mock.calls[0][1]).toBe(`custom-fields:${W}`)
+      expect(prisma.$executeRaw).toHaveBeenCalledTimes(2)
+      expect(log.entries).toHaveLength(1)
+    })
+
+    it('refuses a save from a page that read an older list, writing nothing', async () => {
+      const { service: s, prisma, log } = service()
+      prisma.workspace.findFirst.mockResolvedValue(withRegion() as never)
+      // The page read no fields; another owner has added Region since. Saving the page's list must not remove it.
+      await expect(
+        s.setCustomFields(
+          member('owner'),
+          W,
+          [{ label: 'Site', type: 'text', kinds: ['grant'] }],
+          []
+        )
+      ).rejects.toThrow(ConflictException)
+      expect(prisma.workspace.update).not.toHaveBeenCalled()
+      expect(prisma.$executeRaw).not.toHaveBeenCalled()
+      expect(log.entries).toEqual([])
+    })
+
+    it('refuses a removal that would clear more values than the owner was warned of, writing nothing', async () => {
+      const { service: s, prisma, log } = service()
+      prisma.workspace.findFirst.mockResolvedValue(withRegion() as never)
+      // The page counted South on no engagement; a bookkeeper has chosen it on one since.
+      prisma.$executeRaw.mockResolvedValueOnce(1)
+      await expect(
+        s.setCustomFields(
+          member('owner'),
+          W,
+          [{ ...region, options: [region.options[0]] }],
+          [region],
+          0
+        )
+      ).rejects.toThrow(/more engagements were given a value/)
+      expect(prisma.workspace.update).not.toHaveBeenCalled()
+      expect(log.entries).toEqual([])
+      // As many as it was warned of: saved.
+      prisma.$executeRaw.mockResolvedValueOnce(1)
+      await s.setCustomFields(
+        member('owner'),
+        W,
+        [{ ...region, options: [region.options[0]] }],
+        [region],
+        1
+      )
+      expect(prisma.workspace.update).toHaveBeenCalledTimes(1)
+    })
+
+    it('saves nothing when the list is the same', async () => {
+      const { service: s, prisma, log } = service()
+      prisma.workspace.findFirst.mockResolvedValue(withRegion() as never)
+      await s.setCustomFields(member('owner'), W, [region])
+      expect(prisma.workspace.update).not.toHaveBeenCalled()
+      expect(log.entries).toEqual([])
+    })
+
+    it('refuses a list made before another save changed the fields, writing nothing', async () => {
+      const { service: s, prisma, log } = service()
+      // Read as it was; by the time the save holds the lock, another owner has removed Region.
+      prisma.workspace.findFirst
+        .mockResolvedValueOnce(withRegion() as never)
+        .mockResolvedValue({ ...workspace(), customFields: [] } as never)
+      await expect(
+        s.setCustomFields(member('owner'), W, [{ ...region, label: 'Area' }])
+      ).rejects.toThrow(ConflictException)
+      expect(prisma.workspace.update).not.toHaveBeenCalled()
+      expect(prisma.$executeRaw).not.toHaveBeenCalled()
       expect(log.entries).toEqual([])
     })
   })

@@ -95,11 +95,17 @@ Decided 2026-10-11 with the owner: one mental model, named from the bookkeeper's
   line; the workspace's "Not linked"; the one listed name the engagement has; else **unclear** (two names, or none; nothing is guessed from a
   line's report line or fixed in code, owner's decision, 2026-11-28): that pay counts on no line until someone chooses, and someone must: the mapping dialog's
   Save waits for a choice, kept as the engagement's own line, and a blocking month check (`payroll-line-unclear`)
-  catches the rest (a budget line change or upload is saved and never asks; owner's decision, 2026-11-27). A change to a line never moves its payroll by itself.
+  catches the rest (a budget line change or upload is saved and never asks; owner's decision, 2026-11-27). What the match charged but had no line for is kept on the month (`MonthlyReport.payrollLeftOff`, migration
+  `20261129000200`, #146): a mapping change that moves a kind the match handled (lines it wrote, or pay it left off) puts each such
+  month back to not matched (`payrollMatchedAt` null and `payrollRematchNeeded` set, kept on the month and cleared only by a match with payroll details, `matchHandled`; owner's decision, 2026-11-29), locked ones back to
+  draft first, and a blocking check (`payroll-rematch`) holds the month, and every later month of its engagement, until
+  it is matched again; a re-match with no payroll details leaves it waiting. A month's participants' payments hide the books'
+  participant pay rows whichever line holds that pay, Not linked included (`payrollCovers`, #146). A change to a line never moves its payroll by itself.
   `BudgetLine.payroll` (migration `20261020000100`) is written only from it (`BudgetService.applyRollup`) and every
   reader keeps reading it. Saving a category moves it on every engagement whose line changes, and the dialog lists those
   and the months that go back to draft first: only the months whose numbers change (participant pay, from the first
-  month with participant payments; staff pay and taxes, none); a renamed line carries its entries (`carryRename`). Save writes
+  month with participant payments; any kind, the locked months after a draft month whose counted payroll row moves,
+  #147; `firstChangedMonth`, the same for the dialog and Save); a renamed line carries its entries (`carryRename`). Save writes
   the staff lines from the payroll details file (`Expense.payrollKey`). Importing transactions confirms the payroll
   rows it found ("Payroll transactions" step): they are kept marked (`Expense.payrollKind`, migration
   `20261020000200`), count on the budget until the match covers that kind on the month, then are hidden and kept for
@@ -425,6 +431,9 @@ of two.
 - Migrations are hand-written SQL in `apps/api/prisma/migrations/<timestamp>_<name>/migration.sql`, applied
   with `prisma migrate deploy`. Never run `prisma migrate dev`, `migrate reset` or anything that needs a
   shadow database against a shared database: Prisma resets the shadow database it is given.
+- Never edit a migration once any database has applied it, dev included (a branch deployed for a tour counts): add a
+  new one. `migrate deploy` skips a migration it has already recorded, so the edit never reaches that database
+  (#152's review fix added a column to an applied migration and stopped `api-dev`; repaired by `20261130000100`).
 - No ad-hoc write to a shared database (scripts, Prisma calls, `db execute`, seed re-runs) without saying
   exactly what will change and getting a yes. Reads are fine.
 
@@ -467,6 +476,9 @@ instruction, 2026-10-16, after several plain boxes that looked bad):
 - **Where a record stands** (edits requested, sent back, approved, submitted): the month page's `StatusPanel`
   (`report-layouts/shared.tsx`): sign, heading, who and when, their own words quoted, then "What to do next".
 - **A word of encouragement beside the tiles:** `CheerCard`.
+- **Setting up a new workspace** (owners, until every item is set): its own light green card, "Set up your new workspace"
+  (`pages/WorkspaceSetup.tsx`, #143; owner's choice, 2026-11-28): a progress ring, the steps as tiles, "Next up" on the
+  first not done, and what a workspace is (`WORKSPACE_ABOUT`), which the navy "What's a workspace?" card says once it is gone.
 - **AI:** the `ad-ai-optin` box with its chip ("AI in the app").
 - **The end of a flow** (an import done, a batch uploaded): Import transactions' step 5: a green check with what
   happened as a centred heading (`ad-done`), the numbers as the month page's tiles (`ad-done-tiles`), then a

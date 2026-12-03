@@ -22,6 +22,7 @@ function controllers() {
     adminGet: jest.fn(),
     setReadEmailedReceiptsWithAi: jest.fn(),
     setTagTypes: jest.fn(),
+    setCustomFields: jest.fn(),
     setReceiptsAddress: jest.fn(),
     suggest: jest.fn(),
     addMember: jest.fn(),
@@ -122,6 +123,14 @@ describe('workspace request bodies', () => {
     // The tag types go to cleanTagTypes as sent.
     await admin.setLists('u', 'w-1', { tagTypes: [{ label: 'Funding source' }] })
     expect(workspaces.setTagTypes).toHaveBeenCalledWith({}, 'w-1', [{ label: 'Funding source' }])
+    // The custom fields, the page's copy and the count it may clear go to the service as sent (#95).
+    const fields = [{ key: 'region', label: 'Region' }]
+    await owner.setLists('u', 'w-1', {
+      customFields: fields,
+      customFieldsBase: [],
+      customFieldsClears: 0,
+    })
+    expect(workspaces.setCustomFields).toHaveBeenCalledWith({}, 'w-1', fields, [], 0)
     // The admin still may not set the receipts address.
     await expect(admin.setLists('u', 'w-1', { receiptsAddress: 'riverbend' })).rejects.toThrow(
       ForbiddenException
