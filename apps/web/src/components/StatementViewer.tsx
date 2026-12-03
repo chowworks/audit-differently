@@ -50,6 +50,7 @@ function toMark(v: PageViewport, page: number, b: Box): StatementMark {
 export function StatementViewer({
   doc,
   src,
+  bytes,
   page: startPage = 1,
   mark,
   onDraw,
@@ -58,6 +59,8 @@ export function StatementViewer({
   doc: Pick<DocumentDto, 'id' | 'sensitivity'> & { kind?: string }
   /** Where the bytes come from, when not a filed bank statement: a payroll match's staged file. */
   src?: string
+  /** In-memory bytes to draw instead of fetching: a document not yet stored (the #113 prefill review). */
+  bytes?: ArrayBuffer | null
   /** The page it opens at, scrolled to the top of the pane; the mark's page when there is a mark. */
   page?: number
   mark?: StatementMark | null
@@ -87,12 +90,16 @@ export function StatementViewer({
     let loading: ReturnType<typeof getDocument> | null = null
     ;(async () => {
       try {
-        // Through the API with the session's token (which logs the open), never from storage directly.
-        const data = await apiRef.current.bytes(src ?? `/payroll/statements/${doc.id}/file`)
+        // In-memory bytes (a document not yet stored) draw as they are; otherwise through the API with the
+        // session's token (which logs the open), never from storage directly.
+        const data =
+          bytes ?? (await apiRef.current.bytes(src ?? `/payroll/statements/${doc.id}/file`))
         if (done) return
-        // pdf.js takes the array it is given to its worker, so Download keeps its own copy.
+        // pdf.js transfers the array it is given to its worker (detaching it), so Download keeps its own copy
+        // and pdf.js gets its own copy too — the in-memory `bytes` prop stays intact to draw again (e.g. when
+        // React re-runs this effect in dev).
         kept.current = new Blob([data.slice(0)], { type: 'application/pdf' })
-        loading = getDocument({ data: new Uint8Array(data) })
+        loading = getDocument({ data: new Uint8Array(data.slice(0)) })
         const opened = await loading.promise
         if (done) return
         const p = await opened.getPage(1)
@@ -112,7 +119,7 @@ export function StatementViewer({
       setFirst(null)
       void loading?.destroy()
     }
-  }, [doc.id, src])
+  }, [doc.id, src, bytes])
 
   // Opened at the page asked for (the mark's): scrolled to its top once the pages are placed.
   useEffect(() => {

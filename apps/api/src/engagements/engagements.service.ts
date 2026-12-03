@@ -8,6 +8,8 @@ import {
   ENGAGEMENT_TRACK_LABELS,
   ENGAGEMENT_TRACKS,
   WRITE_ROLES,
+  type AwardBudgetDraft,
+  type AwardPrefillResult,
   type DocumentKind,
   type EngagementDetail,
   type EngagementInput,
@@ -41,6 +43,17 @@ import {
   staleFields,
 } from '../workspaces/custom-fields'
 import { cleanEligibilityItems, eligibilityItemsOf } from './eligibility'
+import {
+  aiReadAward,
+  aiReadBudget,
+  classifyDoc,
+  mergeAwardReads,
+  MAX_PREFILL_FILES,
+  PREFILL_MIME,
+  type AwardReadResult,
+} from './read-award'
+import { looksLike } from '../documents/documents.service'
+import { aiConfigured } from '../imports/ai-guess'
 
 const iso = (d: Date) => d.toISOString()
 const DAY = /^\d{4}-\d{2}-\d{2}$/
@@ -180,6 +193,18 @@ function describeUpdate(
   return `Changed the details of ${name}`
 }
 
+/** The best budget draft among the documents read (#113, A-05): the most lines, then the highest total. */
+function bestBudget(drafts: AwardBudgetDraft[]): AwardBudgetDraft | null {
+  const total = (d: AwardBudgetDraft) => d.lines.reduce((s, l) => s + l.amount, 0)
+  return drafts.reduce<AwardBudgetDraft | null>((best, d) => {
+    if (!best) return d
+    return d.lines.length > best.lines.length ||
+      (d.lines.length === best.lines.length && total(d) > total(best))
+      ? d
+      : best
+  }, null)
+}
+
 /** One engagement: a grant, a contract or an agreement a workspace accounts for to a funder. */
 @Injectable()
 export class EngagementsService {
@@ -253,6 +278,66 @@ export class EngagementsService {
    * upload into a participant's file). Only `get`, the person opening the page, writes the read line; never serve
    * this from a GET.
    */
+  /**
+   * Reads uploaded award/contract/proposal documents to pre-fill a new engagement (#113) in the workspace it
+   * will be attached to. Nothing is stored: the files are read in memory and the extracted fields returned for
+   * the person to confirm. The reader runs only with `withAi` (the person opted in on the path card) and when
+   * ANTHROPIC_API_KEY is set; a file of a type it cannot read comes back with a null kind and no fields. The AI
+   * read is written to the workspace's access log.
+   */
+  async prefillFromDocuments(
+    caller: Caller,
+    workspaceId: string,
+    files: Express.Multer.File[],
+    withAi: boolean
+  ): Promise<AwardPrefillResult> {
+    allow(
+      workspaceRole(caller, workspaceId, WRITE_ROLES),
+      'Only an owner or bookkeeper of the workspace reads documents to pre-fill an engagement'
+    )
+    const slice = files.slice(0, MAX_PREFILL_FILES)
+    const documents: AwardPrefillResult['documents'] = []
+    // One slot per document, so a field's source names the document by its index (null = not read with AI).
+    const results: (AwardReadResult | null)[] = []
+    const readable: { i: number; f: Express.Multer.File }[] = []
+    // Phase 1: classify each file and read its header fields.
+    for (const [i, f] of slice.entries()) {
+      const typeOk = PREFILL_MIME.includes(f.mimetype) && looksLike(f.buffer, f.mimetype)
+      if (!withAi || !typeOk) {
+        documents.push({ fileName: f.originalname, kind: null })
+        results.push(null)
+        continue
+      }
+      readable.push({ i, f })
+      const [kind, header] = await Promise.all([
+        classifyDoc(f.buffer, f.mimetype, true),
+        aiReadAward(f.buffer, f.mimetype),
+      ])
+      documents.push({ fileName: f.originalname, kind })
+      results.push(header)
+    }
+    // Phase 2 (A-05): the budget, read from the file itself, only from the documents that carry one (else any
+    // readable one). Keeps the costly file-block read off documents that plainly have no budget table.
+    const bearing = readable.filter(({ i }) => {
+      const k = documents[i]!.kind
+      return k === 'budget-narrative' || k === 'proposal' || k === 'contract'
+    })
+    const forBudget = bearing.length ? bearing : readable
+    const budgets = (
+      await Promise.all(forBudget.map(({ i, f }) => aiReadBudget(f.buffer, f.mimetype, i)))
+    ).filter((b): b is AwardBudgetDraft => b != null)
+    if (readable.length > 0)
+      await this.log.log(caller, {
+        workspaceId,
+        resource: 'document',
+        action: 'read',
+        subjectId: null,
+        description: `Read ${readable.length} document${readable.length === 1 ? '' : 's'} with AI to pre-fill a new engagement`,
+      })
+    const { fields, sources, unsure } = mergeAwardReads(results)
+    return { documents, fields, sources, unsure, budget: bestBudget(budgets) }
+  }
+
   async detail(caller: Caller, id: string): Promise<EngagementDetail> {
     const c = await this.prisma.engagement.findFirst({
       where: { id, ...tenantWhere(caller) },
@@ -327,6 +412,7 @@ export class EngagementsService {
       tags: c.tags,
       reportDueDay: c.reportDueDay,
       indirectTerms: c.indirectTerms,
+      paymentMethod: c.paymentMethod,
       reportTo: c.reportTo,
       submissionMethod: c.submissionMethod,
       preparerName: c.preparerName,
@@ -349,6 +435,7 @@ export class EngagementsService {
       customFields: customFieldsOf(c.workspace),
       participants: c.participants.map(participantDto),
       canManage: workspaceRole(caller, c.workspaceId, WRITE_ROLES),
+      aiAvailable: aiConfigured(),
     }
   }
 

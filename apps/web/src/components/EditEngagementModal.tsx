@@ -66,6 +66,8 @@ export function EditEngagementModal({
     reportDueDay: c.reportDueDay,
     reportTo: c.reportTo ?? '',
     submissionMethod: c.submissionMethod ?? '',
+    paymentMethod: c.paymentMethod ?? '',
+    indirectTerms: c.indirectTerms ?? '',
     preparerName: c.preparerName ?? '',
     preparerOrganization: c.preparerOrganization ?? '',
     authorizerName: c.authorizerName ?? '',
@@ -274,6 +276,8 @@ export function EditEngagementModal({
               />
             </Field>
             {text('submissionMethod', 'How it is submitted', 'e.g. by email, or an upload site')}
+            {text('paymentMethod', 'How we’re paid', 'e.g. cost reimbursement, monthly')}
+            {text('indirectTerms', 'Indirect cost terms', 'e.g. 10% de minimis, or none')}
             {text(
               'reportTo',
               'Submitted to',

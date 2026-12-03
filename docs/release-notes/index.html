@@ -583,6 +583,54 @@
 
       <article
         class="entry"
+        id="award-prefill-sources-budget"
+        data-status="review"
+        data-short="Read a new engagement's award and budget from its documents"
+        data-summary="When you set up a new engagement, the system can read the award letter, contract or proposal to fill in the award details and draft the budget, and each filled-in value shows where in the document it came from and opens the document there."
+      >
+        <div class="meta">
+          <span class="chip review">IN REVIEW</span><time datetime="2026-12-02">Dec 2, 2026</time>
+        </div>
+        <h2>Read a new engagement's award and budget from its documents</h2>
+        <p>
+          On the "Read my documents for me" path when you add an engagement, the system now reads the
+          award letter, contract or proposal you upload and fills in every award field it can find —
+          name, funder and funder contact, proposal name, amount requested and submitted date, award
+          amount and date, contract number, period dates, the monthly report due day, the indirect
+          cost terms, how you’re paid, who it is submitted to, and who prepares and signs it. Anything
+          it cannot find is left blank and listed at the top, and anything it’s unsure of is marked
+          ⚠️ to double-check. Each filled-in value shows a ✨ source: the document, the page and the
+          exact words, and clicking it opens the document at that page so you can check the value.
+        </p>
+        <p>
+          It also drafts the approved budget from the budget table in the document (A-05): one line
+          per account, placed on the monthly report line it rolls up to, with the draft total beside
+          the award amount and any difference flagged. You review and edit every line before anything
+          is saved. You can also draft the budget on an existing engagement from Manage Budget →
+          "✨ Draft from document".
+        </p>
+        <div class="know">
+          <strong>Good to know</strong>
+          <ul>
+            <li>
+              It is optional and asked each time: nothing is sent to be read unless you choose that
+              path or press "Draft the budget". The options are hidden when the server has no AI key.
+            </li>
+            <li>
+              Nothing is kept of the documents you upload to be read; they are attached to the
+              engagement only when you create it. You confirm every value before it counts.
+            </li>
+            <li>
+              Lines the reader could not place on a report line are listed, never dropped, so you can
+              add them by hand. Saving a drafted budget on an existing engagement replaces the current
+              budget; the old one stays in Budget history.
+            </li>
+          </ul>
+        </div>
+      </article>
+
+      <article
+        class="entry"
         id="payroll-after-match"
         data-status="review"
         data-short="Payroll stays right when its budget line changes"
