@@ -1,10 +1,10 @@
 import type {
   PayLineLinkInput,
-  PayrollSlot,
   WorkspacePayrollSaveInput,
   WorkspacePayrollStartInput,
 } from '@ad/types'
 import { BodyReader } from '../core/body'
+import { parseMatchKindsBody, readMatchLinks } from './payroll-match-body'
 
 /**
  * The request bodies of the workspace payroll routes (Month End Close's payroll match and its reconciliation), with
@@ -58,15 +58,8 @@ export function parseNotFundedBody(body: unknown): string {
   return reason
 }
 
-/** POST /workspace-payroll-match/:runId/files: each file's kind, a form field sent once per file (one is text). */
-export function parseFileKindsBody(body: unknown): string[] {
-  const r = new BodyReader(body)
-  const kinds = r.any('kinds')
-  const list = kinds === undefined ? [] : Array.isArray(kinds) ? kinds : [kinds]
-  if (!list.every((k) => typeof k === 'string')) r.problem('kinds', 'kinds must be text')
-  r.done()
-  return list as string[]
-}
+/** POST /workspace-payroll-match/:runId/files: each file's kind, read as the engagement wizard's upload reads it. */
+export const parseFileKindsBody = parseMatchKindsBody
 
 /** POST /workspace-payroll-match/:runId/staff: someone a register pays, added to the staff list. */
 export function parseAddStaffBody(body: unknown): {
@@ -109,32 +102,7 @@ export function parseAddParticipantBody(body: unknown): {
 export function parseSaveBody(body: unknown): WorkspacePayrollSaveInput {
   const r = new BodyReader(body)
   const reopenReason = r.string('reopenReason', { optional: true, nullable: true }) ?? undefined
-  const given = r.any('links')
-  const links: WorkspacePayrollSaveInput['links'] = []
-  if (given !== undefined && given !== null && !Array.isArray(given))
-    r.problem('links', 'links must be a list')
-  else if (Array.isArray(given))
-    given.forEach((item: unknown, i) => {
-      const at = `links[${i}]`
-      if (typeof item !== 'object' || item === null || Array.isArray(item)) {
-        r.problem(at, `${at} must be an object`)
-        return
-      }
-      const link = item as Record<string, unknown>
-      let ok = true
-      for (const k of ['target', 'id', 'slot', 'fileId'] as const)
-        if (typeof link[k] !== 'string') {
-          r.problem(`${at}.${k}`, `${at}.${k} must be text`)
-          ok = false
-        }
-      if (ok)
-        links.push({
-          target: link.target as 'expense' | 'wex',
-          id: link.id as string,
-          slot: link.slot as PayrollSlot,
-          fileId: link.fileId as string,
-        })
-    })
+  const links = readMatchLinks(r)
   r.done()
   return { links, reopenReason }
 }

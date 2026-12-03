@@ -28,6 +28,16 @@ export function parseMatchKindsBody(body: unknown): string[] {
 /** POST /payroll-match/:runId/save: the proofs chosen by hand, each a payroll item, a slot and a file of the zip. */
 export function parseMatchSaveBody(body: unknown): PayrollMatchSaveInput {
   const r = new BodyReader(body)
+  const links = readMatchLinks(r)
+  r.done()
+  return { links }
+}
+
+/**
+ * The `links` of a Save, read the same for both payroll match screens: the workspace match's Save sends these too
+ * (parseSaveBody), with its reopen reason beside them.
+ */
+export function readMatchLinks(r: BodyReader): PayrollMatchSaveInput['links'] {
   const given = r.any('links')
   const links: PayrollMatchSaveInput['links'] = []
   if (given !== undefined && given !== null && !Array.isArray(given))
@@ -54,6 +64,5 @@ export function parseMatchSaveBody(body: unknown): PayrollMatchSaveInput {
           fileId: link.fileId as string,
         })
     })
-  r.done()
-  return { links }
+  return links
 }
