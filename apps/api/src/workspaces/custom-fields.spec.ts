@@ -1,9 +1,9 @@
 import {
   ENGAGEMENT_KINDS,
-  SUGGESTED_CUSTOM_FIELDS,
+  CUSTOM_FIELD_BLUEPRINTS,
   customValueText,
   missingCustomFields,
-  unusedSuggestions,
+  unusedBlueprints,
   type CustomField,
 } from '@ad/types'
 import {
@@ -174,9 +174,9 @@ describe('missingCustomFields', () => {
   })
 })
 
-describe('suggested fields (#112)', () => {
+describe('ready-made field blueprints (#112)', () => {
   it('each saves as a new field of the workspace, as the dialog sends it', () => {
-    for (const s of SUGGESTED_CUSTOM_FIELDS) {
+    for (const s of CUSTOM_FIELD_BLUEPRINTS) {
       const draft = {
         label: s.label,
         type: s.type,
@@ -191,11 +191,9 @@ describe('suggested fields (#112)', () => {
   })
 
   it('is offered until the workspace has a field of that name, whatever its case', () => {
-    expect(unusedSuggestions(fields).map((s) => s.label)).toContain('Payment method')
+    expect(unusedBlueprints(fields).map((s) => s.label)).toContain('Payment method')
     const added: CustomField = { ...region, key: 'pay-0001', label: ' payment METHOD ' }
-    expect(unusedSuggestions([...fields, added]).map((s) => s.label)).not.toContain(
-      'Payment method'
-    )
+    expect(unusedBlueprints([...fields, added]).map((s) => s.label)).not.toContain('Payment method')
   })
 })
 

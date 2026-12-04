@@ -859,12 +859,12 @@ export type CustomValue = string | number | boolean | string[]
 export type CustomValues = Record<string, CustomValue>
 
 /**
- * Fields we suggest, which an owner may add to their workspace (GitHub issue #112; owner's decision, 2026-12-04). None
- * is added until an owner picks it: picking one opens the usual dialog filled in, the owner may change any of it, and
- * once saved it is the workspace's own field like any other. Nothing in the app reads a suggestion's value. A new
- * suggestion is one entry here.
+ * Ready-made field blueprints (GitHub issue #112; owner's decisions, 2026-12-04): fields we ship that an owner may add
+ * to their workspace. None is added until an owner picks one at the top of "Add Custom Workspace Field": it fills in
+ * the form, the owner may change any of it, and once saved it is the workspace's own field like any other. Nothing in
+ * the app reads a blueprint's value. A new blueprint is one entry here.
  */
-export interface SuggestedCustomField {
+export interface CustomFieldBlueprint {
   label: string
   type: CustomFieldType
   /** One line on what it is for, shown beside it. */
@@ -872,7 +872,7 @@ export interface SuggestedCustomField {
   /** A list's values. */
   options: string[]
 }
-export const SUGGESTED_CUSTOM_FIELDS: SuggestedCustomField[] = [
+export const CUSTOM_FIELD_BLUEPRINTS: CustomFieldBlueprint[] = [
   {
     label: 'Payment method',
     type: 'list',
@@ -880,9 +880,9 @@ export const SUGGESTED_CUSTOM_FIELDS: SuggestedCustomField[] = [
     options: ['Reimbursement', 'Drawdown', 'Invoiced'],
   },
 ]
-/** The suggestions a workspace has no field of the same name for. */
-export const unusedSuggestions = (fields: CustomField[]) =>
-  SUGGESTED_CUSTOM_FIELDS.filter(
+/** The blueprints a workspace has no field of the same name for. */
+export const unusedBlueprints = (fields: CustomField[]) =>
+  CUSTOM_FIELD_BLUEPRINTS.filter(
     (s) => !fields.some((f) => f.label.trim().toLowerCase() === s.label.toLowerCase())
   )
 

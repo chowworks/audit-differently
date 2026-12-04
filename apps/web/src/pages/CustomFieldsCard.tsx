@@ -1,22 +1,19 @@
 import { useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
 import {
   CUSTOM_FIELD_TYPES,
   CUSTOM_FIELD_TYPE_LABELS,
   ENGAGEMENT_KINDS,
   ENGAGEMENT_KIND_LABELS,
   hasCustomValue,
-  unusedSuggestions,
+  unusedBlueprints,
   type CustomField,
   type CustomFieldType,
   type EngagementSummary,
-  type SuggestedCustomField,
+  type CustomFieldBlueprint,
 } from '@ad/types'
 import { useApi } from '@/hooks/useApi'
 import { Button, Card, ErrorNote, Field, Modal, inputClass } from '@/components/ui'
 import { MultiSelect } from '@/components/MultiSelect'
-import { ReviewSwitch } from '@/ReviewSwitch'
-import { ReadyMadeButton, ReadyMadeList, StartFrom, readyMadeDesign } from './ReadyMadeFields'
 
 /** A field being edited: a new one has no key yet, and neither do its new values. */
 type Draft = Omit<CustomField, 'key' | 'options'> & {
@@ -32,8 +29,8 @@ const blank = (): Draft => ({
   options: [],
 })
 
-/** A suggested field as a new field in the dialog, for the owner to change before saving. */
-const fromSuggestion = (s: SuggestedCustomField): Draft => ({
+/** A blueprint as a new field in the dialog, for the owner to change before saving. */
+const fromBlueprint = (s: CustomFieldBlueprint): Draft => ({
   ...blank(),
   label: s.label,
   type: s.type,
@@ -64,14 +61,12 @@ export function CustomFieldsCard({
   onChange: () => Promise<void>
 }) {
   const api = useApi()
-  // Design experiment (#112): where the ready-made fields are offered. Review only.
-  const [params] = useSearchParams()
-  const design = readyMadeDesign(params.get('design'))
-  const readyMade = canManage ? unusedSuggestions(fields) : []
+  // The blueprints this workspace has no field of the same name for (#112), and the one the dialog was filled from.
+  const blueprints = canManage ? unusedBlueprints(fields) : []
   const [picked, setPicked] = useState<string | null>(null)
-  const pick = (s: SuggestedCustomField | null) => {
+  const pick = (s: CustomFieldBlueprint | null) => {
     setPicked(s?.label ?? null)
-    setEditing({ at: null, draft: s ? fromSuggestion(s) : blank() })
+    setEditing({ at: null, draft: s ? fromBlueprint(s) : blank() })
   }
   // The field open in the dialog, and where it sits in the list (null for a new one).
   const [editing, setEditing] = useState<{ at: number | null; draft: Draft } | null>(null)
@@ -224,12 +219,9 @@ export function CustomFieldsCard({
       title="Define Custom Workspace Fields"
       aside={
         canManage && (
-          <div className="flex flex-wrap gap-2">
-            {design === 'c' && <ReadyMadeButton items={readyMade} onPick={pick} />}
-            <Button kind="primary" size="sm" onClick={() => pick(null)}>
-              + Add Custom Workspace Field
-            </Button>
-          </div>
+          <Button kind="primary" size="sm" onClick={() => pick(null)}>
+            + Add Custom Workspace Field
+          </Button>
         )
       }
     >
@@ -309,7 +301,6 @@ export function CustomFieldsCard({
           </table>
         </div>
       )}
-      {design === 'a' && <ReadyMadeList items={readyMade} onPick={pick} />}
       {!canManage && (
         <p className="mt-3 text-xs text-soft">Owners add and change the custom workspace fields.</p>
       )}
@@ -329,8 +320,34 @@ export function CustomFieldsCard({
             }}
           >
             <ErrorNote message={error} />
-            {design === 'b' && editing.at === null && (
-              <StartFrom items={readyMade} picked={picked} onPick={pick} />
+            {editing.at === null && blueprints.length > 0 && (
+              <div className="ad-field border-b border-[var(--line)] pb-4">
+                <span>Ready-made field blueprints</span>
+                <div className="flex flex-wrap gap-2">
+                  {[null, ...blueprints].map((b) => {
+                    const on = picked === (b?.label ?? null)
+                    return (
+                      <button
+                        key={b?.label ?? 'blank'}
+                        type="button"
+                        aria-pressed={on}
+                        onClick={() => pick(b)}
+                        className={`rounded-full border px-3 py-1 text-sm font-semibold ${
+                          on
+                            ? 'border-[var(--navy)] bg-[var(--navy)] text-white'
+                            : 'border-[var(--line)] bg-[var(--surface-alt)]'
+                        }`}
+                      >
+                        {b?.label ?? 'A blank field'}
+                      </button>
+                    )
+                  })}
+                </div>
+                <small className="text-soft">
+                  {blueprints.find((b) => b.label === picked)?.about ??
+                    'A blueprint fills in the form below; change anything before you save.'}
+                </small>
+              </div>
             )}
             <Field
               label="Name"
@@ -546,16 +563,6 @@ export function CustomFieldsCard({
             </div>
           </div>
         </Modal>
-      )}
-      {canManage && (
-        <ReviewSwitch
-          param="design"
-          options={[
-            { value: 'a', label: 'A: list under the table' },
-            { value: 'b', label: 'B: in the Add dialog' },
-            { value: 'c', label: 'C: its own button' },
-          ]}
-        />
       )}
     </Card>
   )
