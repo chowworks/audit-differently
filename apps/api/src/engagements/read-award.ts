@@ -223,6 +223,17 @@ const UNTRUSTED =
 const EXTRACT_PROMPT =
   'This is a grant or contract document for a program an organization runs for a funder. Read every field you ' +
   'can. Never guess, under any circumstances: a field the document does not state is null. ' +
+  // Background on the documents themselves (owner's review of #158), so the reader goes by what a document is and
+  // where its facts usually sit. The federal layout is the Uniform Contract Format (FAR 15.204-1); state and local
+  // contracts vary, hence "hints, not rules".
+  'Context: a funder (often a government agency) publishes a solicitation (an RFP, RFA, NOFO or bid). The ' +
+  'organization answers it with a proposal, which states the amount requested. If chosen, the funder issues an ' +
+  'award letter or notice of award, stating the amount, the period and the award number. Then comes a contract ' +
+  'or grant agreement, which sets the terms: the period of performance, the total or not-to-exceed amount, the ' +
+  'budget, how and when to invoice or report, and who signs. Federal contracts often follow a standard layout: ' +
+  'the price is in Section B, the period of performance in Section F, invoicing and payment in Section G, and ' +
+  'the budget in an attachment listed in Section J. State and local contracts vary, so use these as hints, not ' +
+  'rules. A later document (a modification or amendment) may change an amount or a date. ' +
   'Documents name these fields in many ways, so read for the meaning, not an exact label. For example: an award ' +
   'letter may be a notice of award, notice of grant award or grant agreement; a contract may be a subaward, ' +
   'purchase order or memorandum of agreement; the funder may be the awarding agency, grantor or pass-through ' +
