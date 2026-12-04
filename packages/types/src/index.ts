@@ -859,7 +859,7 @@ export type CustomValue = string | number | boolean | string[]
 export type CustomValues = Record<string, CustomValue>
 
 /**
- * Ready-made field blueprints (GitHub issue #112; owner's decisions, 2026-12-04): fields we ship that an owner may add
+ * Ready-made Custom Field blueprints (GitHub issue #112; owner's decisions, 2026-12-04): fields we ship that an owner may add
  * to their workspace. None is added until an owner picks one at the top of "Add Custom Workspace Field": it fills in
  * the form, the owner may change any of it, and once saved it is the workspace's own field like any other. Nothing in
  * the app reads a blueprint's value. A new blueprint is one entry here.

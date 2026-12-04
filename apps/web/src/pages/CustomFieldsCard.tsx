@@ -322,7 +322,7 @@ export function CustomFieldsCard({
             <ErrorNote message={error} />
             {editing.at === null && blueprints.length > 0 && (
               <div className="ad-field border-b border-[var(--line)] pb-4">
-                <span>Ready-made field blueprints</span>
+                <span>Ready-made Custom Field blueprints</span>
                 <div className="flex flex-wrap gap-2">
                   {[null, ...blueprints].map((b) => {
                     const on = picked === (b?.label ?? null)
