@@ -155,7 +155,7 @@ export function fieldText(f: CustomField, v: CustomValue | undefined): string {
 
 /**
  * An engagement's filled-in custom workspace fields, each a pill ("Program officer Dana Reyes"), under the funder
- * line at the top of its page; nothing when none is filled in.
+ * line at the top of its page; nothing when none is filled in. An unticked checkbox is not shown (#112).
  */
 export function CustomFieldPills({
   fields,
@@ -167,6 +167,7 @@ export function CustomFieldPills({
   values: CustomValues
 }) {
   const shown = customFieldsFor(fields, kind)
+    .filter((f) => hasCustomValue(values[f.key]))
     .map((f) => ({ key: f.key, label: f.label, text: fieldText(f, values[f.key]) }))
     .filter((f) => f.text)
   if (!shown.length) return null
