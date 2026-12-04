@@ -3,6 +3,7 @@ import type { EngagementSummary } from '@ad/types'
 import { money, shortDate } from '@/lib/format'
 import { workflow } from '@/lib/workflow'
 import { FullDemoChip, Chip } from '@/components/ui'
+import { CustomFieldPills } from '@/components/CustomFields'
 
 /** One engagement on the overview and in a workspace: where it is in the eight steps and what is next. */
 export function EngagementCard({
@@ -48,6 +49,12 @@ export function EngagementCard({
               </Link>
             </h2>
             <p className="mt-1 text-sm text-soft">{meta.join(' · ')}</p>
+            {/* Only the fields an owner ticked for the cards (#112); a blank one is not shown. */}
+            <CustomFieldPills
+              fields={(c.customFields ?? []).filter((f) => f.onOverview)}
+              kind={c.kind}
+              values={c.customValues}
+            />
           </div>
           <div className="ad-actions">
             {blockers > 0 ? (

@@ -1,4 +1,11 @@
-import { customValueText, missingCustomFields, type CustomField } from '@ad/types'
+import {
+  ENGAGEMENT_KINDS,
+  CUSTOM_FIELD_BLUEPRINTS,
+  customValueText,
+  missingCustomFields,
+  unusedBlueprints,
+  type CustomField,
+} from '@ad/types'
 import {
   cleanCustomFields,
   cleanCustomValues,
@@ -164,5 +171,50 @@ describe('customValueText', () => {
 describe('missingCustomFields', () => {
   it('counts a text of spaces alone as empty, as the server does', () => {
     expect(missingCustomFields(fields, 'grant', { [officer.key]: '   ' })).toEqual([officer])
+  })
+})
+
+describe('ready-made field blueprints (#112)', () => {
+  it('each saves as a new field of the workspace, as the dialog sends it', () => {
+    for (const s of CUSTOM_FIELD_BLUEPRINTS) {
+      const draft = {
+        label: s.label,
+        type: s.type,
+        kinds: [...ENGAGEMENT_KINDS],
+        required: false,
+        options: s.options.map((label) => ({ label })),
+      }
+      const [saved] = cleanCustomFields([draft], [])
+      expect(saved.label).toBe(s.label)
+      expect(saved.options.map((o) => o.label)).toEqual(s.options)
+    }
+  })
+
+  it('is offered until the workspace has a field of that name, whatever its case', () => {
+    expect(unusedBlueprints(fields).map((s) => s.label)).toContain('Payment method')
+    const added: CustomField = { ...region, key: 'pay-0001', label: ' payment METHOD ' }
+    expect(unusedBlueprints([...fields, added]).map((s) => s.label)).not.toContain('Payment method')
+  })
+})
+
+describe('shown on the overview cards (#112)', () => {
+  it('is kept when ticked, off when left out, and refused when not true or false', () => {
+    const [ticked, plain] = cleanCustomFields(
+      [
+        { ...officer, onOverview: true },
+        { ...region, onOverview: undefined },
+      ],
+      fields
+    )
+    expect(ticked!.onOverview).toBe(true)
+    expect(plain!.onOverview).toBe(false)
+    expect(() => cleanCustomFields([{ ...officer, onOverview: 'yes' }], fields)).toThrow(
+      /overview cards/
+    )
+  })
+
+  it('counts as a change, and a field saved before it existed reads as off', () => {
+    expect(sameFields([officer], [{ ...officer, onOverview: false }])).toBe(true)
+    expect(sameFields([officer], [{ ...officer, onOverview: true }])).toBe(false)
   })
 })

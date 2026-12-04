@@ -847,6 +847,8 @@ export interface CustomField {
   required: boolean
   /** A list's values (pick one or pick several); empty for the other types. */
   options: TagValue[]
+  /** Shown on the Overview's engagement cards (#112); off unless an owner ticks it. The workspace page's table picks its own columns. */
+  onOverview?: boolean
 }
 
 /**
@@ -855,6 +857,34 @@ export interface CustomField {
  */
 export type CustomValue = string | number | boolean | string[]
 export type CustomValues = Record<string, CustomValue>
+
+/**
+ * Ready-made Custom Field blueprints (GitHub issue #112; owner's decisions, 2026-12-04): fields we ship that an owner may add
+ * to their workspace. None is added until an owner picks one at the top of "Add Custom Workspace Field": it fills in
+ * the form, the owner may change any of it, and once saved it is the workspace's own field like any other. Nothing in
+ * the app reads a blueprint's value. A new blueprint is one entry here.
+ */
+export interface CustomFieldBlueprint {
+  label: string
+  type: CustomFieldType
+  /** One line on what it is for, shown beside it. */
+  about: string
+  /** A list's values. */
+  options: string[]
+}
+export const CUSTOM_FIELD_BLUEPRINTS: CustomFieldBlueprint[] = [
+  {
+    label: 'Payment method',
+    type: 'list',
+    about: 'How the funder pays the award. Recorded only: nothing is billed or drawn down.',
+    options: ['Reimbursement', 'Drawdown', 'Invoiced'],
+  },
+]
+/** The blueprints a workspace has no field of the same name for. */
+export const unusedBlueprints = (fields: CustomField[]) =>
+  CUSTOM_FIELD_BLUEPRINTS.filter(
+    (s) => !fields.some((f) => f.label.trim().toLowerCase() === s.label.toLowerCase())
+  )
 
 /** The fields an engagement of `kind` shows, in the owners' order. */
 export const customFieldsFor = (fields: CustomField[], kind: EngagementKind) =>
@@ -1171,6 +1201,8 @@ export interface EngagementSummary {
   participantsComplete: number
   /** Its values of the workspace's custom fields, by field key. */
   customValues: CustomValues
+  /** The workspace's custom fields, every kind's: a page shows those of the engagement's kind. */
+  customFields: CustomField[]
 }
 
 export interface EngagementDetail extends EngagementSummary {
@@ -1214,8 +1246,6 @@ export interface EngagementDetail extends EngagementSummary {
   budgetNameSuggestions: string[]
   /** Every tag type of the workspace, for tagging the engagement and its participants. */
   tagTypes: TagType[]
-  /** The workspace's custom fields, every kind's: the page shows those of the engagement's kind. */
-  customFields: CustomField[]
   participants: ParticipantDto[]
   /** Owners and bookkeepers: may change the engagement, add months and participants. */
   canManage: boolean
@@ -1549,6 +1579,9 @@ export interface ReportDetail {
     preparerOrganization: string | null
     authorizerName: string | null
     authorizerOrganization: string | null
+    /** The workspace's custom fields and this engagement's values, shown at the top of the month (#112). */
+    customFields: CustomField[]
+    customValues: CustomValues
   }
   lines: LineRow[]
   /** The engagement's budget lines, each with what was spent against it. */

@@ -5,9 +5,11 @@ import {
   ENGAGEMENT_KINDS,
   ENGAGEMENT_KIND_LABELS,
   hasCustomValue,
+  unusedBlueprints,
   type CustomField,
   type CustomFieldType,
   type EngagementSummary,
+  type CustomFieldBlueprint,
 } from '@ad/types'
 import { useApi } from '@/hooks/useApi'
 import { Button, Card, ErrorNote, Field, Modal, inputClass } from '@/components/ui'
@@ -25,6 +27,14 @@ const blank = (): Draft => ({
   kinds: [...ENGAGEMENT_KINDS],
   required: false,
   options: [],
+})
+
+/** A blueprint as a new field in the dialog, for the owner to change before saving. */
+const fromBlueprint = (s: CustomFieldBlueprint): Draft => ({
+  ...blank(),
+  label: s.label,
+  type: s.type,
+  options: s.options.map((label) => ({ label })),
 })
 
 const UNCOUNTED =
@@ -51,6 +61,13 @@ export function CustomFieldsCard({
   onChange: () => Promise<void>
 }) {
   const api = useApi()
+  // The blueprints this workspace has no field of the same name for (#112), and the one the dialog was filled from.
+  const blueprints = canManage ? unusedBlueprints(fields) : []
+  const [picked, setPicked] = useState<string | null>(null)
+  const pick = (s: CustomFieldBlueprint | null) => {
+    setPicked(s?.label ?? null)
+    setEditing({ at: null, draft: s ? fromBlueprint(s) : blank() })
+  }
   // The field open in the dialog, and where it sits in the list (null for a new one).
   const [editing, setEditing] = useState<{ at: number | null; draft: Draft } | null>(null)
   const [value, setValue] = useState('')
@@ -202,7 +219,7 @@ export function CustomFieldsCard({
       title="Define Custom Workspace Fields"
       aside={
         canManage && (
-          <Button kind="primary" size="sm" onClick={() => setEditing({ at: null, draft: blank() })}>
+          <Button kind="primary" size="sm" onClick={() => pick(null)}>
             + Add Custom Workspace Field
           </Button>
         )
@@ -245,7 +262,10 @@ export function CustomFieldsCard({
                       ? 'Every award type'
                       : f.kinds.map((k) => ENGAGEMENT_KIND_LABELS[k]).join(', ')}
                   </td>
-                  <td className="text-sm">{f.required ? 'Required' : 'Optional'}</td>
+                  <td className="text-sm">
+                    {f.required ? 'Required' : 'Optional'}
+                    {f.onOverview && <span className="ad-table-sub">On overview cards</span>}
+                  </td>
                   {canManage && (
                     <td className="ad-num">
                       <Button
@@ -300,6 +320,35 @@ export function CustomFieldsCard({
             }}
           >
             <ErrorNote message={error} />
+            {editing.at === null && blueprints.length > 0 && (
+              <div className="ad-field border-b border-[var(--line)] pb-4">
+                <span>Ready-made Custom Field blueprints</span>
+                <div className="flex flex-wrap gap-2">
+                  {[null, ...blueprints].map((b) => {
+                    const on = picked === (b?.label ?? null)
+                    return (
+                      <button
+                        key={b?.label ?? 'blank'}
+                        type="button"
+                        aria-pressed={on}
+                        onClick={() => pick(b)}
+                        className={`rounded-full border px-3 py-1 text-sm font-semibold ${
+                          on
+                            ? 'border-[var(--navy)] bg-[var(--navy)] text-white'
+                            : 'border-[var(--line)] bg-[var(--surface-alt)]'
+                        }`}
+                      >
+                        {b?.label ?? 'A blank field'}
+                      </button>
+                    )
+                  })}
+                </div>
+                <small className="text-soft">
+                  {blueprints.find((b) => b.label === picked)?.about ??
+                    'A blueprint fills in the form below; change anything before you save.'}
+                </small>
+              </div>
+            )}
             <Field
               label="Name"
               required
@@ -455,6 +504,14 @@ export function CustomFieldsCard({
                 </div>
               </div>
             )}
+            <label className="inline-flex items-center gap-2 text-sm">
+              <input
+                type="checkbox"
+                checked={d.onOverview === true}
+                onChange={(e) => change({ onOverview: e.target.checked })}
+              />
+              Show on the Overview's engagement cards
+            </label>
             <div className="mt-1 flex justify-end gap-2">
               <Button kind="ghost" onClick={close} disabled={busy}>
                 Cancel

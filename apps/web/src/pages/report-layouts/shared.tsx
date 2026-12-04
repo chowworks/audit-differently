@@ -15,6 +15,7 @@ import {
 } from '@ad/types'
 import { money, periodLabel, shortDate } from '@/lib/format'
 import { FullDemoChip, Button, StatusChip } from '@/components/ui'
+import { CustomFieldPills } from '@/components/CustomFields'
 import './report-layouts.css'
 
 /** The page's own work, built in ReportPage and placed by each layout. */
@@ -404,6 +405,11 @@ export function MonthHead({
               </>
             )}
           </p>
+          <CustomFieldPills
+            fields={r.engagement.customFields}
+            kind={r.engagement.kind}
+            values={r.engagement.customValues}
+          />
           {facts && <MonthFacts r={r} p={p} />}
         </div>
         {children && <div className="ad-actions">{children}</div>}
