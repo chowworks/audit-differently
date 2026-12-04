@@ -8,7 +8,7 @@ import {
 } from '@ad/types'
 import type { Caller } from '../core/caller'
 import type { PrismaService } from '../prisma/prisma.service'
-import { countsOnBudget, holdsPayroll, payrollCovers } from '../reports/report-lines'
+import { countsOnBudget, payrollCovers } from '../reports/report-lines'
 import { slotsOf, type ProofItem } from './match-proof'
 
 const day = (d: Date) => d.toISOString().slice(0, 10)
@@ -101,21 +101,9 @@ export async function workspaceItems(
   })
   // A books' payroll transaction the match covers on its month is the same pay, kept for the reconciliation alone: not
   // an item to prove (owner's decision, 2026-10-20), as it is hidden on the month page.
-  const budgetLines = rows.length
-    ? await prisma.budgetLine.findMany({
-        where: { engagementId: { in: [...new Set(rows.map((r) => r.engagementId))] } },
-        select: { engagementId: true, payroll: true },
-      })
-    : []
-  const engagementOf = new Map(rows.map((r) => [r.id, r.engagementId]))
   const covers = payrollCovers(
     rows.flatMap((r) => r.expenses),
-    new Map(rows.map((r) => [r.id, r.wexPayments.length])),
-    (id) =>
-      holdsPayroll(
-        budgetLines.filter((l) => l.engagementId === engagementOf.get(id)),
-        'participant-pay'
-      )
+    new Map(rows.map((r) => [r.id, r.wexPayments.length]))
   )
   const months = rows.map((r) => ({
     reportId: r.id,

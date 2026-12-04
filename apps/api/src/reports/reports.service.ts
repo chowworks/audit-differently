@@ -43,7 +43,6 @@ import {
   computeBudgetLines,
   computeLines,
   countsOnBudget,
-  holdsPayroll,
   participantPaySpend,
   payrollCovers,
 } from './report-lines'
@@ -236,8 +235,7 @@ export class ReportsService {
       new Map([
         ...wexBefore.map((g) => [g.monthlyReportId, g._count._all] as const),
         [r.id, r.wexPayments.length] as const,
-      ]),
-      () => holdsPayroll(r.engagement.budgetLines, 'participant-pay')
+      ])
     )
     const earlier = [
       ...spentBefore.filter((e) => countsOnBudget(e, covers.get(e.monthlyReportId))),

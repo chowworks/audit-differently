@@ -8,6 +8,7 @@ import {
   type ProgramNamesDto,
 } from '@ad/types'
 import { useApi, useLoad } from '@/hooks/useApi'
+import { useChanged } from '@/hooks/useChanged'
 import { BulkAddModal } from '@/components/BulkAddModal'
 import { Button, Card, ErrorNote, Field, Modal, inputClass } from '@/components/ui'
 
@@ -34,9 +35,12 @@ const PROGRAM_COLUMNS: [string, string][] = [
 export function ProgramNamesCard({
   workspaceId,
   canManage,
+  onChanged,
 }: {
   workspaceId: string
   canManage: boolean
+  /** After a save: the workspace page works out its setup list again. */
+  onChanged?: () => void
 }) {
   const api = useApi()
   const {
@@ -44,6 +48,7 @@ export function ProgramNamesCard({
     error: loadError,
     setData,
   } = useLoad<ProgramNamesDto>(`/workspaces/${workspaceId}/program-names`)
+  useChanged(data, onChanged)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [adding, setAdding] = useState(false)

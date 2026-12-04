@@ -24,7 +24,8 @@ import { PrismaService } from '../prisma/prisma.service'
 import { LocalDiskStorage } from '../storage/local-disk-storage'
 import { disposition } from '../storage/r2-storage'
 import type { UploadResult } from './document.dto'
-import { DocumentsService, MAX_UPLOAD_BYTES, type UploadBody } from './documents.service'
+import { parseUploadBody } from './documents-body'
+import { DocumentsService, MAX_UPLOAD_BYTES } from './documents.service'
 
 @Controller('documents')
 export class DocumentsController {
@@ -42,10 +43,11 @@ export class DocumentsController {
   async upload(
     @UserId() userId: string,
     @UploadedFile() file: Express.Multer.File | undefined,
-    @Body() body: UploadBody
+    @Body() body: unknown
   ): Promise<UploadResult> {
     if (!file) throw new NotFoundException('No file in the upload')
-    return this.documents.upload(await this.callers.load(userId), file, body)
+    const fields = parseUploadBody(body)
+    return this.documents.upload(await this.callers.load(userId), file, fields)
   }
 
   /**

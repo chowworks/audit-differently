@@ -33,23 +33,21 @@ describe("the workspace match's payroll items", () => {
     payrollKey: null,
     documents: [],
   }
-  const setup = (payroll: string[]) => ({
-    monthlyReport: { findMany: jest.fn().mockResolvedValue([month([books])]) },
-    budgetLine: { findMany: jest.fn().mockResolvedValue([{ engagementId: 'e-isy', payroll }]) },
+  const setup = (wexPayments = true) => ({
+    monthlyReport: {
+      findMany: jest
+        .fn()
+        .mockResolvedValue([{ ...month([books]), ...(wexPayments ? {} : { wexPayments: [] }) }]),
+    },
   })
 
   it("leaves out a books' payroll row the match covers on its month, and keeps one it doesn't (owner's decision, 2026-10-20)", async () => {
-    // The month's payments are the participants' pay on the line that holds it: the books' row is kept for the
+    // The month's payments are the participants' pay, whichever line holds it (#146): the books' row is kept for the
     // reconciliation alone, not an item to prove.
-    const covered = await workspaceItems(
-      setup(['participant-pay']) as never,
-      null,
-      'w-1',
-      '2026-09'
-    )
+    const covered = await workspaceItems(setup() as never, null, 'w-1', '2026-09')
     expect(covered.items.map((i) => i.id)).toEqual(['w-1'])
-    // No line holds participant pay: the payments count nowhere, so the books' row still counts and still needs proof.
-    const open = await workspaceItems(setup([]) as never, null, 'w-1', '2026-09')
-    expect(open.items.map((i) => i.id)).toEqual(['x-books', 'w-1'])
+    // No payments on the month: the books' row still counts and still needs proof.
+    const open = await workspaceItems(setup(false) as never, null, 'w-1', '2026-09')
+    expect(open.items.map((i) => i.id)).toEqual(['x-books'])
   })
 })

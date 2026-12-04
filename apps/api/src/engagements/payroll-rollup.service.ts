@@ -24,25 +24,19 @@ import {
 import { AccessLogService } from '../core/access-log.service'
 import { allow, workspaceRole, type Caller } from '../core/caller'
 import { PrismaService } from '../prisma/prisma.service'
-import { BudgetService } from './budget.service'
+import { lockPayrollMapping } from './payroll-mapping-lock'
+import { BudgetService, firstChangedMonth } from './budget.service'
 
 const NOWHERE = 'Not linked to a Budget Line Item'
 
-/**
- * The months a move of this kind puts back to draft (owner's decision, 2026-11-27): only those whose numbers change.
- * Participant pay counts on its line as each month is read, in that month and in every later month's spending to date,
- * so the locked months from the first with participant payments; staff pay and taxes, none (a locked month's rows and
- * the match's lines stay where they are). As `BudgetService.applyRollup` does it.
- */
+/** The locked months from `from` on: those a move puts back to draft, as `BudgetService.applyRollup` does it. */
 function reopens(
-  kind: PayrollBudgetKind,
-  months: { period: string; status: string; _count: { wexPayments: number } }[]
+  from: string | null,
+  months: { period: string; status: string }[]
 ): PayrollRollupPreviewDto['changes'][number]['backToDraft'] {
-  if (kind !== 'participant-pay') return []
-  const first = months.find((m) => m._count.wexPayments > 0)?.period
-  return first
+  return from
     ? months
-        .filter((m) => m.period >= first && (m.status === 'closed' || m.status === 'submitted'))
+        .filter((m) => m.period >= from && (m.status === 'closed' || m.status === 'submitted'))
         .map((m) => ({ period: m.period, was: m.status as 'closed' | 'submitted' }))
     : []
 }
@@ -92,7 +86,7 @@ export class PayrollRollupService {
           },
           monthlyReports: {
             orderBy: { period: 'asc' },
-            select: { period: true, status: true, _count: { select: { wexPayments: true } } },
+            select: { period: true, status: true },
           },
         },
       }),
@@ -205,27 +199,31 @@ export class PayrollRollupService {
     ]
   }
 
-  /** Each engagement whose line for the kind would change, and its months that would go back to draft. */
-  private changes(
+  /**
+   * Each engagement whose line for the kind would change, and its months that would go back to draft: the locked months
+   * from the first whose numbers change (`firstChangedMonth`, #147), as Save works them out.
+   */
+  private async changes(
     read: Awaited<ReturnType<PayrollRollupService['read']>>,
     kind: PayrollBudgetKind,
     input: PayrollRollupInput
-  ): PayrollRollupPreviewDto['changes'] {
+  ): Promise<PayrollRollupPreviewDto['changes']> {
     const next = this.proposed(read.entries, kind, input)
-    return read.engagements.flatMap((e) => {
+    const out: PayrollRollupPreviewDto['changes'] = []
+    for (const e of read.engagements) {
       const from = e.budgetLines.find((b) => b.payroll.includes(kind))?.name ?? null
-      const to = payrollHolder(kind, e.id, next, e.budgetLines)?.name ?? null
-      if ((from && lineKey(from)) === (to && lineKey(to))) return []
-      return [
-        {
-          engagementId: e.id,
-          name: e.name,
-          from,
-          to,
-          backToDraft: reopens(kind, e.monthlyReports),
-        },
-      ]
-    })
+      const to = payrollHolder(kind, e.id, next, e.budgetLines)
+      if ((from && lineKey(from)) === (to && lineKey(to.name))) continue
+      const first = await firstChangedMonth(this.prisma, e.id, kind, to?.id ?? null)
+      out.push({
+        engagementId: e.id,
+        name: e.name,
+        from,
+        to: to?.name ?? null,
+        backToDraft: reopens(first, e.monthlyReports),
+      })
+    }
+    return out
   }
 
   /**
@@ -266,7 +264,7 @@ export class PayrollRollupService {
     const read = await this.read(workspaceId)
     const c = this.clean(kind, given, read.engagements, read.entries)
     return {
-      changes: this.changes(read, c.kind, c.input),
+      changes: await this.changes(read, c.kind, c.input),
       unclear: this.unclear(read, c.kind, c.input),
     }
   }
@@ -295,7 +293,7 @@ export class PayrollRollupService {
           )
           .join('. ')
       )
-    const changed = this.changes(read, k, input)
+    const changed = await this.changes(read, k, input)
     const label = PAYROLL_BUDGET_KIND_LABELS[k]
     const names = new Map(read.engagements.map((e) => [e.id, e.name]))
     const backToDraft: PayrollRollupSaved['backToDraft'] = []
@@ -307,6 +305,7 @@ export class PayrollRollupService {
           // One save of a category at a time per workspace: two at once would each delete nothing and insert their own
           // names, keeping both (review, 2026-11-28).
           await tx.$queryRaw`SELECT 1 AS "locked" FROM pg_advisory_xact_lock(hashtext(${`payroll-rollup:${workspaceId}:${k}`}))`
+          await lockPayrollMapping(tx, workspaceId)
           await tx.lineAlias.deleteMany({ where: { workspaceId, list: 'payroll', name: k } })
           const row = (engagementId: string | null, budgetLineName: string | null) => ({
             workspaceId,

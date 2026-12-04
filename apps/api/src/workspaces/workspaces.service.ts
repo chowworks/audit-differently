@@ -9,6 +9,9 @@ import { Prisma } from '@prisma/client'
 import {
   WRITE_ROLES,
   DEFAULT_TAG_TYPES,
+  PAYROLL_BUDGET_KINDS,
+  WORKSPACE_SETUP_ITEMS,
+  type WorkspaceSetupItem,
   ROLES,
   ROLE_LABELS,
   RECEIPTS_ADDRESS_PATTERN,
@@ -16,6 +19,8 @@ import {
   type AdminWorkspaceDetail,
   type AdminWorkspaceDto,
   type CreateWorkspaceRequest,
+  type CustomField,
+  type TagValue,
   type LoggedChange,
   type Role,
   type SuggestionDto,
@@ -34,9 +39,21 @@ import { aiConfigured } from '../imports/ai-guess'
 import { receiptsEmail } from '../inbound/config'
 import { PrismaService } from '../prisma/prisma.service'
 import { cleanTagTypes, removedTags, tagTypesOf, tagTypeWords, type RemovedTag } from './tags'
+import {
+  cleanCustomFields,
+  customFieldsOf,
+  customFieldWords,
+  lockedCustomFields,
+  removedCustomValues,
+  sameFields,
+  staleFields,
+  staleValues,
+} from './custom-fields'
 
 /** The tag types by their words, "Age group (Participants): Under 18, 18 to 24": owners' labels, never personal. */
 const TAG_TYPE_FIELDS: Fields = { tagTypes: { label: 'Tag types', show: 'list' } }
+/** The custom fields by their words, "Program officer (Text, required; Grant)": owners' labels, never a value. */
+const CUSTOM_FIELD_FIELDS: Fields = { customFields: { label: 'Custom fields', show: 'list' } }
 const NAME_FIELDS: Fields = { name: { label: 'Workspace name', show: 'text' } }
 /** The local part of the receipts address: the owners' own words for the team, never personal. */
 const RECEIPTS_ADDRESS_FIELDS: Fields = {
@@ -94,6 +111,14 @@ type MemberRow = {
   user: { displayName: string | null; email: string | null }
 }
 
+/** A value as JSON with every object's keys sorted, so two lists compare by value whatever order their keys are in. */
+const sameShape = (v: unknown): string =>
+  JSON.stringify(v, (_k, x: unknown) =>
+    x && typeof x === 'object' && !Array.isArray(x)
+      ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => a.localeCompare(b)))
+      : x
+  )
+
 const memberDto = (m: MemberRow): WorkspaceMemberDto => ({
   userId: m.userId,
   displayName: m.user.displayName ?? m.user.email ?? m.userId,
@@ -126,6 +151,7 @@ export class WorkspacesService {
       name: string
       featuredDemo: boolean
       tagTypes: unknown
+      customFields?: unknown
       receiptsAddress: string | null
       readEmailedReceiptsWithAi: boolean
       termsAcceptedAt?: Date | null
@@ -141,6 +167,7 @@ export class WorkspacesService {
       memberCount: w._count.memberships,
       engagementCount: w._count.engagements,
       tagTypes: tagTypesOf(w),
+      customFields: customFieldsOf(w),
       canManage: workspaceRole(caller, w.id, ['owner']),
       receiptsAddress: w.receiptsAddress,
       receiptsEmail: receiptsEmail(w.receiptsAddress),
@@ -176,7 +203,45 @@ export class WorkspacesService {
       members,
       suggestions: suggestionDtos(members, w.suggestions),
       tagUses: workspaceRole(caller, id, ['owner']) ? await this.tagUses(id) : {},
+      setup: workspaceRole(caller, id, ['owner']) ? await this.setup(w) : [],
     }
+  }
+
+  /**
+   * The setup list (#143): each item a first month-end needs, and whether it is set. Counts only, nothing read back.
+   * The tags are set once they differ from the fictional list a workspace starts with.
+   */
+  private async setup(w: {
+    id: string
+    tagTypes: unknown
+    receiptsAddress: string | null
+    programNames: unknown
+  }): Promise<WorkspaceDetail['setup']> {
+    const [rollup, quickbooks, staff, untagged, engagements] = await Promise.all([
+      this.prisma.lineAlias.findMany({
+        where: { workspaceId: w.id, list: 'payroll' },
+        select: { name: true, engagementId: true },
+      }),
+      this.prisma.lineAlias.count({ where: { workspaceId: w.id, list: 'quickbooks' } }),
+      this.prisma.staffMember.count({ where: { workspaceId: w.id } }),
+      this.prisma.staffMember.count({ where: { workspaceId: w.id, assignments: { none: {} } } }),
+      this.prisma.engagement.findMany({ where: { workspaceId: w.id }, select: { id: true } }),
+    ])
+    // A category is set by a row for every engagement, or by a row of its own on each engagement.
+    const mapped = (k: string) =>
+      rollup.some((r) => r.name === k && r.engagementId === null) ||
+      (engagements.length > 0 &&
+        engagements.every((e) => rollup.some((r) => r.name === k && r.engagementId === e.id)))
+    const done: Record<WorkspaceSetupItem, boolean> = {
+      'payroll-rollup': PAYROLL_BUDGET_KINDS.every(mapped),
+      'financial-categories': quickbooks > 0,
+      'program-names': Array.isArray(w.programNames) && w.programNames.length > 0,
+      'receipts-address': !!w.receiptsAddress,
+      // Compared by value: the database keeps a list's keys in its own order.
+      tags: sameShape(tagTypesOf(w)) !== sameShape(DEFAULT_TAG_TYPES),
+      staff: staff > 0 && untagged === 0,
+    }
+    return WORKSPACE_SETUP_ITEMS.map((key) => ({ key, done: done[key] }))
   }
 
   /**
@@ -492,6 +557,74 @@ export class WorkspacesService {
   }
 
   /**
+   * The workspace's custom fields for engagements (GitHub issue #95). Its owners keep them, never the platform admin
+   * (trigger Workspace_4_admin_lists). A rename keeps the key, so every engagement keeps its value; a field or a list
+   * value removed is cleared from every engagement that has it, in the same transaction, and the line says how many.
+   */
+  async setCustomFields(
+    caller: Caller,
+    id: string,
+    given: unknown,
+    /** The list as the owner's page read it: a save made from an older page is refused, not applied over newer. */
+    base?: unknown,
+    /** How many values the owner was told this clears: more, counted under the lock, is refused. */
+    clears?: unknown
+  ): Promise<void> {
+    if (clears !== undefined && !(Number.isInteger(clears) && (clears as number) >= 0))
+      throw new BadRequestException('customFieldsClears must be a whole number')
+    const w = await this.load(caller, id)
+    allow(
+      !caller.admin && workspaceRole(caller, id, ['owner']),
+      'Only an owner edits the custom fields'
+    )
+    const before = customFieldsOf(w)
+    const clean = cleanCustomFields(given, before)
+    const changes = changesOf(
+      { customFields: before.map(customFieldWords) },
+      { customFields: clean.map(customFieldWords) },
+      CUSTOM_FIELD_FIELDS
+    )
+    // Compared whole: two lists can read the same in the log ("North, South" as one value or two) and still differ.
+    if (sameFields(before, clean)) return
+    const removed = removedCustomValues(before, clean)
+    await this.log.change(
+      caller,
+      async (tx) => {
+        // Another owner's save in between would make this list stale: it could bring back a field just removed.
+        const now = await lockedCustomFields(tx, id)
+        if (!sameFields(now, before)) throw staleFields()
+        if (base !== undefined && !sameFields(now, customFieldsOf({ customFields: base })))
+          throw staleFields()
+        const cleared: string[] = []
+        let total = 0
+        for (const r of removed) {
+          const n = await clearCustomValue(tx, id, r.field, r.option)
+          total += n
+          if (n > 0)
+            cleared.push(
+              `${r.option ? `the value ${r.option.label} of ${r.field.label}` : `the field ${r.field.label}`} from ${n} engagement${n === 1 ? '' : 's'}`
+            )
+        }
+        // Someone chose a value being removed after the owner's warning counted: nothing is cleared unwarned.
+        if (typeof clears === 'number' && total > clears) throw staleValues()
+        await tx.workspace.update({
+          where: { id },
+          data: { customFields: clean as unknown as Prisma.InputJsonValue },
+        })
+        return { workspaceId: id, cleared }
+      },
+      ({ cleared }) => ({
+        workspaceId: id,
+        resource: 'workspace',
+        subjectId: id,
+        action: 'update',
+        description: cleared.length ? `Removed ${cleared.join('; ')}` : 'Changed the custom fields',
+        changes,
+      })
+    )
+  }
+
+  /**
    * Invite by email. A person not yet signed in gets a placeholder User row that sign-in claims. The platform admin may
    * name one of their own addresses: they are then seated as themself, and the line says so.
    */
@@ -706,4 +839,23 @@ export function usesWords(uses: Partial<Record<TagTarget, number>>): string {
     .map((k) => `${uses[k]} ${USE_WORDS[k][uses[k] === 1 ? 0 : 1]}`)
   if (!parts.length) return 'no records'
   return parts.length === 1 ? parts[0]! : `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}`
+}
+
+/**
+ * Clears a removed custom field (`option` null), or one removed value of a list, from every engagement of the workspace
+ * that has it, and says how many changed. A pick-several field keeps its other values, and has none once the last goes.
+ * Parameterized: the key and the value are the workspace's own, never built into the SQL.
+ */
+export async function clearCustomValue(
+  tx: Pick<Prisma.TransactionClient, '$executeRaw'>,
+  workspaceId: string,
+  field: CustomField,
+  option: TagValue | null
+): Promise<number> {
+  const k = field.key
+  if (!option)
+    return tx.$executeRaw`UPDATE "Engagement" SET "customValues" = "customValues" - ${k}::text, "updatedAt" = now() WHERE "workspaceId" = ${workspaceId} AND "customValues" ? ${k}::text`
+  if (field.type === 'multi')
+    return tx.$executeRaw`UPDATE "Engagement" SET "customValues" = CASE WHEN jsonb_array_length(("customValues" -> ${k}::text) - ${option.key}::text) = 0 THEN "customValues" - ${k}::text ELSE jsonb_set("customValues", ARRAY[${k}::text], ("customValues" -> ${k}::text) - ${option.key}::text) END, "updatedAt" = now() WHERE "workspaceId" = ${workspaceId} AND ("customValues" -> ${k}::text) ? ${option.key}::text`
+  return tx.$executeRaw`UPDATE "Engagement" SET "customValues" = "customValues" - ${k}::text, "updatedAt" = now() WHERE "workspaceId" = ${workspaceId} AND "customValues" ->> ${k}::text = ${option.key}::text`
 }

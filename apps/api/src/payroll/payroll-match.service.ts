@@ -42,7 +42,7 @@ import { overPayLineCap } from './pay-lines'
 import { workspaceItems } from './workspace-items'
 import { monthSlots, type MonthFile } from './month-plan'
 import { isCardStatement } from './card-statement'
-import { countsOnBudget, holdsPayroll, payrollCovers } from '../reports/report-lines'
+import { countsOnBudget, payrollCovers } from '../reports/report-lines'
 
 /**
  * A file of the run as the matcher reads it: its lines and its text runs. A card's statement in the bank statements
@@ -722,21 +722,13 @@ export class PayrollMatchService {
       // The month: a pay belongs to the month its work was done (`payMonthOf`, owner's decision, 2026-11-01).
       this.prisma.monthlyReport.findFirst({
         where: { id: reportId },
-        select: { period: true, engagementId: true },
+        select: { period: true },
       }),
     ])
     const month = report?.period ?? undefined
     // A books' payroll transaction the match covers on the month is the same pay, kept for the reconciliation alone: not
     // an item to prove (owner's decision, 2026-10-20), as on the workspace match and the month page.
-    const lines = report
-      ? await this.prisma.budgetLine.findMany({
-          where: { engagementId: report.engagementId },
-          select: { payroll: true },
-        })
-      : []
-    const cover = payrollCovers(expenses, new Map([[reportId, wex.length]]), () =>
-      holdsPayroll(lines, 'participant-pay')
-    ).get(reportId)
+    const cover = payrollCovers(expenses, new Map([[reportId, wex.length]])).get(reportId)
     return [
       ...expenses
         // A line from the books' expenses is a bill on whatever line it is: never a payroll item.

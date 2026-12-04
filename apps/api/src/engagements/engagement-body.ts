@@ -42,6 +42,8 @@ export function parseEngagementBody(body: unknown, partial: boolean): Partial<En
   // cleanTags checks that each tag is one of the workspace's; here only that it is a list of text (null clears).
   if (r.has('tags')) out.tags = r.strings('tags', optional)
   if (r.has('eligibilityItems')) out.eligibilityItems = checklist(r)
+  // Checked against the workspace's fields (cleanCustomValues); left out, a change keeps the values it has.
+  if (r.has('customValues')) out.customValues = r.any('customValues')
   r.done()
   return out as Partial<EngagementInput>
 }

@@ -583,6 +583,114 @@
 
       <article
         class="entry"
+        id="payroll-after-match"
+        data-status="review"
+        data-short="Payroll stays right when its budget line changes"
+        data-summary="A change to Map Payroll Budget Line Items that moves pay the payroll match already handled puts that month back to not matched until it is matched again, and pay set to Not linked stays off the budget."
+      >
+        <div class="meta">
+          <span class="chip review">IN REVIEW</span><time datetime="2026-11-29">Nov 29, 2026</time>
+        </div>
+        <h2>Payroll stays right when its budget line changes</h2>
+        <p>
+          When you change which budget line item holds a kind of pay, any month whose payroll match
+          already handled that pay now goes back to not matched on Month End Close. That covers pay
+          the match wrote onto the old line, and pay it left off because no line held it. The month
+          can't be closed or submitted until it is matched again.
+        </p>
+        <div class="know">
+          <strong>Good to know</strong>
+          <ul>
+            <li>
+              Match the month again on Month End Close with Re-match with same files. A closed or
+              submitted month goes back to draft first, listed before you save.
+            </li>
+            <li>
+              Setting participant pay to Not linked keeps it off the budget. The participant pay
+              rows imported from the books no longer come back onto the line they were imported to.
+            </li>
+            <li>
+              When an engagement's own row says Not linked but the engagement now has the line the
+              every-engagement row uses, Map Payroll Budget Line Items says so, with a button to use
+              that line.
+            </li>
+            <li>
+              Pay a match left off is recorded from now on: months matched earlier are caught only
+              for the lines their match wrote.
+            </li>
+          </ul>
+        </div>
+      </article>
+
+      <article
+        class="entry"
+        id="custom-fields"
+        data-status="shipped"
+        data-short="Custom workspace fields on engagements"
+        data-summary="Owners add their own fields to engagements, such as a program officer or a grant ID: text, number, date, checkbox or a list to pick one or several from, required or optional, applied to the award types they choose."
+      >
+        <div class="meta">
+          <span class="chip shipped">SHIPPED</span><time datetime="2026-11-28">Nov 28, 2026</time>
+        </div>
+        <h2>Custom workspace fields on engagements</h2>
+        <p>
+          Owners can now add their own fields to engagements, for the facts your organization or a
+          funder asks for that the app doesn't already keep, such as a program officer or a grant
+          ID. Add them under Configuration Data on the workspace page, in Define Custom Workspace
+          Fields.
+        </p>
+        <div class="know">
+          <strong>How it works</strong>
+          <ul>
+            <li>
+              Each field has a name and a type: text, number, date, checkbox, a list to pick one
+              value from, or a list to pick several from, such as the counties a program serves.
+            </li>
+            <li>
+              You choose which award types it applies to: grants, contracts, other, or any mix.
+            </li>
+            <li>
+              A field is required or optional. A required field is asked for when an engagement is
+              set up, and an engagement can't be saved until it is filled in. A checkbox is always
+              optional.
+            </li>
+            <li>
+              The values filled in show at the top of the engagement page, one pill each, under the
+              funder line. Change them in Edit details.
+            </li>
+            <li>
+              The engagements list on the workspace page shows each field as a column, and Columns
+              (the gear) hides the ones you don't need. The search finds any field's value, and
+              typing award type: or a list or checkbox field's name filters by it.
+            </li>
+          </ul>
+        </div>
+        <div class="know">
+          <strong>Good to know</strong>
+          <ul>
+            <li>Owners add and change the fields. Owners and bookkeepers fill in the values.</li>
+            <li>
+              Renaming a field keeps every engagement's value. A field keeps its type once it is
+              saved: add a new field for another type.
+            </li>
+            <li>
+              Removing a field, or a value from a list, clears it from every engagement that has it.
+              The screen says how many first.
+            </li>
+            <li>
+              A field made required later is asked for the next time someone saves that engagement's
+              details.
+            </li>
+            <li>
+              Every change is in the workspace history, by the field's name. The values themselves
+              are not written there.
+            </li>
+          </ul>
+        </div>
+      </article>
+
+      <article
+        class="entry"
         id="budget-upload"
         data-status="review"
         data-short="Budget from an Excel file"

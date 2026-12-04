@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import {
+  customFieldsFor,
   DEFAULT_ELIGIBILITY_ITEMS,
   ENGAGEMENT_KINDS,
   ENGAGEMENT_KIND_LABELS,
@@ -11,6 +12,7 @@ import {
 import { useApi } from '@/hooks/useApi'
 import { Button, ErrorNote, Field, Modal, MoneyInput, inputClass } from '@/components/ui'
 import { TagPicker } from '@/components/Tags'
+import { CustomFieldInputs, missingFieldNames, sendableValues } from '@/components/CustomFields'
 
 const day = (iso: string | null) => (iso ? iso.slice(0, 10) : '')
 
@@ -39,7 +41,8 @@ export function EditEngagementModal({
 }: {
   engagement: EngagementDetail
   /** Which group to open on, e.g. 'award-letter' when the missing record was the award amount. */
-  focus?: 'proposal' | 'award-letter' | 'contract' | 'reporting' | 'participants' | 'waivers'
+  focus?:
+    'proposal' | 'award-letter' | 'contract' | 'reporting' | 'participants' | 'waivers' | 'custom'
   onClose: () => void
   /** Gets the engagement as saved, so the page shows it without fetching it again. */
   onSaved: (saved: EngagementDetail) => void
@@ -69,7 +72,10 @@ export function EditEngagementModal({
     authorizerOrganization: c.authorizerOrganization ?? '',
     eligibilityItems: c.eligibilityItems.map((i) => ({ ...i })),
     waivers: { ...c.waivers },
+    customValues: { ...c.customValues },
   })
+  // Set once Save found a required custom field empty: each one is then marked beside it.
+  const [showMissing, setShowMissing] = useState(false)
   const [newItem, setNewItem] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -84,11 +90,18 @@ export function EditEngagementModal({
   }
   const save = async (ev: React.FormEvent) => {
     ev.preventDefault()
+    const missing = missingFieldNames(c.customFields, form.kind!, form.customValues ?? {})
+    if (missing.length) {
+      setShowMissing(true)
+      setError(`Fill in or fix ${missing.join(', ')} before saving`)
+      return
+    }
     setBusy(true)
     setError(null)
     try {
       const saved = await api.patch<EngagementDetail>(`/engagements/${c.id}`, {
         ...form,
+        customValues: sendableValues(c.customFields, form.kind!, form.customValues ?? {}),
         requestedAmount: form.requestedAmount || null,
         awardAmount: form.awardAmount || null,
         reportDueDay: Number(form.reportDueDay),
@@ -152,6 +165,18 @@ export function EditEngagementModal({
             />
           </Field>
         </div>
+        {customFieldsFor(c.customFields, form.kind!).length > 0 &&
+          group(
+            'custom',
+            'Custom Workspace Fields',
+            <CustomFieldInputs
+              fields={c.customFields}
+              kind={form.kind!}
+              values={form.customValues ?? {}}
+              onChange={(v) => set('customValues', v)}
+              showMissing={showMissing}
+            />
+          )}
         {group(
           'proposal',
           'Step 1 · Proposal',

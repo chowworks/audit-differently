@@ -34,6 +34,16 @@ const engagements = () => [
   },
 ]
 
+/** A books' payroll row on a draft month, as `firstChangedMonth` reads it. */
+type BooksRow = {
+  engagementId: string
+  payrollKind: string
+  budgetLineId: string | null
+  monthlyReportId: string
+  monthlyReport: { period: string; status: string }
+  payrollKey?: string
+}
+
 function service(
   rows = [
     { name: 'staff-pay', engagementId: null, budgetLineName: 'Staff Salaries', unallowable: false },
@@ -43,7 +53,9 @@ function service(
       budgetLineName: 'Personnel',
       unallowable: false,
     },
-  ]
+  ],
+  books: BooksRow[] = [],
+  months = engagements()
 ) {
   const prisma = {
     lineAlias: {
@@ -51,7 +63,49 @@ function service(
       deleteMany: jest.fn(async () => ({ count: 2 })),
       createMany: jest.fn(async () => ({ count: 1 })),
     },
-    engagement: { findMany: jest.fn(async () => engagements()) },
+    engagement: { findMany: jest.fn(async () => months) },
+    monthlyReport: {
+      // The first month with participant payments.
+      findFirst: jest.fn(async ({ where }: { where: { engagementId: string; OR?: unknown } }) => {
+        // No month here had payroll the match left off (#146).
+        if (where.OR) return null
+        const m = months
+          .find((e) => e.id === where.engagementId)
+          ?.monthlyReports.find((r) => r._count.wexPayments > 0)
+        return m ? { period: m.period } : null
+      }),
+    },
+    expense: {
+      // The moved draft rows (`payrollKind`), or the match's own lines on those months (`payrollKey`).
+      findMany: jest.fn(
+        async ({
+          where,
+        }: {
+          where: {
+            engagementId?: string
+            payrollKind?: string
+            budgetLineId?: unknown
+            OR?: unknown
+            monthlyReportId?: { in: string[] }
+          }
+        }) =>
+          where.monthlyReportId
+            ? books.filter(
+                (b) => b.payrollKey && where.monthlyReportId!.in.includes(b.monthlyReportId)
+              )
+            : books.filter((b) => {
+                const lineId = (where.OR as { budgetLineId: { not: string } }[])[1]!.budgetLineId
+                  .not
+                return (
+                  !b.payrollKey &&
+                  b.engagementId === where.engagementId &&
+                  b.payrollKind === where.payrollKind &&
+                  b.monthlyReport.status === 'draft' &&
+                  b.budgetLineId !== lineId
+                )
+              })
+      ),
+    },
     $queryRaw: jest.fn(async () => [{ locked: 1 }]),
   }
   const budget = {
@@ -268,5 +322,85 @@ describe('PayrollRollupService', () => {
         { field: 'Imported payroll rows moved', after: '2' },
       ]),
     })
+  })
+
+  /** Youth Jobs with September a draft: October and later are locked, so a moved September row changes them. */
+  const septemberDraft = () =>
+    engagements().map((e) =>
+      e.id === 'e-2'
+        ? {
+            ...e,
+            monthlyReports: [
+              { period: '2026-08', status: 'closed', _count: { wexPayments: 0 } },
+              { period: '2026-09', status: 'draft', _count: { wexPayments: 0 } },
+              { period: '2026-10', status: 'submitted', _count: { wexPayments: 0 } },
+              { period: '2026-11', status: 'closed', _count: { wexPayments: 0 } },
+            ],
+          }
+        : e
+    )
+  const septemberRow = (over: Partial<BooksRow> = {}): BooksRow => ({
+    engagementId: 'e-2',
+    payrollKind: 'staff-pay',
+    budgetLineId: 'b-3',
+    monthlyReportId: 'r-09',
+    monthlyReport: { period: '2026-09', status: 'draft' },
+    ...over,
+  })
+
+  it('a staff pay move lists the locked months after a draft row it moves, as their totals change (#147)', async () => {
+    const { s } = service(undefined, [septemberRow()], septemberDraft())
+    // Personnel to Staff Salaries on Youth Jobs: September's imported staff pay moves line, so October's and November's
+    // spending to date change; August, before it, does not.
+    const p = await s.preview(member('owner'), W, 'staff-pay', {
+      every: ['staff salaries'],
+      own: [],
+    })
+    expect(p.changes).toEqual([
+      {
+        engagementId: 'e-2',
+        name: 'Youth Jobs',
+        from: 'Personnel',
+        to: 'Staff Salaries',
+        backToDraft: [
+          { period: '2026-10', was: 'submitted' },
+          { period: '2026-11', was: 'closed' },
+        ],
+      },
+    ])
+  })
+
+  it('a staff pay move that changes no locked month reopens nothing (#147)', async () => {
+    const move = { every: ['staff salaries'], own: [] }
+    // No draft row of the kind to move.
+    const none = service(undefined, [], septemberDraft())
+    expect(
+      (await none.s.preview(member('owner'), W, 'staff-pay', move)).changes[0]!.backToDraft
+    ).toEqual([])
+    // Only staff taxes rows: staff pay's move does not touch them.
+    const taxes = service(
+      undefined,
+      [septemberRow({ payrollKind: 'staff-taxes' })],
+      septemberDraft()
+    )
+    expect(
+      (await taxes.s.preview(member('owner'), W, 'staff-pay', move)).changes[0]!.backToDraft
+    ).toEqual([])
+    // September's row is hidden from the budget because the match covered staff pay that month: moving it changes nothing.
+    const covered = service(
+      undefined,
+      [
+        septemberRow(),
+        septemberRow({
+          payrollKind: 'staff-pay',
+          payrollKey: 'staff:s-1:2026-09-30:pay',
+          budgetLineId: 'b-3',
+        }),
+      ],
+      septemberDraft()
+    )
+    expect(
+      (await covered.s.preview(member('owner'), W, 'staff-pay', move)).changes[0]!.backToDraft
+    ).toEqual([])
   })
 })
