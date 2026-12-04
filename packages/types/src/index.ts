@@ -847,6 +847,8 @@ export interface CustomField {
   required: boolean
   /** A list's values (pick one or pick several); empty for the other types. */
   options: TagValue[]
+  /** Shown on the engagement cards of the overview and the workspace page (#112); off unless an owner ticks it. */
+  onOverview?: boolean
 }
 
 /**
@@ -1199,6 +1201,8 @@ export interface EngagementSummary {
   participantsComplete: number
   /** Its values of the workspace's custom fields, by field key. */
   customValues: CustomValues
+  /** The workspace's custom fields, every kind's: a page shows those of the engagement's kind. */
+  customFields: CustomField[]
 }
 
 export interface EngagementDetail extends EngagementSummary {
@@ -1242,8 +1246,6 @@ export interface EngagementDetail extends EngagementSummary {
   budgetNameSuggestions: string[]
   /** Every tag type of the workspace, for tagging the engagement and its participants. */
   tagTypes: TagType[]
-  /** The workspace's custom fields, every kind's: the page shows those of the engagement's kind. */
-  customFields: CustomField[]
   participants: ParticipantDto[]
   /** Owners and bookkeepers: may change the engagement, add months and participants. */
   canManage: boolean

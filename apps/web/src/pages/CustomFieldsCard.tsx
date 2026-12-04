@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import {
   CUSTOM_FIELD_TYPES,
   CUSTOM_FIELD_TYPE_LABELS,
@@ -14,6 +15,8 @@ import {
 import { useApi } from '@/hooks/useApi'
 import { Button, Card, ErrorNote, Field, Modal, inputClass } from '@/components/ui'
 import { MultiSelect } from '@/components/MultiSelect'
+import { ReviewSwitch } from '@/ReviewSwitch'
+import { ReadyMadeButton, ReadyMadeList, StartFrom, readyMadeDesign } from './ReadyMadeFields'
 
 /** A field being edited: a new one has no key yet, and neither do its new values. */
 type Draft = Omit<CustomField, 'key' | 'options'> & {
@@ -61,6 +64,15 @@ export function CustomFieldsCard({
   onChange: () => Promise<void>
 }) {
   const api = useApi()
+  // Design experiment (#112): where the ready-made fields are offered. Review only.
+  const [params] = useSearchParams()
+  const design = readyMadeDesign(params.get('design'))
+  const readyMade = canManage ? unusedSuggestions(fields) : []
+  const [picked, setPicked] = useState<string | null>(null)
+  const pick = (s: SuggestedCustomField | null) => {
+    setPicked(s?.label ?? null)
+    setEditing({ at: null, draft: s ? fromSuggestion(s) : blank() })
+  }
   // The field open in the dialog, and where it sits in the list (null for a new one).
   const [editing, setEditing] = useState<{ at: number | null; draft: Draft } | null>(null)
   const [value, setValue] = useState('')
@@ -212,9 +224,12 @@ export function CustomFieldsCard({
       title="Define Custom Workspace Fields"
       aside={
         canManage && (
-          <Button kind="primary" size="sm" onClick={() => setEditing({ at: null, draft: blank() })}>
-            + Add Custom Workspace Field
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            {design === 'c' && <ReadyMadeButton items={readyMade} onPick={pick} />}
+            <Button kind="primary" size="sm" onClick={() => pick(null)}>
+              + Add Custom Workspace Field
+            </Button>
+          </div>
         )
       }
     >
@@ -255,7 +270,10 @@ export function CustomFieldsCard({
                       ? 'Every award type'
                       : f.kinds.map((k) => ENGAGEMENT_KIND_LABELS[k]).join(', ')}
                   </td>
-                  <td className="text-sm">{f.required ? 'Required' : 'Optional'}</td>
+                  <td className="text-sm">
+                    {f.required ? 'Required' : 'Optional'}
+                    {f.onOverview && <span className="ad-table-sub">On overview cards</span>}
+                  </td>
                   {canManage && (
                     <td className="ad-num">
                       <Button
@@ -291,38 +309,7 @@ export function CustomFieldsCard({
           </table>
         </div>
       )}
-      {canManage && unusedSuggestions(fields).length > 0 && (
-        <div className="mt-4">
-          <h3 className="mb-2 text-sm font-bold">Suggested fields</h3>
-          <p className="mb-2 text-sm text-soft">
-            Fields other teams keep. Add one and change its name or values to suit your workspace.
-          </p>
-          <ul className="grid gap-2">
-            {unusedSuggestions(fields).map((s) => (
-              <li
-                key={s.label}
-                className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--line)] px-3 py-2"
-              >
-                <div className="min-w-0 text-sm">
-                  <span className="font-semibold">{s.label}</span>{' '}
-                  <span className="text-soft">
-                    ({CUSTOM_FIELD_TYPE_LABELS[s.type]}: {s.options.join(', ')})
-                  </span>
-                  <span className="ad-table-sub">{s.about}</span>
-                </div>
-                <Button
-                  size="sm"
-                  kind="navy"
-                  onClick={() => setEditing({ at: null, draft: fromSuggestion(s) })}
-                  aria-label={`Add ${s.label}`}
-                >
-                  Add
-                </Button>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
+      {design === 'a' && <ReadyMadeList items={readyMade} onPick={pick} />}
       {!canManage && (
         <p className="mt-3 text-xs text-soft">Owners add and change the custom workspace fields.</p>
       )}
@@ -342,6 +329,9 @@ export function CustomFieldsCard({
             }}
           >
             <ErrorNote message={error} />
+            {design === 'b' && editing.at === null && (
+              <StartFrom items={readyMade} picked={picked} onPick={pick} />
+            )}
             <Field
               label="Name"
               required
@@ -497,6 +487,14 @@ export function CustomFieldsCard({
                 </div>
               </div>
             )}
+            <label className="inline-flex items-center gap-2 text-sm">
+              <input
+                type="checkbox"
+                checked={d.onOverview === true}
+                onChange={(e) => change({ onOverview: e.target.checked })}
+              />
+              Show on the engagement cards of the overview and the workspace page
+            </label>
             <div className="mt-1 flex justify-end gap-2">
               <Button kind="ghost" onClick={close} disabled={busy}>
                 Cancel
@@ -548,6 +546,16 @@ export function CustomFieldsCard({
             </div>
           </div>
         </Modal>
+      )}
+      {canManage && (
+        <ReviewSwitch
+          param="design"
+          options={[
+            { value: 'a', label: 'A: list under the table' },
+            { value: 'b', label: 'B: in the Add dialog' },
+            { value: 'c', label: 'C: its own button' },
+          ]}
+        />
       )}
     </Card>
   )

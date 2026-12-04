@@ -198,3 +198,25 @@ describe('suggested fields (#112)', () => {
     )
   })
 })
+
+describe('shown on the overview cards (#112)', () => {
+  it('is kept when ticked, off when left out, and refused when not true or false', () => {
+    const [ticked, plain] = cleanCustomFields(
+      [
+        { ...officer, onOverview: true },
+        { ...region, onOverview: undefined },
+      ],
+      fields
+    )
+    expect(ticked!.onOverview).toBe(true)
+    expect(plain!.onOverview).toBe(false)
+    expect(() => cleanCustomFields([{ ...officer, onOverview: 'yes' }], fields)).toThrow(
+      /overview cards/
+    )
+  })
+
+  it('counts as a change, and a field saved before it existed reads as off', () => {
+    expect(sameFields([officer], [{ ...officer, onOverview: false }])).toBe(true)
+    expect(sameFields([officer], [{ ...officer, onOverview: true }])).toBe(false)
+  })
+})
