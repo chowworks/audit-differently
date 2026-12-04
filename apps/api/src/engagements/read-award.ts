@@ -54,7 +54,6 @@ const FIELDS: AwardField[] = [
   'periodEnd',
   'reportDueDay',
   'indirectTerms',
-  'paymentMethod',
   'reportTo',
   'preparerName',
   'authorizerName',
@@ -241,7 +240,7 @@ const EXTRACT_PROMPT =
   'award, total contract value, not-to-exceed amount or contract ceiling; the award or contract number may be ' +
   'the agreement, grant, contract or PO number; the period may be the term, contract period or period of ' +
   'performance ("from ... through ..."); the indirect terms may be the indirect cost rate, F&A rate or an ' +
-  'administrative cost cap; the payment method may be reimbursement, invoicing, drawdown or advance terms. ' +
+  'administrative cost cap. ' +
   'Answer with ONE JSON object only: ' +
   '{"name": the program or project name, "funder": the organization that awards and audits it, ' +
   '"funderContact": a contact name or email at the funder (the program or contract officer), ' +
@@ -259,7 +258,6 @@ const EXTRACT_PROMPT =
   // award (2 CFR 200.414(f)). No rate is given here: the reader writes the terms as the document states them.
   '"indirectTerms": the indirect-cost rate or terms as the document states them (e.g. "de minimis rate", ' +
   '"negotiated indirect cost rate" or "none"), ' +
-  '"paymentMethod": how the grantee is paid (e.g. "cost reimbursement, monthly" or "advance"), ' +
   '"reportTo": who monthly reports are submitted to (the contract specialist, name and email), ' +
   '"preparerName": the person who prepares and signs the report for the grantee organization, ' +
   '"authorizerName": the person authorized to sign for the grantee organization, ' +
@@ -309,7 +307,6 @@ export async function aiReadAward(
     reportDueDay:
       raw.reportDueDay != null && Number.isInteger(day) && day >= 1 && day <= 28 ? day : null,
     indirectTerms: validStr(raw.indirectTerms),
-    paymentMethod: validStr(raw.paymentMethod),
     reportTo: validStr(raw.reportTo),
     preparerName: validStr(raw.preparerName),
     authorizerName: validStr(raw.authorizerName),
@@ -368,7 +365,6 @@ export function mergeAwardReads(results: (AwardReadResult | null)[]): {
     periodEnd: put('periodEnd', (r) => r.periodEnd),
     reportDueDay: put('reportDueDay', (r) => r.reportDueDay),
     indirectTerms: put('indirectTerms', (r) => r.indirectTerms),
-    paymentMethod: put('paymentMethod', (r) => r.paymentMethod),
     reportTo: put('reportTo', (r) => r.reportTo),
     preparerName: put('preparerName', (r) => r.preparerName),
     authorizerName: put('authorizerName', (r) => r.authorizerName),

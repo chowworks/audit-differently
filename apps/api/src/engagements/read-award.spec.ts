@@ -42,7 +42,6 @@ const EMPTY: AwardPrefillRead = {
   periodEnd: null,
   reportDueDay: null,
   indirectTerms: null,
-  paymentMethod: null,
   reportTo: null,
   preparerName: null,
   authorizerName: null,

@@ -378,7 +378,6 @@ export function NewEngagementPage() {
     if (f.periodEnd) set('periodEnd', f.periodEnd)
     if (f.reportDueDay != null) set('reportDueDay', f.reportDueDay)
     if (f.indirectTerms) set('indirectTerms', f.indirectTerms)
-    if (f.paymentMethod) set('paymentMethod', f.paymentMethod)
     if (f.reportTo) set('reportTo', f.reportTo)
     if (f.preparerName) set('preparerName', f.preparerName)
     if (f.authorizerName) set('authorizerName', f.authorizerName)

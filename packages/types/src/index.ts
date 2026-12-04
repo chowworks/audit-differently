@@ -778,8 +778,6 @@ export interface AwardPrefillRead {
   reportDueDay: number | null
   /** The indirect-cost rate or terms in words (e.g. "10% de minimis", or "none"). */
   indirectTerms: string | null
-  /** How the grantee is paid (e.g. "Cost reimbursement, monthly"). */
-  paymentMethod: string | null
   /** Who monthly reports are submitted to — the funder's contract specialist, name and email. */
   reportTo: string | null
   /** The person who prepares and signs the report for the grantee organization. */
@@ -1282,8 +1280,6 @@ export interface EngagementDetail extends EngagementSummary {
   tags: string[]
   reportDueDay: number
   indirectTerms: string | null
-  /** How the grantee is paid (e.g. "Cost reimbursement, monthly"); distinct from submissionMethod (#113). */
-  paymentMethod: string | null
   /** Reporting, as the funder's form names it. */
   reportTo: string | null
   submissionMethod: string | null
@@ -1347,7 +1343,6 @@ export interface EngagementInput {
   tags?: string[]
   reportDueDay?: number
   indirectTerms?: string | null
-  paymentMethod?: string | null
   waivers?: Partial<Record<DocumentKind, string>>
   reportTo?: string | null
   submissionMethod?: string | null

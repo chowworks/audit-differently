@@ -45,7 +45,6 @@ export const AWARD_FIELD_LABELS: Record<AwardField, string> = {
   periodEnd: 'End date',
   reportDueDay: 'Monthly report due day',
   indirectTerms: 'Indirect cost terms',
-  paymentMethod: 'How we’re paid',
   reportTo: 'Submitted to',
   preparerName: 'Prepared by',
   authorizerName: 'Authorized by',
@@ -560,18 +559,6 @@ export function ReviewDetails({
                 cite={sources.indirectTerms}
                 files={files}
                 unsure={unsure.includes('indirectTerms')}
-              />
-            </Field>
-            <Field label="How we’re paid" hint='e.g. "Cost reimbursement, monthly"'>
-              <input
-                className={inputClass}
-                value={form.paymentMethod ?? ''}
-                onChange={(e) => set('paymentMethod', e.target.value)}
-              />
-              <AwardSource
-                cite={sources.paymentMethod}
-                files={files}
-                unsure={unsure.includes('paymentMethod')}
               />
             </Field>
           </div>

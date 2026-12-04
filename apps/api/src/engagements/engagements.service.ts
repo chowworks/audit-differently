@@ -100,7 +100,6 @@ const ENGAGEMENT_FIELDS: Fields = {
   reportDueDay: { label: 'Monthly report due on day', show: 'text' },
   // On no screen today; kept for an API caller.
   indirectTerms: { label: 'Indirect terms' },
-  paymentMethod: { label: 'How we’re paid' },
   reportTo: { label: 'Submitted to' },
   submissionMethod: { label: 'How it is submitted' },
   preparerName: { label: 'Prepared by' },
@@ -419,7 +418,6 @@ export class EngagementsService {
       tags: c.tags,
       reportDueDay: c.reportDueDay,
       indirectTerms: c.indirectTerms,
-      paymentMethod: c.paymentMethod,
       reportTo: c.reportTo,
       submissionMethod: c.submissionMethod,
       preparerName: c.preparerName,
@@ -480,7 +478,6 @@ export class EngagementsService {
         | 'solicitation'
         | 'number'
         | 'indirectTerms'
-        | 'paymentMethod'
         | 'reportTo'
         | 'submissionMethod'
         | 'preparerName'
@@ -501,7 +498,6 @@ export class EngagementsService {
       out.code = code
     }
     text('indirectTerms')
-    text('paymentMethod')
     text('reportTo')
     text('submissionMethod')
     text('preparerName')

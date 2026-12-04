@@ -8,7 +8,6 @@ const TEXT_FIELDS = [
   'number',
   'code',
   'indirectTerms',
-  'paymentMethod',
   'reportTo',
   'submissionMethod',
   'preparerName',
