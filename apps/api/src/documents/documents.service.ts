@@ -118,6 +118,12 @@ export interface ListContext {
 
 export type Uploaded = { originalname: string; mimetype: string; size: number; buffer: Buffer }
 
+/** The refusal to remove or replace the funder's approval of a saved budget modification (#93). */
+const savedApproval = () =>
+  new ConflictException(
+    'This is the funder’s approval of a saved budget modification, so it is kept with it'
+  )
+
 @Injectable()
 export class DocumentsService {
   private readonly logger = new Logger(DocumentsService.name)
@@ -255,6 +261,7 @@ export class DocumentsService {
     if (!old || old.workspaceId !== staged.data.workspaceId) throw new NotFoundException()
     // Refused before anything is stored: an attached file is detached where it is used first.
     await this.assertUnattached(this.prisma, oldId)
+    await this.releaseBudgetApproval(this.prisma, oldId, false)
     await this.refuseLockedMonth(old)
     await this.refuseSubmittedSigned(old)
     if (!keyInWorkspace(old)) throw new NotFoundException()
@@ -263,6 +270,7 @@ export class DocumentsService {
         caller,
         async (tx) => {
           await this.assertUnattached(tx, oldId)
+          await this.releaseBudgetApproval(tx, oldId, true)
           const doc = await staged.create(tx)
           await tx.document.delete({ where: { id: oldId } })
           return doc
@@ -380,6 +388,25 @@ export class DocumentsService {
       throw new ConflictException(
         `This document is attached to ${uses} record${uses === 1 ? '' : 's'}; detach it there first`
       )
+  }
+
+  /**
+   * A funder's approval of a SAVED budget modification (#93) is kept with it: removing or replacing it is refused in
+   * plain words (the database would refuse it at commit). Inside the write's transaction, a draft that names it lets
+   * it go: the draft's document is cleared, to be attached again before it is saved.
+   */
+  private async releaseBudgetApproval(
+    db: Pick<Prisma.TransactionClient, 'budgetModification'>,
+    id: string,
+    inWrite: boolean
+  ): Promise<void> {
+    if (await db.budgetModification.count({ where: { documentId: id, status: 'saved' } }))
+      throw savedApproval()
+    if (inWrite)
+      await db.budgetModification.updateMany({
+        where: { documentId: id, status: 'draft' },
+        data: { documentId: null },
+      })
   }
 
   /**
@@ -513,17 +540,27 @@ export class DocumentsService {
         'This file is in a payroll upload that is not saved yet: save or discard that upload first (an unsaved one goes by itself after a day)'
       )
     if (await this.prisma.payrollMatchFile.count({ where: { documentId: id } })) throw held()
+    await this.releaseBudgetApproval(this.prisma, id, false)
     try {
-      await this.log.change(caller, (tx) => tx.document.delete({ where: { id } }), {
-        workspaceId: doc.workspaceId,
-        resource: 'document',
-        subjectId: doc.id,
-        action: 'delete',
-        description: `Removed ${describe(doc)}`,
-      })
+      await this.log.change(
+        caller,
+        async (tx) => {
+          await this.releaseBudgetApproval(tx, id, true)
+          return tx.document.delete({ where: { id } })
+        },
+        {
+          workspaceId: doc.workspaceId,
+          resource: 'document',
+          subjectId: doc.id,
+          action: 'delete',
+          description: `Removed ${describe(doc)}`,
+        }
+      )
     } catch (e) {
-      // An upload that took it in meanwhile: the foreign key refused the delete.
       const err = e as { code?: string; message?: string }
+      // A budget modification saved with it meanwhile: its link refused at commit.
+      if (/BudgetModification_documentId_fkey/.test(err?.message ?? '')) throw savedApproval()
+      // An upload that took it in meanwhile: the foreign key refused the delete.
       if (err?.code === 'P2003' || /PayrollMatchFile_documentId_fkey/.test(err?.message ?? ''))
         throw held()
       throw e

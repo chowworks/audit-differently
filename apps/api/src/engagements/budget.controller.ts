@@ -2,6 +2,7 @@ import {
   BadRequestException,
   Body,
   Controller,
+  Delete,
   Get,
   Param,
   Post,
@@ -14,18 +15,27 @@ import {
 import { FileInterceptor } from '@nestjs/platform-express'
 import { Throttle } from '@nestjs/throttler'
 import type { Response } from 'express'
-import type {
-  BudgetFileDto,
-  BudgetFileVersionDto,
-  BudgetUploadChange,
-  PayrollRollupDto,
-  PayrollRollupPreviewDto,
-  PayrollRollupSaved,
+import {
+  REPORT_LINES,
+  type BudgetChange,
+  type BudgetFileDto,
+  type BudgetFileVersionDto,
+  type BudgetModificationDto,
+  type BudgetModificationInput,
+  type BudgetModificationLineInput,
+  type BudgetModificationNewLineInput,
+  type BudgetUploadChange,
+  type PayrollRollupDto,
+  type PayrollRollupPreviewDto,
+  type PayrollRollupSaved,
+  type ReportLine,
 } from '@ad/types'
 import { AuthenticatedGuard } from '../auth/authenticated.guard'
+import { BodyReader } from '../core/body'
 import { CallerService, UserId } from '../core/caller'
 import { MAX_IMPORT_BYTES } from '../imports/table'
 import { BudgetService } from './budget.service'
+import { BudgetModificationService } from './budget-modification.service'
 import { PayrollRollupService } from './payroll-rollup.service'
 
 const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
@@ -115,6 +125,139 @@ export class BudgetController {
   ): Promise<void> {
     const file = await this.budget.historyFile(await this.callers.load(userId), id, fileId)
     send(res, file.name, file.contentType, file.bytes)
+  }
+}
+
+/** The lines a budget modification changes (#93), checked for shape before the service checks the values. */
+function parseLines(r: BodyReader): BudgetModificationLineInput[] {
+  const raw = r.any('lines')
+  if (raw === undefined) return []
+  if (!Array.isArray(raw)) {
+    r.problem('lines', 'lines must be a list')
+    return []
+  }
+  const out: BudgetModificationLineInput[] = []
+  raw.forEach((item, i) => {
+    const o = item && typeof item === 'object' ? (item as Record<string, unknown>) : null
+    if (!o) return r.problem(`lines[${i}]`, `lines[${i}] must be an object`)
+    if (typeof o.budgetLineId !== 'string')
+      r.problem(`lines[${i}].budgetLineId`, `lines[${i}].budgetLineId must be text`)
+    if (typeof o.delta !== 'number' || !Number.isFinite(o.delta))
+      r.problem(`lines[${i}].delta`, `lines[${i}].delta must be a number`)
+    if (typeof o.budgetLineId === 'string' && typeof o.delta === 'number')
+      out.push({ budgetLineId: o.budgetLineId, delta: o.delta })
+  })
+  return out
+}
+
+/** The new lines a budget modification adds (#93). */
+function parseNewLines(r: BodyReader): BudgetModificationNewLineInput[] {
+  const raw = r.any('newLines')
+  if (raw === undefined) return []
+  if (!Array.isArray(raw)) {
+    r.problem('newLines', 'newLines must be a list')
+    return []
+  }
+  const out: BudgetModificationNewLineInput[] = []
+  raw.forEach((item, i) => {
+    const o = item && typeof item === 'object' ? (item as Record<string, unknown>) : null
+    if (!o) return r.problem(`newLines[${i}]`, `newLines[${i}] must be an object`)
+    if (typeof o.name !== 'string')
+      r.problem(`newLines[${i}].name`, `newLines[${i}].name must be text`)
+    if (
+      typeof o.reportLine !== 'string' ||
+      !(REPORT_LINES as readonly string[]).includes(o.reportLine)
+    )
+      r.problem(
+        `newLines[${i}].reportLine`,
+        `newLines[${i}].reportLine must be a monthly report line`
+      )
+    if (typeof o.delta !== 'number' || !Number.isFinite(o.delta))
+      r.problem(`newLines[${i}].delta`, `newLines[${i}].delta must be a number`)
+    if (
+      typeof o.name === 'string' &&
+      typeof o.reportLine === 'string' &&
+      (REPORT_LINES as readonly string[]).includes(o.reportLine) &&
+      typeof o.delta === 'number'
+    )
+      out.push({ name: o.name, reportLine: o.reportLine as ReportLine, delta: o.delta })
+  })
+  return out
+}
+
+/** The body of create/update a budget modification (#93): types checked, every problem in one 400. */
+function parseModificationBody(body: unknown): BudgetModificationInput {
+  const r = new BodyReader(body)
+  const effectiveDate = r.string('effectiveDate')
+  const description = r.string('description')
+  const documentId = r.string('documentId', { optional: true, nullable: true }) ?? null
+  const lines = parseLines(r)
+  const newLines = parseNewLines(r)
+  if (typeof effectiveDate === 'string' && !/^\d{4}-\d{2}-\d{2}$/.test(effectiveDate))
+    r.problem('effectiveDate', 'effectiveDate must be a date (YYYY-MM-DD)')
+  r.done()
+  return { effectiveDate, description, documentId, lines, newLines }
+}
+
+/**
+ * Budget modifications (GitHub issue #93): funder-approved changes to the approved budget, kept separately and
+ * never overwriting it. Owners and bookkeepers list, draft, save and discard them; a saved modification is
+ * append-only. Saving answers with the engagement and the months it put back to draft.
+ */
+@Controller('engagements/:id/budget-modifications')
+@UseGuards(AuthenticatedGuard)
+export class BudgetModificationController {
+  constructor(
+    private readonly modifications: BudgetModificationService,
+    private readonly callers: CallerService
+  ) {}
+
+  @Get()
+  async list(@UserId() userId: string, @Param('id') id: string): Promise<BudgetModificationDto[]> {
+    return this.modifications.list(await this.callers.load(userId), id)
+  }
+
+  @Post()
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
+  async create(
+    @UserId() userId: string,
+    @Param('id') id: string,
+    @Body() body: unknown
+  ): Promise<BudgetModificationDto> {
+    return this.modifications.create(
+      await this.callers.load(userId),
+      id,
+      parseModificationBody(body)
+    )
+  }
+
+  @Put(':modId')
+  async update(
+    @UserId() userId: string,
+    @Param('modId') modId: string,
+    @Body() body: unknown
+  ): Promise<BudgetModificationDto> {
+    return this.modifications.update(
+      await this.callers.load(userId),
+      modId,
+      parseModificationBody(body)
+    )
+  }
+
+  @Post(':modId/save')
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
+  async save(
+    @UserId() userId: string,
+    @Param('modId') modId: string,
+    @Body() body: unknown
+  ): Promise<BudgetChange> {
+    const documentId = new BodyReader(body).string('documentId', { optional: true, nullable: true })
+    return this.modifications.save(await this.callers.load(userId), modId, documentId ?? undefined)
+  }
+
+  @Delete(':modId')
+  async remove(@UserId() userId: string, @Param('modId') modId: string): Promise<void> {
+    await this.modifications.remove(await this.callers.load(userId), modId)
   }
 }
 

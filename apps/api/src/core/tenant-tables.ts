@@ -13,6 +13,10 @@ export const TENANT_TABLES: ReadonlySet<string> = new Set([
   'Engagement',
   'BudgetLine',
   'BudgetFile',
+  // Funder-approved budget modifications and their lines (migration 20261202000100, #93): owners and
+  // bookkeepers read and write; a saved one is append-only.
+  'BudgetModification',
+  'BudgetModificationLine',
   'MonthlyReport',
   'Expense',
   'Document',

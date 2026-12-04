@@ -140,6 +140,10 @@ function service() {
     wexPaymentDocument: { findFirst: jest.fn().mockResolvedValue(null), deleteMany: jest.fn() },
     // No payroll upload holds a document unless a test says so.
     payrollMatchFile: { count: jest.fn().mockResolvedValue(0) },
+    budgetModification: {
+      count: jest.fn().mockResolvedValue(0),
+      updateMany: jest.fn().mockResolvedValue({ count: 0 }),
+    },
   }
   const log = fakeLog(prisma)
   const storage = {
@@ -701,6 +705,34 @@ describe('DocumentsService', () => {
     prisma.document.delete.mockRejectedValueOnce(Object.assign(new Error('fk'), { code: 'P2003' }))
     await expect(s.remove(member('owner'), 'd-inv')).rejects.toThrow(ConflictException)
     expect(storage.delete).not.toHaveBeenCalled()
+  })
+
+  it('keeps the funder’s approval of a saved budget modification (#93), and clears a draft’s before removing it', async () => {
+    const { service: s, prisma, log, storage } = service()
+    prisma.budgetModification.count.mockResolvedValueOnce(1)
+    await expect(s.remove(member('owner'), 'd-inv')).rejects.toThrow(
+      'This is the funder’s approval of a saved budget modification, so it is kept with it'
+    )
+    expect(prisma.budgetModification.count).toHaveBeenCalledWith({
+      where: { documentId: 'd-inv', status: 'saved' },
+    })
+    expect(prisma.document.delete).not.toHaveBeenCalled()
+    expect(log.entries).toEqual([])
+    // A modification saved with it after that check: the link's refusal at commit is the same 409, never a 500.
+    prisma.document.delete.mockRejectedValueOnce(
+      new Error('violates foreign key constraint "BudgetModification_documentId_fkey"')
+    )
+    await expect(s.remove(member('owner'), 'd-inv')).rejects.toThrow(
+      'This is the funder’s approval of a saved budget modification'
+    )
+    expect(storage.delete).not.toHaveBeenCalled()
+    // No saved one: a draft that names it lets it go, in the removal's own transaction.
+    await s.remove(member('owner'), 'd-inv')
+    expect(prisma.budgetModification.updateMany).toHaveBeenCalledWith({
+      where: { documentId: 'd-inv', status: 'draft' },
+      data: { documentId: null },
+    })
+    expect(prisma.document.delete).toHaveBeenCalledWith({ where: { id: 'd-inv' } })
   })
 
   it('refuses a removal whose key names another workspace: nothing deleted, nothing logged', async () => {

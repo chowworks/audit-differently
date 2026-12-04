@@ -208,7 +208,7 @@ describe('runRules', () => {
     expect(found).toEqual([
       expect.objectContaining({
         code: 'budget-overrun',
-        message: 'Supplies: spent $1010.00 to date, over the approved $1000.00 by $10.00.',
+        message: 'Supplies: spent $1010.00 to date, over the budget $1000.00 by $10.00.',
       }),
     ])
   })

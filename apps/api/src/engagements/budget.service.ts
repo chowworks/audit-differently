@@ -395,7 +395,8 @@ export class BudgetService {
   ) {
     const existing = await db.budgetLine.findMany({
       where: { engagementId },
-      include: { _count: { select: { expenses: true } } },
+      // modificationLines: a line a budget modification touched is kept, like a line with spending (#93).
+      include: { _count: { select: { expenses: true, modificationLines: true } } },
       orderBy: { sortOrder: 'asc' },
     })
     const byName = new Map(existing.map((e) => [e.name.toLowerCase(), e]))
@@ -428,7 +429,13 @@ export class BudgetService {
     const left = existing.filter((e) => !read.names.has(e.name.toLowerCase()))
     for (const e of left.filter((l) => l._count.expenses > 0))
       problems.push({ row: null, reason: `${e.name} has spending, so it must stay in the file` })
-    const remove = left.filter((l) => l._count.expenses === 0)
+    // A line a budget modification touched must stay too, or removing it would lose the modification (#93).
+    for (const e of left.filter((l) => l._count.expenses === 0 && l._count.modificationLines > 0))
+      problems.push({
+        row: null,
+        reason: `${e.name} has budget modifications, so it must stay in the file`,
+      })
+    const remove = left.filter((l) => l._count.expenses === 0 && l._count.modificationLines === 0)
     problems.sort((a, b) => (a.row ?? Infinity) - (b.row ?? Infinity))
     return {
       dto: { rows, removed: remove.map((e) => e.name), problems },

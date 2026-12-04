@@ -33,6 +33,7 @@ import { ChecksService } from '../checks/checks.service'
 import { AccessLogService } from '../core/access-log.service'
 import { allow, staffName, tenantWhere, workspaceRole, type Caller } from '../core/caller'
 import { changesOf, howMany, monthName, type Fields } from '../core/changes'
+import { withCurrentAmounts } from '../engagements/budget-current'
 import { participantDto } from '../engagements/engagements.service'
 import { eligibilityItemsOf } from '../engagements/eligibility'
 import { documentDto } from '../documents/document.dto'
@@ -207,6 +208,14 @@ export class ReportsService {
   }
 
   private async detail(caller: Caller, r: ReportRow): Promise<ReportDetail> {
+    // Spending on the month page and its funder form is compared with the current budget, as the checks do (#93).
+    r = {
+      ...r,
+      engagement: {
+        ...r.engagement,
+        budgetLines: await withCurrentAmounts(this.prisma, r.engagement.budgetLines),
+      },
+    }
     const [spentBefore, wexBefore] = await Promise.all([
       this.prisma.expense.findMany({
         where: { engagementId: r.engagementId, monthlyReport: { period: { lt: r.period } } },
