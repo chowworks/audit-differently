@@ -64,6 +64,7 @@ export const sameFields = (a: CustomField[], b: CustomField[]) => {
           f.type,
           f.kinds,
           f.required === true,
+          f.onOverview === true,
           Array.isArray(f.options) ? f.options.map((o) => [o?.key, o?.label]) : [],
         ]
       })
@@ -85,7 +86,7 @@ export function customValuesOf(c: { customValues?: unknown }): CustomValues {
 
 /** A field as the access log shows it: "Program officer (Text, required; Grant, Contract)". Owners' words. */
 export const customFieldWords = (f: CustomField) =>
-  `${f.label} (${CUSTOM_FIELD_TYPE_LABELS[f.type]}${f.required ? ', required' : ''}; ${f.kinds
+  `${f.label} (${CUSTOM_FIELD_TYPE_LABELS[f.type]}${f.required ? ', required' : ''}${f.onOverview ? ', on overview cards' : ''}; ${f.kinds
     .map((k) => ENGAGEMENT_KIND_LABELS[k])
     .join(
       ', '
@@ -153,6 +154,8 @@ export function cleanCustomFields(given: unknown, before: CustomField[]): Custom
     if (kinds.length === 0) throw bad(`Choose which kinds of engagement show ${label}`)
     if (f.required !== undefined && typeof f.required !== 'boolean')
       throw bad(`Say whether ${label} is required: true or false`)
+    if (f.onOverview !== undefined && typeof f.onOverview !== 'boolean')
+      throw bad(`Say whether ${label} shows on the overview cards: true or false`)
     const key = was?.key ?? newKey(label, (k) => known.has(k) || keys.has(k))
     keys.add(key)
     return {
@@ -166,6 +169,7 @@ export function cleanCustomFields(given: unknown, before: CustomField[]): Custom
         type === 'list' || type === 'multi'
           ? cleanOptions(f.options, was?.options ?? [], label)
           : [],
+      onOverview: f.onOverview === true,
     }
   })
 }

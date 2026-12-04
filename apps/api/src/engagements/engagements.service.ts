@@ -817,7 +817,7 @@ export class EngagementsService {
     waivers: unknown
     eligibilityItems: unknown
     customValues: unknown
-    workspace: { name: string; featuredDemo: boolean }
+    workspace: { name: string; featuredDemo: boolean; customFields?: unknown }
     monthlyReports: Parameters<EngagementsService['reportSummary']>[0][]
     documents: Parameters<typeof documentDto>[0][]
     participants: { documents: { purpose: string }[] }[]
@@ -853,6 +853,7 @@ export class EngagementsService {
       participantCount: c.participants.length,
       participantsComplete,
       customValues: customValuesOf(c),
+      customFields: customFieldsOf(c.workspace),
     }
   }
 

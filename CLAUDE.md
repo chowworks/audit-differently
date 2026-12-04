@@ -444,7 +444,7 @@ web build copies it (and only the screenshots it links) to `/release-notes/`, re
 the dev server serves the same file (`apps/web/vite.config.ts`). The first entry is the baseline of what the
 app does; later entries are one feature each. **Any user-visible change needs an
 entry before it is committed, or a stated reason it does not** (internal refactor, nothing a preparer or
-reviewer can see). Mark the entry `review` and flip it to `shipped` once it is live. Add the entry at the top:
+reviewer can see). A change every customer gets once it merges (nothing gates it) merges as `shipped`, since a merge to `main` is live; mark it `review` only when something still holds it back from everyone (a setting, a flag, a later step), and flip it to `shipped` once it is (owner's decision, 2026-12-04). Add the entry at the top:
 copy an `<article class="entry">` block, keeping its `data-short` and `data-summary`; the how-to is in the
 comment at the top of the file. Screenshots go in `docs/screenshots/<feature>/`. Fictional data only.
 
