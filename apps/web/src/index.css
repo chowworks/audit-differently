@@ -1298,6 +1298,15 @@
     border-radius: 8px;
     font-weight: 600;
   }
+  /* A read-only field value: sits under its label like an input, but filled and non-editable. */
+  .ad-static {
+    padding: 9px 12px;
+    border-radius: var(--radius);
+    background: var(--tint);
+    color: var(--ink);
+    font-size: 14px;
+    font-weight: 600;
+  }
   textarea.ad-input {
     resize: vertical;
     line-height: 1.5;
@@ -3044,3 +3053,424 @@
   margin-right: 6px;
   vertical-align: -1px;
 }
+
+/* ─── #113 prefill path picker ─ */
+.ad-pathpick {
+  display: grid;
+  gap: 12px;
+}
+.ad-pathcard {
+  position: relative;
+  display: grid;
+  gap: 6px;
+  padding: 16px 18px;
+  /* Unselected cards have no border; a soft shadow gives definition, the ring appears when chosen. */
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: 0 1px 3px rgba(11, 31, 46, 0.08);
+  cursor: pointer;
+  font-size: 13px;
+  color: var(--muted);
+  overflow: hidden;
+  transition:
+    border-color 0.15s,
+    box-shadow 0.15s;
+}
+.ad-pathcard b {
+  color: var(--navy);
+  font-size: 16px;
+}
+.ad-pathcard input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+}
+.ad-pathcard:has(input:checked) {
+  border-color: var(--navy);
+  box-shadow: inset 0 0 0 1px var(--navy);
+}
+.ad-pathcard:has(input:focus-visible) {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+.ad-pathcard-ai {
+  background: linear-gradient(135deg, #f6f3ff 0%, #fdfbff 65%);
+}
+.ad-pathcard-ai:has(input:checked) {
+  border-color: #6d28d9;
+  box-shadow: inset 0 0 0 1px #6d28d9;
+}
+.ad-pathcard-ai .ad-ai-tag {
+  justify-self: start;
+}
+.ad-pathcard-points {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 4px;
+}
+.ad-pathcard-point {
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: #ede9fe;
+  color: #6d28d9;
+  font-size: 12px;
+  font-weight: 600;
+}
+.ad-pathcard-sheen {
+  position: absolute;
+  top: 0;
+  left: -60%;
+  width: 45%;
+  height: 100%;
+  background: linear-gradient(100deg, transparent, rgba(255, 255, 255, 0.6), transparent);
+  transform: skewX(-18deg);
+  animation: ad-pathcard-sheen 3.4s ease-in-out infinite;
+  pointer-events: none;
+}
+@keyframes ad-pathcard-sheen {
+  0% {
+    left: -60%;
+  }
+  55%,
+  100% {
+    left: 130%;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ad-pathcard-sheen {
+    display: none;
+  }
+}
+/* ─── end #113 prefill path picker ──────────────────────────────────── */
+
+/* ─── #113 prefill review-step colours ─ */
+/* Prefilled values are marked on their source line only (highlighting the whole field was too much):
+ * a royal-lavender pill with a twinkling ✨, on the "From the award letter, page N: …" line each field has. */
+.ad-source {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+  max-width: 100%;
+  padding: 3px 9px;
+  border-radius: 8px;
+  border: 1px solid #d3c4f5;
+  background: #efe8fd;
+  color: #5b21b6;
+  font-size: 12px;
+  line-height: 1.4;
+  text-align: left;
+}
+.ad-source:hover {
+  background: #e6dafb;
+}
+/* A reusable twinkling sparkle (source marker + processing animation). */
+.ad-spark {
+  display: inline-block;
+  animation: ad-twinkle 1.8s ease-in-out infinite;
+}
+@keyframes ad-twinkle {
+  0%,
+  100% {
+    opacity: 0.55;
+    transform: scale(0.9);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.15);
+  }
+}
+/* Processing: a magical sparkle animation at the top, then the centered "what comes next". */
+.ad-proc {
+  display: grid;
+  justify-items: center;
+  gap: 16px;
+  padding: 20px 0 8px;
+  text-align: center;
+}
+/* The scene: ONE page. Unorganized grey lines while processing, then it becomes clean form fields. */
+.ad-scan {
+  display: flex;
+  justify-content: center;
+  padding: 10px;
+}
+.ad-scan-page {
+  position: relative;
+  display: grid;
+  align-content: start;
+  gap: 10px;
+  width: 200px;
+  height: 128px;
+  padding: 18px 18px 0;
+  border-radius: 12px;
+  background: #fff;
+  border: 1px solid var(--line);
+  box-shadow: 0 8px 22px rgba(91, 33, 182, 0.16);
+  overflow: hidden;
+}
+/* Unorganized source: uneven, indented grey lines, scanned by the beam. */
+.ad-scan-line {
+  height: 6px;
+  border-radius: 3px;
+  background: #dce3ea;
+}
+.ad-scan-line:nth-child(1) {
+  width: 95%;
+}
+.ad-scan-line:nth-child(2) {
+  width: 48%;
+  margin-left: 22px;
+}
+.ad-scan-line:nth-child(3) {
+  width: 72%;
+}
+.ad-scan-line:nth-child(4) {
+  width: 36%;
+  margin-left: 40px;
+}
+.ad-scan-line:nth-child(5) {
+  width: 86%;
+}
+.ad-scan-beam {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 24px;
+  background: linear-gradient(180deg, transparent, rgba(139, 92, 246, 0.32), transparent);
+  animation: ad-scan-sweep 1.5s ease-in-out infinite;
+}
+@keyframes ad-scan-sweep {
+  0% {
+    transform: translateY(-24px);
+  }
+  100% {
+    transform: translateY(128px);
+  }
+}
+/* Organized result: clean form fields, revealed once as the page flips to organized. */
+.ad-scan-field {
+  display: grid;
+  gap: 4px;
+  animation: ad-scan-fade 0.45s ease-out both;
+}
+.ad-scan-field:nth-child(2) {
+  animation-delay: 0.12s;
+}
+.ad-scan-field:nth-child(3) {
+  animation-delay: 0.24s;
+}
+.ad-scan-lbl {
+  width: 42%;
+  height: 4px;
+  border-radius: 2px;
+  background: #c9d2da;
+}
+.ad-scan-inp {
+  height: 14px;
+  border-radius: 4px;
+  background: #ede6fd;
+  border: 1px solid #c9b6f1;
+}
+@keyframes ad-scan-fade {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+/* Sparkles in the page corners. */
+.ad-scan .ad-spark {
+  position: absolute;
+  font-size: 17px;
+}
+.ad-scan-s1 {
+  top: -2px;
+  right: 4px;
+}
+.ad-scan-s2 {
+  bottom: 2px;
+  left: 4px;
+  animation-delay: 0.5s;
+}
+.ad-proc-label {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--navy);
+}
+.ad-proc-next {
+  display: grid;
+  gap: 7px;
+  max-width: 34rem;
+}
+.ad-proc-next h3 {
+  font-size: 17px;
+  font-weight: 800;
+  color: var(--navy);
+}
+.ad-proc-next p {
+  margin: 0;
+  font-size: 15px;
+  color: var(--ink);
+}
+/* "What comes next?" points: a left-aligned list with purple bullets, centred as a block. */
+.ad-proc-points {
+  display: inline-grid;
+  justify-self: center;
+  gap: 7px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  text-align: left;
+  font-size: 15px;
+  color: var(--ink);
+}
+.ad-proc-points li {
+  position: relative;
+  padding-left: 20px;
+}
+.ad-proc-points li::before {
+  content: '•';
+  position: absolute;
+  left: 4px;
+  color: #6d28d9;
+  font-weight: 800;
+}
+.ad-ink-purple {
+  color: #6d28d9;
+  font-weight: 700;
+}
+/* Step 3 "What is each file?": one grid so every dropdown starts at the same vertical line. */
+.ad-classify {
+  display: grid;
+  gap: 8px;
+}
+.ad-classify-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 15rem;
+  align-items: center;
+  gap: 12px;
+}
+.ad-classify-name {
+  overflow: hidden;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--ink);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+@media (max-width: 560px) {
+  .ad-classify-row {
+    grid-template-columns: 1fr;
+    gap: 4px;
+  }
+}
+/* A styled dropdown: hides the bare native arrow and draws a chevron with room to breathe. */
+.ad-select {
+  width: 100%;
+  appearance: none;
+  -webkit-appearance: none;
+  padding-right: 2.2rem;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%234a5d6c' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.7rem center;
+  background-size: 1rem;
+}
+@media (prefers-reduced-motion: reduce) {
+  .ad-spark,
+  .ad-scan-beam,
+  .ad-scan-field {
+    animation: none;
+  }
+  .ad-scan-beam {
+    display: none;
+  }
+}
+/* Collapsible sidebar help: a '?' toggle that reveals the "Need a hand?" card. */
+.ad-help-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--navy);
+}
+.ad-help-q {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  background: var(--navy);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 700;
+}
+/* Nested stepper substeps: indented under their parent, smaller marker, grouped by a single bottom rule. */
+.ad-steps-compact .ad-step-hassub {
+  border-bottom: 0;
+}
+.ad-steps-compact .ad-substep {
+  grid-template-columns: 20px 1fr;
+  padding: 7px 0 7px 48px;
+  border-bottom: 0;
+}
+.ad-steps-compact .ad-substep-last {
+  border-bottom: 1px solid var(--line);
+}
+.ad-steps-compact .ad-substep .ad-step-dot {
+  width: 20px;
+  height: 20px;
+  font-size: 11px;
+  font-weight: 700;
+}
+.ad-steps-compact .ad-substep .ad-step-title {
+  font-size: 14px;
+  font-weight: 600;
+}
+/* A styled "Choose files" button wrapping a hidden file input, so the native "No file chosen" text
+ * never shows — the uploaded list below is the only place files appear. */
+.ad-filebtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  align-self: start;
+  padding: 8px 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink);
+  cursor: pointer;
+}
+.ad-filebtn:hover {
+  background: var(--tint);
+}
+.ad-filebtn:focus-within {
+  outline: 2px solid var(--navy);
+  outline-offset: 2px;
+}
+/* ─── end #113 prefill review-step colours ─ */
+
+/* ─── #113 prefill warn banner (proposed component, needs owner sign-off) ─ */
+.ad-warnbanner {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  margin: 0 0 14px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: var(--warn-tint);
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--warn);
+}
+/* ─── end #113 prefill warn banner ──────────────────────────────────── */

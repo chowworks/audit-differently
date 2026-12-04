@@ -1,0 +1,287 @@
+import { Logger } from '@nestjs/common'
+import type { AwardPrefillRead } from '@ad/types'
+import { aiReadAward, aiReadBudget, classifyDoc, mergeAwardReads, uniqueNames } from './read-award'
+import type { AwardReadResult } from './read-award'
+
+/** The SDK's client, with its messages.create replaced: no request ever leaves a test. */
+const mockCreate = jest.fn()
+const mockOptions: unknown[] = []
+jest.mock('@anthropic-ai/sdk', () => {
+  const actual = jest.requireActual('@anthropic-ai/sdk')
+  class Mocked extends actual.default {
+    constructor(options: object) {
+      super(options)
+      mockOptions.push(options)
+      ;(this as unknown as { messages: unknown }).messages = {
+        create: (...a: unknown[]) => mockCreate(...a),
+      }
+    }
+  }
+  return { ...actual, __esModule: true, default: Mocked }
+})
+
+const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0])
+const NO_KEY = {} as NodeJS.ProcessEnv
+const KEY = { ANTHROPIC_API_KEY: 'test-key' } as NodeJS.ProcessEnv
+const answer = (text: string, stop_reason = 'end_turn') => ({
+  stop_reason,
+  content: [{ type: 'text', text }],
+})
+const EMPTY: AwardPrefillRead = {
+  name: null,
+  funder: null,
+  funderContact: null,
+  kind: null,
+  solicitation: null,
+  requestedAmount: null,
+  proposalSubmittedOn: null,
+  awardedOn: null,
+  awardAmount: null,
+  number: null,
+  periodStart: null,
+  periodEnd: null,
+  reportDueDay: null,
+  indirectTerms: null,
+  reportTo: null,
+  preparerName: null,
+  authorizerName: null,
+}
+const result = (
+  read: Partial<AwardPrefillRead>,
+  cites: AwardReadResult['cites'] = {},
+  unsure: AwardReadResult['unsure'] = []
+): AwardReadResult => ({
+  read: { ...EMPTY, ...read },
+  cites,
+  unsure,
+})
+
+beforeEach(() => {
+  mockCreate.mockReset()
+  mockOptions.length = 0
+})
+
+describe('aiReadAward', () => {
+  it('reads nothing without the key, and never calls Claude', async () => {
+    expect(await aiReadAward(PNG, 'image/png', NO_KEY)).toBeNull()
+    expect(mockCreate).not.toHaveBeenCalled()
+  })
+
+  it('sends the file to Claude and keeps the fields it reads, with each value its source', async () => {
+    mockCreate.mockResolvedValue(
+      answer(
+        '{"name":"Youth Coding Pathways","funder":"Lakeshore Workforce Board","kind":"grant",' +
+          '"awardAmount":120000,"awardedOn":"2027-04-24","number":"LWB-2027-0481",' +
+          '"periodStart":"2027-07-01","periodEnd":"2028-06-30","reportDueDay":12,' +
+          '"sources":{"name":{"page":1,"quote":"Youth Coding Pathways"},' +
+          '"awardAmount":{"page":1,"quote":"in the amount of $120,000.00"}},' +
+          '"unsure":["awardAmount"]}'
+      )
+    )
+    const out = await aiReadAward(PNG, 'image/png', KEY)
+    expect(out?.read).toEqual({
+      ...EMPTY,
+      name: 'Youth Coding Pathways',
+      funder: 'Lakeshore Workforce Board',
+      kind: 'grant',
+      awardAmount: 120000,
+      awardedOn: '2027-04-24',
+      number: 'LWB-2027-0481',
+      periodStart: '2027-07-01',
+      periodEnd: '2028-06-30',
+      reportDueDay: 12,
+    })
+    expect(out?.cites).toEqual({
+      name: { page: 1, quote: 'Youth Coding Pathways' },
+      awardAmount: { page: 1, quote: 'in the amount of $120,000.00' },
+    })
+    // The model flagged the award amount as uncertain; only filled fields can be flagged.
+    expect(out?.unsure).toEqual(['awardAmount'])
+    expect(mockOptions).toEqual([{ apiKey: 'test-key', timeout: 20_000, maxRetries: 1 }])
+    const body = mockCreate.mock.calls[0][0]
+    expect(body).toMatchObject({ model: 'claude-haiku-5-5', thinking: { type: 'disabled' } })
+    expect(body.messages[0].content[0]).toMatchObject({ type: 'image' })
+  })
+
+  it('drops values that do not validate, and any source for a field it did not fill', async () => {
+    mockCreate.mockResolvedValue(
+      answer(
+        '{"name":"  Program  ","funder":null,"kind":"cooperative-agreement","awardAmount":-5,' +
+          '"awardedOn":"2027-13-40","number":"","periodStart":"nope","periodEnd":"2028-06-30",' +
+          '"reportDueDay":40,"sources":{"awardAmount":{"page":2,"quote":"x"}}}'
+      )
+    )
+    const out = await aiReadAward(PNG, 'image/png', KEY)
+    expect(out?.read).toEqual({
+      ...EMPTY,
+      name: 'Program',
+      periodEnd: '2028-06-30',
+    })
+    // awardAmount did not survive validation, so it carries no source.
+    expect(out?.cites).toEqual({})
+  })
+
+  it('returns null when Claude answers nonsense or stops early', async () => {
+    const warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined)
+    mockCreate.mockResolvedValueOnce(answer('no json here'))
+    expect(await aiReadAward(PNG, 'image/png', KEY)).toBeNull()
+    mockCreate.mockResolvedValueOnce(answer('{"name":"x"}', 'max_tokens'))
+    expect(await aiReadAward(PNG, 'image/png', KEY)).toBeNull()
+    warn.mockRestore()
+  })
+})
+
+describe('mergeAwardReads', () => {
+  it('takes the first document with a non-null value for each field, with its source and doc index', () => {
+    const merged = mergeAwardReads([
+      result(
+        { kind: 'grant', awardAmount: 120000, awardedOn: '2027-04-24' },
+        { awardAmount: { page: 1, quote: '$120,000.00' } }
+      ),
+      result(
+        { number: 'LWB-2027-0481', periodStart: '2027-07-01', awardAmount: 999 },
+        { number: { page: 3, quote: 'Contract No. LWB-2027-0481' } }
+      ),
+    ])
+    expect(merged.fields).toMatchObject({
+      kind: 'grant',
+      awardAmount: 120000, // the first document's value wins
+      awardedOn: '2027-04-24',
+      number: 'LWB-2027-0481',
+      periodStart: '2027-07-01',
+    })
+    expect(merged.sources.awardAmount).toEqual({ doc: 0, page: 1, quote: '$120,000.00' })
+    expect(merged.sources.number).toEqual({ doc: 1, page: 3, quote: 'Contract No. LWB-2027-0481' })
+  })
+
+  it('skips documents not read (null slots) but keeps their index, so a source names the right file', () => {
+    const merged = mergeAwardReads([
+      null,
+      result(
+        { name: 'Youth Coding Pathways' },
+        { name: { page: 1, quote: 'Youth Coding Pathways' } }
+      ),
+    ])
+    expect(merged.fields.name).toBe('Youth Coding Pathways')
+    expect(merged.sources.name).toEqual({ doc: 1, page: 1, quote: 'Youth Coding Pathways' })
+  })
+
+  it('flags a field unsure when the document it won from was unsure of it', () => {
+    const merged = mergeAwardReads([
+      result({ awardAmount: 120000 }, {}, ['awardAmount']),
+      result({ funder: 'Lakeshore Workforce Board' }),
+    ])
+    expect(merged.unsure).toEqual(['awardAmount'])
+  })
+
+  it('is all null for no documents', () => {
+    const merged = mergeAwardReads([])
+    expect(merged.fields).toEqual(EMPTY)
+    expect(merged.sources).toEqual({})
+    expect(merged.unsure).toEqual([])
+  })
+})
+
+describe('aiReadBudget', () => {
+  it('reads nothing without the key', async () => {
+    expect(await aiReadBudget(PNG, 'image/png', 0, NO_KEY)).toBeNull()
+    expect(mockCreate).not.toHaveBeenCalled()
+  })
+
+  it('places lines on report lines, lists what it cannot place, and cites the document it read', async () => {
+    mockCreate.mockResolvedValue(
+      answer(
+        '{"lines":[' +
+          '{"name":"Program Coordinator","reportLine":"staff-salaries","amount":62634,"page":3,"quote":"Program Coordinator 62,634"},' +
+          '{"name":"","reportLine":"wex","amount":10490,"page":4,"quote":"Work experience 10,490"},' +
+          '{"name":"Mystery","reportLine":"not-a-line","amount":100,"page":5,"quote":"Mystery 100"}],' +
+          '"unplaceable":[{"text":"Contingency","amount":null,"page":5,"quote":"Contingency TBD"}]}'
+      )
+    )
+    const draft = await aiReadBudget(PNG, 'image/png', 2, KEY)
+    expect(draft?.lines).toEqual([
+      {
+        name: 'Program Coordinator',
+        reportLine: 'staff-salaries',
+        amount: 62634,
+        narrative: null,
+        cite: { doc: 2, page: 3, quote: 'Program Coordinator 62,634' },
+      },
+      {
+        // blank name defaults to the report-line label
+        name: 'WEX',
+        reportLine: 'wex',
+        amount: 10490,
+        narrative: null,
+        cite: { doc: 2, page: 4, quote: 'Work experience 10,490' },
+      },
+    ])
+    // The off-list report line and the explicit unplaceable row are both listed, never dropped.
+    expect(draft?.unplaceable).toEqual([
+      { text: 'Mystery', amount: 100, cite: { doc: 2, page: 5, quote: 'Mystery 100' } },
+      { text: 'Contingency', amount: null, cite: { doc: 2, page: 5, quote: 'Contingency TBD' } },
+    ])
+  })
+
+  it('drops totals rows (the budget’s own sums), whether placed or unplaceable', async () => {
+    mockCreate.mockResolvedValue(
+      answer(
+        '{"lines":[' +
+          '{"name":"Program Coordinator","reportLine":"staff-salaries","amount":62634,"page":3,"quote":"x"},' +
+          '{"name":"Total Direct Costs","reportLine":"staff-salaries","amount":100000,"page":3,"quote":"y"},' +
+          '{"name":"Grand Total","reportLine":"indirect","amount":120000,"page":3,"quote":"z"}],' +
+          '"unplaceable":[{"text":"Subtotal","amount":100000,"page":3,"quote":"s"}]}'
+      )
+    )
+    const draft = await aiReadBudget(PNG, 'image/png', 0, KEY)
+    expect(draft?.lines.map((l) => l.name)).toEqual(['Program Coordinator'])
+    expect(draft?.unplaceable).toEqual([])
+  })
+
+  it('numbers duplicate line names so the budget stays saveable (a name is its key)', async () => {
+    mockCreate.mockResolvedValue(
+      answer(
+        '{"lines":[' +
+          '{"name":"","reportLine":"participant-wages","amount":100,"page":1,"quote":"a"},' +
+          '{"name":"","reportLine":"participant-wages","amount":200,"page":1,"quote":"b"}],' +
+          '"unplaceable":[]}'
+      )
+    )
+    const draft = await aiReadBudget(PNG, 'image/png', 0, KEY)
+    expect(draft?.lines.map((l) => l.name)).toEqual(['Participant Wages', 'Participant Wages (2)'])
+  })
+
+  it('returns null when there is no budget table', async () => {
+    mockCreate.mockResolvedValue(answer('{"lines":[],"unplaceable":[]}'))
+    expect(await aiReadBudget(PNG, 'image/png', 0, KEY)).toBeNull()
+  })
+})
+
+describe('classifyDoc', () => {
+  it('returns null without a yes, and never calls Claude', async () => {
+    expect(await classifyDoc(PNG, 'image/png', false, KEY)).toBeNull()
+    expect(mockCreate).not.toHaveBeenCalled()
+  })
+
+  it('returns the kind Claude picks, and null for anything off the list', async () => {
+    mockCreate.mockResolvedValueOnce(answer('{"kind":"contract"}'))
+    expect(await classifyDoc(PNG, 'image/png', true, KEY)).toBe('contract')
+    mockCreate.mockResolvedValueOnce(answer('{"kind":"invoice"}'))
+    expect(await classifyDoc(PNG, 'image/png', true, KEY)).toBeNull()
+  })
+})
+
+describe('uniqueNames', () => {
+  const line = (name: string) => ({
+    name,
+    reportLine: 'program-costs' as const,
+    amount: 1,
+    narrative: null,
+    cite: null,
+  })
+  it('numbers a repeated name past any name the document already uses', () => {
+    expect(
+      uniqueNames([line('Supplies'), line('supplies'), line('Supplies (2)')]).map((l) => l.name)
+    ).toEqual(['Supplies', 'supplies (3)', 'Supplies (2)'])
+  })
+})

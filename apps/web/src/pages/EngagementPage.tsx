@@ -40,6 +40,7 @@ import { AddParticipantModal } from '@/components/AddParticipantModal'
 import { BudgetHistoryModal } from '@/components/BudgetHistoryModal'
 import { BudgetSummary, ManageBudgetModal } from '@/components/BudgetSummary'
 import { BudgetUploadModal } from '@/components/BudgetUploadModal'
+import { BudgetDraft } from '@/components/BudgetDraft'
 import { recheckNotice } from '@/lib/budget-recheck'
 import { ImportTransactionsModal } from '@/components/ImportTransactionsModal'
 import { DocumentMenuModal } from '@/components/DocumentMenuModal'
@@ -92,7 +93,7 @@ export function EngagementPage() {
   // Manage Budget is open.
   const [managing, setManaging] = useState(false)
   // The budget upload and the budget history (GitHub issue #98), opened from Manage Budget; it shows again after.
-  const [budgetDialog, setBudgetDialog] = useState<'upload' | 'history' | null>(null)
+  const [budgetDialog, setBudgetDialog] = useState<'upload' | 'history' | 'draft' | null>(null)
   const [menu, setMenu] = useState<{
     doc: DocumentDto
     kind: DocumentKind
@@ -592,9 +593,28 @@ export function EngagementPage() {
         <ManageBudgetModal
           lines={c.budgetLines}
           canManage={c.canManage}
+          aiAvailable={c.aiAvailable}
           onUpload={() => setBudgetDialog('upload')}
           onHistory={() => setBudgetDialog('history')}
+          onDraft={() => setBudgetDialog('draft')}
           onClose={() => setManaging(false)}
+        />
+      )}
+      {budgetDialog === 'draft' && (
+        <BudgetDraft
+          engagement={c}
+          onClose={() => setBudgetDialog(null)}
+          onSaved={(saved) => {
+            setBudgetDialog(null)
+            setManaging(false)
+            setData(saved)
+            const did = `Budget drafted from the document: ${saved.added} added, ${saved.changed} changed, ${saved.removed} removed.`
+            const months = recheckNotice(saved)
+            setNotice({
+              tone: months ? 'danger' : 'ok',
+              text: [did, months].filter(Boolean).join(' '),
+            })
+          }}
         />
       )}
       {budgetDialog === 'upload' && (

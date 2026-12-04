@@ -8,23 +8,30 @@ import {
   Post,
   Query,
   Res,
+  UploadedFiles,
   UseGuards,
+  UseInterceptors,
 } from '@nestjs/common'
+import { FilesInterceptor } from '@nestjs/platform-express'
+import { Throttle } from '@nestjs/throttler'
 import { Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import type { Response } from 'express'
 import type {
   AuditPackagePartsDto,
+  AwardPrefillResult,
   EngagementDetail,
   EngagementSummary,
   ParticipantDto,
   ReportSummary,
 } from '@ad/types'
 import { AuthenticatedGuard } from '../auth/authenticated.guard'
+import { BodyReader } from '../core/body'
 import { CallerService, UserId } from '../core/caller'
 import { AuditPackageService } from './audit-package.service'
 import { parseEngagementBody, parseParticipantBody, parseReportBody } from './engagement-body'
 import { EngagementsService } from './engagements.service'
+import { MAX_PREFILL_BYTES, MAX_PREFILL_FILES } from './read-award'
 
 @Controller('engagements')
 @UseGuards(AuthenticatedGuard)
@@ -44,6 +51,33 @@ export class EngagementsController {
   async create(@UserId() userId: string, @Body() body: unknown): Promise<EngagementDetail> {
     const input = parseEngagementBody(body, false)
     return this.engagements.create(await this.callers.load(userId), input)
+  }
+
+  // #113 — read uploaded award/contract/proposal documents to pre-fill a new engagement. Nothing is stored;
+  // the files are read in memory. `ai` is the person's opt-in on the path card (the form sends "true").
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @Post('prefill')
+  @UseInterceptors(
+    FilesInterceptor('files', MAX_PREFILL_FILES, {
+      limits: { fileSize: MAX_PREFILL_BYTES, files: MAX_PREFILL_FILES },
+    })
+  )
+  async prefill(
+    @UserId() userId: string,
+    @UploadedFiles() files: Express.Multer.File[] | undefined,
+    @Body() body: unknown
+  ): Promise<AwardPrefillResult> {
+    // #107: check each field's type and answer 400 with every problem, never 500 on a bad type.
+    const b = new BodyReader(body)
+    const workspaceId = b.string('workspaceId')
+    const ai = b.string('ai', { optional: true })
+    b.done()
+    return this.engagements.prefillFromDocuments(
+      await this.callers.load(userId),
+      workspaceId,
+      files ?? [],
+      ai === 'true'
+    )
   }
 
   @Get(':id')

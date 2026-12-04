@@ -180,6 +180,8 @@ model Engagement {
   // The contract's indirect-cost terms in words (rate, base, or "none"), so the indirect-as-direct check is a
   // rule and not a guess.
   indirectTerms          String?
+  // How the grantee is paid (e.g. "Cost reimbursement, monthly"), read from the award document (#113). Free
+  // text; distinct from submissionMethod (how the report is submitted).
   // Reporting, as the funder's form names it: who the report is submitted to and how, and who signs it
   // (prepared by, authorized by). The same people sign the letter to the auditors.
   reportTo               String?

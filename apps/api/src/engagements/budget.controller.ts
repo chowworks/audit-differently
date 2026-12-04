@@ -17,6 +17,8 @@ import { Throttle } from '@nestjs/throttler'
 import type { Response } from 'express'
 import {
   REPORT_LINES,
+  type AwardBudgetDraft,
+  type AwardBudgetSaveRow,
   type BudgetChange,
   type BudgetFileDto,
   type BudgetFileVersionDto,
@@ -45,6 +47,33 @@ const upload = FileInterceptor('file', { limits: { fileSize: MAX_IMPORT_BYTES, f
 function fileOf(file: Express.Multer.File | undefined): Express.Multer.File {
   if (!file) throw new BadRequestException('Choose a budget file to upload')
   return file
+}
+
+/**
+ * The budget lines the person approved on the draft review (#113, A-05), checked into shape before saving. An amount
+ * must be a number as sent (null, false or [] is not $0), and every problem is named in one answer.
+ */
+function parseDraftRows(body: unknown): AwardBudgetSaveRow[] {
+  const rows = (body as { rows?: unknown })?.rows
+  if (!Array.isArray(rows)) throw new BadRequestException('Send the budget lines to save')
+  const problems: string[] = []
+  const out = rows.map((r, i) => {
+    const o = (r && typeof r === 'object' ? r : {}) as Record<string, unknown>
+    const name = typeof o.name === 'string' ? o.name.trim() : ''
+    const amount = typeof o.amount === 'number' ? o.amount : NaN
+    if (!name) problems.push(`line ${i + 1} has no name`)
+    const reportLine =
+      typeof o.reportLine === 'string' && (REPORT_LINES as readonly string[]).includes(o.reportLine)
+        ? (o.reportLine as ReportLine)
+        : null
+    if (!reportLine) problems.push(`line ${i + 1} has no monthly report line`)
+    if (!Number.isFinite(amount) || amount < 0) problems.push(`line ${i + 1} has no amount`)
+    const narrative =
+      typeof o.narrative === 'string' && o.narrative.trim() ? o.narrative.trim() : null
+    return { name, reportLine: reportLine!, amount, narrative }
+  })
+  if (problems.length) throw new BadRequestException(`Check the lines: ${problems.join('; ')}`)
+  return out
 }
 
 /** Sends a file as a download, under a name the header can carry. */
@@ -104,6 +133,40 @@ export class BudgetController {
     @UploadedFile() file: Express.Multer.File | undefined
   ): Promise<BudgetUploadChange> {
     return this.budget.upload(await this.callers.load(userId), id, fileOf(file))
+  }
+
+  /** Reads an uploaded document with AI to draft the budget lines (#113, A-05). Saves nothing. */
+  @Post('draft')
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @UseInterceptors(upload)
+  async draft(
+    @UserId() userId: string,
+    @Param('id') id: string,
+    @UploadedFile() file: Express.Multer.File | undefined,
+    @Body() body: unknown
+  ): Promise<AwardBudgetDraft> {
+    const chosen = fileOf(file)
+    // #107: check the opt-in flag's type and answer 400, never 500.
+    const b = new BodyReader(body)
+    const ai = b.string('ai', { optional: true })
+    b.done()
+    return this.budget.draftFromDocument(
+      await this.callers.load(userId),
+      id,
+      { buffer: chosen.buffer, originalname: chosen.originalname },
+      ai === 'true'
+    )
+  }
+
+  /** Saves a budget the person drafted from a document (#113, A-05): the approved lines become the budget. */
+  @Post('draft-save')
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
+  async saveDraft(
+    @UserId() userId: string,
+    @Param('id') id: string,
+    @Body() body: unknown
+  ): Promise<BudgetUploadChange> {
+    return this.budget.saveDraft(await this.callers.load(userId), id, parseDraftRows(body))
   }
 
   /** The budget history: every budget file saved, newest first. */

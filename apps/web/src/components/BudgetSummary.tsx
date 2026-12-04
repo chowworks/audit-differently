@@ -123,14 +123,19 @@ export function BudgetSummary({ lines, onManage }: { lines: Line[]; onManage: ()
 export function ManageBudgetModal({
   lines,
   canManage,
+  aiAvailable,
   onUpload,
   onHistory,
+  onDraft,
   onClose,
 }: {
   lines: Line[]
   canManage: boolean
+  /** Whether the server can read documents: the "Draft from document" button is hidden when it cannot (#113). */
+  aiAvailable: boolean
   onUpload: () => void
   onHistory: () => void
+  onDraft: () => void
   onClose: () => void
 }) {
   return (
@@ -151,6 +156,12 @@ export function ManageBudgetModal({
           <Button size="sm" onClick={onHistory}>
             Budget history
           </Button>
+          {/* #113 prefill (surface 2) — only when the server can read documents. */}
+          {aiAvailable && (
+            <Button size="sm" onClick={onDraft}>
+              ✨ Draft from document
+            </Button>
+          )}
         </div>
       )}
     </Modal>

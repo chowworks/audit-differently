@@ -5,6 +5,8 @@ import {
   payrollPlace,
   REPORT_LINE_LABELS,
   WRITE_ROLES,
+  type AwardBudgetDraft,
+  type AwardBudgetSaveRow,
   type BudgetChange,
   type BudgetFileDto,
   type BudgetFileRow,
@@ -25,6 +27,8 @@ import { lockPayrollMapping } from './payroll-mapping-lock'
 import { DOCUMENT_STORAGE, type DocumentStorage } from '../storage/document-storage.interface'
 import { budgetFile, readBudgetFile } from './budget-file'
 import { EngagementsService } from './engagements.service'
+import { aiReadBudget, PREFILL_MIME } from './read-award'
+import { looksLike } from '../documents/documents.service'
 
 /** A budget line in the access log: its name, form line and amount by value, the note (free text) by name alone. */
 export const BUDGET_LINE_FIELDS: Fields = {
@@ -327,6 +331,71 @@ export class BudgetService {
       throw e
     }
     return { ...(await this.done(caller, c.id, backed)), ...counts }
+  }
+
+  /**
+   * Reads the approved budget from an uploaded award/proposal/contract document with Claude (#113, A-05), to draft
+   * the budget lines. Nothing is stored and no budget is written: the document is read in memory and the draft
+   * returned for the person to review, edit and save through `saveDraft`. Only with `withAi` (the person opted in)
+   * and a readable type; otherwise an empty draft. The document reader logs its own read line under the workspace.
+   */
+  async draftFromDocument(
+    caller: Caller,
+    engagementId: string,
+    file: BudgetUpload,
+    withAi: boolean
+  ): Promise<AwardBudgetDraft> {
+    const c = await this.writable(caller, engagementId)
+    const empty: AwardBudgetDraft = { lines: [], unplaceable: [] }
+    const contentType = this.contentTypeOf(file.originalname)
+    const typeOk = PREFILL_MIME.includes(contentType) && looksLike(file.buffer, contentType)
+    if (!withAi || !typeOk) return empty
+    const draft = await aiReadBudget(file.buffer, contentType, 0)
+    await this.log.log(caller, {
+      workspaceId: c.workspaceId,
+      resource: 'engagement',
+      subjectId: c.id,
+      action: 'read',
+      description: `Read a document with AI to draft the approved budget of ${c.name}`,
+    })
+    return draft ?? empty
+  }
+
+  /**
+   * Saves a budget drafted from a document (#113, A-05): the lines the person reviewed and approved become the
+   * approved budget, through the same replace-the-whole-budget path as an uploaded file (name is the key, lines
+   * with spending are protected, closed and submitted months go back to draft). The approved lines are written to
+   * a budget file so the budget keeps a downloadable history entry like any other.
+   */
+  async saveDraft(
+    caller: Caller,
+    engagementId: string,
+    rows: AwardBudgetSaveRow[]
+  ): Promise<BudgetUploadChange> {
+    if (!rows.length) throw new BadRequestException('There are no budget lines to save')
+    const bytes = await budgetFile(
+      rows.map((r) => ({
+        name: r.name,
+        reportLine: r.reportLine,
+        amount: r.amount,
+        narrative: r.narrative,
+      }))
+    )
+    return this.upload(caller, engagementId, {
+      buffer: bytes,
+      originalname: 'Budget drafted from documents.xlsx',
+    })
+  }
+
+  /** The content type a document reader expects, from the uploaded file's name. */
+  private contentTypeOf(fileName: string): string {
+    const ext = /\.([a-z0-9]+)$/i.exec(fileName)?.[1]?.toLowerCase()
+    if (ext === 'pdf') return 'application/pdf'
+    if (ext === 'png') return 'image/png'
+    if (ext === 'jpg' || ext === 'jpeg') return 'image/jpeg'
+    if (ext === 'docx')
+      return 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+    return 'application/octet-stream'
   }
 
   /** An uploaded file as read: kept in memory, never stored until Save. */
