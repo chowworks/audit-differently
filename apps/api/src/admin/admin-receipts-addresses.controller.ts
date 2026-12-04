@@ -1,8 +1,9 @@
 import { Body, Controller, Get, Param, Post, UseGuards } from '@nestjs/common'
-import type { AdminReceiptsAddressesDto, ReleaseReceiptsAddressBody } from '@ad/types'
+import type { AdminReceiptsAddressesDto } from '@ad/types'
 import { AdminGuard } from '../auth/admin.guard'
 import { AuthenticatedGuard } from '../auth/authenticated.guard'
 import { CallerService, UserId } from '../core/caller'
+import { parseReleaseBody } from './admin-body'
 import { AdminReceiptsAddressesService } from './admin-receipts-addresses.service'
 
 /**
@@ -26,12 +27,9 @@ export class AdminReceiptsAddressesController {
   async release(
     @UserId() userId: string,
     @Param('id') id: string,
-    @Body() body: Partial<ReleaseReceiptsAddressBody> | undefined
+    @Body() body: unknown
   ): Promise<AdminReceiptsAddressesDto> {
-    return this.addresses.release(
-      await this.callers.loadAdmin(userId),
-      id,
-      body?.receivedSinceRemoval
-    )
+    const seen = parseReleaseBody(body)
+    return this.addresses.release(await this.callers.loadAdmin(userId), id, seen)
   }
 }

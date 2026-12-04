@@ -21,6 +21,7 @@ import {
   payrollRowKind,
 } from '../reports/report-lines'
 import { booksBillsOf, runRules, type Finding, type RuleMonth, type RuleProof } from './rules'
+import { currentAmount, savedDeltasByLine } from '../engagements/budget-current'
 
 const isoDate = (d: Date) => d.toISOString().slice(0, 10)
 
@@ -313,10 +314,12 @@ async function findingsOf(prisma: PrismaClient, reportId: string): Promise<Findi
     )
     const counted = earlier.filter((e) => countsOnBudget(e, covers.get(e.monthlyReportId)))
     const wexBefore = wexByMonth.reduce((t, g) => t + Number(g._sum.grossAmount ?? 0), 0)
+    // Every budget check compares against the current (revised) budget: approved + saved modifications (#93).
+    const deltas = await savedDeltasByLine(prisma, report.engagementId)
     const budget: Partial<Record<ReportLine, number>> = {}
     for (const b of report.engagement.budgetLines)
       budget[b.reportLine as ReportLine] =
-        (budget[b.reportLine as ReportLine] ?? 0) + Number(b.amount)
+        (budget[b.reportLine as ReportLine] ?? 0) + currentAmount(b.amount, deltas.get(b.id) ?? 0)
     const previouslyBilled: Partial<Record<ReportLine, number>> = {}
     for (const e of counted)
       previouslyBilled[e.reportLine as ReportLine] =
@@ -332,7 +335,7 @@ async function findingsOf(prisma: PrismaClient, reportId: string): Promise<Findi
       budgetLines: report.engagement.budgetLines.map((b) => ({
         id: b.id,
         name: b.name,
-        amount: Number(b.amount),
+        amount: currentAmount(b.amount, deltas.get(b.id) ?? 0),
         previouslyBilled: [...counted, ...participantPaySpend([b], wexBefore)]
           .filter((e) => e.budgetLineId === b.id)
           .reduce((t, e) => t + Number(e.allocatedAmount), 0),

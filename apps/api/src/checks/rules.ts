@@ -98,10 +98,11 @@ export interface RuleMonth {
   budget: Partial<Record<ReportLine, number>>
   /** Cumulative billed on earlier reports, per line. */
   previouslyBilled: Partial<Record<ReportLine, number>>
-  /** The engagement's budget lines: approved, and spent against each on earlier reports. */
+  /** The engagement's budget lines: the current budget (approved + saved modifications), and spent against each on earlier reports. */
   budgetLines?: {
     id: string
     name: string
+    /** The current (revised) amount: approved plus the net of every saved modification (#93). */
     amount: number
     previouslyBilled: number
     /** Spent on it this month besides the month's lines: the participants' pay, on the line that holds it. */
@@ -510,7 +511,7 @@ export function runRules(month: RuleMonth): Finding[] {
       message: payrollRematchEarlierMessage(month.payrollRematchEarlier),
     })
 
-  // Budget overrun per budget line, as the contract approved it.
+  // Budget overrun per budget line, against the current budget (approved plus any saved modifications).
   for (const line of month.budgetLines ?? []) {
     const now =
       month.expenses
@@ -522,7 +523,7 @@ export function runRules(month: RuleMonth): Finding[] {
       findings.push({
         code: 'budget-overrun',
         severity: 'attention',
-        message: `${line.name}: spent ${money(cumulative)} to date, over the approved ${money(line.amount)} by ${money(cumulative - line.amount)}.`,
+        message: `${line.name}: spent ${money(cumulative)} to date, over the budget ${money(line.amount)} by ${money(cumulative - line.amount)}.`,
       })
   }
 

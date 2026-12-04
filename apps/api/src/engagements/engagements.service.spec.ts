@@ -69,6 +69,8 @@ function service() {
     // What was spent on each budget line to date, and the participants' pay, counted on the line that holds it.
     expense: { findMany: jest.fn().mockResolvedValue([]) },
     wexPayment: { groupBy: jest.fn().mockResolvedValue([]) },
+    // The net of saved budget modifications per line (#93); none in these tests.
+    budgetModificationLine: { groupBy: jest.fn().mockResolvedValue([]) },
     engagement: {
       ...scoped(engagement()),
       create: jest.fn().mockResolvedValue({ id: 'e-1' }),

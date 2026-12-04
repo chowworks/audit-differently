@@ -151,6 +151,8 @@ const stored = {
 
 function service(status = 'draft', over: Record<string, unknown> = {}) {
   const prisma = {
+    // No saved budget modification: every line's current budget is its approved amount (#93).
+    budgetModificationLine: { groupBy: jest.fn().mockResolvedValue([]) },
     // The month as the change's transaction reads it, locked: as loaded, unless a test says it changed meanwhile.
     $queryRaw: jest.fn().mockResolvedValue([{ status, period: '2026-09' }]),
     monthlyReport: {
@@ -337,6 +339,29 @@ describe('ReportsService', () => {
       },
     ])
     expectNoneOf(log.entries, ['Jordan', '900001'])
+  })
+
+  it('compares the month’s spending with the current budget: approved plus saved modifications (#93)', async () => {
+    const base = report()
+    const { service: s, prisma } = service('draft', {
+      engagement: {
+        ...base.engagement,
+        budgetLines: base.engagement.budgetLines.map((b) =>
+          b.id === 'bl-acct' ? { ...b, amount: new Prisma.Decimal(6000) } : b
+        ),
+      },
+    })
+    prisma.budgetModificationLine.groupBy.mockResolvedValue([
+      { budgetLineId: 'bl-acct', _sum: { delta: new Prisma.Decimal(500) } },
+    ])
+    const detail = await s.get(member('owner'), 'r-1')
+    expect(Number(detail.budgetLines.find((b) => b.id === 'bl-acct')!.budget)).toBe(6500)
+    // Only saved modifications count; drafts never reach the sum.
+    expect(prisma.budgetModificationLine.groupBy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({ modification: { status: 'saved' } }),
+      })
+    )
   })
 
   it('lets an auditor read the month and refuses every change, logging nothing for the refusals', async () => {

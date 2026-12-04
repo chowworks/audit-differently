@@ -192,7 +192,10 @@ const caller = (role: Role): Caller => ({
 })
 
 const build = async (role: Role) => {
-  const prisma = { engagement: { findFirst: jest.fn().mockResolvedValue(engagement()) } }
+  const prisma = {
+    engagement: { findFirst: jest.fn().mockResolvedValue(engagement()) },
+    budgetModificationLine: { groupBy: jest.fn().mockResolvedValue([]) },
+  }
   const log = { log: jest.fn().mockResolvedValue(undefined) }
   const storage = {
     read: jest.fn(async (key: string) => Buffer.from(`bytes of ${key}`)),
@@ -331,7 +334,10 @@ describe('AuditPackageService', () => {
 
   it('says "personal records included" only when the copy holds one', async () => {
     const description = async (role: Role, e = engagement()) => {
-      const prisma = { engagement: { findFirst: jest.fn().mockResolvedValue(e) } }
+      const prisma = {
+        engagement: { findFirst: jest.fn().mockResolvedValue(e) },
+        budgetModificationLine: { groupBy: jest.fn().mockResolvedValue([]) },
+      }
       const log = { log: jest.fn().mockResolvedValue(undefined) }
       const service = new AuditPackageService(prisma as never, log as never, {} as never)
       const plan = await service.plan(caller(role), 'e-1')
@@ -363,7 +369,10 @@ describe('AuditPackageService', () => {
   })
 
   it("words a part's line from that part's own files", async () => {
-    const prisma = { engagement: { findFirst: jest.fn().mockResolvedValue(engagement()) } }
+    const prisma = {
+      engagement: { findFirst: jest.fn().mockResolvedValue(engagement()) },
+      budgetModificationLine: { groupBy: jest.fn().mockResolvedValue([]) },
+    }
     const log = { log: jest.fn().mockResolvedValue(undefined) }
     const service = new AuditPackageService(prisma as never, log as never, {} as never)
     const plan = await service.plan(caller('owner'), 'e-1')
@@ -388,7 +397,10 @@ describe('AuditPackageService', () => {
   })
 
   it('asks only for the caller workspaces, and answers 404 for an engagement of another one', async () => {
-    const prisma = { engagement: { findFirst: jest.fn().mockResolvedValue(null) } }
+    const prisma = {
+      engagement: { findFirst: jest.fn().mockResolvedValue(null) },
+      budgetModificationLine: { groupBy: jest.fn().mockResolvedValue([]) },
+    }
     const log = { log: jest.fn() }
     const storage = {
       read: jest.fn(),
@@ -432,7 +444,10 @@ describe('AuditPackageService: payroll lines marked on a bank statement', () => 
         },
       ],
     }
-    const prisma = { engagement: { findFirst: jest.fn().mockResolvedValue(marked) } }
+    const prisma = {
+      engagement: { findFirst: jest.fn().mockResolvedValue(marked) },
+      budgetModificationLine: { groupBy: jest.fn().mockResolvedValue([]) },
+    }
     const storage = {
       read: jest.fn(async (key: string) =>
         key === statement.storageKey ? Buffer.from(pdf) : Buffer.from(`bytes of ${key}`)
@@ -486,7 +501,10 @@ describe('AuditPackageService: payroll lines marked on a bank statement', () => 
         },
       ],
     }
-    const prisma = { engagement: { findFirst: jest.fn().mockResolvedValue(marked) } }
+    const prisma = {
+      engagement: { findFirst: jest.fn().mockResolvedValue(marked) },
+      budgetModificationLine: { groupBy: jest.fn().mockResolvedValue([]) },
+    }
     const storage = {
       read: jest.fn(async (key: string) =>
         key === statement.storageKey ? encrypted : Buffer.from(`bytes of ${key}`)
@@ -536,7 +554,10 @@ describe('AuditPackageService: a month reopened after it was submitted', () => {
         ],
       })),
     }
-    const prisma = { engagement: { findFirst: jest.fn().mockResolvedValue(reopened) } }
+    const prisma = {
+      engagement: { findFirst: jest.fn().mockResolvedValue(reopened) },
+      budgetModificationLine: { groupBy: jest.fn().mockResolvedValue([]) },
+    }
     const storage = { read: jest.fn(async (key: string) => Buffer.from(`bytes of ${key}`)) }
     const service = new AuditPackageService(
       prisma as never,
@@ -649,7 +670,10 @@ describe('AuditPackageService: the full copy taken before a deletion', () => {
     }
   }
   const run = async (role: Role, complete: boolean) => {
-    const prisma = { engagement: { findFirst: jest.fn().mockResolvedValue(fixture()) } }
+    const prisma = {
+      engagement: { findFirst: jest.fn().mockResolvedValue(fixture()) },
+      budgetModificationLine: { groupBy: jest.fn().mockResolvedValue([]) },
+    }
     const storage = {
       read: jest.fn(async (key: string) => Buffer.from(`bytes of ${key}`)),
     }
@@ -759,7 +783,10 @@ describe('AuditPackageService: a workspace payroll file shared by engagements (G
   }
 
   it('files the shared original once, as stored, and the item its own highlighted copy; the deletion copy too', async () => {
-    const prisma = { engagement: { findFirst: jest.fn().mockResolvedValue(withShared()) } }
+    const prisma = {
+      engagement: { findFirst: jest.fn().mockResolvedValue(withShared()) },
+      budgetModificationLine: { groupBy: jest.fn().mockResolvedValue([]) },
+    }
     const service = new AuditPackageService(
       prisma as never,
       { log: jest.fn() } as never,
@@ -798,7 +825,10 @@ describe('AuditPackageService: a workspace payroll file shared by engagements (G
         },
       ],
     }
-    const prisma = { engagement: { findFirst: jest.fn().mockResolvedValue(unlinked) } }
+    const prisma = {
+      engagement: { findFirst: jest.fn().mockResolvedValue(unlinked) },
+      budgetModificationLine: { groupBy: jest.fn().mockResolvedValue([]) },
+    }
     const service = new AuditPackageService(
       prisma as never,
       { log: jest.fn() } as never,

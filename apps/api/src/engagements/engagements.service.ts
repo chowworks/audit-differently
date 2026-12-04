@@ -43,6 +43,7 @@ import {
   staleFields,
 } from '../workspaces/custom-fields'
 import { cleanEligibilityItems, eligibilityItemsOf } from './eligibility'
+import { currentAmount, savedDeltasByLine } from './budget-current'
 import {
   aiReadAward,
   aiReadBudget,
@@ -407,6 +408,8 @@ export class EngagementsService {
     const suggestions = [...new Set(used.map((u) => u.name.trim()))].sort((a, b) =>
       a.localeCompare(b)
     )
+    // The net of every saved budget modification per line (#93): the current budget is approved + this.
+    const deltas = await savedDeltasByLine(this.prisma, c.id)
     return {
       ...this.summary(c),
       funderContact: c.funderContact,
@@ -424,16 +427,21 @@ export class EngagementsService {
       authorizerName: c.authorizerName,
       authorizerOrganization: c.authorizerOrganization,
       eligibilityItems: eligibilityItemsOf(c),
-      budgetLines: c.budgetLines.map((b) => ({
-        id: b.id,
-        name: b.name,
-        reportLine: b.reportLine as ReportLine,
-        amount: Number(b.amount),
-        narrative: b.narrative,
-        payroll: b.payroll as PayrollBudgetKind[],
-        hasSpending: b._count.expenses > 0,
-        spent: spentByLine.get(b.id) ?? 0,
-      })),
+      budgetLines: c.budgetLines.map((b) => {
+        const modifications = deltas.get(b.id) ?? 0
+        return {
+          id: b.id,
+          name: b.name,
+          reportLine: b.reportLine as ReportLine,
+          amount: Number(b.amount),
+          modifications,
+          current: currentAmount(b.amount, modifications),
+          narrative: b.narrative,
+          payroll: b.payroll as PayrollBudgetKind[],
+          hasSpending: b._count.expenses > 0,
+          spent: spentByLine.get(b.id) ?? 0,
+        }
+      }),
       budgetNameSuggestions: suggestions,
       tagTypes: allTagTypes(c.workspace),
       customFields: customFieldsOf(c.workspace),

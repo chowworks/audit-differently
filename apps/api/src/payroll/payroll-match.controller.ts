@@ -15,16 +15,12 @@ import {
 } from '@nestjs/common'
 import { FilesInterceptor } from '@nestjs/platform-express'
 import type { Response } from 'express'
-import type {
-  PayrollMatchProgress,
-  PayrollMatchRunDto,
-  PayrollMatchSaveInput,
-  ReportDetail,
-} from '@ad/types'
+import type { PayrollMatchProgress, PayrollMatchRunDto, ReportDetail } from '@ad/types'
 import { AuthenticatedGuard } from '../auth/authenticated.guard'
 import { CallerService, UserId } from '../core/caller'
 import { MAX_UPLOAD_BYTES } from '../documents/documents.service'
 import { payrollAiAvailable, payrollAiBeta } from './ai-read-payroll'
+import { parseMatchKindsBody, parseMatchSaveBody, parseMatchStartBody } from './payroll-match-body'
 import { PayrollMatchService } from './payroll-match.service'
 import { MAX_PAYROLL_FILES } from './payroll.service'
 
@@ -51,9 +47,10 @@ export class PayrollMatchController {
   async start(
     @UserId() userId: string,
     @Param('id') id: string,
-    @Body() body: { replace?: unknown }
+    @Body() body: unknown
   ): Promise<PayrollMatchRunDto> {
-    return this.match.start(await this.callers.load(userId), id, body?.replace === true)
+    const replace = parseMatchStartBody(body)
+    return this.match.start(await this.callers.load(userId), id, replace)
   }
 
   // A 200-file zip goes up in 10 batches of 20.
@@ -68,9 +65,10 @@ export class PayrollMatchController {
     @UserId() userId: string,
     @Param('runId') runId: string,
     @UploadedFiles() files: Express.Multer.File[] | undefined,
-    @Body() body: { kinds?: string | string[] }
+    @Body() body: unknown
   ): Promise<PayrollMatchRunDto> {
-    return this.match.add(await this.callers.load(userId), runId, files ?? [], body?.kinds)
+    const kinds = parseMatchKindsBody(body)
+    return this.match.add(await this.callers.load(userId), runId, files ?? [], kinds)
   }
 
   /** The caller's unsaved run of the month, if any: the wizard picks it up where it was. */
@@ -148,9 +146,10 @@ export class PayrollMatchController {
   async save(
     @UserId() userId: string,
     @Param('runId') runId: string,
-    @Body() body: PayrollMatchSaveInput
+    @Body() body: unknown
   ): Promise<ReportDetail> {
-    return this.match.save(await this.callers.load(userId), runId, body)
+    const input = parseMatchSaveBody(body)
+    return this.match.save(await this.callers.load(userId), runId, input)
   }
 
   @Delete('payroll-match/:runId')

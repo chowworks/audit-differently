@@ -23,6 +23,7 @@ import {
 import { AccessLogService } from '../core/access-log.service'
 import { keyInWorkspace } from '../documents/documents.service'
 import { eligibilityItemsOf } from './eligibility'
+import { currentAmount, savedDeltasByLine } from './budget-current'
 import { customFieldsOf, customValuesOf } from '../workspaces/custom-fields'
 import { zipEntries, type ZipSource } from './zip-stream'
 import { splitParts, streamPart, type ExportObject, type PartLayout } from './export-parts'
@@ -498,21 +499,27 @@ export class AuditPackageService {
         ),
       ])
         spent.set(e.budgetLineId, (spent.get(e.budgetLineId) ?? 0) + Number(e.allocatedAmount))
+    // The current budget is the approved amount plus any saved funder-approved modifications (#93).
+    const deltas = await savedDeltasByLine(this.prisma, c.id)
     files[`${root}/Budget vs actual.csv`] = strToU8(
       csv([
-        ['Budget line', 'Rolls up to', 'Approved', 'Spent', 'Left'],
+        ['Budget line', 'Rolls up to', 'Approved', 'Modifications', 'Current', 'Spent', 'Left'],
         ...c.budgetLines.map((b) => {
           const used = spent.get(b.id) ?? 0
+          const mods = deltas.get(b.id) ?? 0
+          const current = currentAmount(b.amount, mods)
           return [
             b.name,
             REPORT_LINE_LABELS[b.reportLine as ReportLine] ?? b.reportLine,
             Number(b.amount).toFixed(2),
+            mods.toFixed(2),
+            current.toFixed(2),
             used.toFixed(2),
-            (Number(b.amount) - used).toFixed(2),
+            (current - used).toFixed(2),
           ]
         }),
         ...(spent.get(null)
-          ? [['Needs a budget line', '', '', spent.get(null)!.toFixed(2), '']]
+          ? [['Needs a budget line', '', '', '', '', spent.get(null)!.toFixed(2), '']]
           : []),
       ])
     )
@@ -528,13 +535,18 @@ export class AuditPackageService {
       }
       files[`${root}/Budget.csv`] = strToU8(
         csv([
-          ['Budget line', 'Report line', 'Amount', 'Note'],
-          ...c.budgetLines.map((b) => [
-            b.name,
-            b.reportLine,
-            Number(b.amount).toFixed(2),
-            b.narrative ?? '',
-          ]),
+          ['Budget line', 'Report line', 'Approved', 'Modifications', 'Current', 'Note'],
+          ...c.budgetLines.map((b) => {
+            const mods = deltas.get(b.id) ?? 0
+            return [
+              b.name,
+              b.reportLine,
+              Number(b.amount).toFixed(2),
+              mods.toFixed(2),
+              currentAmount(b.amount, mods).toFixed(2),
+              b.narrative ?? '',
+            ]
+          }),
         ])
       )
       files[`${root}/Months.csv`] = strToU8(

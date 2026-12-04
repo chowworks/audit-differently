@@ -4,6 +4,7 @@ import type { AdminListDto, AdminUserDto, PlatformRoleChangeDto } from '@ad/type
 import { AdminGuard } from '../auth/admin.guard'
 import { AuthenticatedGuard } from '../auth/authenticated.guard'
 import { UserId } from '../core/caller'
+import { parseAdminRoleBody } from './admin-body'
 import { AdminUsersService } from './admin-users.service'
 
 /** Admin tools: the platform admins. Who works in a workspace is its people (admin-workspaces.controller.ts). */
@@ -35,8 +36,8 @@ export class AdminUsersController {
   setRole(
     @UserId() userId: string,
     @Param('id') id: string,
-    @Body() body: { role?: unknown }
+    @Body() body: unknown
   ): Promise<AdminUserDto> {
-    return this.users.setRole(userId, id, body?.role ?? null)
+    return this.users.setRole(userId, id, parseAdminRoleBody(body))
   }
 }

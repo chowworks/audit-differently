@@ -283,6 +283,8 @@ function setup(
   const proofs: Record<string, unknown>[] = []
   const dropped: Record<string, unknown>[] = []
   const prisma = {
+    // No saved budget modification: every line's current budget is its approved amount (#93).
+    budgetModificationLine: { groupBy: jest.fn().mockResolvedValue([]) },
     // The budget lines a covered books' payroll row is tested against: none holds participant pay unless a test says.
     budgetLine: { findMany: jest.fn().mockResolvedValue([]) },
     payrollMatchRun: {
