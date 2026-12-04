@@ -491,8 +491,10 @@ const CLASSIFY_KINDS: readonly DocumentKind[] = [
 ]
 const CLASSIFY_PROMPT =
   'Classify this document for a grant file. Answer with ONE JSON object only: {"kind": one of ' +
-  '"award-letter"|"contract"|"proposal"|"budget-narrative"|"other"}. Choose the single best fit for what the ' +
-  'document is.'
+  '"award-letter"|"contract"|"proposal"|"budget-narrative"|"other"}. Never guess, under any circumstances: ' +
+  'choose a kind only when the document clearly shows that is what it is, and answer "other" when it does not ' +
+  '(the person then chooses).' +
+  UNTRUSTED
 
 /** Discerns which kind of grant document this is, with Claude. Null when it cannot tell (the person picks). */
 export async function classifyDoc(
