@@ -856,6 +856,34 @@ export interface CustomField {
 export type CustomValue = string | number | boolean | string[]
 export type CustomValues = Record<string, CustomValue>
 
+/**
+ * Fields we suggest, which an owner may add to their workspace (GitHub issue #112; owner's decision, 2026-12-04). None
+ * is added until an owner picks it: picking one opens the usual dialog filled in, the owner may change any of it, and
+ * once saved it is the workspace's own field like any other. Nothing in the app reads a suggestion's value. A new
+ * suggestion is one entry here.
+ */
+export interface SuggestedCustomField {
+  label: string
+  type: CustomFieldType
+  /** One line on what it is for, shown beside it. */
+  about: string
+  /** A list's values. */
+  options: string[]
+}
+export const SUGGESTED_CUSTOM_FIELDS: SuggestedCustomField[] = [
+  {
+    label: 'Payment method',
+    type: 'list',
+    about: 'How the funder pays the award. Recorded only: nothing is billed or drawn down.',
+    options: ['Reimbursement', 'Drawdown', 'Invoiced'],
+  },
+]
+/** The suggestions a workspace has no field of the same name for. */
+export const unusedSuggestions = (fields: CustomField[]) =>
+  SUGGESTED_CUSTOM_FIELDS.filter(
+    (s) => !fields.some((f) => f.label.trim().toLowerCase() === s.label.toLowerCase())
+  )
+
 /** The fields an engagement of `kind` shows, in the owners' order. */
 export const customFieldsFor = (fields: CustomField[], kind: EngagementKind) =>
   fields.filter((f) => f.kinds.includes(kind))
@@ -1549,6 +1577,9 @@ export interface ReportDetail {
     preparerOrganization: string | null
     authorizerName: string | null
     authorizerOrganization: string | null
+    /** The workspace's custom fields and this engagement's values, shown at the top of the month (#112). */
+    customFields: CustomField[]
+    customValues: CustomValues
   }
   lines: LineRow[]
   /** The engagement's budget lines, each with what was spent against it. */

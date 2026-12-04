@@ -5,9 +5,11 @@ import {
   ENGAGEMENT_KINDS,
   ENGAGEMENT_KIND_LABELS,
   hasCustomValue,
+  unusedSuggestions,
   type CustomField,
   type CustomFieldType,
   type EngagementSummary,
+  type SuggestedCustomField,
 } from '@ad/types'
 import { useApi } from '@/hooks/useApi'
 import { Button, Card, ErrorNote, Field, Modal, inputClass } from '@/components/ui'
@@ -25,6 +27,14 @@ const blank = (): Draft => ({
   kinds: [...ENGAGEMENT_KINDS],
   required: false,
   options: [],
+})
+
+/** A suggested field as a new field in the dialog, for the owner to change before saving. */
+const fromSuggestion = (s: SuggestedCustomField): Draft => ({
+  ...blank(),
+  label: s.label,
+  type: s.type,
+  options: s.options.map((label) => ({ label })),
 })
 
 const UNCOUNTED =
@@ -279,6 +289,38 @@ export function CustomFieldsCard({
               ))}
             </tbody>
           </table>
+        </div>
+      )}
+      {canManage && unusedSuggestions(fields).length > 0 && (
+        <div className="mt-4">
+          <h3 className="mb-2 text-sm font-bold">Suggested fields</h3>
+          <p className="mb-2 text-sm text-soft">
+            Fields other teams keep. Add one and change its name or values to suit your workspace.
+          </p>
+          <ul className="grid gap-2">
+            {unusedSuggestions(fields).map((s) => (
+              <li
+                key={s.label}
+                className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--line)] px-3 py-2"
+              >
+                <div className="min-w-0 text-sm">
+                  <span className="font-semibold">{s.label}</span>{' '}
+                  <span className="text-soft">
+                    ({CUSTOM_FIELD_TYPE_LABELS[s.type]}: {s.options.join(', ')})
+                  </span>
+                  <span className="ad-table-sub">{s.about}</span>
+                </div>
+                <Button
+                  size="sm"
+                  kind="navy"
+                  onClick={() => setEditing({ at: null, draft: fromSuggestion(s) })}
+                  aria-label={`Add ${s.label}`}
+                >
+                  Add
+                </Button>
+              </li>
+            ))}
+          </ul>
         </div>
       )}
       {!canManage && (

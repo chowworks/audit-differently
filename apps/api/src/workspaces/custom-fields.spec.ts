@@ -1,4 +1,11 @@
-import { customValueText, missingCustomFields, type CustomField } from '@ad/types'
+import {
+  ENGAGEMENT_KINDS,
+  SUGGESTED_CUSTOM_FIELDS,
+  customValueText,
+  missingCustomFields,
+  unusedSuggestions,
+  type CustomField,
+} from '@ad/types'
 import {
   cleanCustomFields,
   cleanCustomValues,
@@ -164,5 +171,30 @@ describe('customValueText', () => {
 describe('missingCustomFields', () => {
   it('counts a text of spaces alone as empty, as the server does', () => {
     expect(missingCustomFields(fields, 'grant', { [officer.key]: '   ' })).toEqual([officer])
+  })
+})
+
+describe('suggested fields (#112)', () => {
+  it('each saves as a new field of the workspace, as the dialog sends it', () => {
+    for (const s of SUGGESTED_CUSTOM_FIELDS) {
+      const draft = {
+        label: s.label,
+        type: s.type,
+        kinds: [...ENGAGEMENT_KINDS],
+        required: false,
+        options: s.options.map((label) => ({ label })),
+      }
+      const [saved] = cleanCustomFields([draft], [])
+      expect(saved.label).toBe(s.label)
+      expect(saved.options.map((o) => o.label)).toEqual(s.options)
+    }
+  })
+
+  it('is offered until the workspace has a field of that name, whatever its case', () => {
+    expect(unusedSuggestions(fields).map((s) => s.label)).toContain('Payment method')
+    const added: CustomField = { ...region, key: 'pay-0001', label: ' payment METHOD ' }
+    expect(unusedSuggestions([...fields, added]).map((s) => s.label)).not.toContain(
+      'Payment method'
+    )
   })
 })

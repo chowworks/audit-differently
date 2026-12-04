@@ -51,6 +51,7 @@ import { recordReopening, REOPENED, REPORT_FIELDS } from './back-to-draft'
 import { currentSignedCopy } from './reopenings'
 import { matchingOf, receiptsInclude, receiptsWhere } from '../receipts/receipt.dto'
 import { allTagTypes, cleanTags, tagWords } from '../workspaces/tags'
+import { customFieldsOf, customValuesOf } from '../workspaces/custom-fields'
 
 const iso = (d: Date) => d.toISOString()
 const isoDate = (d: Date) => d.toISOString().slice(0, 10)
@@ -356,6 +357,8 @@ export class ReportsService {
         preparerOrganization: c.preparerOrganization,
         authorizerName: c.authorizerName,
         authorizerOrganization: c.authorizerOrganization,
+        customFields: customFieldsOf(c.workspace),
+        customValues: customValuesOf(c),
       },
       lines: computeLines(
         c.budgetLines.map((b) => ({ reportLine: b.reportLine, amount: Number(b.amount) })),
