@@ -847,7 +847,7 @@ export interface CustomField {
   required: boolean
   /** A list's values (pick one or pick several); empty for the other types. */
   options: TagValue[]
-  /** Shown on the engagement cards of the overview and the workspace page (#112); off unless an owner ticks it. */
+  /** Shown on the Overview's engagement cards (#112); off unless an owner ticks it. The workspace page's table picks its own columns. */
   onOverview?: boolean
 }
 

@@ -510,7 +510,7 @@ export function CustomFieldsCard({
                 checked={d.onOverview === true}
                 onChange={(e) => change({ onOverview: e.target.checked })}
               />
-              Show on the engagement cards of the overview and the workspace page
+              Show on the Overview's engagement cards
             </label>
             <div className="mt-1 flex justify-end gap-2">
               <Button kind="ghost" onClick={close} disabled={busy}>
