@@ -6,11 +6,13 @@ name: Dev PR alerts
 # has no keyed thread, so its first update starts one. Kept out of ci.yml so it never queues behind or adds runs
 # to the pipeline.
 #
-# pull_request_target and issue_comment, not pull_request: they run in the base repository's context, so pull
-# requests from forks get the secret too. That is safe only because this workflow never checks out or runs the
-# pull request's code. Keep it that way: no actions/checkout, no scripts from the repo.
+# pull_request, not pull_request_target: GitHub blocks pull_request_target on public repositories by default since
+# 2026-12-02 and advises pull_request when no extra secret access is needed. A PR from a branch of this repository
+# gets the secret; a PR from a fork gets none, so its opening, pushes and merge post nothing (as its code comments
+# never did). issue_comment still runs in the base repository's context, with the secret, for any PR, so never check
+# out or run the pull request's code here: no actions/checkout, no scripts from the repo.
 on:
-  pull_request_target:
+  pull_request:
     branches: [main, develop]
     types: [opened, reopened, ready_for_review, synchronize, closed]
   issue_comment:
@@ -33,7 +35,7 @@ jobs:
     # A PR closed without merging posts nothing. Copilot is the one bot whose code comments are posted.
     if: >-
       ${{
-        (github.event_name == 'pull_request_target' && !github.event.pull_request.draft &&
+        (github.event_name == 'pull_request' && !github.event.pull_request.draft &&
          (github.event.action != 'closed' || github.event.pull_request.merged)) ||
         (github.event_name == 'issue_comment' && github.event.issue.pull_request &&
          github.event.comment.user.type != 'Bot') ||
@@ -56,7 +58,7 @@ jobs:
           EVENT: ${{ github.event_name }}
           ACTION: ${{ github.event.action }}
           SENDER: ${{ github.event.sender.login }}
-          # pull_request_target
+          # pull_request
           NUMBER: ${{ github.event.pull_request.number || github.event.issue.number }}
           TITLE: ${{ github.event.pull_request.title || github.event.issue.title }}
           AUTHOR: ${{ github.event.pull_request.user.login }}
@@ -86,7 +88,7 @@ jobs:
           TITLE=$(clean "$TITLE")
 
           case "$EVENT/$ACTION" in
-            pull_request_target/synchronize)
+            pull_request/synchronize)
               # The commits this push added, newest 5. After a force push (status diverged or behind) the list
               # can be short or empty, and if the compare fails (BEFORE gone) we don't know, so always name the head.
               head="${AFTER:0:7}"
@@ -102,7 +104,7 @@ jobs:
           $(clean "$commits")
           ${URL}/commits"
               ;;
-            pull_request_target/closed)
+            pull_request/closed)
               text="✅ Merged PR #${NUMBER} by $(clean "$MERGED_BY"): *${TITLE}*
           ${URL}"
               ;;
