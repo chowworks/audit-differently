@@ -1,0 +1,135 @@
+import type {
+  BudgetModificationDto,
+  BudgetModificationInput,
+  EngagementDetail,
+  ReportLine,
+} from '@ad/types'
+
+type Line = EngagementDetail['budgetLines'][number]
+
+/** A line the modification adds, as typed: its name, monthly report line and amount. `key` only tells rows apart. */
+export interface NewLineRow {
+  key: string
+  name: string
+  reportLine: ReportLine | ''
+  amount: string
+}
+
+/** The budget modification form as typed (GitHub issue #93): each amount is the text in its box. */
+export interface ModificationForm {
+  /** YYYY-MM-DD: the date the funder approved the change. */
+  effectiveDate: string
+  description: string
+  /** The change typed beside each budget line, by its id: "+500", "-1,200.50", or empty for none. */
+  changes: Record<string, string>
+  added: NewLineRow[]
+}
+
+/** A signed dollar amount as people type it ("+500", "-1,200.50", "$75"): the number, null when empty, NaN if unreadable. */
+export function parseChange(text: string): number | null {
+  const t = text.replace(/[\s$,]/g, '')
+  if (t === '') return null
+  if (!/^[+-]?(\d+\.?\d*|\.\d+)$/.test(t)) return NaN
+  return Math.round(Number(t) * 100) / 100
+}
+
+/** The form a modification starts from: today, nothing typed. */
+export function emptyForm(today: string): ModificationForm {
+  return { effectiveDate: today, description: '', changes: {}, added: [] }
+}
+
+/** A draft as the form shows it again: its date, description, each change and each new line. */
+export function formOf(m: BudgetModificationDto): ModificationForm {
+  const changes: Record<string, string> = {}
+  const added: NewLineRow[] = []
+  m.lines.forEach((l, i) => {
+    if (l.budgetLineId) changes[l.budgetLineId] = String(l.delta)
+    else
+      added.push({
+        key: `saved-${i}`,
+        name: l.lineName,
+        reportLine: l.newReportLine ?? '',
+        amount: String(l.delta),
+      })
+  })
+  return { effectiveDate: m.effectiveDate, description: m.description, changes, added }
+}
+
+/**
+ * Every problem with the form at once, by field (`effectiveDate`, `description`, `document`, `lines`,
+ * `change:<line id>`, `name:<row key>`, `reportLine:<row key>`, `amount:<row key>`). Saving needs the funder's
+ * approval and at least one change; a draft needs neither, so it can be finished later.
+ */
+export function formProblems(
+  f: ModificationForm,
+  lines: Pick<Line, 'id' | 'name'>[],
+  opts: { saving: boolean; hasDocument: boolean }
+): Record<string, string> {
+  const p: Record<string, string> = {}
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(f.effectiveDate))
+    p.effectiveDate = 'Enter the date the funder approved it'
+  if (!f.description.trim()) p.description = 'Say what the funder approved'
+  else if (f.description.trim().length > 2000) p.description = 'Keep it under 2,000 characters'
+  if (opts.saving && !opts.hasDocument) p.document = 'Attach the funder’s approval to save'
+  let changes = 0
+  for (const l of lines) {
+    const n = parseChange(f.changes[l.id] ?? '')
+    if (n === null) continue
+    if (Number.isNaN(n)) p[`change:${l.id}`] = 'Enter an amount, like +500 or -1,200'
+    else if (n !== 0) changes++
+  }
+  const taken = new Set(lines.map((l) => l.name.trim().toLowerCase()))
+  const seen = new Set<string>()
+  for (const r of f.added) {
+    const name = r.name.trim()
+    const key = name.toLowerCase()
+    if (!name) p[`name:${r.key}`] = 'Name the new line'
+    else if (taken.has(key))
+      p[`name:${r.key}`] = 'The budget already has this line: change it above'
+    else if (seen.has(key)) p[`name:${r.key}`] = 'This line is added twice'
+    seen.add(key)
+    if (!r.reportLine) p[`reportLine:${r.key}`] = 'Choose its monthly report line'
+    const n = parseChange(r.amount)
+    if (n === null || Number.isNaN(n) || n <= 0)
+      p[`amount:${r.key}`] = 'Enter the amount the funder approved for it'
+    else changes++
+  }
+  if (opts.saving && changes === 0) p.lines = 'Change at least one line, or add one'
+  return p
+}
+
+/** The fields still to fix, in words, for the line at the top of the form. */
+export function fieldsToFix(p: Record<string, string>): string[] {
+  const keys = Object.keys(p)
+  const has = (prefix: string) => keys.some((k) => k === prefix || k.startsWith(`${prefix}:`))
+  return [
+    has('effectiveDate') && 'the date',
+    has('description') && 'the description',
+    has('document') && 'the funder’s approval',
+    (has('change') || has('lines')) && 'the changes',
+    (has('name') || has('reportLine') || has('amount')) && 'the new lines',
+  ].filter((x): x is string => !!x)
+}
+
+/** The form as the API takes it: only the lines with a change, and the new lines. */
+export function inputOf(f: ModificationForm, documentId: string | null): BudgetModificationInput {
+  return {
+    effectiveDate: f.effectiveDate,
+    description: f.description.trim(),
+    documentId,
+    lines: Object.entries(f.changes)
+      .map(([budgetLineId, text]) => ({ budgetLineId, delta: parseChange(text) }))
+      .filter((l): l is { budgetLineId: string; delta: number } => !!l.delta),
+    newLines: f.added.map((r) => ({
+      name: r.name.trim(),
+      reportLine: r.reportLine as ReportLine,
+      delta: parseChange(r.amount) ?? 0,
+    })),
+  }
+}
+
+/** A change as the screens show it: "+$500.00", "−$1,200.00". */
+export function signedMoney(n: number): string {
+  const abs = Math.abs(n).toLocaleString('en-US', { style: 'currency', currency: 'USD' })
+  return n < 0 ? `−${abs}` : `+${abs}`
+}

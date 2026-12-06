@@ -32,6 +32,8 @@
   --warn-tint: #fbf1dc;
   --danger: #9b1c1c;
   --danger-tint: #fbe9e9;
+  /* A budget modification's part of a budget (#93): one blue every theme keeps, apart from the greens. */
+  --modified: #2563a8;
 }
 
 @layer base {
@@ -942,6 +944,61 @@
   }
   .ad-field:has(.ad-field-error) .ad-input {
     border-color: var(--danger);
+  }
+  /* A problem under a box in a table cell, as a field shows one (budget modifications, #93). */
+  td small.ad-field-error {
+    display: block;
+    margin-top: 2px;
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--danger);
+    text-align: left;
+  }
+  td:has(> small.ad-field-error) .ad-input {
+    border-color: var(--danger);
+  }
+  /* Budget modifications (#93): the modified amounts in their own colour, and the change boxes. */
+  .ad-mod {
+    color: var(--modified);
+    font-weight: 700;
+  }
+  .ad-mod-input {
+    width: 130px;
+    text-align: right;
+  }
+  /* The budget bar: approved spent, the modified part (spent darker), and a cut shown struck through. */
+  .ad-budget-bar {
+    position: relative;
+  }
+  .ad-budget-bar > i {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    border-radius: 0;
+  }
+  .ad-budget-bar > .ad-bar-spent {
+    background: var(--brand);
+  }
+  .ad-budget-bar > .ad-bar-mod {
+    background: color-mix(in srgb, var(--modified) 30%, transparent);
+  }
+  .ad-budget-bar > .ad-bar-mod-spent {
+    background: var(--modified);
+  }
+  .ad-budget-bar > .ad-bar-cut {
+    background: repeating-linear-gradient(
+      45deg,
+      color-mix(in srgb, var(--danger) 45%, transparent) 0 3px,
+      transparent 3px 6px
+    );
+  }
+  .ad-swatch {
+    display: inline-block;
+    width: 10px;
+    height: 10px;
+    border-radius: 3px;
+    margin-right: 4px;
+    vertical-align: -1px;
   }
   /* The expense and payroll form: numbered groups, required fields first. */
   .ad-entry {

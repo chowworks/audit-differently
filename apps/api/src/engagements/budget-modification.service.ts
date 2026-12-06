@@ -17,6 +17,9 @@ import { EngagementsService } from './engagements.service'
 
 type Engagement = { id: string; name: string; workspaceId: string }
 
+/** The documents a budget modification keeps as the funder's proof of the change (#93). */
+const PROOF_KINDS: readonly string[] = ['contract-modification', 'budget-approval']
+
 const iso = (d: Date) => d.toISOString()
 const day = (d: Date) => d.toISOString().slice(0, 10)
 
@@ -317,14 +320,19 @@ export class BudgetModificationService {
     return { c, mod }
   }
 
-  /** Confirms a document is of this engagement and is a funder budget approval: on a draft and again on save. */
+  /**
+   * Confirms a document is of this engagement and is the funder's proof of the change: a contract modification or a
+   * funder budget approval. On a draft and again on save.
+   */
   private async ownDocument(caller: Caller, engagementId: string, documentId: string) {
     const doc = await this.prisma.document.findFirst({
       where: { id: documentId, engagementId, ...tenantWhere(caller) },
       select: { kind: true },
     })
-    if (!doc || doc.kind !== 'budget-approval')
-      throw new BadRequestException('Attach the funder’s budget approval document')
+    if (!doc || !PROOF_KINDS.includes(doc.kind))
+      throw new BadRequestException(
+        'Attach the contract modification or the funder’s budget approval document'
+      )
   }
 
   /** Loads one modification as a DTO. */

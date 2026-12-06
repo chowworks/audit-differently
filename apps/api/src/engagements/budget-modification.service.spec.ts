@@ -114,7 +114,16 @@ describe('BudgetModificationService', () => {
     expect(prisma.budgetModificationLine.createMany).not.toHaveBeenCalled()
   })
 
-  it('refuses a draft naming a document that is not this engagement’s funder budget approval', async () => {
+  it('keeps a contract modification as the proof, as it does a funder budget approval', async () => {
+    const { svc, prisma } = service()
+    prisma.document.findFirst.mockResolvedValueOnce({ kind: 'contract-modification' })
+    await svc.create(member('owner'), 'e-1', { ...input(), documentId: 'd-mod' })
+    expect(prisma.budgetModification.create).toHaveBeenCalledWith(
+      expect.objectContaining({ data: expect.objectContaining({ documentId: 'd-mod' }) })
+    )
+  })
+
+  it('refuses a draft naming a document that is not this engagement’s proof of the change', async () => {
     const { svc, prisma } = service()
     prisma.document.findFirst.mockResolvedValueOnce(null)
     await expect(

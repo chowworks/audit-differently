@@ -1,0 +1,105 @@
+import { describe, expect, it } from 'vitest'
+import type { BudgetModificationDto } from '@ad/types'
+import {
+  emptyForm,
+  fieldsToFix,
+  formOf,
+  formProblems,
+  inputOf,
+  parseChange,
+  signedMoney,
+} from './budget-modification'
+
+const lines = [
+  { id: 'b-1', name: 'Supplies' },
+  { id: 'b-2', name: 'Rent' },
+]
+
+describe('a budget modification as typed (#93)', () => {
+  it('reads a change as people type it, up or down', () => {
+    expect(parseChange('')).toBeNull()
+    expect(parseChange('  ')).toBeNull()
+    expect(parseChange('+500')).toBe(500)
+    expect(parseChange('-1,200.50')).toBe(-1200.5)
+    expect(parseChange('$75')).toBe(75)
+    expect(parseChange('.5')).toBe(0.5)
+    expect(parseChange('12a')).toBeNaN()
+    expect(parseChange('--3')).toBeNaN()
+  })
+
+  it('lets a draft go with only a date and description, and asks for the approval and a change to save', () => {
+    const f = { ...emptyForm('2027-01-15'), description: 'Supplies increase' }
+    expect(formProblems(f, lines, { saving: false, hasDocument: false })).toEqual({})
+    const p = formProblems(f, lines, { saving: true, hasDocument: false })
+    expect(p).toEqual({
+      document: 'Attach the funder’s approval to save',
+      lines: 'Change at least one line, or add one',
+    })
+    expect(fieldsToFix(p)).toEqual(['the funder’s approval', 'the changes'])
+  })
+
+  it('names every problem at once, beside its field', () => {
+    const p = formProblems(
+      {
+        effectiveDate: '',
+        description: ' ',
+        changes: { 'b-1': 'abc' },
+        added: [
+          { key: 'n1', name: 'supplies ', reportLine: '', amount: '-5' },
+          { key: 'n2', name: 'Printing', reportLine: 'program-costs', amount: '200' },
+          { key: 'n3', name: 'printing', reportLine: 'program-costs', amount: '' },
+        ],
+      },
+      lines,
+      { saving: true, hasDocument: true }
+    )
+    expect(p).toEqual({
+      effectiveDate: 'Enter the date the funder approved it',
+      description: 'Say what the funder approved',
+      'change:b-1': 'Enter an amount, like +500 or -1,200',
+      'name:n1': 'The budget already has this line: change it above',
+      'reportLine:n1': 'Choose its monthly report line',
+      'amount:n1': 'Enter the amount the funder approved for it',
+      'name:n3': 'This line is added twice',
+      'amount:n3': 'Enter the amount the funder approved for it',
+    })
+    expect(fieldsToFix(p)).toEqual(['the date', 'the description', 'the changes', 'the new lines'])
+  })
+
+  it('sends only the lines with a change, and reads a draft back the way it was typed', () => {
+    const f = {
+      effectiveDate: '2027-01-15',
+      description: ' Supplies increase ',
+      changes: { 'b-1': '+500', 'b-2': '', 'b-3': '0' },
+      added: [
+        { key: 'n1', name: ' Printing ', reportLine: 'program-costs' as const, amount: '200' },
+      ],
+    }
+    expect(inputOf(f, 'doc-1')).toEqual({
+      effectiveDate: '2027-01-15',
+      description: 'Supplies increase',
+      documentId: 'doc-1',
+      lines: [{ budgetLineId: 'b-1', delta: 500 }],
+      newLines: [{ name: 'Printing', reportLine: 'program-costs', delta: 200 }],
+    })
+    const draft = {
+      effectiveDate: '2027-01-15',
+      description: 'Supplies increase',
+      lines: [
+        { budgetLineId: 'b-1', lineName: 'Supplies', newReportLine: null, delta: -250 },
+        { budgetLineId: null, lineName: 'Printing', newReportLine: 'program-costs', delta: 200 },
+      ],
+    } as BudgetModificationDto
+    expect(formOf(draft)).toEqual({
+      effectiveDate: '2027-01-15',
+      description: 'Supplies increase',
+      changes: { 'b-1': '-250' },
+      added: [{ key: 'saved-1', name: 'Printing', reportLine: 'program-costs', amount: '200' }],
+    })
+  })
+
+  it('shows a change with its sign', () => {
+    expect(signedMoney(500)).toBe('+$500.00')
+    expect(signedMoney(-1200.5)).toBe('−$1,200.50')
+  })
+})
