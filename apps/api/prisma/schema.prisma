@@ -118,7 +118,7 @@ model InboundReceipt {
   period             String? // YYYY-MM it is filed in: from the subject, else the month it arrived
   confirmationSentAt DateTime? // the confirmation to its verified sender, claimed once per filing
   messageId          String? // the email's own Message-ID, so the confirmation threads under it
-  attachmentFailures Json        @default("{}") // failed saves by attachment id; a third failure leaves it out (#156)
+  attachmentFailures Json        @default("{}") // failed saves by attachment id (and "budget"); a third leaves it out (#156)
   createdAt          DateTime    @default(now())
   updatedAt          DateTime    @default(now()) @updatedAt
   workspace          Workspace?  @relation(fields: [workspaceId], references: [id], onDelete: Cascade)

@@ -7,8 +7,9 @@ ALTER TABLE "InboundReceipt" ADD CONSTRAINT "InboundReceipt_intendedKind_check"
   CHECK ("intendedKind" IS NULL OR "intendedKind" IN
     ('receipt', 'timesheet', 'payroll-register', 'paystub', 'bank-statement', 'payroll-details', 'award'));
 
--- 2. How many times each attachment failed to save, by the provider's attachment id. A document that fails a third time
--- is left out of the engagement and flagged on it, with what to do next; the rest of the email carries on.
+-- 2. How many times each attachment failed to save, by the provider's attachment id, and the budget read from them, under
+-- "budget". One that fails a third time (or is refused once) is left out of the engagement and flagged on it, with what to
+-- do next; the rest of the email carries on.
 ALTER TABLE "InboundReceipt"
   ADD COLUMN "attachmentFailures" JSONB NOT NULL DEFAULT '{}';
 ALTER TABLE "InboundReceipt" ADD CONSTRAINT "InboundReceipt_attachmentFailures_check"

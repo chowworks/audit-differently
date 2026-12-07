@@ -95,6 +95,12 @@ export class EngagementsController {
     return this.engagements.update(await this.callers.load(userId), id, input)
   }
 
+  /** "Mark reviewed" on an engagement an email made (#156): its flags are cleared; logged. */
+  @Post(':id/reviewed')
+  async reviewed(@UserId() userId: string, @Param('id') id: string): Promise<EngagementDetail> {
+    return this.engagements.markReviewed(await this.callers.load(userId), id)
+  }
+
   /**
    * Everything the auditor will ask for, as one zip, organized by step and month. Logged as an export. A package
    * over about 1.5 GB of files is split: without `?part=` it answers with the list of parts, and `?part=n`

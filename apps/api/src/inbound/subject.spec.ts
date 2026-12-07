@@ -1,4 +1,4 @@
-import { monthIn, readSubject } from './subject'
+import { monthIn, namesAward, readSubject } from './subject'
 
 /** Issue #82: the subject's word says what the files are, and its month (else none). */
 const NOV = new Date('2026-11-16T15:00:00Z')
@@ -126,5 +126,27 @@ describe('monthIn', () => {
   it('is the East Coast month, not UTC', () => {
     expect(monthIn(new Date('2026-11-01T02:00:00Z'))).toBe('2026-10')
     expect(monthIn(new Date('2026-11-01T05:00:00Z'))).toBe('2026-11')
+  })
+})
+
+/** Issue #156: "award" in the subject makes a new engagement from the email's documents. */
+describe('namesAward', () => {
+  it('reads the word alone, in any case, with or without "new engagement"', () => {
+    expect(namesAward('Award: Harbor County youth contract')).toBe(true)
+    expect(namesAward('fwd: AWARD letter')).toBe(true)
+    expect(namesAward('New engagement - award')).toBe(true)
+    expect(namesAward('Awards for 2027')).toBe(true)
+  })
+
+  it('does not read the word inside another, or "new engagement" alone', () => {
+    expect(namesAward('Rewards card receipt')).toBe(false)
+    expect(namesAward('Awarded contract')).toBe(false)
+    expect(namesAward('New engagement')).toBe(false)
+    expect(namesAward(null)).toBe(false)
+  })
+
+  it('does not read an engagement code as the word', () => {
+    expect(namesAward('Receipt AWARD-2', ['AWARD-2'])).toBe(false)
+    expect(namesAward('Award AWARD-2', ['AWARD-2'])).toBe(true)
   })
 })

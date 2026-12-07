@@ -24,6 +24,7 @@ import {
   type InboundReceiptDto,
   type InboundReceiptStatus,
   type ReceiptsInboxDto,
+  type SetupFlag,
 } from '@ad/types'
 import { ClerkService } from '../auth/clerk.service'
 import { AccessLogService } from '../core/access-log.service'
@@ -45,6 +46,7 @@ import {
   type Uploaded,
 } from '../documents/documents.service'
 import { describe } from '../documents/staged-file'
+import { BudgetService } from '../engagements/budget.service'
 import { EngagementsService } from '../engagements/engagements.service'
 import { PrismaService } from '../prisma/prisma.service'
 import { readReceipt, type ReceiptRead } from '../receipts/read-receipt'
@@ -61,10 +63,18 @@ import {
   InboundConfirmation,
   isOwnConfirmation,
   isOwnConfirmationId,
+  type AwardFacts,
   type Outcome,
 } from './confirmation'
 import { SenderCheck } from './sender-check'
-import { monthIn, readSubject } from './subject'
+import { monthIn, namesAward, readSubject } from './subject'
+import {
+  engagementFromRead,
+  filedKind,
+  hasAwardDocument,
+  sameNumber,
+  setupFlags,
+} from './award-email'
 
 /** Why an emailed receipt was refused, in the inbox's words. */
 export const REJECT = {
@@ -78,7 +88,30 @@ export const REJECT = {
   noPayrollFiles: 'no file of a type this folder takes attached',
   /** An automatic reply (Auto-Submitted), or one of our own confirmations come back: never filed or answered. */
   automatic: 'an automatic reply, not a person sending documents',
+  /** Award documents (#156) while the owners' "Read emailed documents with AI" is off. */
+  awardOff: 'award documents, but reading emailed documents is off',
+  /** Award documents (#156) from a member who may not start an engagement (an auditor). */
+  awardNotAllowed: 'award documents, but only an owner or bookkeeper starts an engagement',
+  /** Award documents (#156) with no file the reader takes, or none that reads as an award document. */
+  noAwardDocuments: 'no award letter, contract, proposal or budget attached',
+  /** Award documents (#156) naming the number of an engagement the workspace has already. */
+  duplicate: 'an engagement with the same contract or award number exists',
 } as const
+
+/** The reply each refusal gets, once the sender is verified; a refusal not listed gets none. */
+const REJECT_REPLY: Partial<Record<string, Outcome>> = {
+  [REJECT.noFiles]: 'nothing',
+  [REJECT.noPayrollFiles]: 'nothing',
+  [REJECT.awardOff]: 'award-off',
+  [REJECT.awardNotAllowed]: 'award-not-allowed',
+  [REJECT.noAwardDocuments]: 'award-none',
+  [REJECT.duplicate]: 'award-duplicate',
+}
+
+/** Tries at saving one emailed award document (or the budget read from them) before it is left out and flagged (#156). */
+export const AWARD_SAVE_TRIES = 3
+/** The key the drafted budget's failed saves are counted under, beside the attachments' ids. */
+const BUDGET_KEY = 'budget'
 
 /** At most this many attachments of one email are downloaded and looked at; the rest are listed as skipped. */
 export const MAX_ATTACHMENTS = 10
@@ -188,8 +221,23 @@ export const CONFIRM_CLAIM_SQL = `UPDATE "InboundReceipt"
    AND "senderUserId" IS NOT NULL AND "workspaceId" IS NOT NULL
 RETURNING "senderUserId"`
 
+/** An emailed award's failed saves so far, by attachment id (and BUDGET_KEY), as the row keeps them (#156). */
+function failuresOf(row: InboundReceipt): Record<string, number> {
+  const f = row.attachmentFailures
+  if (!f || typeof f !== 'object' || Array.isArray(f)) return {}
+  return Object.fromEntries(
+    Object.entries(f).filter((x): x is [string, number] => typeof x[1] === 'number')
+  )
+}
+
 /** Refused for good: written on the row, never tried again by itself. */
 class Rejected extends Error {}
+/** Award documents naming the number of an engagement the workspace has (#156): the reply names that one. */
+class Duplicate extends Rejected {
+  constructor(readonly engagementId: string) {
+    super(REJECT.duplicate)
+  }
+}
 /**
  * Filed already, by another worker that held the row a moment ago: this one files nothing. A 409, so a stored object
  * this undoes is not counted as an upload failure (StagedFile counts only a 5xx or a non-HTTP error).
@@ -236,6 +284,8 @@ export function namesCode(subject: string | null, code: string): boolean {
 /** The type the bytes say a receipt is: PDF, PNG or JPG; null for anything else. */
 const sniff = (buffer: Buffer) => RECEIPT_TYPES.find((t) => looksLike(buffer, t)) ?? null
 const EXT: Record<string, string> = ALLOWED_UPLOAD_TYPES
+/** What emailed award documents may be (#156): what New engagement reads. */
+const AWARD_EXTENSIONS = ['pdf', 'png', 'jpg', 'jpeg', 'docx'] as const
 
 /**
  * The type a payroll folder's file is (issue #82), among the types that folder takes (ZIP_FOLDER_LIST's extensions):
@@ -322,7 +372,8 @@ export class InboundService {
     private readonly senders: SenderCheck,
     private readonly stats: MatchStatsService,
     private readonly documents: DocumentsService,
-    private readonly confirmations: InboundConfirmation
+    private readonly confirmations: InboundConfirmation,
+    private readonly budget: BudgetService
   ) {}
 
   // ── The queue ─────────────────────────────────────────────────────────────
@@ -416,9 +467,10 @@ export class InboundService {
     } catch (e) {
       if (e instanceof Rejected) {
         await this.settle(row.id, { status: 'rejected', rejectReason: e.message, error: null })
-        // Told only once the sender was verified: "nothing could be filed" (never an unknown or forged sender).
-        if (e.message === REJECT.noFiles || e.message === REJECT.noPayrollFiles)
-          await this.confirm(row.id, 'nothing')
+        // Told only once the sender was verified: "nothing could be filed", or why no engagement was made (never an
+        // unknown or forged sender: confirm answers only a row that names its verified sender).
+        const reply = REJECT_REPLY[e.message]
+        if (reply) await this.confirm(row.id, reply, e instanceof Duplicate ? e.engagementId : null)
         return
       }
       if (e instanceof Unmatched) {
@@ -452,7 +504,11 @@ export class InboundService {
    * answered. Only the claim is trusted work; what the email says is read as that member, as handle() files it. A send
    * that fails is logged by the row's id and never fails the filing.
    */
-  private async confirm(id: string, outcome: Outcome): Promise<void> {
+  private async confirm(
+    id: string,
+    outcome: Outcome,
+    duplicateOf: string | null = null
+  ): Promise<void> {
     if (!this.confirmations.enabled()) return
     try {
       // Trusted work: the queue's own bookkeeping, as settle is.
@@ -468,10 +524,14 @@ export class InboundService {
           where: { id, ...tenantWhere(caller) },
         })
         if (!r?.workspaceId || r.senderUserId !== senderId || !r.fromAddress) return null
-        // "Nothing was filed" at most once in ten minutes per sender: a mail rule that sends our answer straight back
-        // stops after one round, whatever its headers say.
+        // An award email that made its engagement is answered as one (#156).
+        if (outcome === 'filed' && r.intendedKind === 'award') outcome = 'award-created'
+        // A refusal at most once in ten minutes per sender: a mail rule that sends our answer straight back stops after
+        // one round, whatever its headers say.
         if (
-          outcome === 'nothing' &&
+          outcome !== 'filed' &&
+          outcome !== 'unmatched' &&
+          outcome !== 'award-created' &&
           (await this.prisma.inboundReceipt.findFirst({
             where: {
               id: { not: id },
@@ -510,8 +570,13 @@ export class InboundService {
                 select: { id: true },
               })
             : null
+        const award = outcome.startsWith('award-')
+          ? await this.awardFacts(caller, r, duplicateOf)
+          : undefined
         return {
           r,
+          outcome,
+          award,
           owner: workspaceRole(caller, r.workspaceId, ['owner']),
           engagement: engagement?.name ?? null,
           filed: kept.length,
@@ -527,7 +592,7 @@ export class InboundService {
         to: r.fromAddress!,
         inReplyTo: r.messageId,
         subject: r.subject,
-        outcome,
+        outcome: facts.outcome,
         receivedAt: r.receivedAt,
         workspaceId: r.workspaceId!,
         owner: facts.owner,
@@ -541,11 +606,70 @@ export class InboundService {
         reportId: facts.reportId,
         skipped: r.error?.startsWith('Skipped: ') ? r.error.split('; ').length : 0,
         reason: outcome === 'filed' ? null : r.rejectReason,
+        ...(facts.award && { award: facts.award }),
       })
     } catch (e) {
       this.logger.warn(
         `Emailed receipt ${id}: the confirmation was not sent (${(e as Error).name})`
       )
+    }
+  }
+
+  /** What an award reply says (#156), read as the sender: the engagement made, the duplicate, or the codes a receipt takes. */
+  private async awardFacts(
+    caller: Caller,
+    r: InboundReceipt,
+    duplicateOf: string | null
+  ): Promise<AwardFacts> {
+    const workspaceId = r.workspaceId!
+    const made = r.engagementId
+      ? await this.prisma.engagement.findFirst({
+          where: { id: r.engagementId, ...tenantWhere(caller) },
+          select: {
+            id: true,
+            name: true,
+            setupReview: true,
+            _count: { select: { budgetLines: true } },
+          },
+        })
+      : null
+    const duplicate = duplicateOf
+      ? await this.prisma.engagement.findFirst({
+          where: { id: duplicateOf, ...tenantWhere(caller) },
+          select: { id: true, name: true, funder: true, number: true },
+        })
+      : null
+    const coded = await this.prisma.engagement.findMany({
+      where: { AND: [{ workspaceId, code: { not: null } }, tenantWhere(caller)] },
+      select: { code: true, name: true, funder: true },
+      orderBy: { code: 'asc' },
+    })
+    const flags = Array.isArray(made?.setupReview)
+      ? (made.setupReview as { text?: unknown }[])
+          .map((f) => (typeof f?.text === 'string' ? f.text : ''))
+          .filter(Boolean)
+      : []
+    return {
+      made: made
+        ? {
+            id: made.id,
+            name: made.name,
+            flags,
+            documents: r.documentIds.length,
+            budget: made._count.budgetLines > 0,
+          }
+        : null,
+      duplicate:
+        duplicate?.number != null
+          ? {
+              id: duplicate.id,
+              name: duplicate.name,
+              funder: duplicate.funder,
+              number: duplicate.number,
+            }
+          : null,
+      codes: coded.map((e) => ({ code: e.code!, name: e.name, funder: e.funder })),
+      address: r.toAddress,
     }
   }
 
@@ -596,9 +720,12 @@ export class InboundService {
     }
 
     // b. That the From line names someone who files receipts here (an owner or bookkeeper, by a verified email),
-    // before anything is fetched from the provider.
+    // before anything is fetched from the provider. A member of another role sending award documents (#156) is
+    // verified too, so the reply can say they may not start an engagement; anything else of theirs stays unanswered.
     if (!row.fromAddress) throw new Rejected(REJECT.unverified)
-    const senderId = await this.memberFor(workspaceId, row.fromAddress)
+    const award = row.intendedKind === 'award' || (!row.intendedKind && namesAward(row.subject))
+    const member = await this.memberFor(workspaceId, row.fromAddress, award)
+    const senderId = member?.id ?? null
     if (!senderId || (row.senderUserId && row.senderUserId !== senderId))
       throw new Rejected(REJECT.notMember)
 
@@ -639,6 +766,27 @@ export class InboundService {
     await withTenantContext(async () => {
       identifyCaller({ userId: senderId })
       const caller = await this.callers.load(senderId)
+      if (!workspaceRole(caller, workspaceId, WRITE_ROLES)) {
+        // Only award documents bring a member who files nothing this far: told so if the subject still reads as award
+        // documents once the workspace's codes are taken out, else refused unanswered as before.
+        const codes = await this.prisma.engagement.findMany({
+          where: { AND: [{ workspaceId, code: { not: null } }, tenantWhere(caller)] },
+          select: { code: true },
+        })
+        if (
+          namesAward(
+            row.subject,
+            codes.map((c) => c.code!)
+          )
+        ) {
+          await this.prisma.inboundReceipt.update({
+            where: { id: row.id },
+            data: { intendedKind: 'award', period: null },
+          })
+          throw new Rejected(REJECT.awardNotAllowed)
+        }
+        throw new Rejected(REJECT.notMember)
+      }
       await this.file(
         caller,
         { ...row, workspaceId },
@@ -653,21 +801,27 @@ export class InboundService {
    * address on their User row (taken from Clerk's verified address at sign-in, never an invitation's placeholder), and
    * still one of their verified addresses at Clerk now. Null when there is not exactly one.
    */
-  private async memberFor(workspaceId: string, from: string): Promise<string | null> {
+  private async memberFor(
+    workspaceId: string,
+    from: string,
+    anyRole = false
+  ): Promise<{ id: string } | null> {
     // Trusted work: the sender is not anyone's caller yet; this reads people and memberships to find out who.
     const users = await runAsSystem(() =>
       this.prisma.user.findMany({
         where: {
           email: { equals: from, mode: 'insensitive' },
           NOT: { id: { startsWith: 'pending-' } },
-          memberships: { some: { workspaceId, role: { in: [...WRITE_ROLES] } } },
+          memberships: {
+            some: { workspaceId, ...(!anyRole && { role: { in: [...WRITE_ROLES] } }) },
+          },
         },
         select: { id: true },
       })
     )
     if (users.length !== 1) return null
     const verified = await this.clerk.verifiedEmails(users[0]!.id)
-    return verified.includes(from) ? users[0]!.id : null
+    return verified.includes(from) ? { id: users[0]!.id } : null
   }
 
   /**
@@ -695,6 +849,17 @@ export class InboundService {
         periodEnd: true,
       },
     })
+    // Award documents (#156): a new engagement, made from them. A person filing by hand files receipts or payroll files.
+    if (
+      !target &&
+      (row.intendedKind === 'award' ||
+        (!row.intendedKind &&
+          namesAward(
+            row.subject,
+            engagements.map((x) => x.code).filter((c): c is string => !!c)
+          )))
+    )
+      return this.fileAward(caller, row)
     // What it is and its month (issue #82): the person's choice, else what the subject said, worked out once.
     const intent = target
       ? { kind: target.kind, period: target.period }
@@ -874,6 +1039,188 @@ export class InboundService {
         error: skipped.length ? `Skipped: ${skipped.join('; ')}`.slice(0, 2000) : null,
       },
     })
+  }
+
+  /**
+   * Award documents (#156), filed as `caller` (an owner or bookkeeper): read with AI when the owners turned on "Read
+   * emailed documents with AI", then a new engagement made from them straight away, its documents filed on it and the
+   * budget read from them saved, marked for review with what to check. Refused, with the reason the reply gives, when
+   * reading is off, when no file reads as an award document, or when the workspace has an engagement with the same
+   * number. The engagement names its email in the transaction that makes it, so a retry finishes the same one: it
+   * files the documents not filed yet and saves the budget if none was. A document (or the budget) that fails to save
+   * is tried again with the email, AWARD_SAVE_TRIES times in all (once, when it was refused); then it is left out and
+   * flagged on the engagement, and the rest carries on.
+   */
+  private async fileAward(caller: Caller, row: InboundReceipt) {
+    const workspaceId = row.workspaceId!
+    if (row.intendedKind !== 'award')
+      await this.prisma.inboundReceipt.update({
+        where: { id: row.id },
+        data: { intendedKind: 'award', period: null },
+      })
+    // Nobody is present to say yes, so the documents are read only when the workspace's owners turned it on.
+    const ws = await this.prisma.workspace.findFirst({
+      where: { id: workspaceId },
+      select: { readEmailedReceiptsWithAi: true },
+    })
+    if (ws?.readEmailedReceiptsWithAi !== true) throw new Rejected(REJECT.awardOff)
+
+    const failures = failuresOf(row)
+    const givenUp = Object.keys(failures).filter((k) => failures[k]! >= AWARD_SAVE_TRIES)
+    // Every file is read, those filed already too, so a retry knows each one's kind and the budget again.
+    const metas = await this.resend.attachments(row.emailId)
+    const { accepted } = await this.pick(metas, givenUp, 'award')
+    if (!accepted.length && !row.engagementId) throw new Rejected(REJECT.noAwardDocuments)
+    const read = await this.engagements.prefillFromDocuments(
+      caller,
+      workspaceId,
+      accepted.map((a) => ({ ...a.file, fieldname: 'files' }) as Express.Multer.File),
+      true,
+      'emailed in to make a new engagement'
+    )
+
+    let engagementId = row.engagementId
+    if (!engagementId) {
+      if (!hasAwardDocument(read)) throw new Rejected(REJECT.noAwardDocuments)
+      const { input, dropped } = engagementFromRead(read, workspaceId, row.subject)
+      const same = async () =>
+        input.number ? await this.sameNumbered(caller, workspaceId, input.number) : null
+      const before = await same()
+      if (before) throw new Duplicate(before)
+      try {
+        const made = await this.engagements.create(caller, input, {
+          flags: setupFlags(read, dropped),
+          inTx: (tx, id) =>
+            tx.inboundReceipt.update({ where: { id: row.id }, data: { engagementId: id } }),
+        })
+        engagementId = made.id
+      } catch (e) {
+        // Made a moment ago by someone else with the same number: the same reply as above.
+        const now = e instanceof BadRequestException ? await same() : null
+        if (now) throw new Duplicate(now)
+        throw e
+      }
+    }
+    const e = await this.prisma.engagement.findFirst({
+      where: { id: engagementId, ...tenantWhere(caller) },
+      select: { id: true, name: true, _count: { select: { budgetLines: true } } },
+    })
+    if (!e) throw new NotFoundException('No such engagement in this workspace')
+
+    for (const [i, att] of accepted.entries()) {
+      if (row.filedAttachments.includes(att.id)) continue
+      await this.renewLease(row.id)
+      try {
+        // Filed already by a worker whose lease overlapped: a short locked read, before anything is stored.
+        await this.prisma.$transaction((tx) => claimAttachment(tx, row.id, att.id))
+        const s = await this.documents.stage(caller, att.file, {
+          workspaceId,
+          engagementId: e.id,
+          kind: filedKind(read.documents[i]?.kind ?? null),
+        })
+        await s.commit(() =>
+          this.log.change(
+            caller,
+            async (tx) => {
+              await claimAttachment(tx, row.id, att.id)
+              const made = await s.create(tx)
+              await tx.inboundReceipt.update({
+                where: { id: row.id },
+                data: { documentIds: { push: made.id }, filedAttachments: { push: att.id } },
+              })
+              return made
+            },
+            (made) => ({
+              workspaceId,
+              resource: 'document',
+              subjectId: made.id,
+              action: 'create',
+              description: `Emailed in ${describe(made)} of ${e.name}`,
+            })
+          )
+        )
+      } catch (err) {
+        if (err instanceof AlreadyFiled) continue
+        await this.awardSaveFailed(caller, row, failures, att.id, e, err, {
+          text: `${att.file.originalname} could not be saved. Upload it on this engagement's page.`,
+          fileName: att.file.originalname,
+        })
+      }
+    }
+
+    // The budget read from the documents, saved as New engagement saves it, when the engagement has none yet.
+    const lines = read.budget?.lines ?? []
+    if (lines.length && !e._count.budgetLines && !givenUp.includes(BUDGET_KEY)) {
+      await this.renewLease(row.id)
+      try {
+        await this.budget.saveDraft(
+          caller,
+          e.id,
+          lines.map((l) => ({
+            name: l.name.trim(),
+            reportLine: l.reportLine,
+            amount: l.amount,
+            narrative: l.narrative,
+          }))
+        )
+      } catch (err) {
+        await this.awardSaveFailed(caller, row, failures, BUDGET_KEY, e, err, {
+          text: 'The budget read from the documents could not be saved. Set it up on the Budget step.',
+        })
+      }
+    }
+
+    await this.prisma.inboundReceipt.update({
+      where: { id: row.id },
+      data: { status: 'filed', intendedKind: 'award', rejectReason: null, error: null },
+    })
+  }
+
+  /** The engagement of the workspace with this contract or award number, case and spacing aside (#156); null if none. */
+  private async sameNumbered(caller: Caller, workspaceId: string, number: string) {
+    const numbered = await this.prisma.engagement.findMany({
+      where: { AND: [{ workspaceId, number: { not: null } }, tenantWhere(caller)] },
+      select: { id: true, number: true },
+    })
+    return numbered.find((x) => sameNumber(x.number!, number))?.id ?? null
+  }
+
+  /**
+   * One failed save of an emailed award document or of its budget (#156), counted on the email's row. Under
+   * AWARD_SAVE_TRIES the failure is thrown, so the email is tried again later; at the last try (or at once, when the
+   * save was refused, which no retry changes) it is left out and `flag` is added to the engagement for its reviewer,
+   * with its line in the access log.
+   */
+  private async awardSaveFailed(
+    caller: Caller,
+    row: InboundReceipt,
+    failures: Record<string, number>,
+    key: string,
+    e: { id: string; name: string },
+    err: unknown,
+    flag: SetupFlag
+  ) {
+    const refused = err instanceof HttpException && err.getStatus() < 500
+    failures[key] = refused ? AWARD_SAVE_TRIES : (failures[key] ?? 0) + 1
+    await this.prisma.inboundReceipt.update({
+      where: { id: row.id },
+      data: { attachmentFailures: failures },
+    })
+    if (failures[key]! < AWARD_SAVE_TRIES) throw err
+    this.logger.warn(
+      `Emailed award ${row.id}: ${key === BUDGET_KEY ? 'the budget' : 'a document'} was left out after ${AWARD_SAVE_TRIES} tries (${(err as Error).name})`
+    )
+    await this.log.change(
+      caller,
+      (tx) => this.engagements.addSetupFlags(tx, e.id, [flag]),
+      () => ({
+        workspaceId: row.workspaceId!,
+        resource: 'engagement',
+        subjectId: e.id,
+        action: 'update',
+        description: `Flagged ${e.name} for review: ${flag.text}`,
+      })
+    )
   }
 
   /** The lease renewed before each attachment, so no other worker claims the row while this one files it. */
@@ -1174,10 +1521,11 @@ export class InboundService {
    * are listed by name, as skipped, for the inbox. Pictures in the email's body (inline) and images under 10 KB (a
    * logo, a signature picture) are passed over without a word.
    */
-  private async pick(metas: ReceivedAttachment[], filed: string[], kind: EmailedKind) {
-    // A receipt: PDF, PNG or JPG up to 10 MB, as before. A payroll file: the types its folder takes, up to 25 MB.
+  private async pick(metas: ReceivedAttachment[], filed: string[], kind: EmailedKind | 'award') {
+    // A receipt: PDF, PNG or JPG up to 10 MB, as before. A payroll file: the types its folder takes, up to 25 MB. Award
+    // documents (#156): what New engagement reads, PDF, PNG, JPG or Word, up to 25 MB.
     const receipt = kind === 'receipt'
-    const extensions = emailedFolder(kind).extensions
+    const extensions = kind === 'award' ? AWARD_EXTENSIONS : emailedFolder(kind).extensions
     const maxBytes = receipt ? MAX_RECEIPT_BYTES : MAX_UPLOAD_BYTES
     const tooBig = `over ${maxBytes / 1024 / 1024} MB`
     const accepted: { id: string; file: Uploaded }[] = []

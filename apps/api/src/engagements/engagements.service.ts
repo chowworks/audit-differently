@@ -23,6 +23,8 @@ import {
   type ReportLine,
   type ReportStatus,
   type ReportSummary,
+  type SetupFlag,
+  missingCustomFields,
 } from '@ad/types'
 import { Prisma } from '@prisma/client'
 import { ChecksService } from '../checks/checks.service'
@@ -206,6 +208,15 @@ function bestBudget(drafts: AwardBudgetDraft[]): AwardBudgetDraft | null {
   }, null)
 }
 
+/**
+ * An engagement made from emailed award documents (#156): what to flag for the person reviewing it, and the email's own
+ * write, done in the creating transaction.
+ */
+export interface Emailed {
+  flags: SetupFlag[]
+  inTx: (tx: Prisma.TransactionClient, engagementId: string) => Promise<unknown>
+}
+
 /** One engagement: a grant, a contract or an agreement a workspace accounts for to a funder. */
 @Injectable()
 export class EngagementsService {
@@ -290,7 +301,9 @@ export class EngagementsService {
     caller: Caller,
     workspaceId: string,
     files: Express.Multer.File[],
-    withAi: boolean
+    withAi: boolean,
+    // The access log's words for the read: the screen's, or an email's (#156).
+    purpose = 'to pre-fill a new engagement'
   ): Promise<AwardPrefillResult> {
     allow(
       workspaceRole(caller, workspaceId, WRITE_ROLES),
@@ -336,7 +349,7 @@ export class EngagementsService {
         resource: 'document',
         action: 'read',
         subjectId: null,
-        description: `Read ${readable.length} document${readable.length === 1 ? '' : 's'} with AI to pre-fill a new engagement`,
+        description: `Read ${readable.length} document${readable.length === 1 ? '' : 's'} with AI ${purpose}`,
       })
     const { fields, sources, unsure } = mergeAwardReads(results)
     return { documents, fields, sources, unsure, budget: bestBudget(budgets) }
@@ -446,7 +459,50 @@ export class EngagementsService {
       participants: c.participants.map(participantDto),
       canManage: workspaceRole(caller, c.workspaceId, WRITE_ROLES),
       aiAvailable: aiConfigured(),
+      setupReview: Array.isArray(c.setupReview) ? (c.setupReview as unknown as SetupFlag[]) : null,
     }
+  }
+
+  /**
+   * "Mark reviewed" on an engagement an email made (#156): its flags are cleared, and the access log keeps who and when.
+   * Owners and bookkeepers, as they set it up on screen.
+   */
+  async markReviewed(caller: Caller, id: string): Promise<EngagementDetail> {
+    const c = await this.prisma.engagement.findFirst({
+      where: { id, ...tenantWhere(caller) },
+      select: { id: true, workspaceId: true, name: true, setupReview: true },
+    })
+    if (!c) throw new NotFoundException()
+    allow(
+      workspaceRole(caller, c.workspaceId, WRITE_ROLES),
+      'Only an owner or bookkeeper marks an engagement reviewed'
+    )
+    if (c.setupReview !== null)
+      await this.log.change(
+        caller,
+        (tx) => tx.engagement.update({ where: { id: c.id }, data: { setupReview: Prisma.DbNull } }),
+        () => ({
+          workspaceId: c.workspaceId,
+          resource: 'engagement',
+          subjectId: c.id,
+          action: 'update',
+          description: `Marked the setup of ${c.name} reviewed`,
+        })
+      )
+    return this.detail(caller, c.id)
+  }
+
+  /**
+   * A flag added to an engagement an email made (#156), after it was made: a document or the budget that could not be
+   * saved. Written with the caller's own change line by the code that gave it up.
+   */
+  async addSetupFlags(tx: Prisma.TransactionClient, id: string, flags: SetupFlag[]) {
+    const c = await tx.engagement.findFirst({ where: { id }, select: { setupReview: true } })
+    const now = Array.isArray(c?.setupReview) ? (c.setupReview as unknown as SetupFlag[]) : []
+    await tx.engagement.update({
+      where: { id },
+      data: { setupReview: [...now, ...flags] as unknown as Prisma.InputJsonValue },
+    })
   }
 
   /** The columns an input may set, validated. `partial` leaves out what the input does not mention. */
@@ -562,7 +618,11 @@ export class EngagementsService {
   }
 
   /** A new engagement. Owners and bookkeepers of the workspace add one; the rest can come later. */
-  async create(caller: Caller, input: EngagementInput): Promise<EngagementDetail> {
+  async create(
+    caller: Caller,
+    input: EngagementInput,
+    emailed?: Emailed
+  ): Promise<EngagementDetail> {
     allow(
       workspaceRole(caller, input.workspaceId, WRITE_ROLES),
       'Only an owner or bookkeeper of the workspace adds an engagement'
@@ -570,12 +630,23 @@ export class EngagementsService {
     const data = this.data(input, false)
     const w = (await this.prisma.workspace.findFirst({ where: { id: input.workspaceId } })) ?? {}
     if (input.tags !== undefined) data.tags = cleanTags(input.tags, w, 'engagement')
+    if (emailed) {
+      // Made from an email (#156): nobody is there to fill the workspace's required fields, so they are flagged for the
+      // person reviewing it, who fills them in Details (which asks for them, as on screen).
+      const missing = missingCustomFields(customFieldsOf(w), data.kind as EngagementKind, {})
+      data.customValues = {}
+      data.setupReview = [
+        ...emailed.flags,
+        ...missing.map((f) => ({ text: `${f.label} is required here. Fill it in Details.` })),
+      ] as unknown as Prisma.InputJsonValue
+    }
     // Every required custom field of its kind is asked for now: an engagement can't be saved without them (#95).
-    data.customValues = cleanCustomValues(
-      input.customValues,
-      customFieldsOf(w),
-      data.kind as EngagementKind
-    ) as unknown as Prisma.InputJsonValue
+    else
+      data.customValues = cleanCustomValues(
+        input.customValues,
+        customFieldsOf(w),
+        data.kind as EngagementKind
+      ) as unknown as Prisma.InputJsonValue
     if (data.periodStart && data.periodEnd && (data.periodEnd as Date) < (data.periodStart as Date))
       throw new BadRequestException('The engagement must end after it starts')
     let created: { id: string }
@@ -587,20 +658,23 @@ export class EngagementsService {
           // Checked against the fields as they stand: an owner removing one meanwhile must not see it written back.
           if (!sameFields(await lockedCustomFields(tx, input.workspaceId), customFieldsOf(w)))
             throw staleFields()
-          return tx.engagement.create({
+          const made = await tx.engagement.create({
             data: {
               ...(values as Prisma.EngagementUncheckedCreateInput),
               workspaceId: input.workspaceId,
             },
             select: { id: true },
           })
+          // The email that made it names it in the same transaction, so a retry never makes a second one.
+          if (emailed) await emailed.inTx(tx, made.id)
+          return made
         },
         (made) => ({
           workspaceId: input.workspaceId,
           resource: 'engagement',
           subjectId: made.id,
           action: 'create',
-          description: `Created the engagement ${values.name as string}`,
+          description: `Created the engagement ${values.name as string}${emailed ? ' from emailed award documents' : ''}`,
           changes: changesOf(null, loggable(values, false), fieldsFor(w)),
         })
       )

@@ -794,6 +794,27 @@ export interface AwardPrefillRead {
 /** The fields a citation can point at: the keys of the header read (#113). */
 export type AwardField = keyof AwardPrefillRead
 
+/** Plain-words label for each field the reader fills, for the "not found" summary (#113). */
+export const AWARD_FIELD_LABELS: Record<AwardField, string> = {
+  name: 'Name',
+  funder: 'Funder',
+  funderContact: 'Funder contact',
+  kind: 'Kind',
+  solicitation: 'Proposal name',
+  requestedAmount: 'Amount requested',
+  proposalSubmittedOn: 'Proposal submitted on',
+  awardedOn: 'Award date',
+  awardAmount: 'Award amount',
+  number: 'Contract or award number',
+  periodStart: 'Start date',
+  periodEnd: 'End date',
+  reportDueDay: 'Monthly report due day',
+  indirectTerms: 'Indirect cost terms',
+  reportTo: 'Submitted to',
+  preparerName: 'Prepared by',
+  authorizerName: 'Authorized by',
+}
+
 /**
  * Where in an uploaded document a prefilled value was read (#113). The review viewer opens that file at `page`,
  * so the person can check the value against the source.
@@ -1373,7 +1394,26 @@ export interface EngagementDetail extends EngagementSummary {
   canManage: boolean
   /** Whether this server can use AI at all (it has a key): the AI options are hidden when it cannot (#113). */
   aiAvailable: boolean
+  /**
+   * What to check on an engagement an email made (#156), each one plain sentence; null when it was made on screen or
+   * someone marked it reviewed.
+   */
+  setupReview: SetupFlag[] | null
 }
+
+/** One thing to check on an engagement an email made (#156). */
+export interface SetupFlag {
+  /** What is wrong and what to do, in one sentence: "No contract number was found. Add it in Details." */
+  text: string
+  /** The file it is about, when it is about one (its name as emailed). */
+  fileName?: string
+}
+
+/**
+ * The word that makes an email to the receipts address award documents (#156): a new engagement is made from them.
+ * "New engagement" may be added but is not needed.
+ */
+export const AWARD_EMAIL_WORD = 'award'
 
 /** A new or changed engagement. Everything but the kind, the name and the workspace may come later. */
 export interface EngagementInput {
@@ -1429,7 +1469,10 @@ export interface WorkspaceDto {
   receiptsAddress: string | null
   /** The full receipts address, when the local part and the environment's email domain are both set. */
   receiptsEmail: string | null
-  /** The owners' setting: emailed receipts (no person present) are read with AI when nothing else reads them. Off by default. */
+  /**
+   * The owners' setting, "Read emailed documents with AI": emailed receipts (no person present) are read with AI when
+   * nothing else reads them, and emailed award documents make a new engagement only when it is on (#156). Off by default.
+   */
   readEmailedReceiptsWithAi: boolean
   /** Whether this server can use AI at all (it has a key): the AI options are hidden when it cannot. */
   aiAvailable: boolean

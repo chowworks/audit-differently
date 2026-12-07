@@ -8,8 +8,32 @@ import {
 import { monthName } from '../core/changes'
 import { INBOUND_TIME_ZONE } from './subject'
 
-/** What became of an email from a verified member: filed, left for a person, or nothing in it could be filed. */
-export type Outcome = 'filed' | 'unmatched' | 'nothing'
+/**
+ * What became of an email from a verified member: filed, left for a person, or nothing in it could be filed; and for
+ * award documents (#156), an engagement made, or why none was: reading is off, the sender may not, one with the same
+ * number exists, or nothing in it was an award document.
+ */
+export type Outcome =
+  | 'filed'
+  | 'unmatched'
+  | 'nothing'
+  | 'award-created'
+  | 'award-off'
+  | 'award-not-allowed'
+  | 'award-duplicate'
+  | 'award-none'
+
+/** The facts an award reply (#156) says, read as the sender. */
+export interface AwardFacts {
+  /** The engagement made: its id, name, what to check, how many documents it keeps, and whether a budget was saved. */
+  made: { id: string; name: string; flags: string[]; documents: number; budget: boolean } | null
+  /** The engagement with the same number, for the duplicate reply. */
+  duplicate: { id: string; name: string; funder: string | null; number: string } | null
+  /** The workspace's engagements with a code, for the "If this was a receipt" line. */
+  codes: { code: string; name: string; funder: string | null }[]
+  /** The receipts address the email came to: where to send again. */
+  address: string | null
+}
 
 export interface Confirmation {
   /** The inbound row's id: our own Message-ID is made from it. */
@@ -41,6 +65,8 @@ export interface Confirmation {
   skipped: number
   /** Why it was left for a person, or why nothing could be filed: our own words, never the sender's. */
   reason: string | null
+  /** An award email's facts (#156); absent for every other email. */
+  award?: AwardFacts
 }
 
 /**
@@ -67,6 +93,8 @@ const OWN_SUBJECTS = [
   /\bAlready on file: \d+ \S.* for \S/i,
   /Your emailed documents need filing/i,
   /Nothing was filed from your email/i,
+  /New engagement created: \S/i,
+  /No engagement was made from your email/i,
 ]
 
 /** Our own Message-ID for a row's confirmation: an email that names it (a reply, a forward) is never filed or answered. */
@@ -130,7 +158,9 @@ export function confirmationEmail(c: Confirmation, app: string): { subject: stri
   const tip = [
     'Next time, one word in the subject says what the files are, and you can name the month:',
     `${WORDS} (for example "timesheets October"). With no word, they are filed as receipts; with no month, in this month.`,
+    AWARD_TIP,
   ]
+  if (c.award) return awardEmail(c, c.award, app, when)
   if (c.outcome === 'unmatched')
     return {
       subject: 'Your emailed documents need filing',
@@ -238,6 +268,110 @@ export function confirmationEmail(c: Confirmation, app: string): { subject: stri
       fix,
       '',
       ...tip,
+    ].join('\n'),
+  }
+}
+
+/** How to start an engagement by email (#156), said in every reply: the one word the subject needs. */
+const AWARD_TIP =
+  'To start a new engagement, send its award letter, contract or proposal with "award" in the subject (for example "Award: Youth Workforce Pathways"); "New engagement" may be added.'
+
+/** The reply to an award email (#156): the engagement made and what to check, or why none was made and what to do. */
+function awardEmail(
+  c: Confirmation,
+  a: AwardFacts,
+  app: string,
+  when: string
+): { subject: string; text: string } {
+  const workspace = `${app}/workspaces/${c.workspaceId}`
+  const none = 'No engagement was made from your email'
+  const again = a.address
+    ? `send it again to ${a.address} with "award" in the subject`
+    : 'send it again with "award" in the subject'
+  if (c.outcome === 'award-created' && a.made) {
+    const m = a.made
+    const kept = [
+      'its details',
+      plural(m.documents, 'document'),
+      ...(m.budget ? ['its budget'] : []),
+    ]
+    return {
+      subject: `New engagement created: ${m.name}`,
+      text: [
+        `We made the engagement ${m.name} from your email of ${when}: ${kept.slice(0, -1).join(', ')} and ${kept.at(-1)}.`,
+        '',
+        ...(m.flags.length
+          ? [
+              `Before you use it, check ${m.flags.length === 1 ? 'this' : `these ${m.flags.length} things`} on its page:`,
+              ...m.flags.map((f) => `- ${f}`),
+              '',
+              'Then press Mark reviewed.',
+            ]
+          : ['Nothing was flagged. Check its details and budget, then press Mark reviewed.']),
+        '',
+        'Open it:',
+        `${app}/engagements/${m.id}`,
+      ].join('\n'),
+    }
+  }
+  if (c.outcome === 'award-off')
+    return {
+      subject: none,
+      text: [
+        `Your email of ${when} had "award" in its subject, but reading emailed documents is turned off for your workspace, so no engagement was made.`,
+        '',
+        c.owner
+          ? 'Turn on "Read emailed documents with AI" on your workspace page, then send the email again:'
+          : 'Ask an owner of your workspace to turn on "Read emailed documents with AI" on the workspace page, then send the email again. Your workspace page:',
+        workspace,
+        '',
+        'Or set the engagement up yourself from New engagement on that page.',
+      ].join('\n'),
+    }
+  if (c.outcome === 'award-not-allowed')
+    return {
+      subject: none,
+      text: [
+        `Your email of ${when} had "award" in its subject, so we read it as award documents. Only an owner or a bookkeeper of the workspace can start an engagement, so no engagement was made.`,
+        '',
+        'Ask an owner or a bookkeeper to send the award documents.',
+      ].join('\n'),
+    }
+  if (c.outcome === 'award-duplicate' && a.duplicate) {
+    const d = a.duplicate
+    return {
+      subject: none,
+      text: [
+        `Your email of ${when} names the contract or award number ${d.number}, and your workspace already has an engagement with that number, so no engagement was made:`,
+        '',
+        `- ${d.name}${d.funder ? ` (${d.funder})` : ''}`,
+        `- Number: ${d.number}`,
+        `- ${app}/engagements/${d.id}`,
+        '',
+        'If the documents change that engagement, add them on its page. If this is a different award, check the number in the documents, then send them again.',
+      ].join('\n'),
+    }
+  }
+  // award-none: nothing in it was an award, contract, proposal or budget.
+  const receipt = a.codes.length
+    ? [
+        `If this was a receipt, send it again to ${a.address ?? 'the same address'} with this subject: Receipt ${a.codes[0]!.code}. Use the code of the engagement it belongs to:`,
+        ...a.codes.map((e) => `- ${e.code}: ${e.name}${e.funder ? ` (${e.funder})` : ''}`),
+      ]
+    : [
+        `If this was a receipt, send it again to ${a.address ?? 'the same address'} with the subject: Receipt`,
+      ]
+  return {
+    subject: none,
+    text: [
+      `Your email of ${when} had "award" in its subject, so we read it as award documents. None of its files looks like an award letter, contract, proposal or budget, so no engagement was made.`,
+      '',
+      ...receipt,
+      '',
+      `If this was an award, check that the award letter, contract or proposal is attached as a PDF or Word file, and ${again}.`,
+      '',
+      'Your workspace:',
+      workspace,
     ].join('\n'),
   }
 }

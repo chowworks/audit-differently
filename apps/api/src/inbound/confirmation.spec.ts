@@ -4,6 +4,7 @@ import {
   confirmationEmail,
   isOwnConfirmation,
   isOwnConfirmationId,
+  type AwardFacts,
   type Confirmation,
 } from './confirmation'
 
@@ -237,5 +238,107 @@ describe('confirmationConfig', () => {
     expect(confirmationConfig({ ...env, FRONTEND_URL: 'http://localhost:5273' })?.app).toBe(
       'http://localhost:5273'
     )
+  })
+})
+
+/** Issue #156: the replies to award documents, with a link and never a document. */
+describe('the award replies', () => {
+  const award: AwardFacts = {
+    made: null,
+    duplicate: null,
+    codes: [
+      {
+        code: 'HC-YOUTH',
+        name: 'Youth Workforce Pathways',
+        funder: 'Harbor County Workforce Board',
+      },
+      {
+        code: 'LCF-DIGITAL',
+        name: 'Digital Skills for Adults',
+        funder: 'Lakeshore Community Foundation',
+      },
+    ],
+    address: 'riverbend@receipts.example.org',
+  }
+  const reply = (outcome: Confirmation['outcome'], over: Partial<AwardFacts> = {}, owner = true) =>
+    confirmationEmail(
+      {
+        ...base,
+        kind: 'receipt',
+        period: null,
+        filed: 0,
+        outcome,
+        owner,
+        receivedAt: new Date('2026-12-07T19:14:00Z'),
+        award: { ...award, ...over },
+      },
+      APP
+    )
+
+  it('links the engagement made and lists what to check', () => {
+    const { subject, text } = reply('award-created', {
+      made: {
+        id: 'e-9',
+        name: 'Youth Workforce Pathways',
+        flags: ['Not found in the documents: End date. Add them in Details.'],
+        documents: 2,
+        budget: true,
+      },
+    })
+    expect(subject).toBe('New engagement created: Youth Workforce Pathways')
+    expect(text).toContain(
+      'We made the engagement Youth Workforce Pathways from your email of December 7, 2026 at 2:14 PM: its details, 2 documents and its budget.'
+    )
+    expect(text).toContain('- Not found in the documents: End date. Add them in Details.')
+    expect(text).toContain('Then press Mark reviewed.')
+    expect(text).toContain(`${APP}/engagements/e-9`)
+    expect(isOwnConfirmation(`Re: ${subject}`)).toBe(true)
+  })
+
+  it('says where an owner turns reading on, and tells anyone else to ask one', () => {
+    const own = reply('award-off')
+    expect(own.subject).toBe('No engagement was made from your email')
+    expect(own.text).toContain('Turn on "Read emailed documents with AI" on your workspace page')
+    expect(own.text).toContain(`${APP}/workspaces/ws-1`)
+    expect(reply('award-off', {}, false).text).toContain('Ask an owner of your workspace')
+    expect(isOwnConfirmation(own.subject)).toBe(true)
+  })
+
+  it('tells an auditor who may start one', () => {
+    expect(reply('award-not-allowed').text).toContain(
+      'Only an owner or a bookkeeper of the workspace can start an engagement'
+    )
+  })
+
+  it('names the engagement with the same number', () => {
+    const { text } = reply('award-duplicate', {
+      duplicate: {
+        id: 'e-2',
+        name: 'Youth Workforce Pathways',
+        funder: 'Harbor County Workforce Board',
+        number: 'HC-2027-014',
+      },
+    })
+    expect(text).toContain('- Youth Workforce Pathways (Harbor County Workforce Board)')
+    expect(text).toContain('- Number: HC-2027-014')
+    expect(text).toContain(`- ${APP}/engagements/e-2`)
+  })
+
+  it('gives the exact subject a receipt takes, with each engagement code', () => {
+    const { text } = reply('award-none')
+    expect(text).toContain(
+      'If this was a receipt, send it again to riverbend@receipts.example.org with this subject: Receipt HC-YOUTH. Use the code of the engagement it belongs to:'
+    )
+    expect(text).toContain(
+      '- LCF-DIGITAL: Digital Skills for Adults (Lakeshore Community Foundation)'
+    )
+    expect(text).toContain('If this was an award, check that the award letter')
+    expect(reply('award-none', { codes: [] }).text).toContain(
+      'If this was a receipt, send it again to riverbend@receipts.example.org with the subject: Receipt'
+    )
+  })
+
+  it('tells every other reply how to start an engagement by email', () => {
+    expect(confirmationEmail(base, APP).text).toContain('with "award" in the subject')
   })
 })
