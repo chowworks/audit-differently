@@ -33,6 +33,7 @@ describe('whereFiled', () => {
     engagementName: null,
     documentCount: 2,
     kind: 'receipt',
+    award: false,
     period: '2026-10',
     reason: null,
     error: null,
@@ -48,5 +49,19 @@ describe('whereFiled', () => {
     expect(whereFiled(row({ engagementId: 'e-1', engagementName: 'Youth Coding Program' }))).toBe(
       '2 files in Youth Coding Program'
     )
+  })
+
+  it('names the engagement award documents made (#156)', () => {
+    expect(
+      whereFiled(
+        row({
+          kind: null,
+          award: true,
+          period: null,
+          engagementId: 'e-9',
+          engagementName: 'Youth Workforce Pathways',
+        })
+      )
+    ).toBe('Made the engagement Youth Workforce Pathways with 2 files; review its setup')
   })
 })

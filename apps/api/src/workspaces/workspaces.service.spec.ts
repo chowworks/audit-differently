@@ -894,7 +894,7 @@ describe('WorkspacesService', () => {
     })
   })
 
-  describe('reading emailed receipts with AI', () => {
+  describe('reading emailed documents with AI', () => {
     const off = () => ({ ...workspace(), readEmailedReceiptsWithAi: false })
 
     it('is off until an owner turns it on, with the line in the words of the screen', async () => {
@@ -908,8 +908,8 @@ describe('WorkspacesService', () => {
       expect(log.entries).toEqual([
         expect.objectContaining({
           resource: 'workspace',
-          description: 'Turned on reading emailed receipts with AI',
-          changes: [{ field: 'Read emailed receipts with AI', before: 'off', after: 'on' }],
+          description: 'Turned on reading emailed documents with AI',
+          changes: [{ field: 'Read emailed documents with AI', before: 'off', after: 'on' }],
         }),
       ])
     })

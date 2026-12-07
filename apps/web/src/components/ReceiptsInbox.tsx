@@ -1,4 +1,5 @@
 import { Fragment, useEffect, useRef, useState } from 'react'
+import { Link } from 'react-router-dom'
 import {
   ALLOWED_UPLOAD_TYPES,
   DISMISS_REASONS,
@@ -53,6 +54,9 @@ const monthLabel = (period: string) =>
 /** Where a filed email went, in the inbox's words. */
 export function whereFiled(r: InboundReceiptDto): string {
   const files = `${r.documentCount} ${r.documentCount === 1 ? 'file' : 'files'}`
+  // Award documents (#156): the engagement they made, waiting for someone to review its setup.
+  if (r.award)
+    return `Made the engagement ${r.engagementName ?? '(since deleted)'} with ${files}; review its setup`
   if (r.kind && r.kind !== 'receipt')
     return `${files} in ${emailedFolder(r.kind).name}${r.period ? `, ${monthLabel(r.period)}` : ''}; an owner matches them`
   // A receipt filed to no engagement went to Month End Close's Receipts, where an owner matches it to the books' bills.
@@ -152,8 +156,8 @@ export function ReceiptsAddress({
   return (
     <Card title="Set Up Document Email Address">
       <p className="mb-3 text-sm text-soft">
-        Owners and bookkeepers email receipts and payroll files here from their own address. One
-        address for the whole workspace.
+        Owners and bookkeepers email receipts, payroll files and award documents here from their own
+        address. One address for the whole workspace.
       </p>
       <ErrorNote message={error} />
       {w.receiptsAddress ? (
@@ -207,18 +211,20 @@ export function ReceiptsAddress({
                 disabled={busy}
                 onChange={(e) => setAi(e.target.checked)}
               />
-              Read emailed receipts with AI
+              Read emailed documents with AI
             </label>
           ) : (
             <p className="text-sm">
-              Read emailed receipts with AI: {w.readEmailedReceiptsWithAi ? 'on' : 'off'}. An owner
+              Read emailed documents with AI: {w.readEmailedReceiptsWithAi ? 'on' : 'off'}. An owner
               changes it.
             </p>
           )}
           <small className="text-soft">
-            Nobody is there to ask when a receipt is emailed in. When this is on, a receipt whose
-            PDF text does not give the amount, date and vendor is sent to an AI model to read them.
-            Off, you type what the text does not give.
+            Nobody is there to ask when documents are emailed in. When this is on, a receipt whose
+            PDF text does not give the amount, date and vendor is sent to an AI model to read them,
+            and award documents (&quot;award&quot; in the subject) are sent to make a new engagement
+            from them. Only the attached files are sent, never the email itself. Off, you type what
+            the text does not give, and award emails make no engagement.
           </small>
         </div>
       )}
@@ -412,7 +418,12 @@ export function ReceiptsInbox({
                 . No word: they're receipts. Add an engagement's code to file them on its month.
               </li>
               <li>Name the month, or they go in this month. We email you where they went.</li>
-              <li>Never email eligibility records or contracts: upload those on the engagement.</li>
+              <li>
+                Starting an engagement? Put <code className="ad-hand-word">award</code> in the
+                subject and attach the award letter, contract or proposal. We make the engagement
+                for you to review.
+              </li>
+              <li>Never email eligibility records: upload those on the engagement.</li>
             </ol>
           </HandCard>
         </div>
@@ -454,7 +465,12 @@ export function ReceiptsInbox({
                     <Chip tone={TONE[r.status]}>{INBOUND_RECEIPT_STATUS_LABELS[r.status]}</Chip>
                   </td>
                   <td className="text-sm">
-                    {r.status === 'filed' && <span>{whereFiled(r)}</span>}
+                    {r.status === 'filed' &&
+                      (r.award && r.engagementId ? (
+                        <Link to={`/engagements/${r.engagementId}`}>{whereFiled(r)}</Link>
+                      ) : (
+                        <span>{whereFiled(r)}</span>
+                      ))}
                     {r.reason && <span>{capitalize(r.reason)}</span>}
                     {r.error && <span className="ad-table-sub">{r.error}</span>}
                   </td>
@@ -485,7 +501,7 @@ export function ReceiptsInbox({
                           </Button>
                         )}
                         {/* Whoever emailed it, or an owner, until an owner matched it: the server says which. */}
-                        {r.status === 'filed' && r.documentCount > 0 && (
+                        {r.status === 'filed' && r.documentCount > 0 && !r.award && (
                           <Button size="sm" kind="navy" onClick={() => setMoving(r)}>
                             Move to…
                           </Button>

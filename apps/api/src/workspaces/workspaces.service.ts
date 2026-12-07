@@ -68,7 +68,7 @@ const ADDRESS_TAKEN = "That address isn't available; choose another"
 class Unchanged extends Error {}
 const EMAILED_AI_FIELDS: Fields = {
   readEmailedReceiptsWithAi: {
-    label: 'Read emailed receipts with AI',
+    label: 'Read emailed documents with AI',
     show: 'text',
     labels: { true: 'on', false: 'off' },
   },
@@ -467,14 +467,15 @@ export class WorkspacesService {
   }
 
   /**
-   * "Read emailed receipts with AI": the yes for the one path with no person present to give it. Its owners only; the
+   * "Read emailed documents with AI": the yes for the paths with no person present to give it (emailed receipts, and
+   * emailed award documents, #156). Its owners only; the
    * platform admin never sets it (the admin route refuses it, and so does trigger Workspace_4_admin_lists).
    */
   async setReadEmailedReceiptsWithAi(caller: Caller, id: string, given: unknown): Promise<void> {
     const w = await this.load(caller, id)
     allow(
       !caller.admin && workspaceRole(caller, id, ['owner']),
-      'Only an owner turns on reading emailed receipts with AI'
+      'Only an owner turns on reading emailed documents with AI'
     )
     if (typeof given !== 'boolean') throw new BadRequestException('Say true or false')
     if (given === w.readEmailedReceiptsWithAi) return
@@ -485,8 +486,8 @@ export class WorkspacesService {
       subjectId: id,
       action: 'update',
       description: given
-        ? 'Turned on reading emailed receipts with AI'
-        : 'Turned off reading emailed receipts with AI',
+        ? 'Turned on reading emailed documents with AI'
+        : 'Turned off reading emailed documents with AI',
       changes: changesOf(w, data, EMAILED_AI_FIELDS),
     })
   }

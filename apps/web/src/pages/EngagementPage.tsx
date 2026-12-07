@@ -48,6 +48,7 @@ import { ImportTransactionsModal } from '@/components/ImportTransactionsModal'
 import { DocumentMenuModal } from '@/components/DocumentMenuModal'
 import { EditEngagementModal } from '@/components/EditEngagementModal'
 import { HandCard } from '@/components/HandCard'
+import { SetupReview } from '@/components/SetupReview'
 import { ParticipantsModal } from '@/components/ParticipantsModal'
 import { StepSummary, type SummaryRow } from '@/components/StepSummary'
 import { RecordModal } from '@/components/RecordModal'
@@ -86,6 +87,8 @@ export function EngagementPage() {
   const [record, setRecord] = useState<{ kind: DocumentKind; title: string } | null>(null)
   const [editing, setEditing] = useState<Focus | 'all' | null>(null)
   const [addingOther, setAddingOther] = useState(false)
+  // "Upload a copy" of a file an email could not read or save (#156): its name, for the dialog's title.
+  const [copyOf, setCopyOf] = useState<string | null>(null)
   // Set when the audit package is too big for one zip: the parts to download one by one.
   const [packageParts, setPackageParts] = useState<AuditPackagePartsDto['parts'] | null>(null)
   const [addingParticipant, setAddingParticipant] = useState(false)
@@ -456,6 +459,21 @@ export function EngagementPage() {
 
       {notice && <Notice tone={notice.tone}>{notice.text}</Notice>}
 
+      {c.setupReview && c.canManage && (
+        <SetupReview
+          flags={c.setupReview}
+          busy={!!busy}
+          onUpload={setCopyOf}
+          onReviewed={() =>
+            run(
+              async () =>
+                setData(await api.post<EngagementDetail>(`/engagements/${c.id}/reviewed`)),
+              'Marked the setup reviewed.'
+            )
+          }
+        />
+      )}
+
       <section className="ad-card mb-4">
         <div className="ad-card-body flex flex-wrap items-center gap-x-6 gap-y-3 !py-4">
           <div>
@@ -556,6 +574,22 @@ export function EngagementPage() {
           onClose={() => setUpload(null)}
           onPick={async (doc) => {
             setUpload(null)
+            changeDocuments(doc)
+          }}
+        />
+      )}
+      {copyOf && (
+        <AttachModal
+          title={`Upload a copy of ${copyOf}`}
+          workspaceId={c.workspaceId}
+          engagementId={c.id}
+          period={null}
+          defaultKind="award-letter"
+          kinds={['award-letter', 'contract', 'proposal', 'budget-narrative', 'other']}
+          uploadOnly
+          onClose={() => setCopyOf(null)}
+          onPick={async (doc) => {
+            setCopyOf(null)
             changeDocuments(doc)
           }}
         />

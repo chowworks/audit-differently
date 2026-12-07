@@ -117,6 +117,38 @@
 .rl-status-next {
   margin-top: 6px;
 }
+/* An engagement an email made (#156): what to check, one per line with its action, then Mark reviewed. */
+.rl-status-list {
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 6px;
+}
+.rl-status-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: var(--surface);
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--ink);
+}
+.rl-status-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 6px;
+}
+.rl-status-actions .rl-status-next {
+  margin-top: 0;
+}
 
 /* The next action. */
 

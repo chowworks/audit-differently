@@ -1798,6 +1798,7 @@ function inboundDto(r: InboundReceipt, names: Map<string, string>): InboundRecei
     engagementName: r.engagementId ? (names.get(r.engagementId) ?? null) : null,
     documentCount: r.documentIds.length,
     kind: isEmailedKind(r.intendedKind) ? r.intendedKind : null,
+    award: r.intendedKind === 'award',
     period: r.period,
     reason: r.rejectReason,
     error: r.error,

@@ -2078,6 +2078,8 @@ export interface InboundReceiptDto {
   documentCount: number
   /** What it is filed as, from the subject's word (issue #82): a receipt, or one of the month's payroll files. */
   kind: EmailedKind | null
+  /** Award documents (#156): "award" in the subject; filed, it made the engagement it names. */
+  award: boolean
   /** The month it is filed in, YYYY-MM: from the subject, else the month it arrived (payroll files; null until known). */
   period: string | null
   /** Why it was refused or why it needs filing. */
