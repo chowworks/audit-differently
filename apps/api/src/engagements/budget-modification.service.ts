@@ -5,15 +5,19 @@ import {
   type BudgetChange,
   type BudgetModificationDto,
   type BudgetModificationInput,
+  type BudgetModificationRead,
   type ReportLine,
 } from '@ad/types'
 import type { Prisma } from '@prisma/client'
 import { AccessLogService } from '../core/access-log.service'
 import { allow, tenantWhere, workspaceRole, type Caller } from '../core/caller'
 import { PrismaService } from '../prisma/prisma.service'
+import { looksLike } from '../documents/documents.service'
 import { backToDraft, BECAUSE } from '../reports/back-to-draft'
-import { BudgetService } from './budget.service'
+import { withCurrentAmounts } from './budget-current'
+import { BudgetService, type BudgetUpload } from './budget.service'
 import { EngagementsService } from './engagements.service'
+import { aiReadModification, PREFILL_MIME } from './read-award'
 
 type Engagement = { id: string; name: string; workspaceId: string }
 
@@ -52,6 +56,58 @@ export class BudgetModificationService {
       },
     })
     return mods.map((m) => this.dto(m))
+  }
+
+  /**
+   * Reads a contract modification with AI (#93), only when the person said yes for this one file: the file and the
+   * engagement's budget line names, report lines and current amounts are sent, nothing else. Saves nothing; the
+   * dialog fills in its form for the person to check, and the file is attached only when they save. Answers an
+   * empty read when there is nothing to read, so the person enters the changes by hand.
+   */
+  async readFromDocument(
+    caller: Caller,
+    engagementId: string,
+    file: BudgetUpload,
+    withAi: boolean
+  ): Promise<BudgetModificationRead> {
+    const c = await this.writable(caller, engagementId)
+    const empty: BudgetModificationRead = {
+      effectiveDate: null,
+      description: null,
+      changes: [],
+      newLines: [],
+      unplaceable: [],
+      otherChanges: [],
+    }
+    const contentType = this.budget.contentTypeOf(file.originalname)
+    if (!withAi || !PREFILL_MIME.includes(contentType) || !looksLike(file.buffer, contentType))
+      return empty
+    const lines = await withCurrentAmounts(
+      this.prisma,
+      await this.prisma.budgetLine.findMany({
+        where: { engagementId: c.id },
+        orderBy: { sortOrder: 'asc' },
+        select: { id: true, name: true, reportLine: true, amount: true },
+      })
+    )
+    const read = await aiReadModification(
+      file.buffer,
+      contentType,
+      lines.map((l) => ({
+        id: l.id,
+        name: l.name,
+        reportLine: l.reportLine as ReportLine,
+        current: Number(l.amount),
+      }))
+    )
+    await this.log.log(caller, {
+      workspaceId: c.workspaceId,
+      resource: 'engagement',
+      subjectId: c.id,
+      action: 'read',
+      description: `Read a contract modification with AI to fill in a budget modification of ${c.name}`,
+    })
+    return read ?? empty
   }
 
   /** Starts a budget modification as a draft. Counts nowhere until it is saved with the funder's document. */

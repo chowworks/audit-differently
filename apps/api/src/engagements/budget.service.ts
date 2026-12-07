@@ -387,8 +387,8 @@ export class BudgetService {
     })
   }
 
-  /** The content type a document reader expects, from the uploaded file's name. */
-  private contentTypeOf(fileName: string): string {
+  /** The content type a document reader expects, from the uploaded file's name (the modification reader's too). */
+  contentTypeOf(fileName: string): string {
     const ext = /\.([a-z0-9]+)$/i.exec(fileName)?.[1]?.toLowerCase()
     if (ext === 'pdf') return 'application/pdf'
     if (ext === 'png') return 'image/png'

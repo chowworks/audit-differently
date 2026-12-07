@@ -1,6 +1,8 @@
 import type {
+  AwardCite,
   BudgetModificationDto,
   BudgetModificationInput,
+  BudgetModificationRead,
   EngagementDetail,
   ReportLine,
 } from '@ad/types'
@@ -36,6 +38,40 @@ export function parseChange(text: string): number | null {
 /** The form a modification starts from: today, nothing typed. */
 export function emptyForm(today: string): ModificationForm {
   return { effectiveDate: today, description: '', changes: {}, added: [] }
+}
+
+/**
+ * The form filled in from a contract modification read with AI (#93), and where each value was read: by line id for a
+ * change to a budget line, by row key for a line it adds. The date it states replaces the date box (which starts at
+ * today); the description fills the box only while it is empty; a change it read replaces that line's box. The person
+ * checks all of it.
+ */
+export function formFromRead(
+  f: ModificationForm,
+  read: BudgetModificationRead,
+  newKey: () => string
+): { form: ModificationForm; sources: Record<string, AwardCite | null> } {
+  const sources: Record<string, AwardCite | null> = {}
+  const changes = { ...f.changes }
+  for (const c of read.changes) {
+    changes[c.budgetLineId] = c.delta > 0 ? `+${c.delta}` : String(c.delta)
+    sources[c.budgetLineId] = c.cite
+  }
+  const added = [...f.added]
+  for (const l of read.newLines) {
+    const key = newKey()
+    added.push({ key, name: l.name, reportLine: l.reportLine ?? '', amount: String(l.delta) })
+    sources[key] = l.cite
+  }
+  return {
+    form: {
+      effectiveDate: read.effectiveDate ?? f.effectiveDate,
+      description: f.description.trim() ? f.description : (read.description ?? ''),
+      changes,
+      added,
+    },
+    sources,
+  }
 }
 
 /** A draft as the form shows it again: its date, description, each change and each new line. */

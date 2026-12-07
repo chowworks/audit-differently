@@ -2,18 +2,23 @@ import { useState } from 'react'
 import {
   REPORT_LINE_LABELS,
   REPORT_LINES,
+  type AwardBudgetUnplaced,
+  type AwardCite,
   type BudgetChange,
   type BudgetModificationDto,
+  type BudgetModificationRead,
   type DocumentDto,
   type EngagementDetail,
   type ReportLine,
 } from '@ad/types'
+import { AwardSource } from '@/components/award-budget'
 import { DocumentLink } from '@/components/DocumentLink'
 import { HandCard } from '@/components/HandCard'
 import { useApi } from '@/hooks/useApi'
 import {
   emptyForm,
   fieldsToFix,
+  formFromRead,
   formOf,
   formProblems,
   inputOf,
@@ -23,9 +28,16 @@ import {
 } from '@/lib/budget-modification'
 import { recheckWarning } from '@/lib/budget-recheck'
 import { money } from '@/lib/format'
-import { Button, ErrorNote, Field, Modal, inputClass } from '@/components/ui'
+import { Button, ErrorNote, Field, Modal, Notice, inputClass } from '@/components/ui'
 
 const today = () => new Date().toISOString().slice(0, 10)
+
+/** The documents a modification keeps as the funder's proof (#93): either counts. */
+const PROOF_KINDS = [
+  { kind: 'contract-modification', label: 'A contract modification' },
+  { kind: 'budget-approval', label: 'The funder’s budget approval' },
+] as const
+type ProofKind = (typeof PROOF_KINDS)[number]['kind']
 
 /** A problem under its box in a table cell, as `Field` shows one under its field. */
 const CellError = ({ text }: { text?: string }) =>
@@ -41,6 +53,9 @@ const CellError = ({ text }: { text?: string }) =>
  * beside it; a change raises or lowers a line, and a new line can be added. The approved budget is never overwritten.
  * Save needs the funder's approval attached and changes the current budget at once (there is no internal approval);
  * "Save as draft" keeps it to finish later and counts nowhere (U-04). Cancel drops what was typed since it opened.
+ * When the server can read documents, "✨ Read it for me" sends the chosen file and the budget lines' names and amounts
+ * to AI, with the person's yes for that one file, and fills in the form with where each value was read; anything it
+ * could not place, and what it changes beyond the budget (a new end date or total), is listed and never applied.
  */
 export function BudgetModificationModal({
   engagement: c,
@@ -71,6 +86,19 @@ export function BudgetModificationModal({
   const [draftId, setDraftId] = useState<string | null>(draft?.id ?? null)
   const [documentId, setDocumentId] = useState<string | null>(draft?.document?.id ?? null)
   const [file, setFile] = useState<File | null>(null)
+  const [proofKind, setProofKind] = useState<ProofKind>('contract-modification')
+  // What AI read from the file (#93): the file it read (kept for the ✨ sources after the upload), where each value
+  // was read, and what it could not place or does not change here.
+  const [reading, setReading] = useState(false)
+  const [readFile, setReadFile] = useState<File | null>(null)
+  const [sources, setSources] = useState<Record<string, AwardCite | null>>({})
+  const [read, setRead] = useState<{
+    unplaceable: AwardBudgetUnplaced[]
+    otherChanges: BudgetModificationRead['otherChanges']
+    found: boolean
+    /** The reader's one sentence on what the document changes: the reason when no budget line changes. */
+    reason: string | null
+  } | null>(null)
   // Problems show once the person has tried to save, then follow what they type.
   const [tried, setTried] = useState<'draft' | 'save' | null>(null)
   const [discarding, setDiscarding] = useState(false)
@@ -92,6 +120,19 @@ export function BudgetModificationModal({
       ...f,
       added: [...f.added, { key: crypto.randomUUID(), name: '', reportLine: '', amount: '' }],
     }))
+
+  /** Moves a new line's amount onto an existing line's change (adding to any change typed there), with its source. */
+  const moveOnto = (key: string, lineId: string) => {
+    const row = form.added.find((r) => r.key === key)
+    if (!row) return
+    const total = Math.round((deltaOf(form.changes[lineId]) + deltaOf(row.amount)) * 100) / 100
+    setForm((f) => ({
+      ...f,
+      changes: { ...f.changes, [lineId]: total > 0 ? `+${total}` : String(total) },
+      added: f.added.filter((r) => r.key !== key),
+    }))
+    setSources((s) => ({ ...s, [lineId]: s[lineId] ?? s[key] ?? null }))
+  }
 
   const deltaOf = (text: string | undefined) => {
     const n = parseChange(text ?? '')
@@ -129,7 +170,7 @@ export function BudgetModificationModal({
         f.append('file', file)
         f.append('workspaceId', c.workspaceId)
         f.append('engagementId', c.id)
-        f.append('kind', 'budget-approval')
+        f.append('kind', proofKind)
         const uploaded = await api.upload<DocumentDto>('/documents', f)
         onDocument(uploaded)
         docId = uploaded.id
@@ -145,6 +186,32 @@ export function BudgetModificationModal({
       setForm(formOf(written))
       if (!saving) return onDraftSaved(written)
       onSaved(await api.post<BudgetChange>(`${base}/${written.id}/save`, {}))
+    })
+  }
+
+  /** Reads the chosen file with AI, with the person's yes for this one file, and fills in the form. */
+  const readIt = () => {
+    if (!file) return
+    setReading(true)
+    void run(async () => {
+      try {
+        const body = new FormData()
+        body.append('file', file)
+        body.append('ai', 'true')
+        const r = await api.upload<BudgetModificationRead>(`${base}/read`, body)
+        const filled = formFromRead(form, r, () => crypto.randomUUID())
+        setForm(filled.form)
+        setSources(filled.sources)
+        setReadFile(file)
+        setRead({
+          unplaceable: r.unplaceable,
+          otherChanges: r.otherChanges,
+          found: r.changes.length + r.newLines.length > 0,
+          reason: r.description,
+        })
+      } finally {
+        setReading(false)
+      }
     })
   }
 
@@ -168,7 +235,10 @@ export function BudgetModificationModal({
         lead="Record what the funder approved changing: the approved budget stays as it was."
       >
         <ol className="ad-hand-steps">
-          <li>Attach the funder&apos;s approval, with the date they approved it.</li>
+          <li>
+            Attach the contract modification or the funder&apos;s approval, with the date they
+            approved it.
+          </li>
           <li>Type each change beside its line (+ to raise it, − to lower it), or add a line.</li>
           <li>Save it, or save it as a draft to finish later. A draft changes nothing yet.</li>
         </ol>
@@ -225,6 +295,71 @@ export function BudgetModificationModal({
         />
       </Field>
 
+      {file && (
+        <Field label="What is it?" className="mt-4">
+          <select
+            className={inputClass}
+            value={proofKind}
+            disabled={busy}
+            onChange={(e) => setProofKind(e.target.value as ProofKind)}
+          >
+            {PROOF_KINDS.map((k) => (
+              <option key={k.kind} value={k.kind}>
+                {k.label}
+              </option>
+            ))}
+          </select>
+        </Field>
+      )}
+
+      {/* Shown whenever the server can read documents, so the option is seen before a file is chosen. */}
+      {c.aiAvailable && (
+        <div className="ad-ai-optin mt-4">
+          <span className="ad-ai-tag">✨ Optional AI Automation</span>
+          <p className="text-sm">
+            <b>
+              Read the changes from{' '}
+              {file ? file.name : 'the contract modification or the funder’s approval'}.
+            </b>{' '}
+            AI reads what it changes in the budget, in a table or in sentences, and fills in the
+            changes below: lines raised or lowered, and lines added. You check every one before
+            anything saves.
+          </p>
+          <small className="text-soft">
+            Sends this one file and your budget lines&apos; names, report lines and amounts to our
+            AI service, which keeps nothing after it answers. Nothing else of yours is sent.
+          </small>
+          <div className="mt-2 flex flex-wrap items-center gap-3">
+            <Button kind="navy" size="sm" onClick={readIt} disabled={busy || !file}>
+              ✨ Read it for me
+            </Button>
+            {!file && <span className="text-xs text-soft">Choose the file above first.</span>}
+          </div>
+        </div>
+      )}
+      {reading && (
+        <p className="mt-3 text-sm font-semibold" role="status">
+          <span className="ad-hourglass" aria-hidden="true">
+            ⏳
+          </span>{' '}
+          ✨ Reading the modification…
+        </p>
+      )}
+      {read && (
+        <div className="mt-3">
+          {read.found ? (
+            <Notice tone="info">
+              ✨ Filled in from the document. Check each change against it before you save.
+            </Notice>
+          ) : (
+            <Notice tone="warn">
+              No budget amounts change in this document.
+              {read.reason ? ` ${read.reason}` : ''} Type any change below.
+            </Notice>
+          )}
+        </div>
+      )}
+
       <h3 className="ad-group-title mt-6">The changes</h3>
       {problems.lines && (
         <p className="ad-field-error-sum mb-2" role="alert">
@@ -246,7 +381,10 @@ export function BudgetModificationModal({
           <tbody>
             {lines.map((l) => (
               <tr key={l.id}>
-                <td className="font-semibold">{l.name}</td>
+                <td className="font-semibold">
+                  {l.name}
+                  {readFile && <AwardSource cite={sources[l.id]} files={[readFile]} />}
+                </td>
                 <td className="text-sm">{REPORT_LINE_LABELS[l.reportLine]}</td>
                 <td className="ad-num">{money(l.amount)}</td>
                 <td className="ad-num">{money(l.current)}</td>
@@ -275,6 +413,22 @@ export function BudgetModificationModal({
                     onChange={(e) => setRow(r.key, { name: e.target.value })}
                   />
                   <CellError text={problems[`name:${r.key}`]} />
+                  {readFile && <AwardSource cite={sources[r.key]} files={[readFile]} />}
+                  {/* Lines already on its report line: the person may move the amount onto one (never merged by
+                      itself, since several lines can share a report line). */}
+                  {r.reportLine &&
+                    lines
+                      .filter((l) => l.reportLine === r.reportLine)
+                      .map((l) => (
+                        <button
+                          key={l.id}
+                          type="button"
+                          className="mt-1 block text-left text-sm font-semibold text-navy hover:underline"
+                          onClick={() => moveOnto(r.key, l.id)}
+                        >
+                          Add to {l.name} instead
+                        </button>
+                      ))}
                   <Button
                     kind="ghost"
                     size="sm"
@@ -332,6 +486,42 @@ export function BudgetModificationModal({
       <Button size="sm" className="mt-3" onClick={addRow} disabled={busy}>
         + Add a line
       </Button>
+
+      {read && read.unplaceable.length > 0 && (
+        <div className="mt-4">
+          <p className="text-sm font-semibold">Changes we couldn’t place, not dropped:</p>
+          <ul className="mt-1 grid gap-1 pl-1 text-sm text-soft">
+            {read.unplaceable.map((u, i) => (
+              <li key={i}>
+                {u.text}
+                {u.amount != null ? ` — ${signedMoney(u.amount)}` : ''}
+                {readFile && <AwardSource cite={u.cite} files={[readFile]} />}
+              </li>
+            ))}
+          </ul>
+          <p className="mt-1 text-xs text-soft">
+            Type any of these beside its line, or add a line.
+          </p>
+        </div>
+      )}
+      {read && read.otherChanges.length > 0 && (
+        <details className="ss-help mt-4">
+          <summary>
+            Also in this modification, not changed here ({read.otherChanges.length})
+          </summary>
+          <ul className="mt-2 grid gap-1 pl-1 text-sm text-soft">
+            {read.otherChanges.map((o, i) => (
+              <li key={i}>
+                {o.text}
+                {readFile && <AwardSource cite={o.cite} files={[readFile]} />}
+              </li>
+            ))}
+          </ul>
+          <p className="mt-1 text-xs text-soft">
+            Update any that apply on the engagement&apos;s details.
+          </p>
+        </details>
+      )}
 
       <div className="mt-6 flex flex-wrap items-center justify-end gap-3">
         {draftId &&

@@ -833,6 +833,25 @@ export interface AwardBudgetDraft {
   unplaceable: AwardBudgetUnplaced[]
 }
 
+/**
+ * A contract modification read with AI (#93): what it changes in the engagement's current budget, for the person to
+ * check on the modification dialog before anything is saved. Every value is null or empty when it was not stated.
+ */
+export interface BudgetModificationRead {
+  /** The date the funder approved or signed the modification, YYYY-MM-DD. */
+  effectiveDate: string | null
+  /** One sentence on what it changes, in the document's terms. */
+  description: string | null
+  /** A change to a line the engagement already has: its id and the signed change (+ raises, − lowers). */
+  changes: { budgetLineId: string; delta: number; cite: AwardCite | null }[]
+  /** A line it adds; the monthly report line is null when the reader could not place it (the person picks). */
+  newLines: { name: string; reportLine: ReportLine | null; delta: number; cite: AwardCite | null }[]
+  /** Budget changes it could not match to a line or read an amount for: listed for the person, never dropped. */
+  unplaceable: AwardBudgetUnplaced[]
+  /** Changes beyond the budget lines (a new end date, a new total award): shown, never applied. */
+  otherChanges: { text: string; cite: AwardCite | null }[]
+}
+
 /** A budget line as the person approves it on the draft review, sent to save (#113, A-05). */
 export interface AwardBudgetSaveRow {
   name: string

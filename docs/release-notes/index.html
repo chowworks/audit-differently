@@ -586,17 +586,24 @@
         id="budget-modifications"
         data-status="review"
         data-short="Budget modifications"
-        data-summary="Record a change the funder approved to an engagement's budget, with their approval attached: the approved budget stays as it was, and every check and view uses the current budget."
+        data-summary="Record a change the funder approved to an engagement's budget, with the contract modification or their approval attached, or let AI read the changes from it: the approved budget stays as it was, and every check and view uses the current budget."
       >
         <div class="meta">
-          <span class="chip review">IN REVIEW</span><time datetime="2026-12-03">Dec 3, 2026</time>
+          <span class="chip review">IN REVIEW</span><time datetime="2026-12-04">Dec 4, 2026</time>
         </div>
         <h2>Budget modifications</h2>
         <p>
           When the funder approves a change to an engagement's budget, add it in Manage Budget with
           Add a modification. Type each change beside its line, raise or lower it, or add a new
-          line, and attach the funder's approval. The approved budget stays as the contract states
-          it.
+          line, and attach the contract modification or the funder's approval. The approved budget
+          stays as the contract states it.
+        </p>
+        <p>
+          Or let AI read the changes for you: choose the file and press "✨ Read it for me". It reads
+          what the modification changes, whether a table or written in sentences ("an additional
+          $20,000 to fund the purchase of laptops"), and fills in each change beside its line, or
+          adds a new line. Each one shows a ✨ source that opens the document at the page it was read
+          from, and you check every change before you save.
         </p>
         <p>
           Manage Budget now shows each line's approved amount, its modifications and its current
@@ -609,6 +616,13 @@
             <li>
               Save as draft keeps a modification to finish later. A draft changes nothing until it
               is saved; Finish it opens it again from Manage Budget.
+            </li>
+            <li>
+              Reading with AI is optional and asked each time: it sends that one file and your
+              budget lines' names, report lines and amounts, nothing else. It's hidden when the
+              server has no AI key. Anything it couldn't place is listed, never dropped, and a
+              change beyond the budget (a new end date or total award) is shown but never applied:
+              update it on the engagement.
             </li>
             <li>
               A saved modification can't be changed or removed. To change the budget again, add

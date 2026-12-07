@@ -3,6 +3,7 @@ import type { BudgetModificationDto } from '@ad/types'
 import {
   emptyForm,
   fieldsToFix,
+  formFromRead,
   formOf,
   formProblems,
   inputOf,
@@ -101,5 +102,37 @@ describe('a budget modification as typed (#93)', () => {
   it('shows a change with its sign', () => {
     expect(signedMoney(500)).toBe('+$500.00')
     expect(signedMoney(-1200.5)).toBe('−$1,200.50')
+  })
+
+  it('fills the form from a contract modification read with AI, keeping what the person typed', () => {
+    const typed = {
+      ...emptyForm('2027-01-01'),
+      description: 'Laptops for the spring cohort',
+      changes: { 'b-2': '-100' },
+    }
+    let n = 0
+    const { form, sources } = formFromRead(
+      typed,
+      {
+        effectiveDate: '2027-03-15',
+        description: 'Adds $20,000 for laptops',
+        changes: [{ budgetLineId: 'b-1', delta: 20000, cite: { doc: 0, page: 1, quote: 'q1' } }],
+        newLines: [{ name: 'Field trips', reportLine: null, delta: 3000, cite: null }],
+        unplaceable: [],
+        otherChanges: [],
+      },
+      () => `ai-${++n}`
+    )
+    expect(form).toEqual({
+      effectiveDate: '2027-03-15',
+      description: 'Laptops for the spring cohort',
+      changes: { 'b-1': '+20000', 'b-2': '-100' },
+      added: [{ key: 'ai-1', name: 'Field trips', reportLine: '', amount: '3000' }],
+    })
+    expect(sources).toEqual({ 'b-1': { doc: 0, page: 1, quote: 'q1' }, 'ai-1': null })
+    // A new line the reader could not place still needs its report line before it saves.
+    expect(formProblems(form, lines, { saving: true, hasDocument: true })).toEqual({
+      'reportLine:ai-1': 'Choose its monthly report line',
+    })
   })
 })
