@@ -16,13 +16,9 @@ import {
 import { FilesInterceptor } from '@nestjs/platform-express'
 import type { Response } from 'express'
 import type {
-  BooksBillInput,
-  BooksPaymentInput,
   EmailedFilesDto,
   EmailedMoveDto,
   FileManagementChangeDto,
-  MoveFileRequest,
-  RenameFileRequest,
   WorkspaceExpensesDto,
   WorkspaceExpensesSavedDto,
 } from '@ad/types'
@@ -30,6 +26,13 @@ import { AuthenticatedGuard } from '../auth/authenticated.guard'
 import { CallerService, UserId } from '../core/caller'
 import { ExpensesService, MAX_BOOKS_RECEIPTS } from './expenses.service'
 import { sendInline } from '../payroll/payroll-match.controller'
+import {
+  parseBillBody,
+  parseMoveBody,
+  parsePaymentBody,
+  parseReceiptsBody,
+  parseRenameBody,
+} from './expense-body'
 
 /**
  * The month's expenses from the books (owner's decision, 2026-11-09): the lines of the accounting export in the month's
@@ -90,9 +93,10 @@ export class ExpensesController {
     @Param('id') id: string,
     @Param('period') period: string,
     @Param('documentId') documentId: string,
-    @Body() body: Partial<MoveFileRequest> = {}
+    @Body() body: unknown
   ): Promise<FileManagementChangeDto> {
-    return this.expenses.moveFile(await this.callers.load(userId), id, period, documentId, body?.to)
+    const { to } = parseMoveBody(body)
+    return this.expenses.moveFile(await this.callers.load(userId), id, period, documentId, to)
   }
 
   /** The files an emailed document filed, for the emailed documents inbox's Move to…: owners and bookkeepers. Logged. */
@@ -118,15 +122,10 @@ export class ExpensesController {
     @Param('id') id: string,
     @Param('inboundId') inboundId: string,
     @Param('documentId') documentId: string,
-    @Body() body: Partial<MoveFileRequest> = {}
+    @Body() body: unknown
   ): Promise<EmailedMoveDto> {
-    return this.expenses.moveEmailed(
-      await this.callers.load(userId),
-      id,
-      inboundId,
-      documentId,
-      body?.to
-    )
+    const { to } = parseMoveBody(body)
+    return this.expenses.moveEmailed(await this.callers.load(userId), id, inboundId, documentId, to)
   }
 
   /** Renames a file of File Management (issue #82): its shown name only. Owners only. Logged. */
@@ -138,15 +137,10 @@ export class ExpensesController {
     @Param('id') id: string,
     @Param('period') period: string,
     @Param('documentId') documentId: string,
-    @Body() body: Partial<RenameFileRequest> = {}
+    @Body() body: unknown
   ): Promise<FileManagementChangeDto> {
-    return this.expenses.renameFile(
-      await this.callers.load(userId),
-      id,
-      period,
-      documentId,
-      body?.name
-    )
+    const { name } = parseRenameBody(body)
+    return this.expenses.renameFile(await this.callers.load(userId), id, period, documentId, name)
   }
 
   @Throttle({ default: { limit: 10, ttl: 60_000 } })
@@ -172,14 +166,15 @@ export class ExpensesController {
     @Param('id') id: string,
     @Param('period') period: string,
     @UploadedFiles() files: Express.Multer.File[] | undefined,
-    @Body() body: { transactionId?: unknown }
+    @Body() body: unknown
   ): Promise<WorkspaceExpensesDto> {
+    const { transactionId } = parseReceiptsBody(body)
     return this.expenses.addReceipts(
       await this.callers.load(userId),
       id,
       period,
       files,
-      body?.transactionId
+      transactionId
     )
   }
 
@@ -188,9 +183,10 @@ export class ExpensesController {
   async setBill(
     @UserId() userId: string,
     @Param('id') id: string,
-    @Body() body: BooksBillInput
+    @Body() body: unknown
   ): Promise<WorkspaceExpensesDto> {
-    return this.expenses.setBill(await this.callers.load(userId), id, body)
+    const input = parseBillBody(body)
+    return this.expenses.setBill(await this.callers.load(userId), id, input)
   }
 
   /** An owner's word on one bill's payment: the statement line that paid it, or null to match it again. */
@@ -198,8 +194,9 @@ export class ExpensesController {
   async setPayment(
     @UserId() userId: string,
     @Param('id') id: string,
-    @Body() body: BooksPaymentInput
+    @Body() body: unknown
   ): Promise<WorkspaceExpensesDto> {
-    return this.expenses.setPayment(await this.callers.load(userId), id, body)
+    const input = parsePaymentBody(body)
+    return this.expenses.setPayment(await this.callers.load(userId), id, input)
   }
 }
