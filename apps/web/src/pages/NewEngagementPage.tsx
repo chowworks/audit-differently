@@ -830,7 +830,10 @@ export function NewEngagementPage() {
                     }}
                   />
                 </label>
-                <small>Select one or more files — PDF, Word or a photo (PNG, JPG)</small>
+                <small>
+                  Choose one or more files. Reading works best on PDF or Word files you get directly
+                  from the funder vs scans or photos.
+                </small>
               </div>
               {docs.length > 0 && (
                 <ul className="grid gap-2">

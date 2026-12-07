@@ -101,7 +101,7 @@ export function BudgetDraft({
           </div>
           <Field
             label="Budget document"
-            hint="PDF, Word or a photo — the award, proposal or contract"
+            hint="The award, proposal or contract. Reading works best on PDF or Word files you get directly from the funder vs scans or photos."
           >
             <input
               type="file"

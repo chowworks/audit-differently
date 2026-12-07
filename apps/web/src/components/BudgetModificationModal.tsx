@@ -335,6 +335,9 @@ export function BudgetModificationModal({
             </Button>
             {!file && <span className="text-xs text-soft">Choose the file above first.</span>}
           </div>
+          <small className="mt-2 block text-soft">
+            AI works best on PDF or Word files you get directly from the funder vs scans or photos.
+          </small>
         </div>
       )}
       {reading && (
