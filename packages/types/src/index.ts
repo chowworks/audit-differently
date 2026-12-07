@@ -1399,6 +1399,27 @@ export interface EngagementDetail extends EngagementSummary {
    * someone marked it reviewed.
    */
   setupReview: SetupFlag[] | null
+  /**
+   * What the AI read from the emailed award documents that made it (#156), value by value; null when it was made on
+   * screen. Owners and bookkeepers only (null for anyone else). Kept after the setup is marked reviewed.
+   */
+  emailedRead: EmailedReadValue[] | null
+}
+
+/** One value the AI read from emailed award documents (#156): where it came from, and whether it was used. */
+export interface EmailedReadValue {
+  field: AwardField
+  /** As the AI read it: an amount, a YYYY-MM-DD date, a day of the month or words. */
+  value: string | number
+  /** The file it came from, by its name as filed on the engagement; null when the AI gave no source. */
+  fileName: string | null
+  page: number | null
+  /** The document's own words it was read from. */
+  quote: string | null
+  /** The AI filled it but was not sure: check it. */
+  unsure: boolean
+  /** Read, but the screen would refuse it (an amount that is not one, an end before the start): not used. */
+  dropped: boolean
 }
 
 /** One thing to check on an engagement an email made (#156). */

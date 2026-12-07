@@ -48,7 +48,7 @@ import { ImportTransactionsModal } from '@/components/ImportTransactionsModal'
 import { DocumentMenuModal } from '@/components/DocumentMenuModal'
 import { EditEngagementModal } from '@/components/EditEngagementModal'
 import { HandCard } from '@/components/HandCard'
-import { SetupReview } from '@/components/SetupReview'
+import { EmailedRead, SetupReview } from '@/components/SetupReview'
 import { ParticipantsModal } from '@/components/ParticipantsModal'
 import { StepSummary, type SummaryRow } from '@/components/StepSummary'
 import { RecordModal } from '@/components/RecordModal'
@@ -462,6 +462,8 @@ export function EngagementPage() {
       {c.setupReview && c.canManage && (
         <SetupReview
           flags={c.setupReview}
+          read={c.emailedRead}
+          documents={c.documents}
           busy={!!busy}
           onUpload={setCopyOf}
           onReviewed={() =>
@@ -472,6 +474,14 @@ export function EngagementPage() {
             )
           }
         />
+      )}
+      {/* Reviewed: what the AI read stays, closed, as a record of where each value came from (#156). */}
+      {!c.setupReview && c.emailedRead && (
+        <section className="ad-card mb-4">
+          <div className="ad-card-body !py-3">
+            <EmailedRead values={c.emailedRead} documents={c.documents} />
+          </div>
+        </section>
       )}
 
       <section className="ad-card mb-4">

@@ -3,6 +3,7 @@ import {
   type AwardField,
   type AwardPrefillResult,
   type DocumentKind,
+  type EmailedReadValue,
   type EngagementInput,
   type SetupFlag,
 } from '@ad/types'
@@ -105,7 +106,12 @@ export function setupFlags(read: AwardPrefillResult, dropped: AwardField[]): Set
   const label = (k: AwardField) => AWARD_FIELD_LABELS[k]
   const list = (ks: AwardField[]) => ks.map(label).join(', ')
   const missing = NEEDED.filter((k) => read.fields[k] == null)
-  if (missing.length)
+  // Nothing read at all is the reading failing, not the documents being silent: never "not found".
+  if (Object.values(read.fields).every((v) => v == null))
+    flags.push({
+      text: 'The AI could not read the award details from the documents. Enter them in Details.',
+    })
+  else if (missing.length)
     flags.push({ text: `Not found in the documents: ${list(missing)}. Add them in Details.` })
   const unsure = read.unsure.filter((k) => !dropped.includes(k))
   if (unsure.length)
@@ -145,3 +151,26 @@ export const hasAwardDocument = (read: AwardPrefillResult) =>
 /** A contract or award number as two documents may write it: case and spacing aside. */
 export const sameNumber = (a: string, b: string) =>
   a.replace(/\s+/g, '').toLowerCase() === b.replace(/\s+/g, '').toLowerCase()
+
+/**
+ * What the AI read, value by value, as the engagement keeps it (#156): each value it found, with the file, page and words
+ * it came from, whether it was unsure, and whether it was dropped as one the screen would refuse.
+ */
+export function readRecord(read: AwardPrefillResult, dropped: AwardField[]): EmailedReadValue[] {
+  return (Object.keys(AWARD_FIELD_LABELS) as AwardField[]).flatMap((field) => {
+    const value = read.fields[field]
+    if (value == null || value === '') return []
+    const cite = read.sources[field]
+    return [
+      {
+        field,
+        value,
+        fileName: cite ? (read.documents[cite.doc]?.fileName ?? null) : null,
+        page: cite?.page ?? null,
+        quote: cite?.quote ?? null,
+        unsure: read.unsure.includes(field),
+        dropped: dropped.includes(field),
+      },
+    ]
+  })
+}

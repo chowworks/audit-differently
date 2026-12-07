@@ -551,7 +551,11 @@ function setup() {
       async (
         caller: Caller,
         input: EngagementInput,
-        emailed: { flags: SetupFlag[]; inTx: (tx: unknown, id: string) => Promise<unknown> }
+        emailed: {
+          flags: SetupFlag[]
+          read: unknown[]
+          inTx: (tx: unknown, id: string) => Promise<unknown>
+        }
       ) => {
         expect(caller.userId).toBe(tenantContext()?.userId)
         const id = `e-new-${engagements.length}`
@@ -1962,6 +1966,10 @@ describe('emailed receipts', () => {
       })
       // A fully read award still waits for a person: an empty list, never null.
       expect(emailed.flags).toEqual([])
+      // What the AI read is kept on it, value by value.
+      expect(emailed.read).toContainEqual(
+        expect.objectContaining({ field: 'number', value: 'HC-2027-014', dropped: false })
+      )
       expect(row).toMatchObject({
         status: 'filed',
         intendedKind: 'award',

@@ -286,7 +286,8 @@ export async function aiReadAward(
 ): Promise<AwardReadResult | null> {
   const content = await headerContent(buffer, contentType, EXTRACT_PROMPT)
   if (!content) return null
-  const raw = await askJson(content, env, 700)
+  // Room for every field with its page and quote: at 700 a document stating most of them was cut off and lost (#156).
+  const raw = await askJson(content, env, 2000)
   if (!raw) return null
   const day = Number(raw.reportDueDay)
   const read: AwardPrefillRead = {

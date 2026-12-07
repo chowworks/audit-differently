@@ -23,6 +23,7 @@ import {
   type ReportLine,
   type ReportStatus,
   type ReportSummary,
+  type EmailedReadValue,
   type SetupFlag,
   missingCustomFields,
 } from '@ad/types'
@@ -214,6 +215,8 @@ function bestBudget(drafts: AwardBudgetDraft[]): AwardBudgetDraft | null {
  */
 export interface Emailed {
   flags: SetupFlag[]
+  /** What the AI read, value by value, kept on the engagement. */
+  read: EmailedReadValue[]
   inTx: (tx: Prisma.TransactionClient, engagementId: string) => Promise<unknown>
 }
 
@@ -460,6 +463,11 @@ export class EngagementsService {
       canManage: workspaceRole(caller, c.workspaceId, WRITE_ROLES),
       aiAvailable: aiConfigured(),
       setupReview: Array.isArray(c.setupReview) ? (c.setupReview as unknown as SetupFlag[]) : null,
+      // Owners and bookkeepers only: a working record, not part of what an auditor reads.
+      emailedRead:
+        Array.isArray(c.emailedRead) && workspaceRole(caller, c.workspaceId, WRITE_ROLES)
+          ? (c.emailedRead as unknown as EmailedReadValue[])
+          : null,
     }
   }
 
@@ -635,6 +643,7 @@ export class EngagementsService {
       // person reviewing it, who fills them in Details (which asks for them, as on screen).
       const missing = missingCustomFields(customFieldsOf(w), data.kind as EngagementKind, {})
       data.customValues = {}
+      data.emailedRead = emailed.read as unknown as Prisma.InputJsonValue
       data.setupReview = [
         ...emailed.flags,
         ...missing.map((f) => ({ text: `${f.label} is required here. Fill it in Details.` })),

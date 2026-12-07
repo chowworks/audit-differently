@@ -72,6 +72,7 @@ import {
   engagementFromRead,
   filedKind,
   hasAwardDocument,
+  readRecord,
   sameNumber,
   setupFlags,
 } from './award-email'
@@ -1090,6 +1091,7 @@ export class InboundService {
       try {
         const made = await this.engagements.create(caller, input, {
           flags: setupFlags(read, dropped),
+          read: readRecord(read, dropped),
           inTx: (tx, id) =>
             tx.inboundReceipt.update({ where: { id: row.id }, data: { engagementId: id } }),
         })

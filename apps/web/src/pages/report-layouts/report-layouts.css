@@ -149,6 +149,29 @@
 .rl-status-actions .rl-status-next {
   margin-top: 0;
 }
+/* What the AI read from the email (#156): closed until opened, under the flags or on its own after review. */
+.rl-status-read {
+  margin-top: 8px;
+  border-radius: 10px;
+  background: var(--surface);
+  padding: 8px 12px;
+  font-size: 14px;
+}
+.rl-status-read summary {
+  cursor: pointer;
+  font-weight: 700;
+  color: var(--ink);
+}
+.rl-status-read table {
+  margin-top: 8px;
+}
+.rl-status-read-quote {
+  display: block;
+  margin-top: 2px;
+  font-style: italic;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
 
 /* The next action. */
 

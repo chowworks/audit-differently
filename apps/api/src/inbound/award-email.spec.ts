@@ -4,6 +4,7 @@ import {
   filedKind,
   hasAwardDocument,
   nameFromSubject,
+  readRecord,
   sameNumber,
   setupFlags,
 } from './award-email'
@@ -130,6 +131,15 @@ describe('setupFlags', () => {
     ])
   })
 
+  it('says the reading failed, not that nothing was found, when no detail was read at all', () => {
+    const r = read()
+    for (const k of Object.keys(r.fields))
+      (r.fields as unknown as Record<string, unknown>)[k] = null
+    expect(setupFlags(r, [])[0]!.text).toBe(
+      'The AI could not read the award details from the documents. Enter them in Details.'
+    )
+  })
+
   it('counts the budget rows it could not place', () => {
     const r = read()
     r.budget!.unplaceable = [
@@ -160,5 +170,40 @@ describe('the helpers', () => {
   it('compares numbers case and spacing aside', () => {
     expect(sameNumber('HC-2027-014', 'hc-2027- 014')).toBe(true)
     expect(sameNumber('HC-2027-014', 'HC-2027-015')).toBe(false)
+  })
+})
+
+describe('readRecord', () => {
+  it('keeps each value read with its file, page and words, and marks the unsure and the unused', () => {
+    const r = read({
+      documents: [
+        { fileName: 'award-letter.pdf', kind: 'award-letter' },
+        { fileName: 'contract.docx', kind: 'contract' },
+      ],
+      sources: {
+        awardAmount: { doc: 1, page: 2, quote: 'a total amount not to exceed $150,000' },
+        funder: { doc: 0, page: 1, quote: 'Harbor County Workforce Board' },
+      },
+      unsure: ['funder'],
+    })
+    Object.assign(r.fields, { awardAmount: -5 })
+    const rec = readRecord(r, ['awardAmount'])
+    expect(rec.find((v) => v.field === 'awardAmount')).toEqual({
+      field: 'awardAmount',
+      value: -5,
+      fileName: 'contract.docx',
+      page: 2,
+      quote: 'a total amount not to exceed $150,000',
+      unsure: false,
+      dropped: true,
+    })
+    expect(rec.find((v) => v.field === 'funder')).toMatchObject({
+      fileName: 'award-letter.pdf',
+      unsure: true,
+      dropped: false,
+    })
+    // A value with no source is kept without one; a value not read is not listed.
+    expect(rec.find((v) => v.field === 'name')).toMatchObject({ fileName: null, quote: null })
+    expect(rec.some((v) => v.field === 'funderContact')).toBe(false)
   })
 })

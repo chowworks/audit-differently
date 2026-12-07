@@ -202,6 +202,8 @@ model Engagement {
   waivers                Json                 @default("{}")
   // What to check on an engagement an email made (#156): a list of flags; null when made on screen or reviewed.
   setupReview            Json?
+  // What the AI read from those documents (#156): each value, its source, unsure or not used; kept after review.
+  emailedRead            Json?
   createdAt              DateTime             @default(now())
   updatedAt              DateTime             @updatedAt
   workspace              Workspace            @relation(fields: [workspaceId], references: [id], onDelete: Restrict)

@@ -397,7 +397,7 @@ export function ReceiptsInbox({
           <HandCard
             title="Email documents in"
             icon="📬"
-            lead="Email receipts and payroll files in; one word in the subject says what they are."
+            lead="Email receipts, payroll files and award documents in; one word in the subject says what they are."
           >
             <CopyPill label="Email" value={address} />
             <p className="ad-hand-address">
