@@ -79,7 +79,13 @@ export default function App() {
                 {/* One form for everyone (#180): an email or Google account with no account yet makes
                     it here, under /sign-in/create, instead of being handed to a sign-up page we don't
                     have. */}
-                <SignIn routing="path" path="/sign-in" fallbackRedirectUrl="/overview" withSignUp />
+                <SignIn
+                  routing="path"
+                  path="/sign-in"
+                  fallbackRedirectUrl="/overview"
+                  signUpFallbackRedirectUrl="/overview"
+                  withSignUp
+                />
               </div>
               <SiteFooter />
             </div>
