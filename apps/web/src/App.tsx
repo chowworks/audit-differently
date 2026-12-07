@@ -76,7 +76,15 @@ export default function App() {
           element={
             <div className="min-h-screen flex flex-col">
               <div className="flex flex-1 items-center justify-center p-6">
-                <SignIn routing="path" path="/sign-in" fallbackRedirectUrl="/overview" />
+                {/* Signing in never becomes a sign-up: an email or Google account with no account here
+                    is told so on this form (#180). This page has no sign-up screen to hand over to. */}
+                <SignIn
+                  routing="path"
+                  path="/sign-in"
+                  fallbackRedirectUrl="/overview"
+                  withSignUp={false}
+                  transferable={false}
+                />
               </div>
               <SiteFooter />
             </div>

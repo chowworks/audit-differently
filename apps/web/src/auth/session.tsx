@@ -14,6 +14,16 @@ export interface Session {
 
 const SessionContext = createContext<Session | null>(null)
 
+/** Signing in with an email or a Google account that has no account here says so (#180). */
+const NO_ACCOUNT =
+  "You don't have an account on Audit Differently. Use Sign up below to create one."
+const LOCALIZATION = {
+  unstable__errors: {
+    form_identifier_not_found: NO_ACCOUNT,
+    external_account_not_found: NO_ACCOUNT,
+  },
+}
+
 export function useSession(): Session {
   const s = useContext(SessionContext)
   if (!s) throw new Error('useSession outside a SessionProvider')
@@ -45,7 +55,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     )
   }
   return (
-    <ClerkProvider publishableKey={key}>
+    <ClerkProvider publishableKey={key} localization={LOCALIZATION}>
       <ClerkSession>{children}</ClerkSession>
     </ClerkProvider>
   )
