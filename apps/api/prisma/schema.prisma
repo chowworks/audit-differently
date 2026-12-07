@@ -118,6 +118,7 @@ model InboundReceipt {
   period             String? // YYYY-MM it is filed in: from the subject, else the month it arrived
   confirmationSentAt DateTime? // the confirmation to its verified sender, claimed once per filing
   messageId          String? // the email's own Message-ID, so the confirmation threads under it
+  attachmentFailures Json        @default("{}") // failed saves by attachment id; a third failure leaves it out (#156)
   createdAt          DateTime    @default(now())
   updatedAt          DateTime    @default(now()) @updatedAt
   workspace          Workspace?  @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
@@ -199,6 +200,8 @@ model Engagement {
   // Records that do not exist for this engagement, with the reason, keyed by document kind (e.g. no award
   // letter because the funder sent the contract directly). A documented absence is a record the audit accepts.
   waivers                Json                 @default("{}")
+  // What to check on an engagement an email made (#156): a list of flags; null when made on screen or reviewed.
+  setupReview            Json?
   createdAt              DateTime             @default(now())
   updatedAt              DateTime             @updatedAt
   workspace              Workspace            @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
