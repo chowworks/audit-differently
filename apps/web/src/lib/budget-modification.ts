@@ -74,6 +74,99 @@ export function formFromRead(
   }
 }
 
+/** The key `ReadFilled` keeps the description under. */
+export const READ_DESCRIPTION = 'description'
+
+/**
+ * What the last reading filled in: each key it set (a budget line's id, a new line's row key, `READ_DESCRIPTION`),
+ * with the person's own value underneath (null when there was none). Reading again first takes this back, so a change
+ * is never counted twice; a value the person edits afterwards is theirs and leaves this record.
+ */
+export type ReadFilled = Record<string, string | null>
+
+/** The form without what the last reading filled in; everything the person typed stays. */
+export function withoutRead(f: ModificationForm, filled: ReadFilled): ModificationForm {
+  const rows = new Set(f.added.map((r) => r.key))
+  const changes = { ...f.changes }
+  for (const [key, own] of Object.entries(filled)) {
+    if (key === READ_DESCRIPTION || rows.has(key)) continue
+    if (own === null) delete changes[key]
+    else changes[key] = own
+  }
+  return {
+    ...f,
+    description: READ_DESCRIPTION in filled ? (filled[READ_DESCRIPTION] ?? '') : f.description,
+    changes,
+    added: f.added.filter((r) => !(r.key in filled)),
+  }
+}
+
+/** What a reading filled in, given the form it was applied to (`base`) and the form it made (`next`). */
+export function filledBy(
+  base: ModificationForm,
+  next: ModificationForm,
+  sources: Record<string, unknown>
+): ReadFilled {
+  const filled: ReadFilled = {}
+  for (const key of Object.keys(sources)) filled[key] = base.changes[key] ?? null
+  if (next.description !== base.description) filled[READ_DESCRIPTION] = base.description
+  return filled
+}
+
+/** Two changes added together, written as the form writes a change ("+2500", "-100"). */
+export function addedChange(a: string | null | undefined, b: string | null | undefined): string {
+  const n = (t: string | null | undefined) => {
+    const v = parseChange(t ?? '')
+    return v === null || Number.isNaN(v) ? 0 : v
+  }
+  const total = Math.round((n(a) + n(b)) * 100) / 100
+  return total > 0 ? `+${total}` : String(total)
+}
+
+/**
+ * "Add to {line} instead": a new line's amount moves onto an existing line's change, added to anything already
+ * there. What reading filled in follows it, keeping the person's own part of the line apart.
+ */
+export function movedOnto(
+  f: ModificationForm,
+  filled: ReadFilled,
+  key: string,
+  lineId: string
+): { form: ModificationForm; filled: ReadFilled } {
+  const row = f.added.find((r) => r.key === key)
+  if (!row) return { form: f, filled }
+  const next = { ...filled }
+  if (key in filled) {
+    if (!(lineId in filled)) next[lineId] = f.changes[lineId] ?? null
+  } else if (lineId in filled) next[lineId] = addedChange(filled[lineId], row.amount)
+  delete next[key]
+  return {
+    form: {
+      ...f,
+      changes: { ...f.changes, [lineId]: addedChange(f.changes[lineId], row.amount) },
+      added: f.added.filter((r) => r.key !== key),
+    },
+    filled: next,
+  }
+}
+
+/**
+ * A draft's new lines come back from the server with new row keys; this maps each old key to the new one, by the
+ * line's name (a budget line's name is its key), so what the form tracks per row follows it.
+ */
+export function rowKeysAfterWrite(
+  before: ModificationForm,
+  after: ModificationForm
+): Record<string, string> {
+  const byName = new Map(after.added.map((r) => [r.name.trim().toLowerCase(), r.key]))
+  const keys: Record<string, string> = {}
+  for (const r of before.added) {
+    const k = byName.get(r.name.trim().toLowerCase())
+    if (k) keys[r.key] = k
+  }
+  return keys
+}
+
 /** A draft as the form shows it again: its date, description, each change and each new line. */
 export function formOf(m: BudgetModificationDto): ModificationForm {
   const changes: Record<string, string> = {}

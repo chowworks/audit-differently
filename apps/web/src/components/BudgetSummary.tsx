@@ -265,7 +265,7 @@ function ModificationsList({
                     )
                     .join(' · ') || 'No lines changed yet'}
                   {' · '}
-                  {m.status === 'draft' ? 'started by' : 'saved by'} {m.createdByEmail}
+                  started by {m.createdByEmail}
                 </p>
                 {m.status === 'draft' && (
                   <Button kind="navy" size="sm" className="mt-2" onClick={() => onModify(m)}>

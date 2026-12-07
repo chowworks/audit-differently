@@ -1,7 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import type { BudgetModificationDto } from '@ad/types'
+import type { BudgetModificationRead } from '@ad/types'
 import {
+  addedChange,
   emptyForm,
+  movedOnto,
+  filledBy,
+  READ_DESCRIPTION,
+  rowKeysAfterWrite,
+  withoutRead,
   fieldsToFix,
   formFromRead,
   formOf,
@@ -134,5 +141,99 @@ describe('a budget modification as typed (#93)', () => {
     expect(formProblems(form, lines, { saving: true, hasDocument: true })).toEqual({
       'reportLine:ai-1': 'Choose its monthly report line',
     })
+  })
+})
+
+describe('reading a modification again (#93, PR #175 review)', () => {
+  const laptops: BudgetModificationRead = {
+    effectiveDate: '2027-03-15',
+    description: 'Adds $2,000 for laptops',
+    changes: [],
+    newLines: [{ name: 'Laptops', reportLine: 'program-costs', delta: 2000, cite: null }],
+    unplaceable: [],
+    otherChanges: [],
+  }
+
+  it('takes back the last reading first, so a change moved onto a line is not counted twice', () => {
+    let n = 0
+    const key = () => `ai-${++n}`
+    // First reading: a new Laptops line.
+    const start = emptyForm('2027-03-01')
+    const first = formFromRead(start, laptops, key)
+    let filled = filledBy(start, first.form, first.sources)
+    // The person presses "Add to Supplies instead".
+    const row = first.form.added[0]!.key
+    const m = movedOnto(first.form, filled, row, 'b-1')
+    const moved = m.form
+    filled = m.filled
+    expect(moved.changes).toEqual({ 'b-1': '+2000' })
+    // Reading the same file again: Supplies' +2000 is taken back before Laptops is added again.
+    const again = withoutRead(moved, filled)
+    const second = formFromRead(again, laptops, key)
+    expect(second.form.changes).toEqual({})
+    expect(second.form.added.map((r) => [r.name, r.amount])).toEqual([['Laptops', '2000']])
+  })
+
+  it('keeps what the person typed, under and beside what was read', () => {
+    const typed = { ...emptyForm('2027-03-01'), changes: { 'b-1': '+100', 'b-2': '-50' } }
+    const read = formFromRead(
+      typed,
+      {
+        ...laptops,
+        changes: [{ budgetLineId: 'b-1', delta: 500, cite: null }],
+        newLines: [],
+      },
+      () => 'x'
+    )
+    const filled = filledBy(typed, read.form, read.sources)
+    expect(filled).toEqual({ 'b-1': '+100', [READ_DESCRIPTION]: '' })
+    const back = withoutRead(read.form, filled)
+    expect(back.changes).toEqual({ 'b-1': '+100', 'b-2': '-50' })
+    expect(back.description).toBe('')
+  })
+
+  it('adds two changes as the form writes one', () => {
+    expect(addedChange('+100', '2000')).toBe('+2100')
+    expect(addedChange(null, '-250.5')).toBe('-250.5')
+    expect(addedChange('0.1', '0.2')).toBe('+0.3')
+  })
+
+  it("follows a draft's new lines to the keys the server gives them, by name", () => {
+    const before = {
+      ...emptyForm('2027-03-01'),
+      added: [
+        { key: 'ai-1', name: 'Laptops', reportLine: 'program-costs' as const, amount: '2000' },
+      ],
+    }
+    const after = { ...before, added: [{ ...before.added[0]!, key: 'saved-0', name: ' laptops ' }] }
+    expect(rowKeysAfterWrite(before, after)).toEqual({ 'ai-1': 'saved-0' })
+  })
+})
+
+describe('moving a new line onto an existing one (#93)', () => {
+  it("keeps the person's own part of the line apart from what was read", () => {
+    const f = {
+      ...emptyForm('2027-03-01'),
+      changes: { 'b-1': '+100' },
+      added: [
+        { key: 'ai-1', name: 'Laptops', reportLine: 'program-costs' as const, amount: '2000' },
+      ],
+    }
+    const { form, filled } = movedOnto(f, { 'ai-1': null }, 'ai-1', 'b-1')
+    expect(form.changes).toEqual({ 'b-1': '+2100' })
+    expect(form.added).toEqual([])
+    expect(filled).toEqual({ 'b-1': '+100' })
+    expect(withoutRead(form, filled).changes).toEqual({ 'b-1': '+100' })
+  })
+
+  it("counts a line the person typed, moved onto a read line, as the person's", () => {
+    const f = {
+      ...emptyForm('2027-03-01'),
+      changes: { 'b-1': '+500' },
+      added: [{ key: 'own', name: 'Chairs', reportLine: 'program-costs' as const, amount: '300' }],
+    }
+    const { form, filled } = movedOnto(f, { 'b-1': null }, 'own', 'b-1')
+    expect(form.changes).toEqual({ 'b-1': '+800' })
+    expect(withoutRead(form, filled).changes).toEqual({ 'b-1': '+300' })
   })
 })

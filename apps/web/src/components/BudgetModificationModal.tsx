@@ -18,13 +18,19 @@ import { useApi } from '@/hooks/useApi'
 import {
   emptyForm,
   fieldsToFix,
+  filledBy,
   formFromRead,
   formOf,
   formProblems,
   inputOf,
+  movedOnto,
   parseChange,
+  READ_DESCRIPTION,
+  rowKeysAfterWrite,
   signedMoney,
+  withoutRead,
   type ModificationForm,
+  type ReadFilled,
 } from '@/lib/budget-modification'
 import { recheckWarning } from '@/lib/budget-recheck'
 import { money } from '@/lib/format'
@@ -92,6 +98,16 @@ export function BudgetModificationModal({
   const [reading, setReading] = useState(false)
   const [readFile, setReadFile] = useState<File | null>(null)
   const [sources, setSources] = useState<Record<string, AwardCite | null>>({})
+  // What the last reading filled in, so reading again takes it back first instead of counting a change twice.
+  const [filled, setFilled] = useState<ReadFilled>({})
+  /** A value the person changes is theirs: a later reading leaves it alone. */
+  const ownNow = (key: string) =>
+    setFilled((fl) => {
+      if (!(key in fl)) return fl
+      const next = { ...fl }
+      delete next[key]
+      return next
+    })
   const [read, setRead] = useState<{
     unplaceable: AwardBudgetUnplaced[]
     otherChanges: BudgetModificationRead['otherChanges']
@@ -111,10 +127,18 @@ export function BudgetModificationModal({
     ? formProblems(form, lines, { saving: tried === 'save', hasDocument: !!documentId || !!file })
     : {}
   const toFix = fieldsToFix(problems)
-  const change = (id: string, text: string) =>
+  const change = (id: string, text: string) => {
+    ownNow(id)
     setForm((f) => ({ ...f, changes: { ...f.changes, [id]: text } }))
-  const setRow = (key: string, patch: Partial<ModificationForm['added'][number]>) =>
+  }
+  const setRow = (key: string, patch: Partial<ModificationForm['added'][number]>) => {
+    ownNow(key)
     setForm((f) => ({ ...f, added: f.added.map((r) => (r.key === key ? { ...r, ...patch } : r)) }))
+  }
+  const removeRow = (key: string) => {
+    ownNow(key)
+    setForm((f) => ({ ...f, added: f.added.filter((x) => x.key !== key) }))
+  }
   const addRow = () =>
     setForm((f) => ({
       ...f,
@@ -123,14 +147,9 @@ export function BudgetModificationModal({
 
   /** Moves a new line's amount onto an existing line's change (adding to any change typed there), with its source. */
   const moveOnto = (key: string, lineId: string) => {
-    const row = form.added.find((r) => r.key === key)
-    if (!row) return
-    const total = Math.round((deltaOf(form.changes[lineId]) + deltaOf(row.amount)) * 100) / 100
-    setForm((f) => ({
-      ...f,
-      changes: { ...f.changes, [lineId]: total > 0 ? `+${total}` : String(total) },
-      added: f.added.filter((r) => r.key !== key),
-    }))
+    const moved = movedOnto(form, filled, key, lineId)
+    setForm(moved.form)
+    setFilled(moved.filled)
     setSources((s) => ({ ...s, [lineId]: s[lineId] ?? s[key] ?? null }))
   }
 
@@ -182,8 +201,15 @@ export function BudgetModificationModal({
         ? await api.put<BudgetModificationDto>(`${base}/${draftId}`, input)
         : await api.post<BudgetModificationDto>(base, input)
       setDraftId(written.id)
-      // Show the draft as the server keeps it, so a second try sends the same lines again.
-      setForm(formOf(written))
+      // Show the draft as the server keeps it, so a second try sends the same lines again. Its new lines come back
+      // with new keys: what the form tracks per row (where it was read, what reading filled in) follows them.
+      const back = formOf(written)
+      const keys = rowKeysAfterWrite(form, back)
+      const renamed = <T,>(o: Record<string, T>) =>
+        Object.fromEntries(Object.entries(o).map(([k, v]) => [keys[k] ?? k, v]))
+      setForm(back)
+      setSources(renamed)
+      setFilled(renamed)
       if (!saving) return onDraftSaved(written)
       onSaved(await api.post<BudgetChange>(`${base}/${written.id}/save`, {}))
     })
@@ -199,9 +225,12 @@ export function BudgetModificationModal({
         body.append('file', file)
         body.append('ai', 'true')
         const r = await api.upload<BudgetModificationRead>(`${base}/read`, body)
-        const filled = formFromRead(form, r, () => crypto.randomUUID())
-        setForm(filled.form)
-        setSources(filled.sources)
+        // Reading again (the same file or another) first takes back what the last reading filled in.
+        const start = withoutRead(form, filled)
+        const next = formFromRead(start, r, () => crypto.randomUUID())
+        setForm(next.form)
+        setSources(next.sources)
+        setFilled(filledBy(start, next.form, next.sources))
         setReadFile(file)
         setRead({
           unplaceable: r.unplaceable,
@@ -250,245 +279,250 @@ export function BudgetModificationModal({
         </p>
       )}
 
-      <div className="mt-4 grid gap-4 md:grid-cols-[200px_1fr]">
-        <Field label="Approved on" required error={problems.effectiveDate}>
-          <input
-            type="date"
-            className={inputClass}
-            value={form.effectiveDate}
-            onChange={(e) => setForm((f) => ({ ...f, effectiveDate: e.target.value }))}
-          />
-        </Field>
-        <Field label="What the funder approved" required error={problems.description}>
-          <input
-            className={inputClass}
-            value={form.description}
-            maxLength={2000}
-            placeholder="Moves $1,500 from Rent to Supplies for the spring cohort"
-            onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))}
-          />
-        </Field>
-      </div>
-
-      <Field
-        label="The funder’s approval"
-        required
-        className="mt-4"
-        error={problems.document}
-        hint={
-          doc || documentId
-            ? 'Choose a file to replace it.'
-            : 'PDF, PNG, JPG or DOCX, up to 25 MB. Needed to save; a draft can wait for it.'
-        }
-      >
-        {documentId && (
-          <span className="mb-1 block text-sm">
-            Attached: {doc ? <DocumentLink doc={doc} /> : (draft?.document?.fileName ?? 'a file')}
-          </span>
-        )}
-        <input
-          type="file"
-          accept=".pdf,.png,.jpg,.jpeg,.docx"
-          className="block w-full text-sm"
-          disabled={busy}
-          onChange={(e) => setFile(e.target.files?.[0] ?? null)}
-        />
-      </Field>
-
-      {file && (
-        <Field label="What is it?" className="mt-4">
-          <select
-            className={inputClass}
-            value={proofKind}
-            disabled={busy}
-            onChange={(e) => setProofKind(e.target.value as ProofKind)}
-          >
-            {PROOF_KINDS.map((k) => (
-              <option key={k.kind} value={k.kind}>
-                {k.label}
-              </option>
-            ))}
-          </select>
-        </Field>
-      )}
-
-      {/* Shown whenever the server can read documents, so the option is seen before a file is chosen. */}
-      {c.aiAvailable && (
-        <div className="ad-ai-optin mt-4">
-          <span className="ad-ai-tag">✨ Optional AI Automation</span>
-          <p className="text-sm">
-            <b>
-              Read the changes from{' '}
-              {file ? file.name : 'the contract modification or the funder’s approval'}.
-            </b>{' '}
-            AI reads what it changes in the budget, in a table or in sentences, and fills in the
-            changes below: lines raised or lowered, and lines added. You check every one before
-            anything saves.
-          </p>
-          <small className="text-soft">
-            Sends this one file and your budget lines&apos; names, report lines and amounts to our
-            AI service, which keeps nothing after it answers. Nothing else of yours is sent.
-          </small>
-          <div className="mt-2 flex flex-wrap items-center gap-3">
-            <Button kind="navy" size="sm" onClick={readIt} disabled={busy || !file}>
-              ✨ Read it for me
-            </Button>
-            {!file && <span className="text-xs text-soft">Choose the file above first.</span>}
-          </div>
-          <small className="mt-2 block text-soft">
-            AI works best on PDF or Word files you get directly from the funder vs scans or photos.
-          </small>
+      {/* Locked while a save or a reading is under way, so nothing typed meanwhile is lost or saved stale. */}
+      <fieldset disabled={busy} className="m-0 min-w-0 border-0 p-0">
+        <div className="mt-4 grid gap-4 md:grid-cols-[200px_1fr]">
+          <Field label="Approved on" required error={problems.effectiveDate}>
+            <input
+              type="date"
+              className={inputClass}
+              value={form.effectiveDate}
+              onChange={(e) => setForm((f) => ({ ...f, effectiveDate: e.target.value }))}
+            />
+          </Field>
+          <Field label="What the funder approved" required error={problems.description}>
+            <input
+              className={inputClass}
+              value={form.description}
+              maxLength={2000}
+              placeholder="Moves $1,500 from Rent to Supplies for the spring cohort"
+              onChange={(e) => {
+                ownNow(READ_DESCRIPTION)
+                setForm((f) => ({ ...f, description: e.target.value }))
+              }}
+            />
+          </Field>
         </div>
-      )}
-      {reading && (
-        <p className="mt-3 text-sm font-semibold" role="status">
-          <span className="ad-hourglass" aria-hidden="true">
-            ⏳
-          </span>{' '}
-          ✨ Reading the modification…
-        </p>
-      )}
-      {read && (
-        <div className="mt-3">
-          {read.found ? (
-            <Notice tone="info">
-              ✨ Filled in from the document. Check each change against it before you save.
-            </Notice>
-          ) : (
-            <Notice tone="warn">
-              No budget amounts change in this document.
-              {read.reason ? ` ${read.reason}` : ''} Type any change below.
-            </Notice>
+
+        <Field
+          label="The funder’s approval"
+          required
+          className="mt-4"
+          error={problems.document}
+          hint={
+            doc || documentId
+              ? 'Choose a file to replace it.'
+              : 'PDF, PNG, JPG or DOCX, up to 25 MB. Needed to save; a draft can wait for it.'
+          }
+        >
+          {documentId && (
+            <span className="mb-1 block text-sm">
+              Attached: {doc ? <DocumentLink doc={doc} /> : (draft?.document?.fileName ?? 'a file')}
+            </span>
           )}
-        </div>
-      )}
+          <input
+            type="file"
+            accept=".pdf,.png,.jpg,.jpeg,.docx"
+            className="block w-full text-sm"
+            disabled={busy}
+            onChange={(e) => setFile(e.target.files?.[0] ?? null)}
+          />
+        </Field>
 
-      <h3 className="ad-group-title mt-6">The changes</h3>
-      {problems.lines && (
-        <p className="ad-field-error-sum mb-2" role="alert">
-          {problems.lines}
-        </p>
-      )}
-      <div className="ad-tablewrap">
-        <table className="ad-table">
-          <thead>
-            <tr>
-              <th>Budget line</th>
-              <th>Rolls up to</th>
-              <th className="ad-num">Approved</th>
-              <th className="ad-num">Current</th>
-              <th className="ad-num">Change (+ or −)</th>
-              <th className="ad-num">After this change</th>
-            </tr>
-          </thead>
-          <tbody>
-            {lines.map((l) => (
-              <tr key={l.id}>
-                <td className="font-semibold">
-                  {l.name}
-                  {readFile && <AwardSource cite={sources[l.id]} files={[readFile]} />}
-                </td>
-                <td className="text-sm">{REPORT_LINE_LABELS[l.reportLine]}</td>
-                <td className="ad-num">{money(l.amount)}</td>
-                <td className="ad-num">{money(l.current)}</td>
-                <td className="ad-num">
-                  <input
-                    className={`${inputClass} ad-mod-input`}
-                    inputMode="decimal"
-                    aria-label={`Change to ${l.name}`}
-                    placeholder="+0.00"
-                    value={form.changes[l.id] ?? ''}
-                    onChange={(e) => change(l.id, e.target.value)}
-                  />
-                  <CellError text={problems[`change:${l.id}`]} />
-                </td>
-                <td className="ad-num">{money(l.current + deltaOf(form.changes[l.id]))}</td>
+        {file && (
+          <Field label="What is it?" className="mt-4">
+            <select
+              className={inputClass}
+              value={proofKind}
+              disabled={busy}
+              onChange={(e) => setProofKind(e.target.value as ProofKind)}
+            >
+              {PROOF_KINDS.map((k) => (
+                <option key={k.kind} value={k.kind}>
+                  {k.label}
+                </option>
+              ))}
+            </select>
+          </Field>
+        )}
+
+        {/* Shown whenever the server can read documents, so the option is seen before a file is chosen. */}
+        {c.aiAvailable && (
+          <div className="ad-ai-optin mt-4">
+            <span className="ad-ai-tag">✨ Optional AI Automation</span>
+            <p className="text-sm">
+              <b>
+                Read the changes from{' '}
+                {file ? file.name : 'the contract modification or the funder’s approval'}.
+              </b>{' '}
+              AI reads what it changes in the budget, in a table or in sentences, and fills in the
+              changes below: lines raised or lowered, and lines added. You check every one before
+              anything saves.
+            </p>
+            <small className="text-soft">
+              Sends this one file and your budget lines&apos; names, report lines and amounts to our
+              AI service, which keeps nothing after it answers. Nothing else of yours is sent.
+            </small>
+            <div className="mt-2 flex flex-wrap items-center gap-3">
+              <Button kind="navy" size="sm" onClick={readIt} disabled={busy || !file}>
+                ✨ Read it for me
+              </Button>
+              {!file && <span className="text-xs text-soft">Choose the file above first.</span>}
+            </div>
+            <small className="mt-2 block text-soft">
+              AI works best on PDF or Word files you get directly from the funder vs scans or
+              photos.
+            </small>
+          </div>
+        )}
+        {reading && (
+          <p className="mt-3 text-sm font-semibold" role="status">
+            <span className="ad-hourglass" aria-hidden="true">
+              ⏳
+            </span>{' '}
+            ✨ Reading the modification…
+          </p>
+        )}
+        {read && (
+          <div className="mt-3">
+            {read.found ? (
+              <Notice tone="info">
+                ✨ Filled in from the document. Check each change against it before you save.
+              </Notice>
+            ) : (
+              <Notice tone="warn">
+                No budget amounts change in this document.
+                {read.reason ? ` ${read.reason}` : ''} Type any change below.
+              </Notice>
+            )}
+          </div>
+        )}
+
+        <h3 className="ad-group-title mt-6">The changes</h3>
+        {problems.lines && (
+          <p className="ad-field-error-sum mb-2" role="alert">
+            {problems.lines}
+          </p>
+        )}
+        <div className="ad-tablewrap">
+          <table className="ad-table">
+            <thead>
+              <tr>
+                <th>Budget line</th>
+                <th>Rolls up to</th>
+                <th className="ad-num">Approved</th>
+                <th className="ad-num">Current</th>
+                <th className="ad-num">Change (+ or −)</th>
+                <th className="ad-num">After this change</th>
               </tr>
-            ))}
-            {form.added.map((r) => (
-              <tr key={r.key}>
-                <td>
-                  <input
-                    className={inputClass}
-                    aria-label="New line's name"
-                    placeholder="New line's name"
-                    value={r.name}
-                    onChange={(e) => setRow(r.key, { name: e.target.value })}
-                  />
-                  <CellError text={problems[`name:${r.key}`]} />
-                  {readFile && <AwardSource cite={sources[r.key]} files={[readFile]} />}
-                  {/* Lines already on its report line: the person may move the amount onto one (never merged by
+            </thead>
+            <tbody>
+              {lines.map((l) => (
+                <tr key={l.id}>
+                  <td className="font-semibold">
+                    {l.name}
+                    {readFile && <AwardSource cite={sources[l.id]} files={[readFile]} />}
+                  </td>
+                  <td className="text-sm">{REPORT_LINE_LABELS[l.reportLine]}</td>
+                  <td className="ad-num">{money(l.amount)}</td>
+                  <td className="ad-num">{money(l.current)}</td>
+                  <td className="ad-num">
+                    <input
+                      className={`${inputClass} ad-mod-input`}
+                      inputMode="decimal"
+                      aria-label={`Change to ${l.name}`}
+                      placeholder="+0.00"
+                      value={form.changes[l.id] ?? ''}
+                      onChange={(e) => change(l.id, e.target.value)}
+                    />
+                    <CellError text={problems[`change:${l.id}`]} />
+                  </td>
+                  <td className="ad-num">{money(l.current + deltaOf(form.changes[l.id]))}</td>
+                </tr>
+              ))}
+              {form.added.map((r) => (
+                <tr key={r.key}>
+                  <td>
+                    <input
+                      className={inputClass}
+                      aria-label="New line's name"
+                      placeholder="New line's name"
+                      value={r.name}
+                      onChange={(e) => setRow(r.key, { name: e.target.value })}
+                    />
+                    <CellError text={problems[`name:${r.key}`]} />
+                    {readFile && <AwardSource cite={sources[r.key]} files={[readFile]} />}
+                    {/* Lines already on its report line: the person may move the amount onto one (never merged by
                       itself, since several lines can share a report line). */}
-                  {r.reportLine &&
-                    lines
-                      .filter((l) => l.reportLine === r.reportLine)
-                      .map((l) => (
-                        <button
-                          key={l.id}
-                          type="button"
-                          className="mt-1 block text-left text-sm font-semibold text-navy hover:underline"
-                          onClick={() => moveOnto(r.key, l.id)}
-                        >
-                          Add to {l.name} instead
-                        </button>
+                    {r.reportLine &&
+                      lines
+                        .filter((l) => l.reportLine === r.reportLine)
+                        .map((l) => (
+                          <button
+                            key={l.id}
+                            type="button"
+                            className="mt-1 block text-left text-sm font-semibold text-navy hover:underline"
+                            onClick={() => moveOnto(r.key, l.id)}
+                          >
+                            Add to {l.name} instead
+                          </button>
+                        ))}
+                    <Button
+                      kind="ghost"
+                      size="sm"
+                      className="mt-1 text-danger"
+                      onClick={() => removeRow(r.key)}
+                    >
+                      Remove
+                    </Button>
+                  </td>
+                  <td>
+                    <select
+                      className={inputClass}
+                      aria-label="Monthly report line"
+                      value={r.reportLine}
+                      onChange={(e) => setRow(r.key, { reportLine: e.target.value as ReportLine })}
+                    >
+                      <option value="">Choose…</option>
+                      {REPORT_LINES.map((k) => (
+                        <option key={k} value={k}>
+                          {REPORT_LINE_LABELS[k]}
+                        </option>
                       ))}
-                  <Button
-                    kind="ghost"
-                    size="sm"
-                    className="mt-1 text-danger"
-                    onClick={() =>
-                      setForm((f) => ({ ...f, added: f.added.filter((x) => x.key !== r.key) }))
-                    }
-                  >
-                    Remove
-                  </Button>
-                </td>
-                <td>
-                  <select
-                    className={inputClass}
-                    aria-label="Monthly report line"
-                    value={r.reportLine}
-                    onChange={(e) => setRow(r.key, { reportLine: e.target.value as ReportLine })}
-                  >
-                    <option value="">Choose…</option>
-                    {REPORT_LINES.map((k) => (
-                      <option key={k} value={k}>
-                        {REPORT_LINE_LABELS[k]}
-                      </option>
-                    ))}
-                  </select>
-                  <CellError text={problems[`reportLine:${r.key}`]} />
-                </td>
-                <td className="ad-num text-soft">New</td>
-                <td className="ad-num">{money(0)}</td>
-                <td className="ad-num">
-                  <input
-                    className={`${inputClass} ad-mod-input`}
-                    inputMode="decimal"
-                    aria-label="New line's amount"
-                    placeholder="0.00"
-                    value={r.amount}
-                    onChange={(e) => setRow(r.key, { amount: e.target.value })}
-                  />
-                  <CellError text={problems[`amount:${r.key}`]} />
-                </td>
-                <td className="ad-num">{money(deltaOf(r.amount))}</td>
+                    </select>
+                    <CellError text={problems[`reportLine:${r.key}`]} />
+                  </td>
+                  <td className="ad-num text-soft">New</td>
+                  <td className="ad-num">{money(0)}</td>
+                  <td className="ad-num">
+                    <input
+                      className={`${inputClass} ad-mod-input`}
+                      inputMode="decimal"
+                      aria-label="New line's amount"
+                      placeholder="0.00"
+                      value={r.amount}
+                      onChange={(e) => setRow(r.key, { amount: e.target.value })}
+                    />
+                    <CellError text={problems[`amount:${r.key}`]} />
+                  </td>
+                  <td className="ad-num">{money(deltaOf(r.amount))}</td>
+                </tr>
+              ))}
+              <tr>
+                <td className="font-bold">Total</td>
+                <td></td>
+                <td className="ad-num font-bold">{money(approved)}</td>
+                <td className="ad-num font-bold">{money(current)}</td>
+                <td className="ad-num font-bold ad-mod">{changed ? signedMoney(changed) : '–'}</td>
+                <td className="ad-num font-bold">{money(current + changed)}</td>
               </tr>
-            ))}
-            <tr>
-              <td className="font-bold">Total</td>
-              <td></td>
-              <td className="ad-num font-bold">{money(approved)}</td>
-              <td className="ad-num font-bold">{money(current)}</td>
-              <td className="ad-num font-bold ad-mod">{changed ? signedMoney(changed) : '–'}</td>
-              <td className="ad-num font-bold">{money(current + changed)}</td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-      <Button size="sm" className="mt-3" onClick={addRow} disabled={busy}>
-        + Add a line
-      </Button>
+            </tbody>
+          </table>
+        </div>
+        <Button size="sm" className="mt-3" onClick={addRow} disabled={busy}>
+          + Add a line
+        </Button>
+      </fieldset>
 
       {read && read.unplaceable.length > 0 && (
         <div className="mt-4">
