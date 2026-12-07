@@ -99,10 +99,13 @@ export function BudgetDraft({
               answers. Nothing else of yours is sent.
             </small>
           </div>
-          <Field label="Budget document" hint="PDF or Word — the award, proposal or contract">
+          <Field
+            label="Budget document"
+            hint="The award, proposal or contract. Reading works best on PDF or Word files you get directly from the funder vs scans or photos."
+          >
             <input
               type="file"
-              accept=".pdf,.docx"
+              accept=".pdf,.docx,.png,.jpg,.jpeg"
               className="block w-full text-sm"
               onChange={(e) => setFile(e.target.files?.[0] ?? null)}
             />

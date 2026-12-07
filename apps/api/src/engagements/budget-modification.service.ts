@@ -5,17 +5,24 @@ import {
   type BudgetChange,
   type BudgetModificationDto,
   type BudgetModificationInput,
+  type BudgetModificationRead,
   type ReportLine,
 } from '@ad/types'
 import type { Prisma } from '@prisma/client'
 import { AccessLogService } from '../core/access-log.service'
 import { allow, tenantWhere, workspaceRole, type Caller } from '../core/caller'
 import { PrismaService } from '../prisma/prisma.service'
+import { looksLike } from '../documents/documents.service'
 import { backToDraft, BECAUSE } from '../reports/back-to-draft'
-import { BudgetService } from './budget.service'
+import { withCurrentAmounts } from './budget-current'
+import { BudgetService, type BudgetUpload } from './budget.service'
 import { EngagementsService } from './engagements.service'
+import { aiReadModification, PREFILL_MIME } from './read-award'
 
 type Engagement = { id: string; name: string; workspaceId: string }
+
+/** The documents a budget modification keeps as the funder's proof of the change (#93). */
+const PROOF_KINDS: readonly string[] = ['contract-modification', 'budget-approval']
 
 const iso = (d: Date) => d.toISOString()
 const day = (d: Date) => d.toISOString().slice(0, 10)
@@ -49,6 +56,58 @@ export class BudgetModificationService {
       },
     })
     return mods.map((m) => this.dto(m))
+  }
+
+  /**
+   * Reads a contract modification with AI (#93), only when the person said yes for this one file: the file and the
+   * engagement's budget line names, report lines and current amounts are sent, nothing else. Saves nothing; the
+   * dialog fills in its form for the person to check, and the file is attached only when they save. Answers an
+   * empty read when there is nothing to read, so the person enters the changes by hand.
+   */
+  async readFromDocument(
+    caller: Caller,
+    engagementId: string,
+    file: BudgetUpload,
+    withAi: boolean
+  ): Promise<BudgetModificationRead> {
+    const c = await this.writable(caller, engagementId)
+    const empty: BudgetModificationRead = {
+      effectiveDate: null,
+      description: null,
+      changes: [],
+      newLines: [],
+      unplaceable: [],
+      otherChanges: [],
+    }
+    const contentType = this.budget.contentTypeOf(file.originalname)
+    if (!withAi || !PREFILL_MIME.includes(contentType) || !looksLike(file.buffer, contentType))
+      return empty
+    const lines = await withCurrentAmounts(
+      this.prisma,
+      await this.prisma.budgetLine.findMany({
+        where: { engagementId: c.id },
+        orderBy: { sortOrder: 'asc' },
+        select: { id: true, name: true, reportLine: true, amount: true },
+      })
+    )
+    const read = await aiReadModification(
+      file.buffer,
+      contentType,
+      lines.map((l) => ({
+        id: l.id,
+        name: l.name,
+        reportLine: l.reportLine as ReportLine,
+        current: Number(l.amount),
+      }))
+    )
+    await this.log.log(caller, {
+      workspaceId: c.workspaceId,
+      resource: 'engagement',
+      subjectId: c.id,
+      action: 'read',
+      description: `Read a contract modification with AI to fill in a budget modification of ${c.name}`,
+    })
+    return read ?? empty
   }
 
   /** Starts a budget modification as a draft. Counts nowhere until it is saved with the funder's document. */
@@ -317,14 +376,19 @@ export class BudgetModificationService {
     return { c, mod }
   }
 
-  /** Confirms a document is of this engagement and is a funder budget approval: on a draft and again on save. */
+  /**
+   * Confirms a document is of this engagement and is the funder's proof of the change: a contract modification or a
+   * funder budget approval. On a draft and again on save.
+   */
   private async ownDocument(caller: Caller, engagementId: string, documentId: string) {
     const doc = await this.prisma.document.findFirst({
       where: { id: documentId, engagementId, ...tenantWhere(caller) },
       select: { kind: true },
     })
-    if (!doc || doc.kind !== 'budget-approval')
-      throw new BadRequestException('Attach the funder’s budget approval document')
+    if (!doc || !PROOF_KINDS.includes(doc.kind))
+      throw new BadRequestException(
+        'Attach the contract modification or the funder’s budget approval document'
+      )
   }
 
   /** Loads one modification as a DTO. */

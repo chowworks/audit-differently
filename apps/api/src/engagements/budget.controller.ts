@@ -25,6 +25,7 @@ import {
   type BudgetModificationDto,
   type BudgetModificationInput,
   type BudgetModificationLineInput,
+  type BudgetModificationRead,
   type BudgetModificationNewLineInput,
   type BudgetUploadChange,
   type PayrollRollupDto,
@@ -39,10 +40,18 @@ import { MAX_IMPORT_BYTES } from '../imports/table'
 import { BudgetService } from './budget.service'
 import { BudgetModificationService } from './budget-modification.service'
 import { PayrollRollupService } from './payroll-rollup.service'
+import { MAX_PREFILL_BYTES } from './read-award'
 
 const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
 /** A budget file is read in memory: one file, as small as an import's. */
 const upload = FileInterceptor('file', { limits: { fileSize: MAX_IMPORT_BYTES, files: 1 } })
+/**
+ * A document for AI to read (a contract modification, or a budget to draft): as large as the documents the
+ * new-engagement reader takes, since a scan is often bigger than an Excel budget's 5 MB.
+ */
+const documentUpload = FileInterceptor('file', {
+  limits: { fileSize: MAX_PREFILL_BYTES, files: 1 },
+})
 
 function fileOf(file: Express.Multer.File | undefined): Express.Multer.File {
   if (!file) throw new BadRequestException('Choose a budget file to upload')
@@ -138,7 +147,7 @@ export class BudgetController {
   /** Reads an uploaded document with AI to draft the budget lines (#113, A-05). Saves nothing. */
   @Post('draft')
   @Throttle({ default: { limit: 10, ttl: 60_000 } })
-  @UseInterceptors(upload)
+  @UseInterceptors(documentUpload)
   async draft(
     @UserId() userId: string,
     @Param('id') id: string,
@@ -291,6 +300,31 @@ export class BudgetModificationController {
       await this.callers.load(userId),
       id,
       parseModificationBody(body)
+    )
+  }
+
+  /**
+   * Reads a contract modification with AI to fill in the dialog (#93): only with the person's yes for this file
+   * (`ai` = "true"). Saves nothing. Declared before `:modId` so "read" is never taken for an id.
+   */
+  @Post('read')
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @UseInterceptors(documentUpload)
+  async read(
+    @UserId() userId: string,
+    @Param('id') id: string,
+    @UploadedFile() file: Express.Multer.File | undefined,
+    @Body() body: unknown
+  ): Promise<BudgetModificationRead> {
+    if (!file) throw new BadRequestException('Choose the contract modification to read')
+    const b = new BodyReader(body)
+    const ai = b.string('ai', { optional: true })
+    b.done()
+    return this.modifications.readFromDocument(
+      await this.callers.load(userId),
+      id,
+      { buffer: file.buffer, originalname: file.originalname },
+      ai === 'true'
     )
   }
 

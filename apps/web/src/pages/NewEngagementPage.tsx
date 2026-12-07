@@ -810,7 +810,7 @@ export function NewEngagementPage() {
                   <input
                     type="file"
                     multiple
-                    accept=".pdf,.docx"
+                    accept=".pdf,.docx,.png,.jpg,.jpeg"
                     className="sr-only"
                     onChange={(e) => {
                       const files = Array.from(e.target.files ?? [])
@@ -830,7 +830,10 @@ export function NewEngagementPage() {
                     }}
                   />
                 </label>
-                <small>Select one or more files — PDF or Word</small>
+                <small>
+                  Choose one or more files. Reading works best on PDF or Word files you get directly
+                  from the funder vs scans or photos.
+                </small>
               </div>
               {docs.length > 0 && (
                 <ul className="grid gap-2">

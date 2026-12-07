@@ -2,6 +2,14 @@ import { BadRequestException, ForbiddenException, NotFoundException } from '@nes
 import { member, scoped, stranger, W } from '../core/testing/callers'
 import { fakeLog } from '../core/testing/log'
 import { BudgetModificationService } from './budget-modification.service'
+import { aiReadModification } from './read-award'
+
+// The AI reader itself is tested in read-award.spec.ts; here only whether it is asked, and with what.
+jest.mock('./read-award', () => ({
+  ...jest.requireActual('./read-award'),
+  aiReadModification: jest.fn(),
+}))
+const mockRead = aiReadModification as jest.Mock
 
 /**
  * Budget modifications (#93): who may change them, that a draft needs the funder's document to save, that a saved
@@ -55,6 +63,8 @@ function service(mod = modRow()) {
       // A draft's new lines, which saving turns into budget lines.
       findMany: jest.fn().mockResolvedValue([]),
       update: jest.fn().mockResolvedValue({}),
+      // The saved modifications' net per line, for the current amounts the reader is told.
+      groupBy: jest.fn().mockResolvedValue([]),
     },
     budgetLine: {
       findMany: jest.fn().mockResolvedValue([{ id: 'b-1', name: 'Supplies', sortOrder: 0 }]),
@@ -66,7 +76,11 @@ function service(mod = modRow()) {
     },
   }
   const engagements = { detail: jest.fn().mockResolvedValue({ id: 'e-1' }) }
-  const budget = { recheck: jest.fn().mockResolvedValue(undefined) }
+  const budget = {
+    recheck: jest.fn().mockResolvedValue(undefined),
+    contentTypeOf: (name: string) =>
+      name.endsWith('.pdf') ? 'application/pdf' : 'application/octet-stream',
+  }
   const log = fakeLog(prisma)
   const svc = new BudgetModificationService(
     prisma as never,
@@ -114,7 +128,16 @@ describe('BudgetModificationService', () => {
     expect(prisma.budgetModificationLine.createMany).not.toHaveBeenCalled()
   })
 
-  it('refuses a draft naming a document that is not this engagement’s funder budget approval', async () => {
+  it('keeps a contract modification as the proof, as it does a funder budget approval', async () => {
+    const { svc, prisma } = service()
+    prisma.document.findFirst.mockResolvedValueOnce({ kind: 'contract-modification' })
+    await svc.create(member('owner'), 'e-1', { ...input(), documentId: 'd-mod' })
+    expect(prisma.budgetModification.create).toHaveBeenCalledWith(
+      expect.objectContaining({ data: expect.objectContaining({ documentId: 'd-mod' }) })
+    )
+  })
+
+  it('refuses a draft naming a document that is not this engagement’s proof of the change', async () => {
     const { svc, prisma } = service()
     prisma.document.findFirst.mockResolvedValueOnce(null)
     await expect(
@@ -194,5 +217,51 @@ describe('BudgetModificationService', () => {
     await expect(service().svc.create(stranger(), 'e-1', input())).rejects.toBeInstanceOf(
       NotFoundException
     )
+  })
+  describe('reading a contract modification with AI', () => {
+    const PDF = { buffer: Buffer.from('%PDF-1.7 fictional'), originalname: 'Modification 2.pdf' }
+    beforeEach(() => mockRead.mockReset())
+
+    it('sends nothing without the person’s yes, or for a file that is not what it says', async () => {
+      const { svc, log } = service()
+      const empty = await svc.readFromDocument(member('owner'), 'e-1', PDF, false)
+      expect(empty).toMatchObject({ changes: [], newLines: [], unplaceable: [], otherChanges: [] })
+      const fake = { buffer: Buffer.from('not a pdf'), originalname: 'Modification 2.pdf' }
+      await svc.readFromDocument(member('owner'), 'e-1', fake, true)
+      expect(mockRead).not.toHaveBeenCalled()
+      expect(log.entries).toEqual([])
+    })
+
+    it('sends the file with the lines’ names, report lines and current amounts, and logs the read', async () => {
+      mockRead.mockResolvedValue(null)
+      const { svc, prisma, log } = service()
+      prisma.budgetLine.findMany.mockResolvedValue([
+        { id: 'b-1', name: 'Supplies', reportLine: 'program-costs', amount: 1200 },
+      ])
+      const read = await svc.readFromDocument(member('bookkeeper'), 'e-1', PDF, true)
+      expect(mockRead).toHaveBeenCalledWith(PDF.buffer, 'application/pdf', [
+        { id: 'b-1', name: 'Supplies', reportLine: 'program-costs', current: 1200 },
+      ])
+      // Nothing read is an empty form, so the person enters the changes by hand.
+      expect(read.changes).toEqual([])
+      expect(log.entries).toEqual([
+        expect.objectContaining({
+          action: 'read',
+          subjectId: 'e-1',
+          description:
+            'Read a contract modification with AI to fill in a budget modification of Coding Pathway',
+        }),
+      ])
+    })
+
+    it('refuses an auditor and another workspace before anything is sent', async () => {
+      await expect(
+        service().svc.readFromDocument(member('auditor'), 'e-1', PDF, true)
+      ).rejects.toBeInstanceOf(ForbiddenException)
+      await expect(
+        service().svc.readFromDocument(stranger(), 'e-1', PDF, true)
+      ).rejects.toBeInstanceOf(NotFoundException)
+      expect(mockRead).not.toHaveBeenCalled()
+    })
   })
 })
