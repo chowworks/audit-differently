@@ -85,7 +85,8 @@ audit() {
     return 0
   fi
 
-  fingerprint=$(jq -r '[.[].url] | sort | join(" ")' <<<"$advisories" | sha256sum | cut -c1-16)
+  # The whole record, so a new fix, severity or range refreshes the issue too, not only a new advisory.
+  fingerprint=$(jq -cS 'sort_by(.url)' <<<"$advisories" | sha256sum | cut -c1-16)
   table=$(jq -r '"| Package | Severity | Advisory | Affected | Fix |", "| --- | --- | --- | --- | --- |",
       (.[] | "| \(.name) | \(.severity) | [\(.title | gsub("\\|"; "/"))](\(.url)) | \(.range | gsub("\\|"; "\\|")) | \(.fix) |")' \
     <<<"$advisories")
