@@ -1,0 +1,102 @@
+name: CI alerts
+
+# Tells the team's Google Chat space (repository secret GOOGLE_CHAT_WEBHOOK, the one Dev PR alerts uses) and files a
+# GitHub issue when main is in trouble, so nobody first hears of it from a failed push (#189):
+# - every morning it runs the audit CI runs and reports a high or critical advisory in shipped dependencies;
+# - after every CI run on a push to main it reports a failure, with the failed jobs and steps.
+# One open issue per kind: the same advisories again stay quiet, a change updates the open issue, and the issue closes
+# itself once the audit is clean or CI on main passes. The logic is scripts/ci-alerts.sh.
+#
+# Only main's own code runs here (schedule, a manual run, and workflow_run of pushes to main), never a pull request's.
+on:
+  schedule:
+    # 12:17 UTC: 7:17 AM in New York in winter. Off the hour, when GitHub's scheduler is busiest.
+    - cron: '17 12 * * *'
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      test_message:
+        description: 'Only post a test message to Google Chat'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  actions: read
+  issues: write
+
+jobs:
+  audit:
+    name: Daily dependency audit
+    if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && !inputs.test_message)
+    # One audit at a time, so two never both open an issue. Per job, so a test message never displaces a pending alert.
+    concurrency:
+      group: ci-alerts-audit
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      # main's own script, even when a manual run picks another branch.
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+      # npm audit reads package-lock.json; nothing is installed.
+      - run: bash scripts/ci-alerts.sh audit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          GOOGLE_CHAT_WEBHOOK: ${{ secrets.GOOGLE_CHAT_WEBHOOK }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+
+  ci-run:
+    name: CI result on main
+    # Pushes to main only (a pull request's CI is the PR's business), and only a result that says something:
+    # cancelled and skipped runs don't.
+    if: >-
+      github.event_name == 'workflow_run' && github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_branch == 'main' &&
+      contains(fromJSON('["success","failure","timed_out","startup_failure"]'), github.event.workflow_run.conclusion)
+    # One at a time. A newer pending run may replace an older pending one; the newer result then reports main's state.
+    concurrency:
+      group: ci-alerts-ci-run
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      # main's own script, even when a manual run picks another branch.
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+      # The commit message reaches the shell only through env.
+      - run: bash scripts/ci-alerts.sh ci-run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          GOOGLE_CHAT_WEBHOOK: ${{ secrets.GOOGLE_CHAT_WEBHOOK }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          RUN_ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+          RUN_URL: ${{ github.event.workflow_run.html_url }}
+          CONCLUSION: ${{ github.event.workflow_run.conclusion }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          HEAD_MESSAGE: ${{ github.event.workflow_run.head_commit.message }}
+
+  test-message:
+    name: Test message to Google Chat
+    if: github.event_name == 'workflow_dispatch' && inputs.test_message
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      # main's own script, even when a manual run picks another branch.
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+      - run: bash scripts/ci-alerts.sh test
+        env:
+          GOOGLE_CHAT_WEBHOOK: ${{ secrets.GOOGLE_CHAT_WEBHOOK }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
