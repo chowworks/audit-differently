@@ -142,6 +142,16 @@ ci_run() {
     echo "${HEAD_SHA:0:7} is no longer main's head; nothing to report."
     return 0
   fi
+  # Alerts can arrive out of order: an older push's failure handled after main's head already passed is stale.
+  if [ "$main_sha" != "$HEAD_SHA" ]; then
+    local head_passed
+    head_passed=$(gh api "repos/$REPO/actions/workflows/ci.yml/runs?head_sha=$main_sha&event=push&per_page=20" \
+      --jq '[.workflow_runs[] | select(.conclusion == "success")] | length')
+    if [ "$head_passed" != 0 ]; then
+      echo "main's head ${main_sha:0:7} already passed CI; ${HEAD_SHA:0:7}'s failure is stale."
+      return 0
+    fi
+  fi
   issue=$(open_issue "$CI_TITLE")
   if [ "$CONCLUSION" = success ]; then
     if [ -n "$issue" ]; then
