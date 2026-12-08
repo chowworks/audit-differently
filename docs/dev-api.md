@@ -18,33 +18,7 @@ rules").
 - **Dev keys only**: the dev Clerk instance (`sk_test_`) and a dev R2 bucket. Never a live key and never the
   production bucket.
 
-## Set it up (once per project)
-
-1. Create the Railway project and the `dev` environment (`railway environment new dev`), then apply the
-   declaration: `railway config plan` and `railway config apply` from the repository root (needs `npm install`,
-   which brings the `railway` SDK). No backups on dev: it holds a fictional seed that `db:seed` recreates.
-2. In `apps/api/.env`, set `DATABASE_URL` to the restricted role on the private host with a password you choose
-   (24+ characters): `postgresql://ad_app:<password>@postgres.railway.internal:5432/railway?sslmode=require`. You
-   don't run the migrations, the role or the seed yourself: every `api-dev` deploy runs `deploy:start:dev`, which
-   applies the migrations, creates `ad_app` with that password (`role:ensure`) and loads the seed.
-3. Create a dev Clerk instance for this product; put its `sk_test_` key in `apps/api/.env` and its `pk_test_` key
-   in `apps/web/.env.local`. Create the four demo people in it with the seed's emails (listed under "The demo people" below); their
-   first sign-in takes over the seeded memberships.
-4. Create a dev R2 bucket (private, no public access) and put its keys in `apps/api/.env`. Add the lifecycle rule
-   below to it.
-5. `apps/api/scripts/railway-dev-vars.sh --apply` copies the dev keys to `api-dev` and sets the database URLs on
-   the private host; then `apps/api/scripts/deploy-dev.sh`. Check `curl https://<domain>/api/health`, and put that
-   domain in `apps/web/.env.local` as `VITE_API_URL`.
-6. Emailed receipts (optional; off until all three are set). Dev uses **its own Resend account**, never production's:
-   a Full access key reads every email its account received, and this key sits in a `.env`. In the dev account, add
-   the dev receipts subdomain (a `receipts-dev` subdomain, receiving on) and its MX record at the DNS host, add a
-   webhook for `email.received` to `https://<api-dev domain>/api/inbound/resend`, and create a Full access key. Put
-   them in `apps/api/.env` as `RECEIPTS_DOMAIN`, `RESEND_WEBHOOK_SECRET` and `RESEND_RECEIVING_API_KEY`, rerun
-   `railway-dev-vars.sh --apply`, then redeploy `api-dev` (the script sets variables without a deploy). The webhook
-   answers 401 to an unsigned request once it is on. Mail the demo address (`riverbend-youth@<dev receipts
-subdomain>`) from a demo person's verified address to try it.
-   Other developers leave the three blank in their own `.env`: emailed receipts are rows in the shared dev database,
-   so they see them anyway. A worker only ever claims mail sent to its own `RECEIPTS_DOMAIN`.
+The shared dev environment is already built and ready to use. Onboarding your local machine starts at [DEVELOPMENT.md](../DEVELOPMENT.md). The development API URL is sent to each person and is not written here.
 
 ## The one manual bucket step: expire retained copies
 
