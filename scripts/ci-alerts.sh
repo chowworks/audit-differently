@@ -26,11 +26,23 @@ chat() { # text [thread key]
   local url="$GOOGLE_CHAT_WEBHOOK" sep='?'
   case "$url" in *\?*) sep='&' ;; esac
   url="${url}${sep}messageReplyOption=REPLY_MESSAGE_FALLBACK_TO_NEW_THREAD"
-  # A Chat outage shouldn't hide the issue, which is filed either way.
-  jq -n --arg text "$1" --arg key "${2:-}" \
-    '{text: $text} + (if $key == "" then {} else {thread: {threadKey: $key}} end)' |
-    curl -fsS --max-time 15 -X POST -H 'Content-Type: application/json; charset=UTF-8' --data @- "$url" >/dev/null ||
-    echo "::warning::Posting to Google Chat failed."
+  local body
+  body=$(jq -n --arg text "$1" --arg key "${2:-}" \
+    '{text: $text} + (if $key == "" then {} else {thread: {threadKey: $key}} end)')
+  # Up to 5 tries with exponential backoff (waits of 10, 20, 40 and 80 seconds); after that a warning, since the
+  # issue is filed either way.
+  local try wait="${CHAT_RETRY_WAIT:-10}"
+  for try in 1 2 3 4 5; do
+    if curl -fsS --max-time 15 -X POST -H 'Content-Type: application/json; charset=UTF-8' \
+      --data "$body" "$url" >/dev/null; then
+      return 0
+    fi
+    [ "$try" -lt 5 ] || break
+    echo "Posting to Google Chat failed (try $try of 5); trying again in ${wait}s." >&2
+    sleep "$wait"
+    wait=$((wait * 2))
+  done
+  echo "::warning::Posting to Google Chat failed after 5 tries."
 }
 
 # The open issue this workflow filed under a title, as JSON ({number, body, html_url}), or nothing.
