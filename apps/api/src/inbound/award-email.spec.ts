@@ -272,4 +272,17 @@ describe('readRecord', () => {
     expect(rec.find((v) => v.field === 'name')).toMatchObject({ fileName: null, quote: null })
     expect(rec.some((v) => v.field === 'funderContact')).toBe(false)
   })
+
+  it('names the attachment each value came from, so its link opens the document filed from it', () => {
+    const r = read({
+      documents: [
+        { fileName: 'scan.pdf', kind: 'award-letter' },
+        { fileName: 'scan.pdf', kind: 'contract' },
+      ],
+      sources: { awardAmount: { doc: 1, page: 2, quote: '$150,000' } },
+    })
+    const rec = readRecord(r, [], ['att-1', 'att-2'])
+    expect(rec.find((v) => v.field === 'awardAmount')).toMatchObject({ attachmentId: 'att-2' })
+    expect(rec.find((v) => v.field === 'name')).not.toHaveProperty('attachmentId')
+  })
 })

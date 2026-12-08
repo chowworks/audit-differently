@@ -475,23 +475,47 @@ export class EngagementsService {
   }
 
   /**
-   * "Mark reviewed" on an engagement an email made (#156): its flags are cleared, and the access log keeps who and when.
-   * Owners and bookkeepers, as they set it up on screen.
+   * "Mark reviewed" on an engagement an email made (#156): the flags the person was shown (`seen`, the first ones; a
+   * flag is only ever added after them) are cleared, so one added meanwhile stays to be read; the access log keeps who
+   * and when. Refused while a required field of the workspace is still empty. Owners and bookkeepers, as they set it up
+   * on screen.
    */
-  async markReviewed(caller: Caller, id: string): Promise<EngagementDetail> {
+  async markReviewed(caller: Caller, id: string, seen: number): Promise<EngagementDetail> {
     const c = await this.prisma.engagement.findFirst({
       where: { id, ...tenantWhere(caller) },
-      select: { id: true, workspaceId: true, name: true, setupReview: true },
+      select: {
+        id: true,
+        workspaceId: true,
+        name: true,
+        kind: true,
+        customValues: true,
+        setupReview: true,
+      },
     })
     if (!c) throw new NotFoundException()
     allow(
       workspaceRole(caller, c.workspaceId, WRITE_ROLES),
       'Only an owner or bookkeeper marks an engagement reviewed'
     )
-    if (c.setupReview !== null)
+    if (c.setupReview !== null) {
+      const w = (await this.prisma.workspace.findFirst({ where: { id: c.workspaceId } })) ?? {}
+      const missing = missingCustomFields(
+        customFieldsOf(w),
+        c.kind as EngagementKind,
+        customValuesOf(c)
+      )
+      if (missing.length)
+        throw new BadRequestException(
+          `Fill ${missing.map((f) => f.label).join(', ')} in Details before marking the setup reviewed`
+        )
       await this.log.change(
         caller,
-        (tx) => tx.engagement.update({ where: { id: c.id }, data: { setupReview: Prisma.DbNull } }),
+        // In one statement: the flags shown go, any added after them stay.
+        (tx) => tx.$executeRaw`UPDATE "Engagement" SET "setupReview" = CASE
+              WHEN jsonb_array_length("setupReview") <= ${seen} THEN NULL
+              ELSE (SELECT jsonb_agg(v ORDER BY n) FROM jsonb_array_elements("setupReview") WITH ORDINALITY AS t(v, n)
+                    WHERE n > ${seen}) END
+            WHERE "id" = ${c.id} AND "setupReview" IS NOT NULL`,
         () => ({
           workspaceId: c.workspaceId,
           resource: 'engagement',
@@ -500,20 +524,19 @@ export class EngagementsService {
           description: `Marked the setup of ${c.name} reviewed`,
         })
       )
+    }
     return this.detail(caller, c.id)
   }
 
   /**
    * A flag added to an engagement an email made (#156), after it was made: a document or the budget that could not be
-   * saved. Written with the caller's own change line by the code that gave it up.
+   * saved. Appended in one statement, so two at once both stay. Written with the caller's own change line by the code
+   * that gave it up.
    */
   async addSetupFlags(tx: Prisma.TransactionClient, id: string, flags: SetupFlag[]) {
-    const c = await tx.engagement.findFirst({ where: { id }, select: { setupReview: true } })
-    const now = Array.isArray(c?.setupReview) ? (c.setupReview as unknown as SetupFlag[]) : []
-    await tx.engagement.update({
-      where: { id },
-      data: { setupReview: [...now, ...flags] as unknown as Prisma.InputJsonValue },
-    })
+    await tx.$executeRaw`UPDATE "Engagement"
+        SET "setupReview" = COALESCE("setupReview", '[]'::jsonb) || ${JSON.stringify(flags)}::jsonb
+      WHERE "id" = ${id}`
   }
 
   /** The columns an input may set, validated. `partial` leaves out what the input does not mention. */

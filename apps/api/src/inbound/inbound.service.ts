@@ -18,7 +18,10 @@ import {
   RECEIPTS_FOLDER,
   WRITE_ROLES,
   emailedFolder,
+  type AwardBudgetLine,
+  type AwardPrefillResult,
   type DismissReason,
+  type DocumentKind,
   type EmailedKind,
   type FileInboundReceiptRequest,
   type InboundReceiptDto,
@@ -72,6 +75,7 @@ import {
   engagementFromRead,
   filedKind,
   hasAwardDocument,
+  readerAnswered,
   readRecord,
   sameNumber,
   setupFlags,
@@ -234,6 +238,26 @@ function failuresOf(row: InboundReceipt): Record<string, number> {
   return Object.fromEntries(
     Object.entries(f).filter((x): x is [string, number] => typeof x[1] === 'number')
   )
+}
+
+/**
+ * The first reading of an emailed award, kept on its row with the engagement it made (#156): each attachment's kind by
+ * the provider's id, and the budget's lines. A retry files from it and never reads again.
+ */
+interface AwardRead {
+  kinds: Record<string, DocumentKind | null>
+  budget: AwardBudgetLine[]
+}
+
+function awardReadOf(row: InboundReceipt): AwardRead | null {
+  const r = row.awardRead
+  if (!r || typeof r !== 'object' || Array.isArray(r)) return null
+  const o = r as Record<string, unknown>
+  const kinds = o.kinds && typeof o.kinds === 'object' && !Array.isArray(o.kinds) ? o.kinds : {}
+  return {
+    kinds: kinds as AwardRead['kinds'],
+    budget: Array.isArray(o.budget) ? (o.budget as AwardBudgetLine[]) : [],
+  }
 }
 
 /** Refused for good: written on the row, never tried again by itself. */
@@ -487,6 +511,8 @@ export class InboundService {
       await this.handle(row)
       return this.confirm(row.id, 'filed')
     } catch (e) {
+      // Another worker made this email's engagement while this one read it: that one finishes the row.
+      if (e instanceof AlreadyMade) return
       if (e instanceof Rejected) {
         await this.settle(row.id, { status: 'rejected', rejectReason: e.message, error: null })
         // Told only once the sender was verified: "nothing could be filed", or why no engagement was made (never an
@@ -567,6 +593,8 @@ export class InboundService {
             where: {
               id: { not: id },
               senderUserId: senderId,
+              // Only refusals count: a filed email's answer a moment before never silences this one.
+              status: 'rejected',
               confirmationSentAt: { gte: new Date(Date.now() - 10 * 60_000) },
               ...tenantWhere(caller),
             },
@@ -1083,10 +1111,11 @@ export class InboundService {
    * emailed documents with AI", then a new engagement made from them straight away, its documents filed on it and the
    * budget read from them saved, marked for review with what to check. Refused, with the reason the reply gives, when
    * reading is off, when no file reads as an award document, or when the workspace has an engagement with the same
-   * number. The engagement names its email in the transaction that makes it, so a retry finishes the same one: it
-   * files the documents not filed yet and saves the budget if none was. A document (or the budget) that fails to save
-   * is tried again with the email, AWARD_SAVE_TRIES times in all (once, when it was refused); then it is left out and
-   * flagged on the engagement, and the rest carries on.
+   * number. The engagement names its email, and the email keeps what was read, in the transaction that makes it, so a
+   * retry finishes the same one from the same reading: it files the documents not filed yet and saves the budget if
+   * none was. Each try attempts every document and the budget; one that fails is tried again with the email,
+   * AWARD_SAVE_TRIES times in all (once, when it was refused; whatever still fails at the email's last try), then left
+   * out and flagged on the engagement, and the rest carries on.
    */
   private async fileAward(caller: Caller, row: InboundReceipt) {
     const workspaceId = row.workspaceId!
@@ -1104,36 +1133,83 @@ export class InboundService {
 
     const failures = failuresOf(row)
     const givenUp = Object.keys(failures).filter((k) => failures[k]! >= AWARD_SAVE_TRIES)
-    // Every file is read, those filed already too, so a retry knows each one's kind and the budget again.
+    // The email's last try: whatever still fails is left out and flagged, never lost with the email.
+    const last = row.attempts >= MAX_ATTEMPTS
+    // Once the engagement is made, its first reading decides: only the files still to file are downloaded.
+    const kept = row.engagementId ? awardReadOf(row) : null
     const metas = await this.resend.attachments(row.emailId)
-    const { accepted, skipped } = await this.pick(metas, givenUp, 'award')
+    const { accepted, skipped } = await this.pick(
+      metas,
+      kept ? [...row.filedAttachments, ...givenUp] : [],
+      'award'
+    )
     if (!accepted.length && !row.engagementId) throw new Rejected(REJECT.noAwardDocuments)
     // Two files of one name: every detail's source would open the first of them. Asked to rename, before any reading.
     const shared = sharedNames(accepted.map((a) => a.file.originalname))
     if (shared.length && !row.engagementId) throw new SameNames(shared)
-    // The reading takes a while: the row stays this worker's meanwhile.
-    await this.renewLease(row.id)
-    const read = await this.engagements.prefillFromDocuments(
-      caller,
-      workspaceId,
-      accepted.map((a) => ({ ...a.file, fieldname: 'files' }) as Express.Multer.File),
-      true,
-      'emailed in to make a new engagement'
-    )
+
+    let found: AwardRead
+    let read: AwardPrefillResult | null = null
+    if (kept) found = kept
+    else {
+      // The reading takes a while: the row stays this worker's meanwhile.
+      await this.renewLease(row.id)
+      read = await this.engagements.prefillFromDocuments(
+        caller,
+        workspaceId,
+        accepted.map((a) => ({ ...a.file, fieldname: 'files' }) as Express.Multer.File),
+        true,
+        'emailed in to make a new engagement'
+      )
+      const r = read
+      found = {
+        kinds: Object.fromEntries(accepted.map((a, i) => [a.id, r.documents[i]?.kind ?? null])),
+        budget: r.budget?.lines ?? [],
+      }
+    }
 
     let engagementId = row.engagementId
     if (!engagementId) {
-      if (!hasAwardDocument(read)) throw new Rejected(REJECT.noAwardDocuments)
-      const { input, dropped } = engagementFromRead(read, workspaceId, row.subject)
+      const r = read!
+      if (!hasAwardDocument(r)) {
+        // The AI said nothing about any file (down, or timed out): read again later, refused only at the last try.
+        if (!readerAnswered(r) && !last)
+          throw new ServiceUnavailableException(
+            'The documents could not be read just now; they will be read again'
+          )
+        throw new Rejected(REJECT.noAwardDocuments)
+      }
+      const { input, dropped } = engagementFromRead(r, workspaceId, row.subject)
       const same = async () =>
         input.number ? await this.sameNumbered(caller, workspaceId, input.number) : null
+      // The same number on file: a duplicate, unless it is this email's own engagement, made a moment ago by another
+      // worker whose lease overlapped (that one finishes it).
+      const refuse = async (other: string): Promise<never> => {
+        const now = await this.prisma.inboundReceipt.findFirst({
+          where: { id: row.id, ...tenantWhere(caller) },
+          select: { engagementId: true },
+        })
+        if (now?.engagementId) throw new AlreadyMade()
+        throw new Duplicate(other, input.number!)
+      }
       const before = await same()
-      if (before) throw new Duplicate(before, input.number!)
+      if (before) await refuse(before)
       try {
         const made = await this.engagements.create(caller, input, {
-          flags: [...setupFlags(read, dropped), ...skippedFlags(skipped)],
-          read: readRecord(read, dropped),
+          flags: [...setupFlags(r, dropped), ...skippedFlags(skipped)],
+          read: readRecord(
+            r,
+            dropped,
+            accepted.map((a) => a.id)
+          ),
           inTx: async (tx, id) => {
+            // Named only if no other worker's engagement is named already; else this one is undone. First, so a second
+            // worker on this email waits here for the first and stops, never taking its engagement for a duplicate.
+            const linked = await tx.inboundReceipt.updateMany({
+              where: { id: row.id, engagementId: null },
+              data: { engagementId: id, awardRead: found as unknown as Prisma.InputJsonValue },
+            })
+            if (!linked.count) throw new AlreadyMade()
             if (input.number) {
               // One award number per workspace, case and spacing aside: two emails at once wait for each other here,
               // and the second sees the first's engagement (the database's own index compares the exact words).
@@ -1150,19 +1226,13 @@ export class InboundService {
               const other = numbered.find((x) => sameNumber(x.number!, input.number!))
               if (other) throw new Duplicate(other.id, input.number!)
             }
-            // Named only if no other worker's engagement is named already; else this one is undone.
-            const linked = await tx.inboundReceipt.updateMany({
-              where: { id: row.id, engagementId: null },
-              data: { engagementId: id },
-            })
-            if (!linked.count) throw new AlreadyMade()
           },
         })
         engagementId = made.id
       } catch (e) {
         // Made a moment ago by someone else with the same number: the same reply as above.
         const now = e instanceof BadRequestException ? await same() : null
-        if (now) throw new Duplicate(now, input.number!)
+        if (now) await refuse(now)
         throw e
       }
     }
@@ -1172,8 +1242,10 @@ export class InboundService {
     })
     if (!e) throw new NotFoundException('No such engagement in this workspace')
 
-    for (const [i, att] of accepted.entries()) {
-      if (row.filedAttachments.includes(att.id)) continue
+    // Every document and the budget are attempted on each try; what failed is tried again together afterwards.
+    const again: unknown[] = []
+    for (const att of accepted) {
+      if (row.filedAttachments.includes(att.id) || givenUp.includes(att.id)) continue
       await this.renewLease(row.id)
       try {
         // Filed already by a worker whose lease overlapped: a short locked read, before anything is stored.
@@ -1181,7 +1253,7 @@ export class InboundService {
         const s = await this.documents.stage(caller, att.file, {
           workspaceId,
           engagementId: e.id,
-          kind: filedKind(read.documents[i]?.kind ?? null),
+          kind: filedKind(found.kinds[att.id] ?? null),
         })
         await s.commit(() =>
           this.log.change(
@@ -1193,6 +1265,13 @@ export class InboundService {
                 where: { id: row.id },
                 data: { documentIds: { push: made.id }, filedAttachments: { push: att.id } },
               })
+              // What the AI read from this file now opens this document, even beside another of the same name.
+              await tx.$executeRaw`UPDATE "Engagement" SET "emailedRead" = (
+                  SELECT jsonb_agg(CASE WHEN v->>'attachmentId' = ${att.id}
+                    THEN (v - 'attachmentId') || jsonb_build_object('documentId', ${made.id}::text) ELSE v END ORDER BY n)
+                  FROM jsonb_array_elements("emailedRead") WITH ORDINALITY AS t(v, n))
+                WHERE "id" = ${e.id} AND jsonb_typeof("emailedRead") = 'array'
+                  AND jsonb_array_length("emailedRead") > 0`
               return made
             },
             (made) => ({
@@ -1206,34 +1285,38 @@ export class InboundService {
         )
       } catch (err) {
         if (err instanceof AlreadyFiled) continue
-        await this.awardSaveFailed(caller, row, failures, att.id, e, err, {
+        const retry = await this.awardSaveFailed(caller, row, failures, att.id, e, err, last, {
           text: `${att.file.originalname} could not be saved. Upload it on this engagement's page.`,
           fileName: att.file.originalname,
         })
+        if (retry) again.push(err)
       }
     }
 
-    // The budget read from the documents, saved as New engagement saves it, when the engagement has none yet.
-    const lines = read.budget?.lines ?? []
-    if (lines.length && !e._count.budgetLines && !givenUp.includes(BUDGET_KEY)) {
+    // The budget read from the documents, saved as New engagement saves it, only while the engagement has none: checked
+    // again inside the budget's own lock, so a budget someone saved meanwhile is never replaced.
+    if (found.budget.length && !e._count.budgetLines && !givenUp.includes(BUDGET_KEY)) {
       await this.renewLease(row.id)
       try {
         await this.budget.saveDraft(
           caller,
           e.id,
-          lines.map((l) => ({
+          found.budget.map((l) => ({
             name: l.name.trim(),
             reportLine: l.reportLine,
             amount: l.amount,
             narrative: l.narrative,
-          }))
+          })),
+          true
         )
       } catch (err) {
-        await this.awardSaveFailed(caller, row, failures, BUDGET_KEY, e, err, {
+        const retry = await this.awardSaveFailed(caller, row, failures, BUDGET_KEY, e, err, last, {
           text: 'The budget read from the documents could not be saved. Set it up on the Budget step.',
         })
+        if (retry) again.push(err)
       }
     }
+    if (again.length) throw again[0]
 
     await this.prisma.inboundReceipt.update({
       where: { id: row.id },
@@ -1258,9 +1341,9 @@ export class InboundService {
 
   /**
    * One failed save of an emailed award document or of its budget (#156), counted on the email's row. Under
-   * AWARD_SAVE_TRIES the failure is thrown, so the email is tried again later; at the last try (or at once, when the
-   * save was refused, which no retry changes) it is left out and `flag` is added to the engagement for its reviewer,
-   * with its line in the access log.
+   * AWARD_SAVE_TRIES it answers true, so the email is tried again later; at the last try (or at once, when the save was
+   * refused, which no retry changes, or at the email's own last try) it is left out and `flag` is added to the
+   * engagement for its reviewer, with its line in the access log, and it answers false.
    */
   private async awardSaveFailed(
     caller: Caller,
@@ -1269,17 +1352,18 @@ export class InboundService {
     key: string,
     e: { id: string; name: string },
     err: unknown,
+    last: boolean,
     flag: SetupFlag
-  ) {
+  ): Promise<boolean> {
     const refused = err instanceof HttpException && err.getStatus() < 500
     failures[key] = refused ? AWARD_SAVE_TRIES : (failures[key] ?? 0) + 1
     const counted = { attachmentFailures: failures }
-    if (failures[key]! < AWARD_SAVE_TRIES) {
+    if (failures[key]! < AWARD_SAVE_TRIES && !last) {
       await this.prisma.inboundReceipt.update({ where: { id: row.id }, data: counted })
-      throw err
+      return true
     }
     this.logger.warn(
-      `Emailed award ${row.id}: ${key === BUDGET_KEY ? 'the budget' : 'a document'} was left out after ${AWARD_SAVE_TRIES} tries (${(err as Error).name})`
+      `Emailed award ${row.id}: ${key === BUDGET_KEY ? 'the budget' : 'a document'} was left out after ${failures[key]} ${failures[key] === 1 ? 'try' : 'tries'} (${(err as Error).name})`
     )
     // Given up, flagged and logged together: a crash in between never leaves it skipped with no flag.
     await this.log.change(
@@ -1297,6 +1381,7 @@ export class InboundService {
         description: `Flagged ${e.name} for review: ${key === BUDGET_KEY ? 'the budget read from the emailed documents' : 'an emailed document'} could not be saved`,
       })
     )
+    return false
   }
 
   /** The lease renewed before each attachment, so no other worker claims the row while this one files it. */

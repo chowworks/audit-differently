@@ -300,6 +300,15 @@ function awardEmail(
   const again = a.address
     ? `send it again to ${a.address} with "award" in the subject`
     : 'send it again with "award" in the subject'
+  // What a receipt takes, for an email that was one and only had "award" in its subject by mistake.
+  const receipt = a.codes.length
+    ? [
+        `If this was a receipt, send it again to ${a.address ?? 'the same address'} with this subject: Receipt ${a.codes[0]!.code}. Use the code of the engagement it belongs to:`,
+        ...a.codes.map((e) => `- ${e.code}: ${e.name}${e.funder ? ` (${e.funder})` : ''}`),
+      ]
+    : [
+        `If this was a receipt, send it again to ${a.address ?? 'the same address'} with the subject: Receipt`,
+      ]
   if (c.outcome === 'award-created' && a.made) {
     const m = a.made
     const kept = [
@@ -338,6 +347,8 @@ function awardEmail(
         workspace,
         '',
         'Or set the engagement up yourself from New engagement on that page.',
+        '',
+        ...receipt,
       ].join('\n'),
     }
   if (c.outcome === 'award-not-allowed')
@@ -380,14 +391,6 @@ function awardEmail(
     }
   }
   // award-none: nothing in it was an award, contract, proposal or budget.
-  const receipt = a.codes.length
-    ? [
-        `If this was a receipt, send it again to ${a.address ?? 'the same address'} with this subject: Receipt ${a.codes[0]!.code}. Use the code of the engagement it belongs to:`,
-        ...a.codes.map((e) => `- ${e.code}: ${e.name}${e.funder ? ` (${e.funder})` : ''}`),
-      ]
-    : [
-        `If this was a receipt, send it again to ${a.address ?? 'the same address'} with the subject: Receipt`,
-      ]
   return {
     subject: none,
     text: [

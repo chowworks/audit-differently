@@ -584,12 +584,12 @@
       <article
         class="entry"
         id="email-award-documents"
-        data-status="shipped"
+        data-status="review"
         data-short="Email award documents to start an engagement"
         data-summary="Email an engagement's award letter, contract or proposal to your workspace's document address with &quot;award&quot; in the subject, and the engagement is made for you, with its documents and budget, ready for you to review."
       >
         <div class="meta">
-          <span class="chip shipped">SHIPPED</span><time datetime="2026-12-07">Dec 7, 2026</time>
+          <span class="chip review">IN REVIEW</span><time datetime="2026-12-07">Dec 7, 2026</time>
         </div>
         <h2>Email award documents to start an engagement</h2>
         <p>
@@ -602,17 +602,18 @@
           The engagement opens with a "Made from emailed award documents" panel listing anything the
           email couldn't settle: a detail it didn't find, wasn't sure of or couldn't use, a file it
           couldn't read or that was too large (with Upload a copy beside it), or a budget it didn't
-          find. Fix each one, then press Mark
-          reviewed.
+          find. Fix each one, then press Mark reviewed. A required field of your workspace must be
+          filled first.
         </p>
         <p>
-          Open "What the AI read from the email" to see each value it read, the document's own words
-          it came from (click to open the file at that page), which ones it wasn't sure of, and which
-          it read but couldn't use. It stays on the engagement after you mark it reviewed.
+          Open "What the AI read from the documents" to see each value it read, the document's own
+          words it came from (click to open the file at that page), which ones it wasn't sure of,
+          and which it read but couldn't use. It stays on the engagement after you mark it reviewed.
         </p>
         <p>
           The workspace setting "Read emailed receipts with AI" is now "Read emailed documents with
-          AI", and covers award documents too.
+          AI", and covers award documents too. If it was already on for your workspace, it stays on
+          and now reads award emails as well; an owner can turn it off on the workspace page.
         </p>
         <div class="know">
           <strong>Good to know</strong>
@@ -642,6 +643,10 @@
               Only the attached files are read, never the email itself. Every email gets a reply
               with a link, never a document.
             </li>
+            <li>
+              The Emailed documents card now shows the two kinds of email apart: receipts and
+              payroll files on one side, and how to start an engagement by email on the other.
+            </li>
           </ul>
         </div>
       </article>
@@ -664,11 +669,11 @@
           stays as the contract states it.
         </p>
         <p>
-          Or let AI read the changes for you: choose the file and press "✨ Read it for me". It reads
-          what the modification changes, whether a table or written in sentences ("an additional
-          $20,000 to fund the purchase of laptops"), and fills in each change beside its line, or
-          adds a new line. Each one shows a ✨ source that opens the document at the page it was read
-          from, and you check every change before you save.
+          Or let AI read the changes for you: choose the file and press "✨ Read it for me". It
+          reads what the modification changes, whether a table or written in sentences ("an
+          additional $20,000 to fund the purchase of laptops"), and fills in each change beside its
+          line, or adds a new line. Each one shows a ✨ source that opens the document at the page
+          it was read from, and you check every change before you save.
         </p>
         <p>
           Manage Budget now shows each line's approved amount, its modifications and its current
@@ -713,11 +718,11 @@
         </div>
         <h2>Read a new engagement's award and budget from its documents</h2>
         <p>
-          On the "Read my documents for me" path when you add an engagement, the system now reads the
-          award letter, contract or proposal you upload and fills in every award field it can find —
-          name, funder and funder contact, proposal name, amount requested and submitted date, award
-          amount and date, contract number, period dates, the monthly report due day, the indirect
-          cost terms, who it is submitted to, and who prepares and signs it. Anything
+          On the "Read my documents for me" path when you add an engagement, the system now reads
+          the award letter, contract or proposal you upload and fills in every award field it can
+          find — name, funder and funder contact, proposal name, amount requested and submitted
+          date, award amount and date, contract number, period dates, the monthly report due day,
+          the indirect cost terms, who it is submitted to, and who prepares and signs it. Anything
           it cannot find is left blank and listed at the top, and anything it’s unsure of is marked
           ⚠️ to double-check. Each filled-in value shows a ✨ source: the document, the page and the
           exact words, and clicking it opens the document at that page so you can check the value.
@@ -725,25 +730,26 @@
         <p>
           It also drafts the approved budget from the budget in the document, whether a table or
           written in sentences (A-05): one line per account, placed on the monthly report line it
-          rolls up to, with the draft total beside the award amount and any difference flagged. You review and edit every line before anything
-          is saved. You can also draft the budget on an existing engagement from Manage Budget →
-          "✨ Draft from document".
+          rolls up to, with the draft total beside the award amount and any difference flagged. You
+          review and edit every line before anything is saved. You can also draft the budget on an
+          existing engagement from Manage Budget → "✨ Draft from document".
         </p>
         <div class="know">
           <strong>Good to know</strong>
           <ul>
             <li>
               It is optional and asked each time: nothing is sent to be read unless you choose that
-              path or press "Draft the budget". The options are hidden when the server has no AI key.
+              path or press "Draft the budget". The options are hidden when the server has no AI
+              key.
             </li>
             <li>
               Nothing is kept of the documents you upload to be read; they are attached to the
               engagement only when you create it. You confirm every value before it counts.
             </li>
             <li>
-              Lines the reader could not place on a report line are listed, never dropped, so you can
-              add them by hand. Saving a drafted budget on an existing engagement replaces the current
-              budget; the old one stays in Budget history.
+              Lines the reader could not place on a report line are listed, never dropped, so you
+              can add them by hand. Saving a drafted budget on an existing engagement replaces the
+              current budget; the old one stays in Budget history.
             </li>
           </ul>
         </div>

@@ -82,7 +82,11 @@ export function EngagementPage() {
   // returned (setData) and never fetches the engagement again: a re-fetch would log a read nobody made.
   const { data: c, error, setData } = useLoad<EngagementDetail>(id ? `/engagements/${id}` : null)
   const [busy, setBusy] = useState<string | null>(null)
-  const [notice, setNotice] = useState<{ tone: 'ok' | 'danger'; text: string } | null>(null)
+  const [notice, setNotice] = useState<{
+    tone: 'ok' | 'danger'
+    text: string
+    fade?: boolean
+  } | null>(null)
   const [upload, setUpload] = useState<Upload | null>(null)
   const [record, setRecord] = useState<{ kind: DocumentKind; title: string } | null>(null)
   const [editing, setEditing] = useState<Focus | 'all' | null>(null)
@@ -457,7 +461,11 @@ export function EngagementPage() {
         </div>
       </section>
 
-      {notice && <Notice tone={notice.tone}>{notice.text}</Notice>}
+      {notice && (
+        <Notice tone={notice.tone} fade={notice.fade}>
+          {notice.text}
+        </Notice>
+      )}
 
       {c.setupReview && c.canManage && (
         <SetupReview
@@ -469,7 +477,12 @@ export function EngagementPage() {
           onReviewed={() =>
             run(
               async () =>
-                setData(await api.post<EngagementDetail>(`/engagements/${c.id}/reviewed`)),
+                setData(
+                  await api.post<EngagementDetail>(`/engagements/${c.id}/reviewed`, {
+                    // Only the flags on screen are cleared: one added since stays to be read.
+                    seen: c.setupReview!.length,
+                  })
+                ),
               'Marked the setup reviewed.'
             )
           }
@@ -594,13 +607,13 @@ export function EngagementPage() {
           workspaceId={c.workspaceId}
           engagementId={c.id}
           period={null}
-          defaultKind="award-letter"
           kinds={['award-letter', 'contract', 'proposal', 'budget-narrative', 'other']}
           uploadOnly
           onClose={() => setCopyOf(null)}
           onPick={async (doc) => {
             setCopyOf(null)
             changeDocuments(doc)
+            setNotice({ tone: 'ok', text: `Uploaded ${doc.fileName}.`, fade: true })
           }}
         />
       )}

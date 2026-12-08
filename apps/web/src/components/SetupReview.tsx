@@ -75,6 +75,8 @@ const DAYS: AwardField[] = ['proposalSubmittedOn', 'awardedOn', 'periodStart', '
 
 /** A value as the AI read it, in the screen's way of writing it; a value that is not one is shown as it came. */
 function shown(v: EmailedReadValue): string {
+  // Not used: exactly as the AI wrote it, so the reviewer sees what was wrong with it.
+  if (v.dropped) return String(v.value)
   if (AMOUNTS.includes(v.field) && typeof v.value === 'number') return money(v.value)
   if (DAYS.includes(v.field) && typeof v.value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v.value))
     return shortDate(v.value)
@@ -101,7 +103,7 @@ export function EmailedRead({
   ].filter(Boolean)
   return (
     <details className="rl-status-read">
-      <summary>What the AI read from the email ({counts.join(', ')})</summary>
+      <summary>What the AI read from the documents ({counts.join(', ')})</summary>
       <table className="ad-table">
         <thead>
           <tr>
@@ -112,9 +114,12 @@ export function EmailedRead({
         </thead>
         <tbody>
           {values.map((v) => {
-            const doc = v.fileName
-              ? documents.find((d) => d.fileName === v.fileName && !d.period)
-              : undefined
+            // The document filed from that attachment; by its name only for a reading kept before documents were linked.
+            const doc = v.documentId
+              ? documents.find((d) => d.id === v.documentId)
+              : v.fileName
+                ? documents.find((d) => d.fileName === v.fileName && !d.period)
+                : undefined
             const where = v.fileName && `${v.fileName}${v.page != null ? `, page ${v.page}` : ''}`
             return (
               <tr key={v.field}>

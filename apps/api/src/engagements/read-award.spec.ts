@@ -116,7 +116,8 @@ describe('aiReadAward', () => {
       answer(
         '{"name":"  Program  ","funder":null,"kind":"cooperative-agreement","awardAmount":-5,' +
           '"awardedOn":"2027-13-40","number":"","periodStart":"nope","periodEnd":"2028-06-30",' +
-          '"reportDueDay":40,"sources":{"awardAmount":{"page":2,"quote":"x"}}}'
+          '"reportDueDay":40,"requestedAmount":"Not stated","proposalSubmittedOn":"N/A",' +
+          '"sources":{"awardAmount":{"page":2,"quote":"x"}}}'
       )
     )
     const out = await aiReadAward(PNG, 'image/png', KEY)
@@ -126,7 +127,7 @@ describe('aiReadAward', () => {
       periodEnd: '2028-06-30',
     })
     // What did not validate is kept as written, with its source, to be flagged rather than lost (#156); an empty value
-    // is not a value.
+    // is not a value, and neither are the words a reader writes for one not stated ("N/A", "Not stated", "TBD").
     expect(out?.rejected).toEqual({
       kind: 'cooperative-agreement',
       awardAmount: '-5',

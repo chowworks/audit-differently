@@ -359,6 +359,8 @@ function setup() {
     },
     // The month's payroll lock: a no-op here.
     $queryRaw: jest.fn(async () => []),
+    // An emailed award's reading pointed at the document filed (#156): a no-op here.
+    $executeRaw: jest.fn(async () => 0),
     // The month's workspace payroll files (issue #82), as the staging below makes them.
     // Asked two ways: the same contents in a month's folder, and whether the workspace has a books export (issue #82).
     document: {
@@ -1993,14 +1995,20 @@ describe('emailed receipts', () => {
         filedAttachments: ['att-1', 'att-2'],
       })
       expect(t.workspaceDocs.map((d) => d.kind)).toEqual(['award-letter', 'contract'])
-      expect(t.budget.saveDraft).toHaveBeenCalledWith(expect.anything(), 'e-new-2', [
-        {
-          name: 'Instructor wages',
-          reportLine: 'staff-salaries',
-          amount: 90000,
-          narrative: null,
-        },
-      ])
+      expect(t.budget.saveDraft).toHaveBeenCalledWith(
+        expect.anything(),
+        'e-new-2',
+        [
+          {
+            name: 'Instructor wages',
+            reportLine: 'staff-salaries',
+            amount: 90000,
+            narrative: null,
+          },
+        ],
+        // Only while the engagement has no budget, checked inside the budget's lock.
+        true
+      )
       // Nothing of a receipt: no month, no match.
       expect(t.receipts.fileOne).not.toHaveBeenCalled()
       expect(t.confirmations.sent).toEqual([
@@ -2160,6 +2168,87 @@ describe('emailed receipts', () => {
       ])
     })
 
+    it('tries every document and the budget on each try, and a retry files from the first reading', async () => {
+      const t = awardReady()
+      const stage = t.documents.stage.getMockImplementation()!
+      let down = true
+      t.documents.stage.mockImplementation(async (c, file, body) => {
+        if (down && file.originalname === 'award-letter.pdf') throw new Error('storage is down')
+        return stage(c, file, body)
+      })
+      const row = await t.receive('Award', OWNER)
+      // The first file failed; the second and the budget were still saved on the same try.
+      expect(row).toMatchObject({
+        status: 'received',
+        attachmentFailures: { 'att-1': 1 },
+        filedAttachments: ['att-2'],
+      })
+      expect(t.budget.saveDraft).toHaveBeenCalledTimes(1)
+      expect(row.awardRead).toMatchObject({
+        kinds: { 'att-1': 'award-letter', 'att-2': 'contract' },
+      })
+      down = false
+      row.nextAttemptAt = new Date(0)
+      await t.s.runDue()
+      expect(row).toMatchObject({ status: 'filed', filedAttachments: ['att-2', 'att-1'] })
+      // Filed as the first reading said, never read again.
+      expect(t.engagementsService.prefillFromDocuments).toHaveBeenCalledTimes(1)
+      expect(t.workspaceDocs.map((d) => d.kind)).toEqual(['contract', 'award-letter'])
+    })
+
+    it("leaves out and flags whatever still fails at the email's last try", async () => {
+      const t = awardReady()
+      const stage = t.documents.stage.getMockImplementation()!
+      t.documents.stage.mockImplementation(async (c, file, body) => {
+        if (file.originalname === 'contract.docx') throw new Error('storage is down')
+        return stage(c, file, body)
+      })
+      const row = await t.receive('Award', OWNER)
+      expect(row).toMatchObject({ status: 'received', attachmentFailures: { 'att-2': 1 } })
+      // Its other tries were spent before the engagement was made.
+      row.attempts = MAX_ATTEMPTS - 1
+      row.nextAttemptAt = new Date(0)
+      await t.s.runDue()
+      expect(row).toMatchObject({ status: 'filed', attachmentFailures: { 'att-2': 2 } })
+      expect(t.engagementsService.addSetupFlags).toHaveBeenCalledWith(
+        expect.anything(),
+        'e-new-2',
+        [expect.objectContaining({ fileName: 'contract.docx' })]
+      )
+    })
+
+    it('reads the documents again later when the AI answered for none of them, and refuses only at the last try', async () => {
+      const t = awardReady()
+      t.award.read = awardRead({
+        documents: [
+          { fileName: 'award-letter.pdf', kind: null },
+          { fileName: 'contract.docx', kind: null },
+        ],
+      })
+      const row = await t.receive('Award', OWNER)
+      expect(row).toMatchObject({ status: 'received', rejectReason: null })
+      expect(t.confirmations.sent).toEqual([])
+      row.attempts = MAX_ATTEMPTS - 1
+      row.nextAttemptAt = new Date(0)
+      await t.s.runDue()
+      expect(row).toMatchObject({ status: 'rejected', rejectReason: REJECT.noAwardDocuments })
+      expect(t.engagementsService.create).not.toHaveBeenCalled()
+    })
+
+    it("stops without a word when the number on file is its own email's engagement, made by another worker", async () => {
+      const t = awardReady()
+      ;(t.engagements as Engagement[])[0]!.number = 'HC-2027-014'
+      const read = t.engagementsService.prefillFromDocuments.getMockImplementation()!
+      t.engagementsService.prefillFromDocuments.mockImplementationOnce(async (...a) => {
+        // Another worker made e-cp from this same email, with its number, while this one read.
+        t.rows[0]!.engagementId = 'e-cp'
+        return read(...a)
+      })
+      const row = await t.receive('Award', OWNER)
+      expect(row).toMatchObject({ status: 'processing', engagementId: 'e-cp', rejectReason: null })
+      expect(t.confirmations.sent).toEqual([])
+    })
+
     it('makes nothing from two files of one name, reads nothing, and the reply asks to rename them', async () => {
       const t = awardReady()
       t.attach('att-3', 'award-letter.pdf', pdf())
@@ -2203,7 +2292,8 @@ describe('emailed receipts', () => {
         return read(...a)
       })
       const row = await t.receive('Award', OWNER)
-      expect(row).toMatchObject({ status: 'received', engagementId: 'e-cp' })
+      // Left to that worker, which finishes it: this one settles nothing, answers nothing.
+      expect(row).toMatchObject({ status: 'processing', engagementId: 'e-cp' })
       expect((t.engagements as Engagement[]).some((e) => e.id.startsWith('e-new'))).toBe(false)
       expect(t.confirmations.sent).toEqual([])
     })

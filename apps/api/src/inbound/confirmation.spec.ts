@@ -302,6 +302,8 @@ describe('the award replies', () => {
     expect(own.text).toContain('Turn on "Read emailed documents with AI" on your workspace page')
     expect(own.text).toContain(`${APP}/workspaces/ws-1`)
     expect(reply('award-off', {}, false).text).toContain('Ask an owner of your workspace')
+    // An email that was a receipt, with "award" in its subject by mistake, is told the subject a receipt takes.
+    expect(own.text).toContain('If this was a receipt, send it again')
     expect(isOwnConfirmation(own.subject)).toBe(true)
   })
 

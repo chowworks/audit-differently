@@ -179,6 +179,10 @@ async function budgetContent(
 }
 
 /** One JSON object from Claude for the given content, or null on any failure (the caller keeps what it had). */
+/** Words a reader writes for a value the document does not state: not a value, so never flagged as one not usable. */
+const NOT_STATED =
+  /^(n\/?a|none|null|nil|unknown|tbd|tba|to be (determined|announced)|not (stated|given|specified|provided|found|applicable|available)|-+|—|–)\.?$/i
+
 async function askJson(
   content: Anthropic.ContentBlockParam[],
   env: NodeJS.ProcessEnv,
@@ -319,8 +323,8 @@ export async function aiReadAward(
   const rejected: Partial<Record<AwardField, string>> = {}
   for (const f of FIELDS) {
     const v = raw[f]
-    if (read[f] == null && (typeof v === 'string' || typeof v === 'number') && String(v).trim())
-      rejected[f] = String(v).trim().slice(0, 300)
+    const t = typeof v === 'string' || typeof v === 'number' ? String(v).trim() : ''
+    if (read[f] == null && t && !NOT_STATED.test(t)) rejected[f] = t.slice(0, 300)
   }
   if (!FIELDS.some((f) => read[f] != null || rejected[f] != null)) return null
   const rawSources =

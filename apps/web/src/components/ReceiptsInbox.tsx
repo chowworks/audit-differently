@@ -224,7 +224,8 @@ export function ReceiptsAddress({
             PDF text does not give the amount, date and vendor is sent to an AI model to read them,
             and award documents (&quot;award&quot; in the subject) are sent to make a new engagement
             from them. Only the attached files are sent, never the email itself. Off, you type what
-            the text does not give, and award emails make no engagement.
+            the text does not give, and award emails make no engagement. Turned on before award
+            emails existed? It now covers them too.
           </small>
         </div>
       )}
@@ -393,11 +394,12 @@ export function ReceiptsInbox({
           first. Receipts that came in elsewhere still show below.
         </Notice>
       ) : address ? (
-        <div className="mb-4">
+        // Two kinds of email, each with its own steps (#156): award documents are not filed by a month's word.
+        <div className={`mb-4 grid gap-4 ${data.canManage ? 'lg:grid-cols-2' : ''}`}>
           <HandCard
-            title="Email documents in"
+            title="Email receipts and payroll files"
             icon="📬"
-            lead="Email receipts, payroll files and award documents in; one word in the subject says what they are."
+            lead="One word in the subject says what the files are; no word means receipts."
           >
             <CopyPill label="Email" value={address} />
             <p className="ad-hand-address">
@@ -418,14 +420,35 @@ export function ReceiptsInbox({
                 . No word: they're receipts. Add an engagement's code to file them on its month.
               </li>
               <li>Name the month, or they go in this month. We email you where they went.</li>
-              <li>
-                Starting an engagement? Put <code className="ad-hand-word">award</code> in the
-                subject and attach the award letter, contract or proposal. We make the engagement
-                for you to review.
-              </li>
               <li>Never email eligibility records: upload those on the engagement.</li>
             </ol>
           </HandCard>
+          {/* Only owners and bookkeepers start an engagement, so only they are shown how. */}
+          {data.canManage && (
+            <HandCard
+              title="Start an engagement by email"
+              icon="🗂️"
+              lead="Put award in the subject and attach the award documents: we make the engagement for you to review."
+            >
+              <CopyPill label="Email" value={address} />
+              <CopyPill label="Example subject" value="award Youth jobs contract" />
+              <ol className="ad-hand-steps">
+                <li>
+                  Put <code className="ad-hand-word">award</code> in the subject. No month is
+                  needed.
+                </li>
+                <li>
+                  Attach the award letter, contract, proposal or budget (PDF, Word, PNG or JPG),
+                  each file with its own name.
+                </li>
+                <li>
+                  It needs &ldquo;Read emailed documents with AI&rdquo; turned on by an owner on the
+                  workspace page.
+                </li>
+                <li>We email you what to check. Fix each item, then press Mark reviewed.</li>
+              </ol>
+            </HandCard>
+          )}
         </div>
       ) : (
         <Notice tone="info">

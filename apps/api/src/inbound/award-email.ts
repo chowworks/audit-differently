@@ -130,8 +130,8 @@ export function setupFlags(read: AwardPrefillResult, dropped: AwardField[]): Set
       })
     else if (!AWARD_DOCUMENT_KINDS.includes(d.kind))
       flags.push({
+        // Filed as it is, so no copy to upload: the reviewer changes its kind if it is one.
         text: `${d.fileName} does not look like an award, contract, proposal or budget. It is filed as Other.`,
-        fileName: d.fileName,
       })
   }
   if (!read.budget?.lines.length)
@@ -151,6 +151,13 @@ export const filedKind = (kind: DocumentKind | null): DocumentKind =>
 export const hasAwardDocument = (read: AwardPrefillResult) =>
   read.documents.some((d) => d.kind != null && AWARD_DOCUMENT_KINDS.includes(d.kind))
 
+/**
+ * Whether the AI answered for any document at all: when it said nothing about every one (it was down, or timed out),
+ * the email is read again later rather than refused as holding no award documents.
+ */
+export const readerAnswered = (read: AwardPrefillResult) =>
+  read.documents.some((d) => d.kind != null)
+
 /** A contract or award number as two documents may write it: case and spacing aside. */
 export const sameNumber = (a: string, b: string) =>
   a.replace(/\s+/g, '').toLowerCase() === b.replace(/\s+/g, '').toLowerCase()
@@ -159,7 +166,12 @@ export const sameNumber = (a: string, b: string) =>
  * What the AI read, value by value, as the engagement keeps it (#156): each value it found, with the file, page and words
  * it came from, whether it was unsure, and whether it was dropped as one the screen would refuse.
  */
-export function readRecord(read: AwardPrefillResult, dropped: AwardField[]): EmailedReadValue[] {
+export function readRecord(
+  read: AwardPrefillResult,
+  dropped: AwardField[],
+  // The provider's id of each document read, in the reading's order: a value's link opens the document filed from it.
+  attachmentIds: string[] = []
+): EmailedReadValue[] {
   return (Object.keys(AWARD_FIELD_LABELS) as AwardField[]).flatMap((field) => {
     // A value the reader gave but could not use is shown as it wrote it, with its source.
     const rejected = read.fields[field] == null ? read.rejected?.[field] : undefined
@@ -171,6 +183,7 @@ export function readRecord(read: AwardPrefillResult, dropped: AwardField[]): Ema
         field,
         value,
         fileName: cite ? (read.documents[cite.doc]?.fileName ?? null) : null,
+        ...(cite && attachmentIds[cite.doc] && { attachmentId: attachmentIds[cite.doc] }),
         page: cite?.page ?? null,
         quote: cite?.quote ?? null,
         unsure: !rejected && read.unsure.includes(field),

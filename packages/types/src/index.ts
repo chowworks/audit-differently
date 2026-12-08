@@ -1419,6 +1419,10 @@ export interface EmailedReadValue {
   value: string | number
   /** The file it came from, by its name as filed on the engagement; null when the AI gave no source. */
   fileName: string | null
+  /** The email's attachment it was read from (the provider's id), until that file is filed (#156). */
+  attachmentId?: string
+  /** The document filed from that attachment: its link opens this one, even when two files share a name. */
+  documentId?: string
   page: number | null
   /** The document's own words it was read from. */
   quote: string | null

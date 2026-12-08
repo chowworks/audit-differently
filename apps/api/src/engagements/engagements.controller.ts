@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Body,
   Controller,
   Get,
@@ -95,10 +96,17 @@ export class EngagementsController {
     return this.engagements.update(await this.callers.load(userId), id, input)
   }
 
-  /** "Mark reviewed" on an engagement an email made (#156): its flags are cleared; logged. */
+  /** "Mark reviewed" on an engagement an email made (#156): the flags shown (`seen`) are cleared; logged. */
   @Post(':id/reviewed')
-  async reviewed(@UserId() userId: string, @Param('id') id: string): Promise<EngagementDetail> {
-    return this.engagements.markReviewed(await this.callers.load(userId), id)
+  async reviewed(
+    @UserId() userId: string,
+    @Param('id') id: string,
+    @Body() body: unknown
+  ): Promise<EngagementDetail> {
+    const seen = (body as { seen?: unknown } | null)?.seen
+    if (typeof seen !== 'number' || !Number.isInteger(seen) || seen < 0 || seen > 1000)
+      throw new BadRequestException('seen must be the number of flags shown')
+    return this.engagements.markReviewed(await this.callers.load(userId), id, seen)
   }
 
   /**
