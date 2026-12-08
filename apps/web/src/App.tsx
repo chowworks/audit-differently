@@ -15,6 +15,7 @@ import { EngagementPage } from '@/pages/EngagementPage'
 import { NewEngagementPage } from '@/pages/NewEngagementPage'
 import { ReportPage } from '@/pages/ReportPage'
 import { ReportFormPage } from '@/pages/ReportFormPage'
+import { FinalReportPage } from '@/pages/final-report/FinalReportPage'
 import { HomePage } from '@/home/HomePage'
 import { ContactPage } from '@/pages/ContactPage'
 import { NotFoundPage } from '@/pages/NotFoundPage'
@@ -41,6 +42,8 @@ const APP_ROUTES: { path: string; element: ReactNode }[] = [
   { path: '/workspaces/:id/payroll', element: <WorkspacePayrollPage /> },
   { path: '/engagements/new', element: <NewEngagementPage /> },
   { path: '/engagements/:id', element: <EngagementPage /> },
+  // The interactive final report: what the auditor sees (GitHub issue #187).
+  { path: '/engagements/:id/report', element: <FinalReportPage /> },
   { path: '/reports/:id', element: <ReportPage /> },
   { path: '/reports/:id/form', element: <ReportFormPage /> },
   // The platform admin's (Admin tools); anyone else is shown "not found" there.

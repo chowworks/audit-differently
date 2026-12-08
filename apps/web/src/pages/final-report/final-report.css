@@ -1,0 +1,178 @@
+/* The interactive final report (#187). The rules marked "experiment" belong to the layouts in layouts.tsx: delete the
+   ones the chosen layout does not use. */
+.fr {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+.fr-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+.fr-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 28px;
+  margin-top: 12px;
+}
+.fr-facts dt {
+  font-size: 12px;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.fr-facts dd {
+  font-weight: 600;
+  color: var(--ink);
+}
+.fr-records {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 8px 20px;
+}
+.fr-records li {
+  display: flex;
+  flex-direction: column;
+}
+.fr-kind {
+  font-size: 12px;
+  color: var(--muted);
+}
+.fr-table .ad-progress {
+  width: 120px;
+  margin-top: 6px;
+}
+.fr-table tfoot td {
+  font-weight: 700;
+  border-top: 2px solid var(--line);
+  padding: 10px 12px;
+}
+.fr-table tfoot td:first-child {
+  padding-left: 0;
+}
+.fr-over {
+  color: #b42318;
+  font-weight: 600;
+}
+.fr-clickable {
+  cursor: pointer;
+}
+.fr-selected td {
+  background: var(--tint);
+}
+.fr-what {
+  max-width: 320px;
+}
+.fr-tag {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 0 6px;
+  border-radius: 999px;
+  font-size: 11px;
+  background: var(--surface-alt);
+  color: var(--muted);
+}
+.fr-h3 {
+  margin: 18px 0 6px;
+  font-weight: 700;
+  color: var(--navy);
+}
+.fr-submission p {
+  margin: 4px 0;
+}
+.fr-reopenings {
+  margin-top: 6px;
+}
+.fr-reopenings summary {
+  cursor: pointer;
+  color: var(--navy);
+}
+.fr-reopenings ol {
+  margin: 6px 0 0 20px;
+  list-style: decimal;
+}
+
+/* experiment: A and C, a month folded in place */
+.fr-month {
+  border-top: 1px solid var(--line);
+  padding: 12px 0;
+}
+.fr-month:first-child {
+  border-top: 0;
+}
+.fr-month > summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 24px;
+  align-items: baseline;
+  cursor: pointer;
+  color: var(--muted);
+}
+.fr-month-name {
+  font-weight: 700;
+  font-size: 17px;
+  color: var(--navy);
+  min-width: 150px;
+}
+.fr-month[open] > summary {
+  margin-bottom: 10px;
+}
+
+/* experiment: B, months in a side rail */
+.fr-rail-layout {
+  display: grid;
+  grid-template-columns: 220px 1fr;
+  gap: 20px;
+  align-items: start;
+}
+.fr-rail {
+  position: sticky;
+  top: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.fr-rail button {
+  display: flex;
+  flex-direction: column;
+  text-align: left;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid transparent;
+  color: var(--ink);
+}
+.fr-rail button span {
+  font-size: 13px;
+  color: var(--muted);
+}
+.fr-rail button:hover {
+  background: var(--surface-alt);
+}
+.fr-rail button.fr-on {
+  background: var(--tint);
+  border-color: var(--line);
+}
+.fr-pane {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  min-width: 0;
+}
+
+/* experiment: C, a budget line opened to its items */
+.fr-caret {
+  display: inline-block;
+  width: 16px;
+  color: var(--muted);
+}
+.fr-count {
+  color: var(--muted);
+  font-size: 13px;
+}
+.fr-subrow > td {
+  background: var(--paper);
+  padding: 8px 12px 14px !important;
+}
