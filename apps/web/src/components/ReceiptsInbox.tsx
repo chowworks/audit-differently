@@ -439,7 +439,8 @@ export function ReceiptsInbox({
                 </li>
                 <li>
                   Attach the award letter, contract, proposal or budget (PDF, Word, PNG or JPG),
-                  each file with its own name.
+                  each file with its own name. Reading works best on PDF or Word files you get
+                  directly from the funder vs scans or photos.
                 </li>
                 <li>
                   It needs &ldquo;Read emailed documents with AI&rdquo; turned on by an owner on the
