@@ -480,7 +480,7 @@ export function EngagementPage() {
                 setData(
                   await api.post<EngagementDetail>(`/engagements/${c.id}/reviewed`, {
                     // Only the flags on screen are cleared: one added since stays to be read.
-                    seen: c.setupReview!.length,
+                    seen: c.setupReview,
                   })
                 ),
               'Marked the setup reviewed.'

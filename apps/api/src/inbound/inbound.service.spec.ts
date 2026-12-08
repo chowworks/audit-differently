@@ -10,6 +10,7 @@ import {
   CLAIM_SQL,
   CONFIRM_CLAIM_SQL,
   InboundService,
+  EXPIRE_SQL,
   MAX_ATTEMPTS,
   NO_ADDRESS,
   REJECT,
@@ -143,6 +144,30 @@ function setup() {
   /** Whether an expense was ever saved from the books: not unless a test says so. */
   const books = { saved: false }
   const rows: Row[] = []
+  // The worker's pass, as EXPIRE_SQL does it: what a stopped process left is given up, and those rows are returned.
+  const expire = (max: number, reason: string, noAddress: string) => {
+    const gone: Row[] = []
+    for (const r of rows.filter((x) => x.nextAttemptAt <= new Date())) {
+      if (r.status === 'filing') {
+        r.status = 'unmatched'
+        gone.push(r)
+      } else if (r.status === 'processing' && r.attempts >= max) {
+        Object.assign(r, { status: 'failed', error: reason })
+        gone.push(r)
+      }
+    }
+    // A row queued with no receipts address is never claimed: after a day it fails.
+    for (const r of rows)
+      if (
+        r.status === 'received' &&
+        !r.toAddress &&
+        r.createdAt.getTime() <= Date.now() - 86_400_000
+      ) {
+        Object.assign(r, { status: 'failed', error: noAddress })
+        gone.push(r)
+      }
+    return gone.map((r) => ({ ...r }))
+  }
   const months: Month[] = []
   let self: () => unknown = () => undefined
   const history = [
@@ -285,26 +310,10 @@ function setup() {
       deleteMany: jest.fn(async () => ({ count: 0 })),
     },
     // The worker's pass, as the SQL does it: what a stopped process left is given up, then what is due is claimed.
-    $executeRawUnsafe: jest.fn(
-      async (_sql: string, max: number, reason: string, noAddress: string) => {
-        for (const r of rows.filter((x) => x.nextAttemptAt <= new Date())) {
-          if (r.status === 'filing') r.status = 'unmatched'
-          else if (r.status === 'processing' && r.attempts >= max)
-            Object.assign(r, { status: 'failed', error: reason })
-        }
-        // A row queued with no receipts address is never claimed: after a day it fails.
-        for (const r of rows)
-          if (
-            r.status === 'received' &&
-            !r.toAddress &&
-            r.createdAt.getTime() <= Date.now() - 86_400_000
-          )
-            Object.assign(r, { status: 'failed', error: noAddress })
-        return 0
-      }
-    ),
+    $executeRawUnsafe: jest.fn(async () => 0),
     $queryRawUnsafe: jest.fn(
       async (sql: string, limit: string | number, max?: number, domain?: string) => {
+        if (sql === EXPIRE_SQL) return expire(Number(limit), String(max), String(domain))
         // The confirmation's claim, as trusted work: once, and only for a row with its verified sender.
         if (sql === CONFIRM_CLAIM_SQL) {
           seen('confirm-claim')
@@ -359,8 +368,6 @@ function setup() {
     },
     // The month's payroll lock: a no-op here.
     $queryRaw: jest.fn(async () => []),
-    // An emailed award's reading pointed at the document filed (#156): a no-op here.
-    $executeRaw: jest.fn(async () => 0),
     // The month's workspace payroll files (issue #82), as the staging below makes them.
     // Asked two ways: the same contents in a month's folder, and whether the workspace has a books export (issue #82).
     document: {
@@ -552,6 +559,7 @@ function setup() {
           documents: files.map((f, i) => ({
             fileName: f.originalname,
             kind: award.read.documents[i]?.kind ?? null,
+            ...(award.read.documents[i]?.noAnswer && { noAnswer: true }),
           })),
         }
       }
@@ -594,8 +602,9 @@ function setup() {
       }
     ),
     addSetupFlags: jest.fn(async (_tx: unknown, id: string, flags: SetupFlag[]) => {
-      const e = (engagements as Engagement[]).find((x) => x.id === id)!
-      e.setupReview = [...(e.setupReview ?? []), ...flags]
+      // As the real one: no row (a deleted engagement) is no change.
+      const e = (engagements as Engagement[]).find((x) => x.id === id)
+      if (e) e.setupReview = [...(e.setupReview ?? []), ...flags]
     }),
   }
   const budget = {
@@ -2196,6 +2205,188 @@ describe('emailed receipts', () => {
       expect(t.workspaceDocs.map((d) => d.kind)).toEqual(['contract', 'award-letter'])
     })
 
+    it('finishes filing from its first reading after the owners turn reading off', async () => {
+      const t = awardReady()
+      const stage = t.documents.stage.getMockImplementation()!
+      let down = true
+      t.documents.stage.mockImplementation(async (c, file, body) => {
+        if (down && file.originalname === 'contract.docx') throw new Error('storage is down')
+        return stage(c, file, body)
+      })
+      const row = await t.receive('Award', OWNER)
+      expect(row).toMatchObject({ status: 'received', engagementId: 'e-new-2' })
+      t.settings.readEmailedReceiptsWithAi = false
+      down = false
+      row.nextAttemptAt = new Date(0)
+      await t.s.runDue()
+      expect(row).toMatchObject({ status: 'filed', filedAttachments: ['att-1', 'att-2'] })
+      expect(t.engagementsService.prefillFromDocuments).toHaveBeenCalledTimes(1)
+    })
+
+    it('makes nothing again when the engagement it made was deleted before its retry', async () => {
+      const t = awardReady()
+      const stage = t.documents.stage.getMockImplementation()!
+      t.documents.stage.mockImplementation(async (c, file, body) => {
+        if (file.originalname === 'contract.docx') throw new Error('storage is down')
+        return stage(c, file, body)
+      })
+      const row = await t.receive('Award', OWNER)
+      expect(row).toMatchObject({ status: 'received', engagementId: 'e-new-2' })
+      // Deleted for good: the database clears the email's link to it.
+      row.engagementId = null
+      row.nextAttemptAt = new Date(0)
+      await t.s.runDue()
+      expect(row).toMatchObject({ status: 'rejected', rejectReason: REJECT.engagementDeleted })
+      expect(t.engagementsService.create).toHaveBeenCalledTimes(1)
+      expect(t.engagementsService.prefillFromDocuments).toHaveBeenCalledTimes(1)
+      // Not answered: the person who deleted it knows.
+      expect(t.confirmations.sent).toEqual([])
+    })
+
+    const STOPPED_FLAG =
+      'Filing the emailed documents stopped before the end, so documents or the budget may be missing. Run it again from Emailed documents, or add them here.'
+
+    it('flags its engagement and answers when the email is given up for good after the engagement was made', async () => {
+      const t = awardReady()
+      const stage = t.documents.stage.getMockImplementation()!
+      t.documents.stage.mockImplementation(async (c, file, body) => {
+        if (file.originalname === 'contract.docx') throw new Error('storage is down')
+        return stage(c, file, body)
+      })
+      const row = await t.receive('Award', OWNER)
+      expect(row).toMatchObject({ status: 'received', engagementId: 'e-new-2' })
+      // The email service is down at its last try: nothing more can be filed.
+      t.resend.attachments.mockRejectedValue(new ProviderError('the provider is down'))
+      row.attempts = MAX_ATTEMPTS - 1
+      row.nextAttemptAt = new Date(0)
+      await t.s.runDue()
+      expect(row.status).toBe('failed')
+      expect(t.engagementsService.addSetupFlags).toHaveBeenCalledWith(
+        expect.anything(),
+        'e-new-2',
+        [{ text: STOPPED_FLAG }]
+      )
+      expect(t.log.entries.map((e) => e.description)).toContain(
+        'Flagged Youth Workforce Pathways for review: filing its emailed documents stopped before the end'
+      )
+      expect(t.confirmations.sent).toEqual([
+        expect.objectContaining({
+          outcome: 'award-created',
+          award: expect.objectContaining({
+            made: expect.objectContaining({ flags: expect.arrayContaining([STOPPED_FLAG]) }),
+          }),
+        }),
+      ])
+    })
+
+    it('flags its engagement when the worker stopped at the last try and the lease ran out', async () => {
+      const t = awardReady()
+      const stage = t.documents.stage.getMockImplementation()!
+      t.documents.stage.mockImplementation(async (c, file, body) => {
+        if (file.originalname === 'contract.docx') throw new Error('storage is down')
+        return stage(c, file, body)
+      })
+      const row = await t.receive('Award', OWNER)
+      // A worker claimed its last try and died: the row is left processing until its lease runs out.
+      Object.assign(row, {
+        status: 'processing',
+        attempts: MAX_ATTEMPTS,
+        nextAttemptAt: new Date(0),
+      })
+      await t.s.runDue()
+      expect(row).toMatchObject({ status: 'failed', error: STOPPED })
+      expect(t.engagementsService.addSetupFlags).toHaveBeenCalledWith(
+        expect.anything(),
+        'e-new-2',
+        [{ text: STOPPED_FLAG }]
+      )
+      expect(t.confirmations.sent).toEqual([expect.objectContaining({ outcome: 'award-created' })])
+    })
+
+    it('flags an engagement made on the last try itself, when that try then fails', async () => {
+      const t = awardReady()
+      // The AI does not answer on the earlier tries, so nothing is made until the last.
+      const answered = t.award.read
+      t.award.read = awardRead({
+        documents: [
+          { fileName: 'award-letter.pdf', kind: null, noAnswer: true },
+          { fileName: 'contract.docx', kind: null, noAnswer: true },
+        ],
+      })
+      const row = await t.receive('Award', OWNER)
+      while (row.attempts < MAX_ATTEMPTS - 1) {
+        row.nextAttemptAt = new Date(0)
+        await t.s.runDue()
+      }
+      expect(row).toMatchObject({ status: 'received', engagementId: null })
+      t.award.read = answered
+      row.nextAttemptAt = new Date(0)
+      const create = t.engagementsService.create.getMockImplementation()!
+      t.engagementsService.create.mockImplementationOnce(async (...a) => {
+        const made = await create(...a)
+        // The database fails right after the engagement is made.
+        t.prisma.engagement.findFirst.mockRejectedValueOnce(new Error('connection reset'))
+        return made
+      })
+      await t.s.runDue()
+      expect(row).toMatchObject({ status: 'failed', engagementId: 'e-new-2' })
+      expect(t.engagementsService.addSetupFlags).toHaveBeenCalledWith(
+        expect.anything(),
+        'e-new-2',
+        [{ text: STOPPED_FLAG }]
+      )
+      expect(t.confirmations.sent.at(-1)).toMatchObject({ outcome: 'award-created' })
+    })
+
+    it('clears the stopped flag when Run again files everything', async () => {
+      const t = awardReady()
+      const stage = t.documents.stage.getMockImplementation()!
+      let down = true
+      t.documents.stage.mockImplementation(async (c, file, body) => {
+        if (down && file.originalname === 'contract.docx') throw new Error('storage is down')
+        return stage(c, file, body)
+      })
+      const row = await t.receive('Award', OWNER)
+      t.resend.attachments.mockRejectedValueOnce(new ProviderError('the provider is down'))
+      row.attempts = MAX_ATTEMPTS - 1
+      row.nextAttemptAt = new Date(0)
+      await t.s.runDue()
+      expect(row.status).toBe('failed')
+      // The engagement carries the flag; then the owner presses Run again and everything files.
+      ;(t.engagements as Engagement[]).find((e) => e.id === 'e-new-2')!.setupReview = [
+        { text: STOPPED_FLAG },
+      ]
+      down = false
+      await asRequest('u-owner', (c) => t.s.runAgain(c, row.id))
+      row.nextAttemptAt = new Date(0)
+      await t.s.runDue()
+      expect(row.status).toBe('filed')
+      expect(t.log.entries.map((e) => e.description)).toContain(
+        'Cleared a flag on Youth Workforce Pathways: its emailed documents are all filed now'
+      )
+    })
+
+    it('sends no reply when its engagement was deleted while its documents were filed', async () => {
+      const t = awardReady()
+      const stage = t.documents.stage.getMockImplementation()!
+      t.documents.stage.mockImplementation(async (c, file, body) => {
+        // Deleted by an owner while the worker files the second document.
+        if (file.originalname === 'contract.docx') {
+          const list = t.engagements as Engagement[]
+          list.splice(
+            list.findIndex((e) => e.id === 'e-new-2'),
+            1
+          )
+        }
+        return stage(c, file, body)
+      })
+      // Its budget's save finds no engagement, as the real one would.
+      t.budget.saveDraft.mockRejectedValue(new NotFoundException())
+      const row = await t.receive('Award', OWNER)
+      expect(row.status).toBe('filed')
+      expect(t.confirmations.sent).toEqual([])
+    })
+
     it("leaves out and flags whatever still fails at the email's last try", async () => {
       const t = awardReady()
       const stage = t.documents.stage.getMockImplementation()!
@@ -2221,8 +2412,8 @@ describe('emailed receipts', () => {
       const t = awardReady()
       t.award.read = awardRead({
         documents: [
-          { fileName: 'award-letter.pdf', kind: null },
-          { fileName: 'contract.docx', kind: null },
+          { fileName: 'award-letter.pdf', kind: null, noAnswer: true },
+          { fileName: 'contract.docx', kind: null, noAnswer: true },
         ],
       })
       const row = await t.receive('Award', OWNER)
@@ -2233,6 +2424,34 @@ describe('emailed receipts', () => {
       await t.s.runDue()
       expect(row).toMatchObject({ status: 'rejected', rejectReason: REJECT.noAwardDocuments })
       expect(t.engagementsService.create).not.toHaveBeenCalled()
+    })
+
+    it('reads again when the AI gave no answer for one file, and at the last try makes it and says so', async () => {
+      const t = awardReady()
+      t.award.read = awardRead({
+        documents: [
+          { fileName: 'award-letter.pdf', kind: 'award-letter' },
+          { fileName: 'contract.docx', kind: null, noAnswer: true },
+        ],
+      })
+      const row = await t.receive('Award', OWNER)
+      expect(row).toMatchObject({ status: 'received', engagementId: null })
+      expect(t.engagementsService.create).not.toHaveBeenCalled()
+      row.attempts = MAX_ATTEMPTS - 1
+      row.nextAttemptAt = new Date(0)
+      await t.s.runDue()
+      expect(row).toMatchObject({ status: 'filed', engagementId: 'e-new-2' })
+      expect(t.engagementsService.create).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.anything(),
+        expect.objectContaining({
+          flags: expect.arrayContaining([
+            {
+              text: 'contract.docx could not be read by the AI just now. It is filed as Other; check it and change its type if needed.',
+            },
+          ]),
+        })
+      )
     })
 
     it("stops without a word when the number on file is its own email's engagement, made by another worker", async () => {

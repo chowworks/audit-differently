@@ -172,6 +172,27 @@ describe('setupFlags', () => {
     ])
   })
 
+  it('says when the type was not found and Grant was used, and when the AI gave no answer for a file', () => {
+    const r = read({
+      documents: [
+        { fileName: 'award-letter.pdf', kind: 'award-letter' },
+        { fileName: 'contract.pdf', kind: null, noAnswer: true },
+      ],
+      budget: null,
+    })
+    r.fields.kind = null
+    // The AI did not answer for a file: the type was never looked for there, so Grant is not blamed on the documents.
+    expect(setupFlags(r, []).map((f) => f.text)).toEqual([
+      'contract.pdf could not be read by the AI just now. It is filed as Other; check it and change its type if needed.',
+      'The budget could not be read from the documents just now. Set it up on the Budget step.',
+    ])
+    const all = read()
+    all.fields.kind = null
+    expect(setupFlags(all, [])[0]!.text).toBe(
+      'The engagement type was not found in the documents, so it is set to Grant. Change it in Details if needed.'
+    )
+  })
+
   it('says the reading failed, not that nothing was found, when no detail was read at all', () => {
     const r = read()
     for (const k of Object.keys(r.fields))

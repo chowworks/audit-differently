@@ -221,6 +221,35 @@ export interface Emailed {
 }
 
 /** One engagement: a grant, a contract or an agreement a workspace accounts for to a funder. */
+/**
+ * Mark reviewed (#156): the flags shown ($1, a JSON array) leave the engagement ($2), matched exactly, in one statement;
+ * any other stays, and none left is none to review (NULL). Parameterized.
+ */
+export const MARK_REVIEWED_SQL = `UPDATE "Engagement" SET "setupReview" = (
+    SELECT jsonb_agg(v ORDER BY n) FROM jsonb_array_elements("setupReview") WITH ORDINALITY AS t(v, n)
+    WHERE NOT EXISTS (SELECT 1 FROM jsonb_array_elements($1::jsonb) AS s(f) WHERE s.f = v))
+  WHERE "id" = $2 AND "setupReview" IS NOT NULL`
+
+/**
+ * Flags ($1, a JSON array) added to an engagement ($2) an email made (#156), in one statement; one it has already is
+ * not added twice. Parameterized.
+ */
+export const ADD_SETUP_FLAGS_SQL = `UPDATE "Engagement"
+    SET "setupReview" = COALESCE("setupReview", '[]'::jsonb) || COALESCE((
+      SELECT jsonb_agg(f ORDER BY n) FROM jsonb_array_elements($1::jsonb) WITH ORDINALITY AS t(f, n)
+      WHERE NOT EXISTS (SELECT 1 FROM jsonb_array_elements(COALESCE("setupReview", '[]'::jsonb)) AS h(v) WHERE h.v = f)
+    ), '[]'::jsonb)
+  WHERE "id" = $2`
+
+/**
+ * Flags ($1) that no longer hold taken off an engagement ($2) still to review (#156): the rest stay, and none left is
+ * still to review (an empty list, never "reviewed"). Parameterized.
+ */
+export const DROP_SETUP_FLAGS_SQL = `UPDATE "Engagement" SET "setupReview" = COALESCE((
+    SELECT jsonb_agg(v ORDER BY n) FROM jsonb_array_elements("setupReview") WITH ORDINALITY AS t(v, n)
+    WHERE NOT EXISTS (SELECT 1 FROM jsonb_array_elements($1::jsonb) AS s(f) WHERE s.f = v)), '[]'::jsonb)
+  WHERE "id" = $2 AND "setupReview" IS NOT NULL`
+
 @Injectable()
 export class EngagementsService {
   constructor(
@@ -327,11 +356,13 @@ export class EngagementsService {
         continue
       }
       readable.push({ i, f })
+      const noAnswer = () => (documents[i]!.noAnswer = true)
+      documents.push({ fileName: f.originalname, kind: null })
       const [kind, header] = await Promise.all([
-        classifyDoc(f.buffer, f.mimetype, true),
-        aiReadAward(f.buffer, f.mimetype),
+        classifyDoc(f.buffer, f.mimetype, true, process.env, noAnswer),
+        aiReadAward(f.buffer, f.mimetype, process.env, noAnswer),
       ])
-      documents.push({ fileName: f.originalname, kind })
+      documents[i]!.kind = kind
       results.push(header)
     }
     // Phase 2 (A-05): the budget, read from the file itself, only from the documents that carry one (else any
@@ -344,7 +375,11 @@ export class EngagementsService {
     })
     const forBudget = bearing.length ? bearing : readable
     const budgets = (
-      await Promise.all(forBudget.map(({ i, f }) => aiReadBudget(f.buffer, f.mimetype, i)))
+      await Promise.all(
+        forBudget.map(({ i, f }) =>
+          aiReadBudget(f.buffer, f.mimetype, i, process.env, () => (documents[i]!.noAnswer = true))
+        )
+      )
     ).filter((b): b is AwardBudgetDraft => b != null)
     if (readable.length > 0)
       await this.log.log(caller, {
@@ -475,12 +510,12 @@ export class EngagementsService {
   }
 
   /**
-   * "Mark reviewed" on an engagement an email made (#156): the flags the person was shown (`seen`, the first ones; a
-   * flag is only ever added after them) are cleared, so one added meanwhile stays to be read; the access log keeps who
+   * "Mark reviewed" on an engagement an email made (#156): the flags the person was shown (`seen`) are cleared, matched
+   * exactly, so one added meanwhile (or after someone else cleared the rest) stays to be read; the access log keeps who
    * and when. Refused while a required field of the workspace is still empty. Owners and bookkeepers, as they set it up
    * on screen.
    */
-  async markReviewed(caller: Caller, id: string, seen: number): Promise<EngagementDetail> {
+  async markReviewed(caller: Caller, id: string, seen: SetupFlag[]): Promise<EngagementDetail> {
     const c = await this.prisma.engagement.findFirst({
       where: { id, ...tenantWhere(caller) },
       select: {
@@ -510,12 +545,7 @@ export class EngagementsService {
         )
       await this.log.change(
         caller,
-        // In one statement: the flags shown go, any added after them stay.
-        (tx) => tx.$executeRaw`UPDATE "Engagement" SET "setupReview" = CASE
-              WHEN jsonb_array_length("setupReview") <= ${seen} THEN NULL
-              ELSE (SELECT jsonb_agg(v ORDER BY n) FROM jsonb_array_elements("setupReview") WITH ORDINALITY AS t(v, n)
-                    WHERE n > ${seen}) END
-            WHERE "id" = ${c.id} AND "setupReview" IS NOT NULL`,
+        (tx) => tx.$executeRawUnsafe(MARK_REVIEWED_SQL, JSON.stringify(seen), c.id),
         () => ({
           workspaceId: c.workspaceId,
           resource: 'engagement',
@@ -534,9 +564,7 @@ export class EngagementsService {
    * that gave it up.
    */
   async addSetupFlags(tx: Prisma.TransactionClient, id: string, flags: SetupFlag[]) {
-    await tx.$executeRaw`UPDATE "Engagement"
-        SET "setupReview" = COALESCE("setupReview", '[]'::jsonb) || ${JSON.stringify(flags)}::jsonb
-      WHERE "id" = ${id}`
+    await tx.$executeRawUnsafe(ADD_SETUP_FLAGS_SQL, JSON.stringify(flags), id)
   }
 
   /** The columns an input may set, validated. `partial` leaves out what the input does not mention. */

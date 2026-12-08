@@ -178,18 +178,34 @@ async function budgetContent(
   return null
 }
 
-/** One JSON object from Claude for the given content, or null on any failure (the caller keeps what it had). */
 /** Words a reader writes for a value the document does not state: not a value, so never flagged as one not usable. */
 const NOT_STATED =
   /^(n\/?a|none|null|nil|unknown|tbd|tba|to be (determined|announced)|not (stated|given|specified|provided|found|applicable|available)|-+|—|–)\.?$/i
 
+/**
+ * Told when the AI could not be reached (no key, no connection, a timeout, too busy, a server error), as opposed to a
+ * document with nothing to read or an answer that does not fit it: an emailed award is then read again later instead
+ * of kept as unreadable (#156). An answer cut off or with no JSON comes from the file, so another try would not help.
+ */
+export type NoAnswer = () => void
+
+/** Whether the AI call failed for a reason that may pass: the connection, a timeout, too busy, a server error. */
+const outage = (e: unknown) =>
+  e instanceof Anthropic.APIConnectionError ||
+  (e instanceof Anthropic.APIError && (e.status === 429 || (e.status ?? 0) >= 500))
+
+/** One JSON object from Claude for the given content, or null on any failure (the caller keeps what it had). */
 async function askJson(
   content: Anthropic.ContentBlockParam[],
   env: NodeJS.ProcessEnv,
-  maxTokens: number
+  maxTokens: number,
+  noAnswer?: NoAnswer
 ): Promise<Record<string, unknown> | null> {
   const apiKey = env.ANTHROPIC_API_KEY
-  if (!apiKey) return null
+  if (!apiKey) {
+    noAnswer?.()
+    return null
+  }
   try {
     const client = new Anthropic({ apiKey, timeout: 20_000, maxRetries: 1 })
     const res = await client.messages.create({
@@ -208,6 +224,7 @@ async function askJson(
     return JSON.parse(json) as Record<string, unknown>
   } catch (e) {
     logger.warn(`The AI reading failed: ${aiFailure(e)}`)
+    if (outage(e)) noAnswer?.()
     return null
   }
 }
@@ -288,12 +305,13 @@ export interface AwardReadResult {
 export async function aiReadAward(
   buffer: Buffer,
   contentType: string,
-  env: NodeJS.ProcessEnv = process.env
+  env: NodeJS.ProcessEnv = process.env,
+  noAnswer?: NoAnswer
 ): Promise<AwardReadResult | null> {
   const content = await headerContent(buffer, contentType, EXTRACT_PROMPT)
   if (!content) return null
   // Room for every field with its page and quote: at 700 a document stating most of them was cut off and lost (#156).
-  const raw = await askJson(content, env, 2000)
+  const raw = await askJson(content, env, 2000, noAnswer)
   if (!raw) return null
   const day = Number(raw.reportDueDay)
   const read: AwardPrefillRead = {
@@ -454,11 +472,12 @@ export async function aiReadBudget(
   buffer: Buffer,
   contentType: string,
   docIndex: number,
-  env: NodeJS.ProcessEnv = process.env
+  env: NodeJS.ProcessEnv = process.env,
+  noAnswer?: NoAnswer
 ): Promise<AwardBudgetDraft | null> {
   const content = await budgetContent(buffer, contentType, BUDGET_PROMPT)
   if (!content) return null
-  const raw = await askJson(content, env, 2000)
+  const raw = await askJson(content, env, 2000, noAnswer)
   if (!raw) return null
   const cite = (o: Record<string, unknown> | undefined): AwardCite => ({
     doc: docIndex,
@@ -704,12 +723,13 @@ export async function classifyDoc(
   buffer: Buffer,
   contentType: string,
   withAi: boolean,
-  env: NodeJS.ProcessEnv = process.env
+  env: NodeJS.ProcessEnv = process.env,
+  noAnswer?: NoAnswer
 ): Promise<DocumentKind | null> {
   if (!withAi) return null
   const content = await headerContent(buffer, contentType, CLASSIFY_PROMPT)
   if (!content) return null
-  const raw = await askJson(content, env, 60)
+  const raw = await askJson(content, env, 60, noAnswer)
   const k = raw && typeof raw.kind === 'string' ? raw.kind : null
   return k && (CLASSIFY_KINDS as readonly string[]).includes(k) ? (k as DocumentKind) : null
 }

@@ -138,6 +138,29 @@ describe('aiReadAward', () => {
     expect(out?.cites).toEqual({ awardAmount: { page: 2, quote: 'x' } })
   })
 
+  it('says when the AI gave no answer, and not when the document had nothing to read (#156)', async () => {
+    const noAnswer = jest.fn()
+    const SDK = jest.requireActual('@anthropic-ai/sdk').default
+    mockCreate.mockRejectedValueOnce(new SDK.APIConnectionTimeoutError())
+    expect(await aiReadAward(PNG, 'image/png', KEY, noAnswer)).toBeNull()
+    expect(noAnswer).toHaveBeenCalledTimes(1)
+    // An answer cut off at its length comes from the file: another try would not help, so it is not "no answer".
+    mockCreate.mockResolvedValueOnce(answer('{"name": "Prog', 'max_tokens'))
+    expect(await aiReadAward(PNG, 'image/png', KEY, noAnswer)).toBeNull()
+    // Nor is a refusal of the request itself (400).
+    mockCreate.mockRejectedValueOnce(
+      SDK.APIError.generate(400, { message: 'bad' }, 'bad', new Headers())
+    )
+    expect(await aiReadAward(PNG, 'image/png', KEY, noAnswer)).toBeNull()
+    expect(noAnswer).toHaveBeenCalledTimes(1)
+    // No key: no answer either.
+    expect(await aiReadAward(PNG, 'image/png', NO_KEY, noAnswer)).toBeNull()
+    expect(noAnswer).toHaveBeenCalledTimes(2)
+    // A file the reader takes nothing from is never sent, so the AI was not asked.
+    expect(await aiReadAward(Buffer.from('not a picture'), 'text/plain', KEY, noAnswer)).toBeNull()
+    expect(noAnswer).toHaveBeenCalledTimes(2)
+  })
+
   it('returns null when Claude answers nonsense or stops early', async () => {
     const warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined)
     mockCreate.mockResolvedValueOnce(answer('no json here'))

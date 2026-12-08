@@ -883,7 +883,8 @@ export interface AwardBudgetSaveRow {
 
 /** What the prefill endpoint returns: each uploaded file's discerned kind, and the merged header fields (#113). */
 export interface AwardPrefillResult {
-  documents: { fileName: string; kind: DocumentKind | null }[]
+  /** `noAnswer`: the AI gave no answer for some of it (down, a timeout), so what it says of this file is incomplete. */
+  documents: { fileName: string; kind: DocumentKind | null; noAnswer?: boolean }[]
   fields: AwardPrefillRead
   /** Where each prefilled value was read from; a field is absent when it was not read. */
   sources: Partial<Record<AwardField, AwardCite>>

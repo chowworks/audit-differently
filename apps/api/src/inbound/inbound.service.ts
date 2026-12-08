@@ -50,7 +50,7 @@ import {
 } from '../documents/documents.service'
 import { describe } from '../documents/staged-file'
 import { BudgetService } from '../engagements/budget.service'
-import { EngagementsService } from '../engagements/engagements.service'
+import { DROP_SETUP_FLAGS_SQL, EngagementsService } from '../engagements/engagements.service'
 import { PrismaService } from '../prisma/prisma.service'
 import { readReceipt, type ReceiptRead } from '../receipts/read-receipt'
 import {
@@ -75,7 +75,6 @@ import {
   engagementFromRead,
   filedKind,
   hasAwardDocument,
-  readerAnswered,
   readRecord,
   sameNumber,
   setupFlags,
@@ -105,6 +104,8 @@ export const REJECT = {
   duplicate: 'an engagement with the same contract or award number exists',
   /** Award documents (#156) with two files of one name: which one a detail came from could not be told apart. */
   sameNames: 'two attached files have the same name',
+  /** Award documents (#156) whose engagement was deleted before they were all filed: never made again, not answered. */
+  engagementDeleted: 'its engagement was deleted',
 } as const
 
 /** The reply each refusal gets, once the sender is verified; a refusal not listed gets none. */
@@ -120,8 +121,27 @@ const REJECT_REPLY: Partial<Record<string, Outcome>> = {
 
 /** Tries at saving one emailed award document (or the budget read from them) before it is left out and flagged (#156). */
 export const AWARD_SAVE_TRIES = 3
+/**
+ * What the AI read from an emailed attachment ($1) opens the document filed from it ($2), on its engagement ($3)
+ * (#156): the attachment's id is replaced by the document's, in one statement. Parameterized.
+ */
+export const LINK_READ_SQL = `UPDATE "Engagement" SET "emailedRead" = (
+    SELECT jsonb_agg(CASE WHEN v->>'attachmentId' = $1
+      THEN (v - 'attachmentId') || jsonb_build_object('documentId', $2::text) ELSE v END ORDER BY n)
+    FROM jsonb_array_elements("emailedRead") WITH ORDINALITY AS t(v, n))
+  WHERE "id" = $3 AND jsonb_typeof("emailedRead") = 'array' AND jsonb_array_length("emailedRead") > 0`
+
 /** The key the drafted budget's failed saves are counted under, beside the attachments' ids. */
 const BUDGET_KEY = 'budget'
+/** The flag an award email's engagement gets when the email is given up for good before everything was filed (#156). */
+const AWARD_STOPPED: SetupFlag = {
+  text: 'Filing the emailed documents stopped before the end, so documents or the budget may be missing. Run it again from Emailed documents, or add them here.',
+}
+/** A row given up, as EXPIRE_SQL returns it (and as process has it). */
+type Expired = Pick<
+  InboundReceipt,
+  'id' | 'status' | 'intendedKind' | 'engagementId' | 'senderUserId' | 'workspaceId'
+>
 
 /** At most this many attachments of one email are downloaded and looked at; the rest are listed as skipped. */
 export const MAX_ATTACHMENTS = 10
@@ -177,7 +197,8 @@ export const EXPIRE_SQL = `UPDATE "InboundReceipt"
  WHERE ("nextAttemptAt" <= (now() AT TIME ZONE 'UTC')
      AND ("status" = 'filing' OR ("status" = 'processing' AND "attempts" >= $1)))
     OR ("status" = 'received' AND "toAddress" IS NULL
-     AND "createdAt" <= (now() AT TIME ZONE 'UTC') - interval '1 day')`
+     AND "createdAt" <= (now() AT TIME ZONE 'UTC') - interval '1 day')
+RETURNING "id", "status", "intendedKind", "engagementId", "senderUserId", "workspaceId"`
 
 /**
  * The clean-up's delete (purgeOld): rows received before $1 with no workspace, or refused, failed or dismissed for
@@ -480,15 +501,21 @@ export class InboundService {
     const cfg = inboundConfig()
     if (!cfg) return 0
     // Trusted work: the claim reads and leases rows of every workspace, and rows of none.
-    const rows = await runAsSystem(async () => {
-      await this.prisma.$executeRawUnsafe(EXPIRE_SQL, MAX_ATTEMPTS, STOPPED, NO_ADDRESS)
-      return this.prisma.$queryRawUnsafe<InboundReceipt[]>(
+    const { expired, rows } = await runAsSystem(async () => ({
+      expired: await this.prisma.$queryRawUnsafe<Expired[]>(
+        EXPIRE_SQL,
+        MAX_ATTEMPTS,
+        STOPPED,
+        NO_ADDRESS
+      ),
+      rows: await this.prisma.$queryRawUnsafe<InboundReceipt[]>(
         CLAIM_SQL,
         limit,
         MAX_ATTEMPTS,
         cfg.domain
-      )
-    })
+      ),
+    }))
+    for (const r of expired) if (r.status === 'failed') await this.awardGivenUp(r)
     for (const row of rows) await this.process(row)
     return rows.length
   }
@@ -540,13 +567,61 @@ export class InboundService {
         `Emailed receipt ${row.id}: attempt ${row.attempts} failed (${(e as Error).name})`
       )
       const error = failureWords(e)
-      if (row.attempts >= MAX_ATTEMPTS) return this.settle(row.id, { status: 'failed', error })
+      if (row.attempts >= MAX_ATTEMPTS) {
+        await this.settle(row.id, { status: 'failed', error })
+        return this.awardGivenUp(row)
+      }
       const wait = BACKOFF_MINUTES[Math.max(0, row.attempts - 1)]!
       return this.settle(row.id, {
         status: 'received',
         error,
         nextAttemptAt: new Date(Date.now() + wait * 60_000),
       })
+    }
+  }
+
+  /**
+   * An award email given up for good after its engagement was made (#156): the engagement is flagged, with its line in
+   * the access log, so its page never says nothing was flagged while documents or the budget are missing, and the
+   * sender is answered as for an engagement made, with that flag. As the sending member. Never fails the worker.
+   */
+  private async awardGivenUp(r: Expired): Promise<void> {
+    if (r.intendedKind !== 'award' || !r.senderUserId || !r.workspaceId) return
+    const { senderUserId, workspaceId } = r
+    try {
+      const flagged = await withTenantContext(async () => {
+        identifyCaller({ userId: senderUserId })
+        const caller = await this.callers.load(senderUserId)
+        // Read again: an engagement made on this same last try is not on the row as it was claimed.
+        const now = await this.prisma.inboundReceipt.findFirst({
+          where: { id: r.id, ...tenantWhere(caller) },
+          select: { engagementId: true },
+        })
+        const e = now?.engagementId
+          ? await this.prisma.engagement.findFirst({
+              where: { id: now.engagementId, ...tenantWhere(caller) },
+              select: { id: true, name: true },
+            })
+          : null
+        if (!e) return false
+        await this.log.change(
+          caller,
+          (tx) => this.engagements.addSetupFlags(tx, e.id, [AWARD_STOPPED]),
+          () => ({
+            workspaceId,
+            resource: 'engagement',
+            subjectId: e.id,
+            action: 'update',
+            description: `Flagged ${e.name} for review: filing its emailed documents stopped before the end`,
+          })
+        )
+        return true
+      })
+      if (flagged) await this.confirm(r.id, 'filed')
+    } catch (err) {
+      this.logger.warn(
+        `Emailed award ${r.id}: flagging its engagement failed (${(err as Error).name})`
+      )
     }
   }
 
@@ -632,6 +707,8 @@ export class InboundService {
         const award = outcome.startsWith('award-')
           ? await this.awardFacts(caller, r, refusal)
           : undefined
+        // Its engagement was deleted while its documents were filed: the person who deleted it knows; nothing is said.
+        if (outcome === 'award-created' && !award?.made) return null
         return {
           r,
           outcome,
@@ -1124,19 +1201,25 @@ export class InboundService {
         where: { id: row.id },
         data: { intendedKind: 'award', period: null },
       })
-    // Nobody is present to say yes, so the documents are read only when the workspace's owners turned it on.
-    const ws = await this.prisma.workspace.findFirst({
-      where: { id: workspaceId },
-      select: { readEmailedReceiptsWithAi: true },
-    })
-    if (ws?.readEmailedReceiptsWithAi !== true) throw new Rejected(REJECT.awardOff)
+    // It made an engagement that someone has since deleted (the link is cleared with it): nothing is made again.
+    if (!row.engagementId && (row.awardRead != null || row.filedAttachments.length))
+      throw new Rejected(REJECT.engagementDeleted)
+    // Once the engagement is made, its first reading decides: only the files still to file are downloaded.
+    const kept = row.engagementId ? awardReadOf(row) : null
+    // Nobody is present to say yes, so the documents are read with AI only when the workspace's owners turned it on.
+    // A retry that keeps its first reading reads nothing, so it finishes what it started whatever the setting is now.
+    if (!kept) {
+      const ws = await this.prisma.workspace.findFirst({
+        where: { id: workspaceId },
+        select: { readEmailedReceiptsWithAi: true },
+      })
+      if (ws?.readEmailedReceiptsWithAi !== true) throw new Rejected(REJECT.awardOff)
+    }
 
     const failures = failuresOf(row)
     const givenUp = Object.keys(failures).filter((k) => failures[k]! >= AWARD_SAVE_TRIES)
     // The email's last try: whatever still fails is left out and flagged, never lost with the email.
     const last = row.attempts >= MAX_ATTEMPTS
-    // Once the engagement is made, its first reading decides: only the files still to file are downloaded.
-    const kept = row.engagementId ? awardReadOf(row) : null
     const metas = await this.resend.attachments(row.emailId)
     const { accepted, skipped } = await this.pick(
       metas,
@@ -1171,14 +1254,13 @@ export class InboundService {
     let engagementId = row.engagementId
     if (!engagementId) {
       const r = read!
-      if (!hasAwardDocument(r)) {
-        // The AI said nothing about any file (down, or timed out): read again later, refused only at the last try.
-        if (!readerAnswered(r) && !last)
-          throw new ServiceUnavailableException(
-            'The documents could not be read just now; they will be read again'
-          )
-        throw new Rejected(REJECT.noAwardDocuments)
-      }
+      // The AI gave no answer for some file (down, or timed out): read again later, so a file is never kept as
+      // unreadable, or its details and budget lost, for a moment's outage. At the last try, made from what was read.
+      if (r.documents.some((d) => d.noAnswer) && !last)
+        throw new ServiceUnavailableException(
+          'The documents could not be read just now; they will be read again'
+        )
+      if (!hasAwardDocument(r)) throw new Rejected(REJECT.noAwardDocuments)
       const { input, dropped } = engagementFromRead(r, workspaceId, row.subject)
       const same = async () =>
         input.number ? await this.sameNumbered(caller, workspaceId, input.number) : null
@@ -1238,7 +1320,12 @@ export class InboundService {
     }
     const e = await this.prisma.engagement.findFirst({
       where: { id: engagementId, ...tenantWhere(caller) },
-      select: { id: true, name: true, _count: { select: { budgetLines: true } } },
+      select: {
+        id: true,
+        name: true,
+        setupReview: true,
+        _count: { select: { budgetLines: true } },
+      },
     })
     if (!e) throw new NotFoundException('No such engagement in this workspace')
 
@@ -1266,12 +1353,7 @@ export class InboundService {
                 data: { documentIds: { push: made.id }, filedAttachments: { push: att.id } },
               })
               // What the AI read from this file now opens this document, even beside another of the same name.
-              await tx.$executeRaw`UPDATE "Engagement" SET "emailedRead" = (
-                  SELECT jsonb_agg(CASE WHEN v->>'attachmentId' = ${att.id}
-                    THEN (v - 'attachmentId') || jsonb_build_object('documentId', ${made.id}::text) ELSE v END ORDER BY n)
-                  FROM jsonb_array_elements("emailedRead") WITH ORDINALITY AS t(v, n))
-                WHERE "id" = ${e.id} AND jsonb_typeof("emailedRead") = 'array'
-                  AND jsonb_array_length("emailedRead") > 0`
+              await tx.$executeRawUnsafe(LINK_READ_SQL, att.id, made.id, e.id)
               return made
             },
             (made) => ({
@@ -1317,6 +1399,23 @@ export class InboundService {
       }
     }
     if (again.length) throw again[0]
+
+    // Run again after it was given up, and everything is filed now: the flag that said it stopped no longer holds.
+    if (
+      Array.isArray(e.setupReview) &&
+      e.setupReview.some((f) => (f as { text?: unknown } | null)?.text === AWARD_STOPPED.text)
+    )
+      await this.log.change(
+        caller,
+        (tx) => tx.$executeRawUnsafe(DROP_SETUP_FLAGS_SQL, JSON.stringify([AWARD_STOPPED]), e.id),
+        () => ({
+          workspaceId,
+          resource: 'engagement',
+          subjectId: e.id,
+          action: 'update',
+          description: `Cleared a flag on ${e.name}: its emailed documents are all filed now`,
+        })
+      )
 
     await this.prisma.inboundReceipt.update({
       where: { id: row.id },

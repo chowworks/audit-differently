@@ -116,6 +116,12 @@ export function setupFlags(read: AwardPrefillResult, dropped: AwardField[]): Set
     })
   else if (missing.length)
     flags.push({ text: `Not found in the documents: ${list(missing)}. Add them in Details.` })
+  // Made as a grant when no type was read (engagementFromRead): its required fields are a grant's, so it is said.
+  // Not when the AI gave no answer for some file: then nothing was read to find it in, which the flags below say.
+  if (read.fields.kind == null && !read.documents.some((d) => d.noAnswer))
+    flags.push({
+      text: 'The engagement type was not found in the documents, so it is set to Grant. Change it in Details if needed.',
+    })
   const unsure = read.unsure.filter((k) => !dropped.includes(k))
   if (unsure.length)
     flags.push({ text: `Read but not certain: ${list(unsure)}. Check them in Details.` })
@@ -123,7 +129,12 @@ export function setupFlags(read: AwardPrefillResult, dropped: AwardField[]): Set
   if (unused.length)
     flags.push({ text: `Read but not usable: ${list(unused)}. Enter them in Details.` })
   for (const d of read.documents) {
-    if (d.kind == null)
+    // The AI gave no answer at the email's last try: said so, never blamed on the file.
+    if (d.kind == null && d.noAnswer)
+      flags.push({
+        text: `${d.fileName} could not be read by the AI just now. It is filed as Other; check it and change its type if needed.`,
+      })
+    else if (d.kind == null)
       flags.push({
         text: `${d.fileName} could not be read. It is filed as Other; upload a clearer copy (a PDF or Word file from the funder works best).`,
         fileName: d.fileName,
@@ -135,7 +146,11 @@ export function setupFlags(read: AwardPrefillResult, dropped: AwardField[]): Set
       })
   }
   if (!read.budget?.lines.length)
-    flags.push({ text: 'No budget was found in the documents. Set it up on the Budget step.' })
+    flags.push({
+      text: read.documents.some((d) => d.noAnswer)
+        ? 'The budget could not be read from the documents just now. Set it up on the Budget step.'
+        : 'No budget was found in the documents. Set it up on the Budget step.',
+    })
   else if (read.budget.unplaceable.length)
     flags.push({
       text: `${read.budget.unplaceable.length} budget ${read.budget.unplaceable.length === 1 ? 'row' : 'rows'} could not be placed on a report line. Add ${read.budget.unplaceable.length === 1 ? 'it' : 'them'} on the Budget step.`,
@@ -150,13 +165,6 @@ export const filedKind = (kind: DocumentKind | null): DocumentKind =>
 /** Whether the email held any award document at all: else nothing is made, and the reply says what a receipt takes. */
 export const hasAwardDocument = (read: AwardPrefillResult) =>
   read.documents.some((d) => d.kind != null && AWARD_DOCUMENT_KINDS.includes(d.kind))
-
-/**
- * Whether the AI answered for any document at all: when it said nothing about every one (it was down, or timed out),
- * the email is read again later rather than refused as holding no award documents.
- */
-export const readerAnswered = (read: AwardPrefillResult) =>
-  read.documents.some((d) => d.kind != null)
 
 /** A contract or award number as two documents may write it: case and spacing aside. */
 export const sameNumber = (a: string, b: string) =>

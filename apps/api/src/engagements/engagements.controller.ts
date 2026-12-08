@@ -25,6 +25,7 @@ import type {
   EngagementSummary,
   ParticipantDto,
   ReportSummary,
+  SetupFlag,
 } from '@ad/types'
 import { AuthenticatedGuard } from '../auth/authenticated.guard'
 import { BodyReader } from '../core/body'
@@ -96,7 +97,7 @@ export class EngagementsController {
     return this.engagements.update(await this.callers.load(userId), id, input)
   }
 
-  /** "Mark reviewed" on an engagement an email made (#156): the flags shown (`seen`) are cleared; logged. */
+  /** "Mark reviewed" on an engagement an email made (#156): the flags shown (`seen`, as listed) are cleared; logged. */
   @Post(':id/reviewed')
   async reviewed(
     @UserId() userId: string,
@@ -104,9 +105,21 @@ export class EngagementsController {
     @Body() body: unknown
   ): Promise<EngagementDetail> {
     const seen = (body as { seen?: unknown } | null)?.seen
-    if (typeof seen !== 'number' || !Number.isInteger(seen) || seen < 0 || seen > 1000)
-      throw new BadRequestException('seen must be the number of flags shown')
-    return this.engagements.markReviewed(await this.callers.load(userId), id, seen)
+    const flag = (f: unknown): f is SetupFlag =>
+      !!f &&
+      typeof f === 'object' &&
+      typeof (f as SetupFlag).text === 'string' &&
+      Object.keys(f).every(
+        (k) => k === 'text' || (k === 'fileName' && typeof (f as SetupFlag).fileName === 'string')
+      )
+    if (!Array.isArray(seen) || seen.length > 1000 || !seen.every(flag))
+      throw new BadRequestException('seen must be the flags shown')
+    // Only the flag's own keys, as the engagement keeps it, so each matches exactly.
+    const shown = seen.map((f) => ({
+      text: f.text,
+      ...(f.fileName !== undefined && { fileName: f.fileName }),
+    }))
+    return this.engagements.markReviewed(await this.callers.load(userId), id, shown)
   }
 
   /**
