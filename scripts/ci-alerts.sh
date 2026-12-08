@@ -87,7 +87,7 @@ audit() {
 
   fingerprint=$(jq -r '[.[].url] | sort | join(" ")' <<<"$advisories" | sha256sum | cut -c1-16)
   table=$(jq -r '"| Package | Severity | Advisory | Affected | Fix |", "| --- | --- | --- | --- | --- |",
-      (.[] | "| \(.name) | \(.severity) | [\(.title | gsub("\\|"; "/"))](\(.url)) | \(.range) | \(.fix) |")' \
+      (.[] | "| \(.name) | \(.severity) | [\(.title | gsub("\\|"; "/"))](\(.url)) | \(.range | gsub("\\|"; "\\|")) | \(.fix) |")' \
     <<<"$advisories")
   local body="The daily audit (\`npm audit --omit=dev --audit-level=high\`, the same check CI runs) found $count high or critical advisory(ies) in shipped dependencies. CI on \`main\` fails until they are fixed.
 
@@ -118,13 +118,13 @@ $url" "$(key "$number")"
 
 ci_run() {
   local issue number url
+  # A re-run of an older commit, passing or failing, says nothing about main now; main's own run reports that.
+  if [ "$(gh api "repos/$REPO/commits/main" --jq .sha)" != "$HEAD_SHA" ]; then
+    echo "${HEAD_SHA:0:7} is no longer main's head; nothing to report."
+    return 0
+  fi
   issue=$(open_issue "$CI_TITLE")
   if [ "$CONCLUSION" = success ]; then
-    # A re-run of an older commit passing says nothing about main now.
-    if [ "$(gh api "repos/$REPO/commits/main" --jq .sha)" != "$HEAD_SHA" ]; then
-      echo "${HEAD_SHA:0:7} is no longer main's head; leaving any open issue as it is."
-      return 0
-    fi
     if [ -n "$issue" ]; then
       number=$(jq -r .number <<<"$issue")
       comment "$number" "CI passed on \`main\` again at ${HEAD_SHA:0:7}, so this is closed. $RUN_URL"

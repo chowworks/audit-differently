@@ -28,15 +28,14 @@ permissions:
   actions: read
   issues: write
 
-# One at a time, so two runs never both open an issue.
-concurrency:
-  group: ci-alerts
-  cancel-in-progress: false
-
 jobs:
   audit:
     name: Daily dependency audit
     if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && !inputs.test_message)
+    # One audit at a time, so two never both open an issue. Per job, so a test message never displaces a pending alert.
+    concurrency:
+      group: ci-alerts-audit
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -62,6 +61,10 @@ jobs:
       github.event_name == 'workflow_run' && github.event.workflow_run.event == 'push' &&
       github.event.workflow_run.head_branch == 'main' &&
       contains(fromJSON('["success","failure"]'), github.event.workflow_run.conclusion)
+    # One at a time. A newer pending run may replace an older one; only main's newest head is reported anyway.
+    concurrency:
+      group: ci-alerts-ci-run
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
