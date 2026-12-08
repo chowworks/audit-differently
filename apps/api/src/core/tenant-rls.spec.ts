@@ -1,7 +1,12 @@
 import type { PGlite } from '@electric-sql/pglite'
 import { APP_ROLE_FUNCTIONS, appRoleGrantsSql } from './app-role-grants'
 import { TENANT_TABLES, touchesTenantTable } from './tenant-tables'
-import { CLAIM_SQL, EXPIRE_SQL, MAX_ATTEMPTS } from '../inbound/inbound.service'
+import { CLAIM_SQL, EXPIRE_SQL, LINK_READ_SQL, MAX_ATTEMPTS } from '../inbound/inbound.service'
+import {
+  ADD_SETUP_FLAGS_SQL,
+  DROP_SETUP_FLAGS_SQL,
+  MARK_REVIEWED_SQL,
+} from '../engagements/engagements.service'
 import { MAX_READ_ATTEMPTS, READ_CLAIM_SQL } from '../payroll/payroll-match.worker'
 import { dbTestsEnabled, insert, migratedDb } from './testing/tenant-db'
 
@@ -934,6 +939,64 @@ suite('tenant isolation', () => {
         expect(
           (await db.query(CLAIM_SQL, [10, MAX_ATTEMPTS, 'receipts.example.org'])).rows
         ).toHaveLength(0)
+      })
+    })
+
+    it("changes an emailed engagement's flags and reading one statement at a time, only in its own workspace (#156)", async () => {
+      await as({ workspaces: ['W1'] }, async () => {
+        await db.query(
+          `UPDATE "Engagement" SET "setupReview" = '[{"text":"a"},{"text":"b","fileName":"b.pdf"}]',
+             "emailedRead" = '[{"field":"name","attachmentId":"att-1"},{"field":"funder","attachmentId":"att-2"}]'
+           WHERE id = 'E-W1'`
+        )
+        const flags = async () =>
+          (await one<{ setupReview: unknown }>(
+            `SELECT "setupReview" FROM "Engagement" WHERE id = 'E-W1'`
+          ))!.setupReview
+        // A flag added while the page was open stays when the page's own flags are cleared (keys in any order).
+        await db.query(ADD_SETUP_FLAGS_SQL, [JSON.stringify([{ text: 'c' }]), 'E-W1'])
+        await db.query(MARK_REVIEWED_SQL, [
+          JSON.stringify([{ fileName: 'b.pdf', text: 'b' }, { text: 'a' }]),
+          'E-W1',
+        ])
+        expect(await flags()).toEqual([{ text: 'c' }])
+        // A page that showed none clears none; the last one shown leaves nothing to review.
+        await db.query(MARK_REVIEWED_SQL, ['[]', 'E-W1'])
+        expect(await flags()).toEqual([{ text: 'c' }])
+        await db.query(MARK_REVIEWED_SQL, [JSON.stringify([{ text: 'c' }]), 'E-W1'])
+        expect(await flags()).toBeNull()
+        // Reviewed, then a late flag: there is something to review again.
+        await db.query(ADD_SETUP_FLAGS_SQL, [JSON.stringify([{ text: 'late' }]), 'E-W1'])
+        expect(await flags()).toEqual([{ text: 'late' }])
+        // A flag it has already is not added twice.
+        await db.query(ADD_SETUP_FLAGS_SQL, [
+          JSON.stringify([{ text: 'late' }, { text: 'd' }]),
+          'E-W1',
+        ])
+        expect(await flags()).toEqual([{ text: 'late' }, { text: 'd' }])
+        // A flag that no longer holds goes; with none left the setup is still to review (empty, not reviewed).
+        await db.query(DROP_SETUP_FLAGS_SQL, [JSON.stringify([{ text: 'late' }]), 'E-W1'])
+        expect(await flags()).toEqual([{ text: 'd' }])
+        await db.query(DROP_SETUP_FLAGS_SQL, [JSON.stringify([{ text: 'd' }]), 'E-W1'])
+        expect(await flags()).toEqual([])
+        // The value read from an attachment now names the document filed from it; the others are as they were.
+        await db.query(LINK_READ_SQL, ['att-2', 'DOC-1', 'E-W1'])
+        expect(
+          (await one<{ emailedRead: unknown }>(
+            `SELECT "emailedRead" FROM "Engagement" WHERE id = 'E-W1'`
+          ))!.emailedRead
+        ).toEqual([
+          { field: 'name', attachmentId: 'att-1' },
+          { field: 'funder', documentId: 'DOC-1' },
+        ])
+        // Another workspace's engagement is out of reach: nothing changes.
+        for (const [sql, params] of [
+          [ADD_SETUP_FLAGS_SQL, ['[{"text":"x"}]', 'E-W2']],
+          [MARK_REVIEWED_SQL, ['[]', 'E-W2']],
+          [DROP_SETUP_FLAGS_SQL, ['[]', 'E-W2']],
+          [LINK_READ_SQL, ['att-1', 'DOC-1', 'E-W2']],
+        ] as const)
+          expect((await db.query(sql, [...params])).affectedRows).toBe(0)
       })
     })
 

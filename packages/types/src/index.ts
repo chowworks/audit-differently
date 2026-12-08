@@ -794,6 +794,27 @@ export interface AwardPrefillRead {
 /** The fields a citation can point at: the keys of the header read (#113). */
 export type AwardField = keyof AwardPrefillRead
 
+/** Plain-words label for each field the reader fills, for the "not found" summary (#113). */
+export const AWARD_FIELD_LABELS: Record<AwardField, string> = {
+  name: 'Name',
+  funder: 'Funder',
+  funderContact: 'Funder contact',
+  kind: 'Kind',
+  solicitation: 'Proposal name',
+  requestedAmount: 'Amount requested',
+  proposalSubmittedOn: 'Proposal submitted on',
+  awardedOn: 'Award date',
+  awardAmount: 'Award amount',
+  number: 'Contract or award number',
+  periodStart: 'Start date',
+  periodEnd: 'End date',
+  reportDueDay: 'Monthly report due day',
+  indirectTerms: 'Indirect cost terms',
+  reportTo: 'Submitted to',
+  preparerName: 'Prepared by',
+  authorizerName: 'Authorized by',
+}
+
 /**
  * Where in an uploaded document a prefilled value was read (#113). The review viewer opens that file at `page`,
  * so the person can check the value against the source.
@@ -862,7 +883,8 @@ export interface AwardBudgetSaveRow {
 
 /** What the prefill endpoint returns: each uploaded file's discerned kind, and the merged header fields (#113). */
 export interface AwardPrefillResult {
-  documents: { fileName: string; kind: DocumentKind | null }[]
+  /** `noAnswer`: the AI gave no answer for some of it (down, a timeout), so what it says of this file is incomplete. */
+  documents: { fileName: string; kind: DocumentKind | null; noAnswer?: boolean }[]
   fields: AwardPrefillRead
   /** Where each prefilled value was read from; a field is absent when it was not read. */
   sources: Partial<Record<AwardField, AwardCite>>
@@ -870,6 +892,12 @@ export interface AwardPrefillResult {
   unsure: AwardField[]
   /** The budget drafted from the documents (A-05), or null when none was found. */
   budget: AwardBudgetDraft | null
+  /**
+   * Values the reader gave that are not usable (a due day of 31, an amount or date that is not one), as it wrote them,
+   * with where it read them: kept out of `fields`, so a person sees them flagged rather than lost (#156). Only for a
+   * field no document read a usable value for.
+   */
+  rejected?: Partial<Record<AwardField, AwardCite & { value: string }>>
 }
 export const ENGAGEMENT_KIND_LABELS: Record<EngagementKind, string> = {
   grant: 'Grant',
@@ -1373,7 +1401,51 @@ export interface EngagementDetail extends EngagementSummary {
   canManage: boolean
   /** Whether this server can use AI at all (it has a key): the AI options are hidden when it cannot (#113). */
   aiAvailable: boolean
+  /**
+   * What to check on an engagement an email made (#156), each one plain sentence; null when it was made on screen or
+   * someone marked it reviewed.
+   */
+  setupReview: SetupFlag[] | null
+  /**
+   * What the AI read from the emailed award documents that made it (#156), value by value; null when it was made on
+   * screen. Owners and bookkeepers only (null for anyone else). Kept after the setup is marked reviewed.
+   */
+  emailedRead: EmailedReadValue[] | null
 }
+
+/** One value the AI read from emailed award documents (#156): where it came from, and whether it was used. */
+export interface EmailedReadValue {
+  field: AwardField
+  /** As the AI read it: an amount, a YYYY-MM-DD date, a day of the month or words. */
+  value: string | number
+  /** The file it came from, by its name as filed on the engagement; null when the AI gave no source. */
+  fileName: string | null
+  /** The email's attachment it was read from (the provider's id), until that file is filed (#156). */
+  attachmentId?: string
+  /** The document filed from that attachment: its link opens this one, even when two files share a name. */
+  documentId?: string
+  page: number | null
+  /** The document's own words it was read from. */
+  quote: string | null
+  /** The AI filled it but was not sure: check it. */
+  unsure: boolean
+  /** Read, but the screen would refuse it (an amount that is not one, an end before the start): not used. */
+  dropped: boolean
+}
+
+/** One thing to check on an engagement an email made (#156). */
+export interface SetupFlag {
+  /** What is wrong and what to do, in one sentence: "No contract number was found. Add it in Details." */
+  text: string
+  /** The file it is about, when it is about one (its name as emailed). */
+  fileName?: string
+}
+
+/**
+ * The word that makes an email to the receipts address award documents (#156): a new engagement is made from them.
+ * "New engagement" may be added but is not needed.
+ */
+export const AWARD_EMAIL_WORD = 'award'
 
 /** A new or changed engagement. Everything but the kind, the name and the workspace may come later. */
 export interface EngagementInput {
@@ -1429,7 +1501,10 @@ export interface WorkspaceDto {
   receiptsAddress: string | null
   /** The full receipts address, when the local part and the environment's email domain are both set. */
   receiptsEmail: string | null
-  /** The owners' setting: emailed receipts (no person present) are read with AI when nothing else reads them. Off by default. */
+  /**
+   * The owners' setting, "Read emailed documents with AI": emailed receipts (no person present) are read with AI when
+   * nothing else reads them, and emailed award documents make a new engagement only when it is on (#156). Off by default.
+   */
   readEmailedReceiptsWithAi: boolean
   /** Whether this server can use AI at all (it has a key): the AI options are hidden when it cannot. */
   aiAvailable: boolean
@@ -2035,6 +2110,8 @@ export interface InboundReceiptDto {
   documentCount: number
   /** What it is filed as, from the subject's word (issue #82): a receipt, or one of the month's payroll files. */
   kind: EmailedKind | null
+  /** Award documents (#156): "award" in the subject; filed, it made the engagement it names. */
+  award: boolean
   /** The month it is filed in, YYYY-MM: from the subject, else the month it arrived (payroll files; null until known). */
   period: string | null
   /** Why it was refused or why it needs filing. */

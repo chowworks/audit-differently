@@ -23,6 +23,9 @@ import {
   type ReportLine,
   type ReportStatus,
   type ReportSummary,
+  type EmailedReadValue,
+  type SetupFlag,
+  missingCustomFields,
 } from '@ad/types'
 import { Prisma } from '@prisma/client'
 import { ChecksService } from '../checks/checks.service'
@@ -206,7 +209,47 @@ function bestBudget(drafts: AwardBudgetDraft[]): AwardBudgetDraft | null {
   }, null)
 }
 
+/**
+ * An engagement made from emailed award documents (#156): what to flag for the person reviewing it, and the email's own
+ * write, done in the creating transaction.
+ */
+export interface Emailed {
+  flags: SetupFlag[]
+  /** What the AI read, value by value, kept on the engagement. */
+  read: EmailedReadValue[]
+  inTx: (tx: Prisma.TransactionClient, engagementId: string) => Promise<unknown>
+}
+
 /** One engagement: a grant, a contract or an agreement a workspace accounts for to a funder. */
+/**
+ * Mark reviewed (#156): the flags shown ($1, a JSON array) leave the engagement ($2), matched exactly, in one statement;
+ * any other stays, and none left is none to review (NULL). Parameterized.
+ */
+export const MARK_REVIEWED_SQL = `UPDATE "Engagement" SET "setupReview" = (
+    SELECT jsonb_agg(v ORDER BY n) FROM jsonb_array_elements("setupReview") WITH ORDINALITY AS t(v, n)
+    WHERE NOT EXISTS (SELECT 1 FROM jsonb_array_elements($1::jsonb) AS s(f) WHERE s.f = v))
+  WHERE "id" = $2 AND "setupReview" IS NOT NULL`
+
+/**
+ * Flags ($1, a JSON array) added to an engagement ($2) an email made (#156), in one statement; one it has already is
+ * not added twice. Parameterized.
+ */
+export const ADD_SETUP_FLAGS_SQL = `UPDATE "Engagement"
+    SET "setupReview" = COALESCE("setupReview", '[]'::jsonb) || COALESCE((
+      SELECT jsonb_agg(f ORDER BY n) FROM jsonb_array_elements($1::jsonb) WITH ORDINALITY AS t(f, n)
+      WHERE NOT EXISTS (SELECT 1 FROM jsonb_array_elements(COALESCE("setupReview", '[]'::jsonb)) AS h(v) WHERE h.v = f)
+    ), '[]'::jsonb)
+  WHERE "id" = $2`
+
+/**
+ * Flags ($1) that no longer hold taken off an engagement ($2) still to review (#156): the rest stay, and none left is
+ * still to review (an empty list, never "reviewed"). Parameterized.
+ */
+export const DROP_SETUP_FLAGS_SQL = `UPDATE "Engagement" SET "setupReview" = COALESCE((
+    SELECT jsonb_agg(v ORDER BY n) FROM jsonb_array_elements("setupReview") WITH ORDINALITY AS t(v, n)
+    WHERE NOT EXISTS (SELECT 1 FROM jsonb_array_elements($1::jsonb) AS s(f) WHERE s.f = v)), '[]'::jsonb)
+  WHERE "id" = $2 AND "setupReview" IS NOT NULL`
+
 @Injectable()
 export class EngagementsService {
   constructor(
@@ -290,7 +333,9 @@ export class EngagementsService {
     caller: Caller,
     workspaceId: string,
     files: Express.Multer.File[],
-    withAi: boolean
+    withAi: boolean,
+    // The access log's words for the read: the screen's, or an email's (#156).
+    purpose = 'to pre-fill a new engagement'
   ): Promise<AwardPrefillResult> {
     allow(
       workspaceRole(caller, workspaceId, WRITE_ROLES),
@@ -311,11 +356,13 @@ export class EngagementsService {
         continue
       }
       readable.push({ i, f })
+      const noAnswer = () => (documents[i]!.noAnswer = true)
+      documents.push({ fileName: f.originalname, kind: null })
       const [kind, header] = await Promise.all([
-        classifyDoc(f.buffer, f.mimetype, true),
-        aiReadAward(f.buffer, f.mimetype),
+        classifyDoc(f.buffer, f.mimetype, true, process.env, noAnswer),
+        aiReadAward(f.buffer, f.mimetype, process.env, noAnswer),
       ])
-      documents.push({ fileName: f.originalname, kind })
+      documents[i]!.kind = kind
       results.push(header)
     }
     // Phase 2 (A-05): the budget, read from the file itself, only from the documents that carry one (else any
@@ -328,7 +375,11 @@ export class EngagementsService {
     })
     const forBudget = bearing.length ? bearing : readable
     const budgets = (
-      await Promise.all(forBudget.map(({ i, f }) => aiReadBudget(f.buffer, f.mimetype, i)))
+      await Promise.all(
+        forBudget.map(({ i, f }) =>
+          aiReadBudget(f.buffer, f.mimetype, i, process.env, () => (documents[i]!.noAnswer = true))
+        )
+      )
     ).filter((b): b is AwardBudgetDraft => b != null)
     if (readable.length > 0)
       await this.log.log(caller, {
@@ -336,10 +387,10 @@ export class EngagementsService {
         resource: 'document',
         action: 'read',
         subjectId: null,
-        description: `Read ${readable.length} document${readable.length === 1 ? '' : 's'} with AI to pre-fill a new engagement`,
+        description: `Read ${readable.length} document${readable.length === 1 ? '' : 's'} with AI ${purpose}`,
       })
-    const { fields, sources, unsure } = mergeAwardReads(results)
-    return { documents, fields, sources, unsure, budget: bestBudget(budgets) }
+    const { fields, sources, unsure, rejected } = mergeAwardReads(results)
+    return { documents, fields, sources, unsure, budget: bestBudget(budgets), rejected }
   }
 
   async detail(caller: Caller, id: string): Promise<EngagementDetail> {
@@ -446,7 +497,74 @@ export class EngagementsService {
       participants: c.participants.map(participantDto),
       canManage: workspaceRole(caller, c.workspaceId, WRITE_ROLES),
       aiAvailable: aiConfigured(),
+      // Owners and bookkeepers only: working records, not part of what an auditor reads.
+      setupReview:
+        Array.isArray(c.setupReview) && workspaceRole(caller, c.workspaceId, WRITE_ROLES)
+          ? (c.setupReview as unknown as SetupFlag[])
+          : null,
+      emailedRead:
+        Array.isArray(c.emailedRead) && workspaceRole(caller, c.workspaceId, WRITE_ROLES)
+          ? (c.emailedRead as unknown as EmailedReadValue[])
+          : null,
     }
+  }
+
+  /**
+   * "Mark reviewed" on an engagement an email made (#156): the flags the person was shown (`seen`) are cleared, matched
+   * exactly, so one added meanwhile (or after someone else cleared the rest) stays to be read; the access log keeps who
+   * and when. Refused while a required field of the workspace is still empty. Owners and bookkeepers, as they set it up
+   * on screen.
+   */
+  async markReviewed(caller: Caller, id: string, seen: SetupFlag[]): Promise<EngagementDetail> {
+    const c = await this.prisma.engagement.findFirst({
+      where: { id, ...tenantWhere(caller) },
+      select: {
+        id: true,
+        workspaceId: true,
+        name: true,
+        kind: true,
+        customValues: true,
+        setupReview: true,
+      },
+    })
+    if (!c) throw new NotFoundException()
+    allow(
+      workspaceRole(caller, c.workspaceId, WRITE_ROLES),
+      'Only an owner or bookkeeper marks an engagement reviewed'
+    )
+    if (c.setupReview !== null) {
+      const w = (await this.prisma.workspace.findFirst({ where: { id: c.workspaceId } })) ?? {}
+      const missing = missingCustomFields(
+        customFieldsOf(w),
+        c.kind as EngagementKind,
+        customValuesOf(c)
+      )
+      if (missing.length)
+        throw new BadRequestException(
+          `Fill ${missing.map((f) => f.label).join(', ')} in Details before marking the setup reviewed`
+        )
+      await this.log.change(
+        caller,
+        (tx) => tx.$executeRawUnsafe(MARK_REVIEWED_SQL, JSON.stringify(seen), c.id),
+        () => ({
+          workspaceId: c.workspaceId,
+          resource: 'engagement',
+          subjectId: c.id,
+          action: 'update',
+          description: `Marked the setup of ${c.name} reviewed`,
+        })
+      )
+    }
+    return this.detail(caller, c.id)
+  }
+
+  /**
+   * A flag added to an engagement an email made (#156), after it was made: a document or the budget that could not be
+   * saved. Appended in one statement, so two at once both stay. Written with the caller's own change line by the code
+   * that gave it up.
+   */
+  async addSetupFlags(tx: Prisma.TransactionClient, id: string, flags: SetupFlag[]) {
+    await tx.$executeRawUnsafe(ADD_SETUP_FLAGS_SQL, JSON.stringify(flags), id)
   }
 
   /** The columns an input may set, validated. `partial` leaves out what the input does not mention. */
@@ -562,7 +680,11 @@ export class EngagementsService {
   }
 
   /** A new engagement. Owners and bookkeepers of the workspace add one; the rest can come later. */
-  async create(caller: Caller, input: EngagementInput): Promise<EngagementDetail> {
+  async create(
+    caller: Caller,
+    input: EngagementInput,
+    emailed?: Emailed
+  ): Promise<EngagementDetail> {
     allow(
       workspaceRole(caller, input.workspaceId, WRITE_ROLES),
       'Only an owner or bookkeeper of the workspace adds an engagement'
@@ -570,12 +692,24 @@ export class EngagementsService {
     const data = this.data(input, false)
     const w = (await this.prisma.workspace.findFirst({ where: { id: input.workspaceId } })) ?? {}
     if (input.tags !== undefined) data.tags = cleanTags(input.tags, w, 'engagement')
+    if (emailed) {
+      // Made from an email (#156): nobody is there to fill the workspace's required fields, so they are flagged for the
+      // person reviewing it, who fills them in Details (which asks for them, as on screen).
+      const missing = missingCustomFields(customFieldsOf(w), data.kind as EngagementKind, {})
+      data.customValues = {}
+      data.emailedRead = emailed.read as unknown as Prisma.InputJsonValue
+      data.setupReview = [
+        ...emailed.flags,
+        ...missing.map((f) => ({ text: `${f.label} is required here. Fill it in Details.` })),
+      ] as unknown as Prisma.InputJsonValue
+    }
     // Every required custom field of its kind is asked for now: an engagement can't be saved without them (#95).
-    data.customValues = cleanCustomValues(
-      input.customValues,
-      customFieldsOf(w),
-      data.kind as EngagementKind
-    ) as unknown as Prisma.InputJsonValue
+    else
+      data.customValues = cleanCustomValues(
+        input.customValues,
+        customFieldsOf(w),
+        data.kind as EngagementKind
+      ) as unknown as Prisma.InputJsonValue
     if (data.periodStart && data.periodEnd && (data.periodEnd as Date) < (data.periodStart as Date))
       throw new BadRequestException('The engagement must end after it starts')
     let created: { id: string }
@@ -587,20 +721,23 @@ export class EngagementsService {
           // Checked against the fields as they stand: an owner removing one meanwhile must not see it written back.
           if (!sameFields(await lockedCustomFields(tx, input.workspaceId), customFieldsOf(w)))
             throw staleFields()
-          return tx.engagement.create({
+          const made = await tx.engagement.create({
             data: {
               ...(values as Prisma.EngagementUncheckedCreateInput),
               workspaceId: input.workspaceId,
             },
             select: { id: true },
           })
+          // The email that made it names it in the same transaction, so a retry never makes a second one.
+          if (emailed) await emailed.inTx(tx, made.id)
+          return made
         },
         (made) => ({
           workspaceId: input.workspaceId,
           resource: 'engagement',
           subjectId: made.id,
           action: 'create',
-          description: `Created the engagement ${values.name as string}`,
+          description: `Created the engagement ${values.name as string}${emailed ? ' from emailed award documents' : ''}`,
           changes: changesOf(null, loggable(values, false), fieldsFor(w)),
         })
       )

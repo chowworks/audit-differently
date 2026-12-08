@@ -116,7 +116,8 @@ describe('aiReadAward', () => {
       answer(
         '{"name":"  Program  ","funder":null,"kind":"cooperative-agreement","awardAmount":-5,' +
           '"awardedOn":"2027-13-40","number":"","periodStart":"nope","periodEnd":"2028-06-30",' +
-          '"reportDueDay":40,"sources":{"awardAmount":{"page":2,"quote":"x"}}}'
+          '"reportDueDay":40,"requestedAmount":"Not stated","proposalSubmittedOn":"N/A",' +
+          '"sources":{"awardAmount":{"page":2,"quote":"x"}}}'
       )
     )
     const out = await aiReadAward(PNG, 'image/png', KEY)
@@ -125,8 +126,39 @@ describe('aiReadAward', () => {
       name: 'Program',
       periodEnd: '2028-06-30',
     })
-    // awardAmount did not survive validation, so it carries no source.
-    expect(out?.cites).toEqual({})
+    // What did not validate is kept as written, with its source, to be flagged rather than lost (#156); an empty value
+    // is not a value, and neither are the words a reader writes for one not stated ("N/A", "Not stated", "TBD").
+    expect(out?.rejected).toEqual({
+      kind: 'cooperative-agreement',
+      awardAmount: '-5',
+      awardedOn: '2027-13-40',
+      periodStart: 'nope',
+      reportDueDay: '40',
+    })
+    expect(out?.cites).toEqual({ awardAmount: { page: 2, quote: 'x' } })
+  })
+
+  it('says when the AI gave no answer, and not when the document had nothing to read (#156)', async () => {
+    const noAnswer = jest.fn()
+    const SDK = jest.requireActual('@anthropic-ai/sdk').default
+    mockCreate.mockRejectedValueOnce(new SDK.APIConnectionTimeoutError())
+    expect(await aiReadAward(PNG, 'image/png', KEY, noAnswer)).toBeNull()
+    expect(noAnswer).toHaveBeenCalledTimes(1)
+    // An answer cut off at its length comes from the file: another try would not help, so it is not "no answer".
+    mockCreate.mockResolvedValueOnce(answer('{"name": "Prog', 'max_tokens'))
+    expect(await aiReadAward(PNG, 'image/png', KEY, noAnswer)).toBeNull()
+    // Nor is a refusal of the request itself (400).
+    mockCreate.mockRejectedValueOnce(
+      SDK.APIError.generate(400, { message: 'bad' }, 'bad', new Headers())
+    )
+    expect(await aiReadAward(PNG, 'image/png', KEY, noAnswer)).toBeNull()
+    expect(noAnswer).toHaveBeenCalledTimes(1)
+    // No key: no answer either.
+    expect(await aiReadAward(PNG, 'image/png', NO_KEY, noAnswer)).toBeNull()
+    expect(noAnswer).toHaveBeenCalledTimes(2)
+    // A file the reader takes nothing from is never sent, so the AI was not asked.
+    expect(await aiReadAward(Buffer.from('not a picture'), 'text/plain', KEY, noAnswer)).toBeNull()
+    expect(noAnswer).toHaveBeenCalledTimes(2)
   })
 
   it('returns null when Claude answers nonsense or stops early', async () => {
@@ -180,6 +212,18 @@ describe('mergeAwardReads', () => {
       result({ funder: 'Lakeshore Workforce Board' }),
     ])
     expect(merged.unsure).toEqual(['awardAmount'])
+  })
+
+  it('keeps a value no document could use, with its source, only where none read a usable one', () => {
+    const one = result(
+      { awardAmount: 120000 },
+      { reportDueDay: { page: 4, quote: 'due on the 31st' } }
+    )
+    one.rejected = { reportDueDay: '31', awardAmount: 'TBD' }
+    const merged = mergeAwardReads([null, one])
+    expect(merged.rejected).toEqual({
+      reportDueDay: { value: '31', doc: 1, page: 4, quote: 'due on the 31st' },
+    })
   })
 
   it('is all null for no documents', () => {

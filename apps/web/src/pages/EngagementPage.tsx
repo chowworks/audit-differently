@@ -48,6 +48,7 @@ import { ImportTransactionsModal } from '@/components/ImportTransactionsModal'
 import { DocumentMenuModal } from '@/components/DocumentMenuModal'
 import { EditEngagementModal } from '@/components/EditEngagementModal'
 import { HandCard } from '@/components/HandCard'
+import { EmailedRead, SetupReview } from '@/components/SetupReview'
 import { ParticipantsModal } from '@/components/ParticipantsModal'
 import { StepSummary, type SummaryRow } from '@/components/StepSummary'
 import { RecordModal } from '@/components/RecordModal'
@@ -81,11 +82,17 @@ export function EngagementPage() {
   // returned (setData) and never fetches the engagement again: a re-fetch would log a read nobody made.
   const { data: c, error, setData } = useLoad<EngagementDetail>(id ? `/engagements/${id}` : null)
   const [busy, setBusy] = useState<string | null>(null)
-  const [notice, setNotice] = useState<{ tone: 'ok' | 'danger'; text: string } | null>(null)
+  const [notice, setNotice] = useState<{
+    tone: 'ok' | 'danger'
+    text: string
+    fade?: boolean
+  } | null>(null)
   const [upload, setUpload] = useState<Upload | null>(null)
   const [record, setRecord] = useState<{ kind: DocumentKind; title: string } | null>(null)
   const [editing, setEditing] = useState<Focus | 'all' | null>(null)
   const [addingOther, setAddingOther] = useState(false)
+  // "Upload a copy" of a file an email could not read or save (#156): its name, for the dialog's title.
+  const [copyOf, setCopyOf] = useState<string | null>(null)
   // Set when the audit package is too big for one zip: the parts to download one by one.
   const [packageParts, setPackageParts] = useState<AuditPackagePartsDto['parts'] | null>(null)
   const [addingParticipant, setAddingParticipant] = useState(false)
@@ -454,7 +461,41 @@ export function EngagementPage() {
         </div>
       </section>
 
-      {notice && <Notice tone={notice.tone}>{notice.text}</Notice>}
+      {notice && (
+        <Notice tone={notice.tone} fade={notice.fade}>
+          {notice.text}
+        </Notice>
+      )}
+
+      {c.setupReview && c.canManage && (
+        <SetupReview
+          flags={c.setupReview}
+          read={c.emailedRead}
+          documents={c.documents}
+          busy={!!busy}
+          onUpload={setCopyOf}
+          onReviewed={() =>
+            run(
+              async () =>
+                setData(
+                  await api.post<EngagementDetail>(`/engagements/${c.id}/reviewed`, {
+                    // Only the flags on screen are cleared: one added since stays to be read.
+                    seen: c.setupReview,
+                  })
+                ),
+              'Marked the setup reviewed.'
+            )
+          }
+        />
+      )}
+      {/* Reviewed: what the AI read stays, closed, as a record of where each value came from (#156). */}
+      {!c.setupReview && c.emailedRead && (
+        <section className="ad-card mb-4">
+          <div className="ad-card-body !py-3">
+            <EmailedRead values={c.emailedRead} documents={c.documents} />
+          </div>
+        </section>
+      )}
 
       <section className="ad-card mb-4">
         <div className="ad-card-body flex flex-wrap items-center gap-x-6 gap-y-3 !py-4">
@@ -557,6 +598,22 @@ export function EngagementPage() {
           onPick={async (doc) => {
             setUpload(null)
             changeDocuments(doc)
+          }}
+        />
+      )}
+      {copyOf && (
+        <AttachModal
+          title={`Upload a copy of ${copyOf}`}
+          workspaceId={c.workspaceId}
+          engagementId={c.id}
+          period={null}
+          kinds={['award-letter', 'contract', 'proposal', 'budget-narrative', 'other']}
+          uploadOnly
+          onClose={() => setCopyOf(null)}
+          onPick={async (doc) => {
+            setCopyOf(null)
+            changeDocuments(doc)
+            setNotice({ tone: 'ok', text: `Uploaded ${doc.fileName}.`, fade: true })
           }}
         />
       )}
