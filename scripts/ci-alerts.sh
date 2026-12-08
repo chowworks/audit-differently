@@ -100,7 +100,7 @@ audit() {
   # The whole record, so a new fix, severity or range refreshes the issue too, not only a new advisory.
   fingerprint=$(jq -cS 'sort_by(.url)' <<<"$advisories" | sha256sum | cut -c1-16)
   table=$(jq -r '"| Package | Severity | Advisory | Affected | Fix |", "| --- | --- | --- | --- | --- |",
-      (.[] | "| \(.name) | \(.severity) | [\(.title | gsub("\\|"; "/"))](\(.url)) | \(.range | gsub("\\|"; "\\|")) | \(.fix) |")' \
+      (.[] | "| `\(.name)` | \(.severity) | [\(.title | gsub("\\|"; "/"))](\(.url)) | \(.range | gsub("\\|"; "\\|")) | \(.fix) |")' \
     <<<"$advisories")
   local body="The daily audit (\`npm audit --omit=dev --audit-level=high\`, the same check CI runs) found $count high or critical advisory(ies) in shipped dependencies. CI on \`main\` fails until they are fixed.
 
@@ -111,7 +111,8 @@ Run \`npm ls <package>\` to see what pulls a package in. Prefer a patched versio
 Found by ${RUN_URL:-the CI alerts workflow}. This issue closes itself once the audit is clean.
 <!-- audit-fingerprint: $fingerprint -->"
   local names
-  names=$(jq -r '[.[] | "\(.name) (\(.severity))"] | join(", ")' <<<"$advisories")
+  # In backticks: a scoped package (@types/node) is otherwise an @mention in this public repository.
+  names=$(jq -r '[.[] | "`\(.name)` (\(.severity))"] | join(", ")' <<<"$advisories")
 
   if [ -z "$issue" ]; then
     read -r number url < <(new_issue "$AUDIT_TITLE" "$body")
@@ -153,12 +154,14 @@ ci_run() {
   local failed subject
   # The failed jobs, each with its failed steps.
   failed=$(gh api "repos/$REPO/actions/runs/$RUN_ID/jobs?per_page=100" |
-    jq -r '.jobs[] | select(.conclusion == "failure")
+    jq -r '.jobs[] | select(.conclusion == "failure" or .conclusion == "timed_out")
       | "- **\(.name)**" + ([.steps[]? | select(.conclusion == "failure") | .name] | join(", ") | if . == "" then "" else ": " + . end)
         + " ([log](\(.html_url)))"')
-  [ -n "$failed" ] || failed="- (the run failed without a failed job; see the run)"
+  [ -n "$failed" ] || failed="- (no job failed: the run ended $CONCLUSION, e.g. \`ci.yml\` could not start; see the run)"
   subject=$(clean "${HEAD_MESSAGE%%$'\n'*}")
-  local details="CI failed on \`main\` at ${HEAD_SHA:0:7} (\"${subject}\"): $RUN_URL
+  # Shown in backticks in the issue, so an @name in it mentions nobody.
+  subject=${subject//\`/}
+  local details="CI ended \`$CONCLUSION\` on \`main\` at ${HEAD_SHA:0:7} (\`${subject}\`): $RUN_URL
 
 $failed"
 
@@ -171,7 +174,7 @@ Nothing deploys from \`main\` until CI passes. If the audit step failed, the dai
     url=$(jq -r .html_url <<<"$issue")
     comment "$number" "$details"
   fi
-  chat "🔴 CI failed on main at ${HEAD_SHA:0:7}: *${subject}*
+  chat "🔴 CI ended $CONCLUSION on main at ${HEAD_SHA:0:7}: *${subject}*
 $(sed -e 's/\*\*//g' -e 's/ (\[log\](.*))$//' <<<"$failed")
 $RUN_URL
 Issue: $url" "$(key "$number")"

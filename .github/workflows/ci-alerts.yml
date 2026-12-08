@@ -56,11 +56,12 @@ jobs:
 
   ci-run:
     name: CI result on main
-    # Pushes to main only (a pull request's CI is the PR's business), and only a finished result.
+    # Pushes to main only (a pull request's CI is the PR's business), and only a result that says something:
+    # cancelled and skipped runs don't.
     if: >-
       github.event_name == 'workflow_run' && github.event.workflow_run.event == 'push' &&
       github.event.workflow_run.head_branch == 'main' &&
-      contains(fromJSON('["success","failure"]'), github.event.workflow_run.conclusion)
+      contains(fromJSON('["success","failure","timed_out","startup_failure"]'), github.event.workflow_run.conclusion)
     # One at a time. A newer pending run may replace an older one; only main's newest head is reported anyway.
     concurrency:
       group: ci-alerts-ci-run
