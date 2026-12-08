@@ -132,11 +132,13 @@ $url" "$(key "$number")"
 
 ci_run() {
   local issue number url
-  # A re-run of an older commit, passing or failing, says nothing about main now; main's own run reports that.
+  # A pass closes the issue only when it is main's head: an older commit passing says nothing about main now. A
+  # failure is reported when it is main's head or the commit's first run (a push that failed while a newer one was
+  # still running is real, and that newer run's pass closes it); a re-run of an older commit failing is not.
   # Assigned on its own line so a failed lookup fails the job (set -e) instead of looking like an old commit.
   local main_sha
   main_sha=$(gh api "repos/$REPO/commits/main" --jq .sha)
-  if [ "$main_sha" != "$HEAD_SHA" ]; then
+  if [ "$main_sha" != "$HEAD_SHA" ] && { [ "$CONCLUSION" = success ] || [ "${RUN_ATTEMPT:-1}" != 1 ]; }; then
     echo "${HEAD_SHA:0:7} is no longer main's head; nothing to report."
     return 0
   fi
