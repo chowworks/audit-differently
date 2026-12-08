@@ -98,5 +98,6 @@ jobs:
           ref: main
       - run: bash scripts/ci-alerts.sh test
         env:
+          REPO: ${{ github.repository }}
           GOOGLE_CHAT_WEBHOOK: ${{ secrets.GOOGLE_CHAT_WEBHOOK }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
