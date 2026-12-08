@@ -40,7 +40,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
+      # main's own script, even when a manual run picks another branch.
       - uses: actions/checkout@v7
+        with:
+          ref: main
       - uses: actions/setup-node@v7
         with:
           node-version: '22'
@@ -62,7 +65,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
+      # main's own script, even when a manual run picks another branch.
       - uses: actions/checkout@v7
+        with:
+          ref: main
       # The commit message reaches the shell only through env.
       - run: bash scripts/ci-alerts.sh ci-run
         env:
@@ -81,7 +87,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
+      # main's own script, even when a manual run picks another branch.
       - uses: actions/checkout@v7
+        with:
+          ref: main
       - run: bash scripts/ci-alerts.sh test
         env:
           GOOGLE_CHAT_WEBHOOK: ${{ secrets.GOOGLE_CHAT_WEBHOOK }}

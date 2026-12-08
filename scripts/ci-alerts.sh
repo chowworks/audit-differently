@@ -44,7 +44,7 @@ new_issue() { # title body -> prints "number url"
   made=$(gh api "repos/$REPO/issues" -f title="$1" -f body="$2" --jq '"\(.number) \(.html_url)"')
   # Best effort: the issue counts even if the assignee can't be set.
   gh api "repos/$REPO/issues/${made%% *}/assignees" -f "assignees[]=$ASSIGNEE" >/dev/null ||
-    echo "::warning::Could not assign $ASSIGNEE."
+    echo "::warning::Could not assign $ASSIGNEE." >&2
   echo "$made"
 }
 
@@ -120,6 +120,11 @@ ci_run() {
   local issue number url
   issue=$(open_issue "$CI_TITLE")
   if [ "$CONCLUSION" = success ]; then
+    # A re-run of an older commit passing says nothing about main now.
+    if [ "$(gh api "repos/$REPO/commits/main" --jq .sha)" != "$HEAD_SHA" ]; then
+      echo "${HEAD_SHA:0:7} is no longer main's head; leaving any open issue as it is."
+      return 0
+    fi
     if [ -n "$issue" ]; then
       number=$(jq -r .number <<<"$issue")
       comment "$number" "CI passed on \`main\` again at ${HEAD_SHA:0:7}, so this is closed. $RUN_URL"
