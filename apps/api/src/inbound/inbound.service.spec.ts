@@ -265,6 +265,7 @@ function setup() {
             status?: string
             confirmationSentAt?: null
             senderUserId?: { not: null }
+            engagementId?: null
           }
           data: Record<string, unknown>
         }) => {
@@ -272,6 +273,7 @@ function setup() {
             (x) =>
               x.id === where.id &&
               (where.status === undefined || x.status === where.status) &&
+              (where.engagementId === undefined || !x.engagementId) &&
               (where.confirmationSentAt === undefined || !x.confirmationSentAt) &&
               (where.senderUserId === undefined || !!x.senderUserId)
           )
@@ -449,11 +451,16 @@ function setup() {
         }: {
           where: { id?: { in: string[] }; AND?: Record<string, unknown>[] }
         }) => {
-          const w = (where.AND?.[0] ?? {}) as { code?: unknown; number?: unknown }
+          const w = (where.AND?.[0] ?? {}) as {
+            code?: unknown
+            number?: unknown
+            id?: { not: string }
+          }
           return (engagements as Engagement[]).filter(
             (e) =>
               visible(e.workspaceId) &&
               (!where.id || where.id.in.includes(e.id)) &&
+              (!w.id || e.id !== w.id.not) &&
               (!('code' in w) || e.code != null) &&
               (!('number' in w) || e.number != null)
           )
@@ -571,7 +578,16 @@ function setup() {
           funder: input.funder ?? null,
           setupReview: emailed.flags,
         })
-        await emailed.inTx(prisma, id)
+        try {
+          await emailed.inTx(prisma, id)
+        } catch (e) {
+          // The transaction is undone: no engagement is left.
+          ;(engagements as Engagement[]).splice(
+            (engagements as Engagement[]).findIndex((x) => x.id === id),
+            1
+          )
+          throw e
+        }
         return { id }
       }
     ),
@@ -2089,6 +2105,8 @@ describe('emailed receipts', () => {
               name: 'Coding Pathway',
               funder: 'Harbor County Workforce Board',
               number: 'hc-2027- 014',
+              // As the emailed documents write it, quoted beside the one on file.
+              read: 'HC-2027-014',
             },
           }),
         }),
@@ -2122,6 +2140,11 @@ describe('emailed receipts', () => {
           },
         ]
       )
+      // Its access-log line never names the file, which may carry a person's name; the flag on the engagement does.
+      expect(t.log.entries.map((e) => e.description)).toContain(
+        'Flagged Youth Workforce Pathways for review: an emailed document could not be saved'
+      )
+      expect(t.log.entries.some((e) => e.description.includes('contract.docx'))).toBe(false)
       // The budget is saved once, and the one reply names the flag.
       expect(t.budget.saveDraft).toHaveBeenCalledTimes(1)
       expect(t.confirmations.sent).toEqual([
@@ -2132,6 +2155,76 @@ describe('emailed receipts', () => {
               flags: ["contract.docx could not be saved. Upload it on this engagement's page."],
               documents: 1,
             }),
+          }),
+        }),
+      ])
+    })
+
+    it('makes nothing from two files of one name, reads nothing, and the reply asks to rename them', async () => {
+      const t = awardReady()
+      t.attach('att-3', 'award-letter.pdf', pdf())
+      const row = await t.receive('Award', OWNER)
+      expect(row).toMatchObject({ status: 'rejected', rejectReason: REJECT.sameNames })
+      expect(t.engagementsService.prefillFromDocuments).not.toHaveBeenCalled()
+      expect(t.engagementsService.create).not.toHaveBeenCalled()
+      expect(t.confirmations.sent).toEqual([
+        expect.objectContaining({
+          outcome: 'award-same-names',
+          award: expect.objectContaining({ sameNames: ['award-letter.pdf'] }),
+        }),
+      ])
+    })
+
+    it('flags a file it could not read at all, and the inbox lists it as skipped', async () => {
+      const t = awardReady()
+      t.attach('att-3', 'budget.zip', Buffer.from('PK\x03\x04 not a document'.padEnd(20_000, ' ')))
+      const row = await t.receive('Award', OWNER)
+      expect(row).toMatchObject({
+        status: 'filed',
+        error: expect.stringContaining('Skipped: budget.zip ('),
+      })
+      const [, , emailed] = t.engagementsService.create.mock.calls[0]!
+      expect(emailed.flags).toEqual([
+        expect.objectContaining({
+          text: expect.stringMatching(
+            /^budget\.zip was not read \(.+\)\. Upload it on this engagement's page\.$/
+          ),
+          fileName: 'budget.zip',
+        }),
+      ])
+    })
+
+    it('undoes its engagement when another worker named one on the email meanwhile', async () => {
+      const t = awardReady()
+      const read = t.engagementsService.prefillFromDocuments.getMockImplementation()!
+      t.engagementsService.prefillFromDocuments.mockImplementationOnce(async (...a) => {
+        // Another worker, whose hold on the email overlapped, made and named its engagement while this one read.
+        t.rows[0]!.engagementId = 'e-cp'
+        return read(...a)
+      })
+      const row = await t.receive('Award', OWNER)
+      expect(row).toMatchObject({ status: 'received', engagementId: 'e-cp' })
+      expect((t.engagements as Engagement[]).some((e) => e.id.startsWith('e-new'))).toBe(false)
+      expect(t.confirmations.sent).toEqual([])
+    })
+
+    it('waits on the number lock and refuses when the same number, written another way, was saved meanwhile', async () => {
+      const t = awardReady()
+      const create = t.engagementsService.create.getMockImplementation()!
+      t.engagementsService.create.mockImplementationOnce(async (...a) => {
+        // Another email's engagement with the same number, saved after this one's first check.
+        ;(t.engagements as Engagement[])[1]!.number = 'hc-2027- 014'
+        return create(...a)
+      })
+      const row = await t.receive('Award', OWNER)
+      expect(t.prisma.$queryRaw).toHaveBeenCalled()
+      expect(row).toMatchObject({ status: 'rejected', rejectReason: REJECT.duplicate })
+      expect((t.engagements as Engagement[]).some((e) => e.id.startsWith('e-new'))).toBe(false)
+      expect(t.confirmations.sent).toEqual([
+        expect.objectContaining({
+          outcome: 'award-duplicate',
+          award: expect.objectContaining({
+            duplicate: expect.objectContaining({ number: 'hc-2027- 014', read: 'HC-2027-014' }),
           }),
         }),
       ])

@@ -125,8 +125,16 @@ describe('aiReadAward', () => {
       name: 'Program',
       periodEnd: '2028-06-30',
     })
-    // awardAmount did not survive validation, so it carries no source.
-    expect(out?.cites).toEqual({})
+    // What did not validate is kept as written, with its source, to be flagged rather than lost (#156); an empty value
+    // is not a value.
+    expect(out?.rejected).toEqual({
+      kind: 'cooperative-agreement',
+      awardAmount: '-5',
+      awardedOn: '2027-13-40',
+      periodStart: 'nope',
+      reportDueDay: '40',
+    })
+    expect(out?.cites).toEqual({ awardAmount: { page: 2, quote: 'x' } })
   })
 
   it('returns null when Claude answers nonsense or stops early', async () => {
@@ -180,6 +188,18 @@ describe('mergeAwardReads', () => {
       result({ funder: 'Lakeshore Workforce Board' }),
     ])
     expect(merged.unsure).toEqual(['awardAmount'])
+  })
+
+  it('keeps a value no document could use, with its source, only where none read a usable one', () => {
+    const one = result(
+      { awardAmount: 120000 },
+      { reportDueDay: { page: 4, quote: 'due on the 31st' } }
+    )
+    one.rejected = { reportDueDay: '31', awardAmount: 'TBD' }
+    const merged = mergeAwardReads([null, one])
+    expect(merged.rejected).toEqual({
+      reportDueDay: { value: '31', doc: 1, page: 4, quote: 'due on the 31st' },
+    })
   })
 
   it('is all null for no documents', () => {

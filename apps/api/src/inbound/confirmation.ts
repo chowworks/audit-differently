@@ -11,7 +11,7 @@ import { INBOUND_TIME_ZONE } from './subject'
 /**
  * What became of an email from a verified member: filed, left for a person, or nothing in it could be filed; and for
  * award documents (#156), an engagement made, or why none was: reading is off, the sender may not, one with the same
- * number exists, or nothing in it was an award document.
+ * number exists, two files share a name, or nothing in it was an award document.
  */
 export type Outcome =
   | 'filed'
@@ -22,17 +22,29 @@ export type Outcome =
   | 'award-not-allowed'
   | 'award-duplicate'
   | 'award-none'
+  | 'award-same-names'
 
 /** The facts an award reply (#156) says, read as the sender. */
 export interface AwardFacts {
   /** The engagement made: its id, name, what to check, how many documents it keeps, and whether a budget was saved. */
   made: { id: string; name: string; flags: string[]; documents: number; budget: boolean } | null
-  /** The engagement with the same number, for the duplicate reply. */
-  duplicate: { id: string; name: string; funder: string | null; number: string } | null
+  /**
+   * The engagement with the same number, for the duplicate reply: `number` as saved on it, `read` as the emailed
+   * documents write it (the same, case and spacing aside).
+   */
+  duplicate: {
+    id: string
+    name: string
+    funder: string | null
+    number: string
+    read: string
+  } | null
   /** The workspace's engagements with a code, for the "If this was a receipt" line. */
   codes: { code: string; name: string; funder: string | null }[]
   /** The receipts address the email came to: where to send again. */
   address: string | null
+  /** The file names two or more of its attachments share, for the "rename" reply. */
+  sameNames: string[]
 }
 
 export interface Confirmation {
@@ -342,13 +354,28 @@ function awardEmail(
     return {
       subject: none,
       text: [
-        `Your email of ${when} names the contract or award number ${d.number}, and your workspace already has an engagement with that number, so no engagement was made:`,
+        `No engagement was made from your email of ${when}, because it would be a duplicate. Its documents name the contract or award number ${d.read}, and your workspace already has an engagement with that number${d.read === d.number ? '' : ` (saved as ${d.number})`}:`,
         '',
         `- ${d.name}${d.funder ? ` (${d.funder})` : ''}`,
         `- Number: ${d.number}`,
         `- ${app}/engagements/${d.id}`,
         '',
-        'If the documents change that engagement, add them on its page. If this is a different award, check the number in the documents, then send them again.',
+        'If the documents belong to that engagement, add them on its page. If this is a different award, check the number in the documents, then send them again.',
+      ].join('\n'),
+    }
+  }
+  if (c.outcome === 'award-same-names' && a.sameNames.length) {
+    const [first] = a.sameNames
+    const dot = first!.lastIndexOf('.')
+    const example = dot > 0 ? `${first!.slice(0, dot)}-2${first!.slice(dot)}` : `${first}-2`
+    return {
+      subject: none,
+      text: [
+        `Your email of ${when} has more than one file with the same name, so we could not tell which file each detail came from, and no engagement was made:`,
+        '',
+        ...a.sameNames.map((n) => `- ${n}`),
+        '',
+        `Rename them so each file has its own name (for example ${example}), then ${again}.`,
       ].join('\n'),
     }
   }

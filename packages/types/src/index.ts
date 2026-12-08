@@ -891,6 +891,12 @@ export interface AwardPrefillResult {
   unsure: AwardField[]
   /** The budget drafted from the documents (A-05), or null when none was found. */
   budget: AwardBudgetDraft | null
+  /**
+   * Values the reader gave that are not usable (a due day of 31, an amount or date that is not one), as it wrote them,
+   * with where it read them: kept out of `fields`, so a person sees them flagged rather than lost (#156). Only for a
+   * field no document read a usable value for.
+   */
+  rejected?: Partial<Record<AwardField, AwardCite & { value: string }>>
 }
 export const ENGAGEMENT_KIND_LABELS: Record<EngagementKind, string> = {
   grant: 'Grant',

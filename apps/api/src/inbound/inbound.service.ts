@@ -75,6 +75,8 @@ import {
   readRecord,
   sameNumber,
   setupFlags,
+  sharedNames,
+  skippedFlags,
 } from './award-email'
 
 /** Why an emailed receipt was refused, in the inbox's words. */
@@ -97,6 +99,8 @@ export const REJECT = {
   noAwardDocuments: 'no award letter, contract, proposal or budget attached',
   /** Award documents (#156) naming the number of an engagement the workspace has already. */
   duplicate: 'an engagement with the same contract or award number exists',
+  /** Award documents (#156) with two files of one name: which one a detail came from could not be told apart. */
+  sameNames: 'two attached files have the same name',
 } as const
 
 /** The reply each refusal gets, once the sender is verified; a refusal not listed gets none. */
@@ -107,6 +111,7 @@ const REJECT_REPLY: Partial<Record<string, Outcome>> = {
   [REJECT.awardNotAllowed]: 'award-not-allowed',
   [REJECT.noAwardDocuments]: 'award-none',
   [REJECT.duplicate]: 'award-duplicate',
+  [REJECT.sameNames]: 'award-same-names',
 }
 
 /** Tries at saving one emailed award document (or the budget read from them) before it is left out and flagged (#156). */
@@ -235,8 +240,24 @@ function failuresOf(row: InboundReceipt): Record<string, number> {
 class Rejected extends Error {}
 /** Award documents naming the number of an engagement the workspace has (#156): the reply names that one. */
 class Duplicate extends Rejected {
-  constructor(readonly engagementId: string) {
+  /** `read`: the number as the emailed documents write it, which the reply quotes beside the one on file. */
+  constructor(
+    readonly engagementId: string,
+    readonly read: string
+  ) {
     super(REJECT.duplicate)
+  }
+}
+/** Award documents with two files of one name (#156): the reply names them, to be renamed and sent again. */
+class SameNames extends Rejected {
+  constructor(readonly names: string[]) {
+    super(REJECT.sameNames)
+  }
+}
+/** The email named an engagement while this worker read its documents: the worker that made it finishes it. */
+class AlreadyMade extends ConflictException {
+  constructor() {
+    super('Made already')
   }
 }
 /**
@@ -471,7 +492,12 @@ export class InboundService {
         // Told only once the sender was verified: "nothing could be filed", or why no engagement was made (never an
         // unknown or forged sender: confirm answers only a row that names its verified sender).
         const reply = REJECT_REPLY[e.message]
-        if (reply) await this.confirm(row.id, reply, e instanceof Duplicate ? e.engagementId : null)
+        if (reply)
+          await this.confirm(row.id, reply, {
+            duplicateOf: e instanceof Duplicate ? e.engagementId : null,
+            readNumber: e instanceof Duplicate ? e.read : null,
+            sameNames: e instanceof SameNames ? e.names : [],
+          })
         return
       }
       if (e instanceof Unmatched) {
@@ -508,7 +534,11 @@ export class InboundService {
   private async confirm(
     id: string,
     outcome: Outcome,
-    duplicateOf: string | null = null
+    refusal: { duplicateOf: string | null; readNumber: string | null; sameNames: string[] } = {
+      duplicateOf: null,
+      readNumber: null,
+      sameNames: [],
+    }
   ): Promise<void> {
     if (!this.confirmations.enabled()) return
     try {
@@ -572,7 +602,7 @@ export class InboundService {
               })
             : null
         const award = outcome.startsWith('award-')
-          ? await this.awardFacts(caller, r, duplicateOf)
+          ? await this.awardFacts(caller, r, refusal)
           : undefined
         return {
           r,
@@ -620,7 +650,11 @@ export class InboundService {
   private async awardFacts(
     caller: Caller,
     r: InboundReceipt,
-    duplicateOf: string | null
+    {
+      duplicateOf,
+      readNumber,
+      sameNames,
+    }: { duplicateOf: string | null; readNumber: string | null; sameNames: string[] }
   ): Promise<AwardFacts> {
     const workspaceId = r.workspaceId!
     const made = r.engagementId
@@ -667,10 +701,12 @@ export class InboundService {
               name: duplicate.name,
               funder: duplicate.funder,
               number: duplicate.number,
+              read: readNumber ?? duplicate.number,
             }
           : null,
       codes: coded.map((e) => ({ code: e.code!, name: e.name, funder: e.funder })),
       address: r.toAddress,
+      sameNames,
     }
   }
 
@@ -1070,8 +1106,13 @@ export class InboundService {
     const givenUp = Object.keys(failures).filter((k) => failures[k]! >= AWARD_SAVE_TRIES)
     // Every file is read, those filed already too, so a retry knows each one's kind and the budget again.
     const metas = await this.resend.attachments(row.emailId)
-    const { accepted } = await this.pick(metas, givenUp, 'award')
+    const { accepted, skipped } = await this.pick(metas, givenUp, 'award')
     if (!accepted.length && !row.engagementId) throw new Rejected(REJECT.noAwardDocuments)
+    // Two files of one name: every detail's source would open the first of them. Asked to rename, before any reading.
+    const shared = sharedNames(accepted.map((a) => a.file.originalname))
+    if (shared.length && !row.engagementId) throw new SameNames(shared)
+    // The reading takes a while: the row stays this worker's meanwhile.
+    await this.renewLease(row.id)
     const read = await this.engagements.prefillFromDocuments(
       caller,
       workspaceId,
@@ -1087,19 +1128,41 @@ export class InboundService {
       const same = async () =>
         input.number ? await this.sameNumbered(caller, workspaceId, input.number) : null
       const before = await same()
-      if (before) throw new Duplicate(before)
+      if (before) throw new Duplicate(before, input.number!)
       try {
         const made = await this.engagements.create(caller, input, {
-          flags: setupFlags(read, dropped),
+          flags: [...setupFlags(read, dropped), ...skippedFlags(skipped)],
           read: readRecord(read, dropped),
-          inTx: (tx, id) =>
-            tx.inboundReceipt.update({ where: { id: row.id }, data: { engagementId: id } }),
+          inTx: async (tx, id) => {
+            if (input.number) {
+              // One award number per workspace, case and spacing aside: two emails at once wait for each other here,
+              // and the second sees the first's engagement (the database's own index compares the exact words).
+              await tx.$queryRaw`SELECT 1 AS "locked" FROM pg_advisory_xact_lock(hashtext(${`award-number:${workspaceId}`}))`
+              const numbered = await tx.engagement.findMany({
+                where: {
+                  AND: [
+                    { workspaceId, number: { not: null }, id: { not: id } },
+                    tenantWhere(caller),
+                  ],
+                },
+                select: { id: true, number: true },
+              })
+              const other = numbered.find((x) => sameNumber(x.number!, input.number!))
+              if (other) throw new Duplicate(other.id, input.number!)
+            }
+            // Named only if no other worker's engagement is named already; else this one is undone.
+            const linked = await tx.inboundReceipt.updateMany({
+              where: { id: row.id, engagementId: null },
+              data: { engagementId: id },
+            })
+            if (!linked.count) throw new AlreadyMade()
+          },
         })
         engagementId = made.id
       } catch (e) {
         // Made a moment ago by someone else with the same number: the same reply as above.
         const now = e instanceof BadRequestException ? await same() : null
-        if (now) throw new Duplicate(now)
+        if (now) throw new Duplicate(now, input.number!)
         throw e
       }
     }
@@ -1174,7 +1237,13 @@ export class InboundService {
 
     await this.prisma.inboundReceipt.update({
       where: { id: row.id },
-      data: { status: 'filed', intendedKind: 'award', rejectReason: null, error: null },
+      data: {
+        status: 'filed',
+        intendedKind: 'award',
+        rejectReason: null,
+        // As the other emails keep it: the inbox shows what was left out (and the engagement flags it).
+        error: skipped.length ? `Skipped: ${skipped.join('; ')}`.slice(0, 2000) : null,
+      },
     })
   }
 
@@ -1204,23 +1273,28 @@ export class InboundService {
   ) {
     const refused = err instanceof HttpException && err.getStatus() < 500
     failures[key] = refused ? AWARD_SAVE_TRIES : (failures[key] ?? 0) + 1
-    await this.prisma.inboundReceipt.update({
-      where: { id: row.id },
-      data: { attachmentFailures: failures },
-    })
-    if (failures[key]! < AWARD_SAVE_TRIES) throw err
+    const counted = { attachmentFailures: failures }
+    if (failures[key]! < AWARD_SAVE_TRIES) {
+      await this.prisma.inboundReceipt.update({ where: { id: row.id }, data: counted })
+      throw err
+    }
     this.logger.warn(
       `Emailed award ${row.id}: ${key === BUDGET_KEY ? 'the budget' : 'a document'} was left out after ${AWARD_SAVE_TRIES} tries (${(err as Error).name})`
     )
+    // Given up, flagged and logged together: a crash in between never leaves it skipped with no flag.
     await this.log.change(
       caller,
-      (tx) => this.engagements.addSetupFlags(tx, e.id, [flag]),
+      async (tx) => {
+        await tx.inboundReceipt.update({ where: { id: row.id }, data: counted })
+        await this.engagements.addSetupFlags(tx, e.id, [flag])
+      },
       () => ({
         workspaceId: row.workspaceId!,
         resource: 'engagement',
         subjectId: e.id,
         action: 'update',
-        description: `Flagged ${e.name} for review: ${flag.text}`,
+        // Never the file's name, which may carry a person's: the flag on the engagement keeps it.
+        description: `Flagged ${e.name} for review: ${key === BUDGET_KEY ? 'the budget read from the emailed documents' : 'an emailed document'} could not be saved`,
       })
     )
   }

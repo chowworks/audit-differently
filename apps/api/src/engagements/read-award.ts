@@ -276,6 +276,8 @@ export interface AwardReadResult {
   read: AwardPrefillRead
   cites: FieldCites
   unsure: AwardField[]
+  /** Values given but not usable (a due day of 31, an amount that is not one), as written; their cites are kept (#156). */
+  rejected?: Partial<Record<AwardField, string>>
 }
 
 /** Reads the engagement header fields from one document with Claude. Null when nothing could be read. */
@@ -313,12 +315,19 @@ export async function aiReadAward(
     preparerName: validStr(raw.preparerName),
     authorizerName: validStr(raw.authorizerName),
   }
-  if (!FIELDS.some((f) => read[f] != null)) return null
+  // A value given but refused above is kept as written, so the person sees it flagged instead of lost (#156).
+  const rejected: Partial<Record<AwardField, string>> = {}
+  for (const f of FIELDS) {
+    const v = raw[f]
+    if (read[f] == null && (typeof v === 'string' || typeof v === 'number') && String(v).trim())
+      rejected[f] = String(v).trim().slice(0, 300)
+  }
+  if (!FIELDS.some((f) => read[f] != null || rejected[f] != null)) return null
   const rawSources =
     raw.sources && typeof raw.sources === 'object' ? (raw.sources as Record<string, unknown>) : {}
   const cites: FieldCites = {}
   for (const f of FIELDS) {
-    if (read[f] == null) continue
+    if (read[f] == null && rejected[f] == null) continue
     const s = rawSources[f]
     if (s && typeof s === 'object') {
       const o = s as Record<string, unknown>
@@ -328,7 +337,7 @@ export async function aiReadAward(
   // Only fields the model actually filled can be "unsure" — a flag on a blank field would be noise.
   const rawUnsure = Array.isArray(raw.unsure) ? raw.unsure : []
   const unsure = FIELDS.filter((f) => read[f] != null && rawUnsure.includes(f))
-  return { read, cites, unsure }
+  return { read, cites, unsure, rejected }
 }
 
 /**
@@ -340,6 +349,7 @@ export function mergeAwardReads(results: (AwardReadResult | null)[]): {
   fields: AwardPrefillRead
   sources: Partial<Record<AwardField, AwardCite>>
   unsure: AwardField[]
+  rejected: Partial<Record<AwardField, AwardCite & { value: string }>>
 } {
   const sources: Partial<Record<AwardField, AwardCite>> = {}
   const unsure: AwardField[] = []
@@ -371,7 +381,17 @@ export function mergeAwardReads(results: (AwardReadResult | null)[]): {
     preparerName: put('preparerName', (r) => r.preparerName),
     authorizerName: put('authorizerName', (r) => r.authorizerName),
   }
-  return { fields, sources, unsure }
+  // A field no document read usably, but one gave a value that could not be used: the first such value, with its source.
+  const rejected: Partial<Record<AwardField, AwardCite & { value: string }>> = {}
+  for (const f of FIELDS) {
+    if (fields[f] != null) continue
+    const i = results.findIndex((r) => r?.rejected?.[f] != null)
+    if (i < 0) continue
+    const r = results[i]!
+    const c = r.cites[f]
+    rejected[f] = { value: r.rejected![f]!, doc: i, page: c?.page ?? null, quote: c?.quote ?? null }
+  }
+  return { fields, sources, unsure, rejected }
 }
 
 /** The report lines a budget line can roll up to, with their labels, for the budget prompt. */

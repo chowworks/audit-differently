@@ -70,6 +70,9 @@ export function engagementFromRead(
   const due = f.reportDueDay
   const reportDueDay = due != null && Number.isInteger(due) && due >= 1 && due <= 28 ? due : null
   if (due != null && reportDueDay == null) dropped.push('reportDueDay')
+  // Values the reader gave but could not use (a due day of 31): never in the engagement, always flagged.
+  for (const k of Object.keys(read.rejected ?? {}) as AwardField[])
+    if (f[k] == null && !dropped.includes(k)) dropped.push(k)
   const name = f.name?.trim() || nameFromSubject(subject)
   return {
     input: {
@@ -105,9 +108,9 @@ export function setupFlags(read: AwardPrefillResult, dropped: AwardField[]): Set
   const flags: SetupFlag[] = []
   const label = (k: AwardField) => AWARD_FIELD_LABELS[k]
   const list = (ks: AwardField[]) => ks.map(label).join(', ')
-  const missing = NEEDED.filter((k) => read.fields[k] == null)
+  const missing = NEEDED.filter((k) => read.fields[k] == null && !dropped.includes(k))
   // Nothing read at all is the reading failing, not the documents being silent: never "not found".
-  if (Object.values(read.fields).every((v) => v == null))
+  if (Object.values(read.fields).every((v) => v == null) && !dropped.length)
     flags.push({
       text: 'The AI could not read the award details from the documents. Enter them in Details.',
     })
@@ -158,9 +161,11 @@ export const sameNumber = (a: string, b: string) =>
  */
 export function readRecord(read: AwardPrefillResult, dropped: AwardField[]): EmailedReadValue[] {
   return (Object.keys(AWARD_FIELD_LABELS) as AwardField[]).flatMap((field) => {
-    const value = read.fields[field]
+    // A value the reader gave but could not use is shown as it wrote it, with its source.
+    const rejected = read.fields[field] == null ? read.rejected?.[field] : undefined
+    const value = rejected ? rejected.value : read.fields[field]
     if (value == null || value === '') return []
-    const cite = read.sources[field]
+    const cite = rejected ?? read.sources[field]
     return [
       {
         field,
@@ -168,9 +173,31 @@ export function readRecord(read: AwardPrefillResult, dropped: AwardField[]): Ema
         fileName: cite ? (read.documents[cite.doc]?.fileName ?? null) : null,
         page: cite?.page ?? null,
         quote: cite?.quote ?? null,
-        unsure: read.unsure.includes(field),
-        dropped: dropped.includes(field),
+        unsure: !rejected && read.unsure.includes(field),
+        dropped: !!rejected || dropped.includes(field),
       },
     ]
   })
+}
+
+/**
+ * A flag for each attachment the email could not read at all (too large, a type the reader does not take, past the tenth
+ * file), as the inbox lists them: "name (why)". The reviewer uploads it on the engagement's page.
+ */
+export function skippedFlags(skipped: string[]): SetupFlag[] {
+  return skipped.map((s) => {
+    const m = /^(.*) \(([^()]*)\)$/.exec(s)
+    const fileName = m?.[1] ?? s
+    return {
+      text: `${fileName} was not read${m ? ` (${m[2]})` : ''}. Upload it on this engagement's page.`,
+      fileName,
+    }
+  })
+}
+
+/** The file names two or more attachments share (#156): which document a detail came from can't be told apart. */
+export function sharedNames(names: string[]): string[] {
+  const seen = new Map<string, number>()
+  for (const n of names) seen.set(n.toLowerCase(), (seen.get(n.toLowerCase()) ?? 0) + 1)
+  return [...new Set(names.filter((n) => seen.get(n.toLowerCase())! > 1))]
 }

@@ -354,8 +354,8 @@ export class EngagementsService {
         subjectId: null,
         description: `Read ${readable.length} document${readable.length === 1 ? '' : 's'} with AI ${purpose}`,
       })
-    const { fields, sources, unsure } = mergeAwardReads(results)
-    return { documents, fields, sources, unsure, budget: bestBudget(budgets) }
+    const { fields, sources, unsure, rejected } = mergeAwardReads(results)
+    return { documents, fields, sources, unsure, budget: bestBudget(budgets), rejected }
   }
 
   async detail(caller: Caller, id: string): Promise<EngagementDetail> {
@@ -462,8 +462,11 @@ export class EngagementsService {
       participants: c.participants.map(participantDto),
       canManage: workspaceRole(caller, c.workspaceId, WRITE_ROLES),
       aiAvailable: aiConfigured(),
-      setupReview: Array.isArray(c.setupReview) ? (c.setupReview as unknown as SetupFlag[]) : null,
-      // Owners and bookkeepers only: a working record, not part of what an auditor reads.
+      // Owners and bookkeepers only: working records, not part of what an auditor reads.
+      setupReview:
+        Array.isArray(c.setupReview) && workspaceRole(caller, c.workspaceId, WRITE_ROLES)
+          ? (c.setupReview as unknown as SetupFlag[])
+          : null,
       emailedRead:
         Array.isArray(c.emailedRead) && workspaceRole(caller, c.workspaceId, WRITE_ROLES)
           ? (c.emailedRead as unknown as EmailedReadValue[])

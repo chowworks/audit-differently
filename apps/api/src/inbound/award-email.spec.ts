@@ -7,6 +7,8 @@ import {
   readRecord,
   sameNumber,
   setupFlags,
+  sharedNames,
+  skippedFlags,
 } from './award-email'
 
 /** Issue #156: an engagement made from emailed award documents, always made, with what to check flagged. */
@@ -95,6 +97,45 @@ describe('engagementFromRead', () => {
   })
 })
 
+describe('a value the reader gave but could not use', () => {
+  const r = () => {
+    const x = read({
+      documents: [{ fileName: 'contract.pdf', kind: 'contract' }],
+      rejected: { reportDueDay: { value: '31', doc: 0, page: 4, quote: 'due on the 31st' } },
+    })
+    x.fields.reportDueDay = null
+    return x
+  }
+
+  it('is dropped, flagged as not usable, and shown as written with its source', () => {
+    const { input, dropped } = engagementFromRead(r(), 'ws-1', 'Award')
+    expect(input).not.toHaveProperty('reportDueDay')
+    expect(dropped).toEqual(['reportDueDay'])
+    expect(setupFlags(r(), dropped).map((f) => f.text)).toEqual([
+      'Read but not usable: Monthly report due day. Enter them in Details.',
+    ])
+    expect(readRecord(r(), dropped).find((v) => v.field === 'reportDueDay')).toEqual({
+      field: 'reportDueDay',
+      value: '31',
+      fileName: 'contract.pdf',
+      page: 4,
+      quote: 'due on the 31st',
+      unsure: false,
+      dropped: true,
+    })
+  })
+
+  it('is "not usable", never "not found", for a fact a person needs', () => {
+    const x = r()
+    x.fields.awardAmount = null
+    x.rejected = { awardAmount: { value: 'TBD', doc: 0, page: 1, quote: 'Amount: TBD' } }
+    const { dropped } = engagementFromRead(x, 'ws-1', 'Award')
+    expect(setupFlags(x, dropped).map((f) => f.text)).toEqual([
+      'Read but not usable: Award amount. Enter them in Details.',
+    ])
+  })
+})
+
 describe('nameFromSubject', () => {
   it('takes out the routing words and any Re: or Fwd:', () => {
     expect(nameFromSubject('Award: Harbor County youth contract')).toBe(
@@ -170,6 +211,31 @@ describe('the helpers', () => {
   it('compares numbers case and spacing aside', () => {
     expect(sameNumber('HC-2027-014', 'hc-2027- 014')).toBe(true)
     expect(sameNumber('HC-2027-014', 'HC-2027-015')).toBe(false)
+  })
+})
+
+describe('skippedFlags and sharedNames', () => {
+  it('flags each file the email could not read, with why, to upload on the page', () => {
+    expect(
+      skippedFlags([
+        'contract (signed).pdf (over 25 MB)',
+        'notes.txt (not a PDF, PNG, JPG or Word file)',
+      ])
+    ).toEqual([
+      {
+        text: "contract (signed).pdf was not read (over 25 MB). Upload it on this engagement's page.",
+        fileName: 'contract (signed).pdf',
+      },
+      {
+        text: "notes.txt was not read (not a PDF, PNG, JPG or Word file). Upload it on this engagement's page.",
+        fileName: 'notes.txt',
+      },
+    ])
+  })
+
+  it('finds the names two files share, case aside', () => {
+    expect(sharedNames(['scan.pdf', 'letter.pdf', 'SCAN.pdf'])).toEqual(['scan.pdf', 'SCAN.pdf'])
+    expect(sharedNames(['a.pdf', 'b.pdf'])).toEqual([])
   })
 })
 

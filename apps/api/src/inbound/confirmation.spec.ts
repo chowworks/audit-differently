@@ -259,6 +259,7 @@ describe('the award replies', () => {
       },
     ],
     address: 'riverbend@receipts.example.org',
+    sameNames: [],
   }
   const reply = (outcome: Confirmation['outcome'], over: Partial<AwardFacts> = {}, owner = true) =>
     confirmationEmail(
@@ -317,11 +318,34 @@ describe('the award replies', () => {
         name: 'Youth Workforce Pathways',
         funder: 'Harbor County Workforce Board',
         number: 'HC-2027-014',
+        read: 'HC-2027-014',
       },
     })
+    expect(text).toContain(
+      'No engagement was made from your email of December 7, 2026 at 2:14 PM, because it would be a duplicate.'
+    )
     expect(text).toContain('- Youth Workforce Pathways (Harbor County Workforce Board)')
     expect(text).toContain('- Number: HC-2027-014')
     expect(text).toContain(`- ${APP}/engagements/e-2`)
+    expect(text).toContain(
+      'Its documents name the contract or award number HC-2027-014, and your workspace already has an engagement with that number:'
+    )
+  })
+
+  it('quotes the number as the documents write it, and as it is saved when that differs', () => {
+    const { text } = reply('award-duplicate', {
+      duplicate: {
+        id: 'e-2',
+        name: 'Youth Workforce Pathways',
+        funder: null,
+        number: 'HC-2027-014',
+        read: 'hc 2027-014',
+      },
+    })
+    expect(text).toContain(
+      'Its documents name the contract or award number hc 2027-014, and your workspace already has an engagement with that number (saved as HC-2027-014):'
+    )
+    expect(text).toContain('- Number: HC-2027-014')
   })
 
   it('gives the exact subject a receipt takes, with each engagement code', () => {
@@ -335,6 +359,16 @@ describe('the award replies', () => {
     expect(text).toContain('If this was an award, check that the award letter')
     expect(reply('award-none', { codes: [] }).text).toContain(
       'If this was a receipt, send it again to riverbend@receipts.example.org with the subject: Receipt'
+    )
+  })
+
+  it('names the files that share a name and asks to rename them', () => {
+    const { subject, text } = reply('award-same-names', { sameNames: ['scan.pdf'] })
+    expect(subject).toBe('No engagement was made from your email')
+    expect(text).toContain('more than one file with the same name')
+    expect(text).toContain('- scan.pdf')
+    expect(text).toContain(
+      'Rename them so each file has its own name (for example scan-2.pdf), then send it again to riverbend@receipts.example.org with "award" in the subject.'
     )
   })
 
