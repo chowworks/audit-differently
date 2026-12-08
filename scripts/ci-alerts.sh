@@ -17,32 +17,43 @@ CI_TITLE='[Platform] CI is failing on main'
 # Chat reads <...> as markup (<users/all> pings the whole space), so drop the brackets from anything we didn't write.
 clean() { printf '%s' "${1//[<>]/}"; }
 
+# Returns 1 when Chat never took the message, which (set -e) fails the run so the miss shows in Actions; every
+# caller posts last, after its issue is filed.
 chat() { # text [thread key]
   if [ -z "${GOOGLE_CHAT_WEBHOOK:-}" ]; then
     echo "GOOGLE_CHAT_WEBHOOK is not set; not posting:"
     printf '%s\n' "$1"
     return 0
   fi
-  local url="$GOOGLE_CHAT_WEBHOOK" sep='?'
-  case "$url" in *\?*) sep='&' ;; esac
-  url="${url}${sep}messageReplyOption=REPLY_MESSAGE_FALLBACK_TO_NEW_THREAD"
-  local body
+  local url="$GOOGLE_CHAT_WEBHOOK" sep='?' body
+  # Chat refuses messageReplyOption on a message with no thread (400), so it goes only with a thread key.
+  if [ -n "${2:-}" ]; then
+    case "$url" in *\?*) sep='&' ;; esac
+    url="${url}${sep}messageReplyOption=REPLY_MESSAGE_FALLBACK_TO_NEW_THREAD"
+  fi
   body=$(jq -n --arg text "$1" --arg key "${2:-}" \
     '{text: $text} + (if $key == "" then {} else {thread: {threadKey: $key}} end)')
-  # Up to 5 tries with exponential backoff (waits of 10, 20, 40 and 80 seconds); after that a warning, since the
-  # issue is filed either way.
-  local try wait="${CHAT_RETRY_WAIT:-10}"
+  # Up to 5 tries with exponential backoff (waits of 10, 20, 40 and 80 seconds) while Chat is unreachable, rate
+  # limiting or failing (5xx). Any other answer is final: the same message would be refused again.
+  local try wait="${CHAT_RETRY_WAIT:-10}" status reply
+  reply=$(mktemp)
   for try in 1 2 3 4 5; do
-    if curl -fsS --max-time 15 -X POST -H 'Content-Type: application/json; charset=UTF-8' \
-      --data "$body" "$url" >/dev/null; then
-      return 0
-    fi
+    status=$(curl -sS --max-time 15 -o "$reply" -w '%{http_code}' -X POST \
+      -H 'Content-Type: application/json; charset=UTF-8' --data "$body" "$url") || status=000
+    case "$status" in
+      2??) rm -f "$reply"; return 0 ;;
+      000 | 429 | 5??) ;;
+      *) break ;;
+    esac
     [ "$try" -lt 5 ] || break
-    echo "Posting to Google Chat failed (try $try of 5); trying again in ${wait}s." >&2
+    echo "Posting to Google Chat failed with $status (try $try of 5); trying again in ${wait}s." >&2
     sleep "$wait"
     wait=$((wait * 2))
   done
-  echo "::warning::Posting to Google Chat failed after 5 tries."
+  # Chat's own reason (never the webhook address, which is the secret).
+  echo "::warning::Posting to Google Chat failed with $status: $(head -c 500 "$reply" | tr '\n' ' ')"
+  rm -f "$reply"
+  return 1
 }
 
 # The open issue this workflow filed under a title, as JSON ({number, body, html_url}), or nothing.
@@ -69,7 +80,7 @@ audit() {
   # npm audit exits non-zero when it finds something, so its answer is read from the JSON, not the exit code.
   report=$(npm audit --omit=dev --json 2>/dev/null || true)
   if ! jq -e '.vulnerabilities' >/dev/null 2>&1 <<<"$report"; then
-    chat "⚠️ The daily dependency audit couldn't run. ${RUN_URL:-}"
+    chat "⚠️ The daily dependency audit couldn't run. ${RUN_URL:-}" "${REPO#*/}-audit-error"
     echo "::error::npm audit gave no report."
     exit 1
   fi
@@ -195,6 +206,7 @@ Issue: $url" "$(key "$number")"
 case "${1:-}" in
   audit) audit ;;
   ci-run) ci_run ;;
-  test) chat "🧪 Test message from the CI alerts workflow: Google Chat is wired up. ${RUN_URL:-}" ;;
+  # Threaded like every real alert, so the test sends what they send.
+  test) chat "🧪 Test message from the CI alerts workflow: Google Chat is wired up. ${RUN_URL:-}" "${REPO#*/}-alerts-test" ;;
   *) echo "usage: $0 audit|ci-run|test" >&2; exit 2 ;;
 esac
