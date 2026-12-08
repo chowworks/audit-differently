@@ -60,3 +60,18 @@ API_URL=https://<the API's public address> npm run betterstack:sync -- --dry-run
 ```
 
 The planning logic is tested with the API stubbed: `npm run test:scripts`.
+
+## CI alerts (Google Chat and GitHub issues)
+
+`.github/workflows/ci-alerts.yml` (logic in `scripts/ci-alerts.sh`) watches `main` itself, beside the uptime checks:
+
+- **Every morning** it runs CI's audit (`npm audit --omit=dev --audit-level=high`). A high or critical advisory
+  posts to the Google Chat space and opens `[Platform] High-severity advisory in shipped dependencies` with each
+  package, its advisory and whether a fix exists.
+- **After every CI run on a push to `main`**, a failure posts the failed jobs and steps and opens (or comments on)
+  `[Platform] CI is failing on main`.
+
+One open issue per kind, assigned to the owner: the same advisories again post nothing, a change updates the issue,
+and each issue closes itself when the audit is clean or CI on `main` passes. It uses the `GOOGLE_CHAT_WEBHOOK` secret
+that Dev PR alerts uses; without it, it files issues and posts nothing. To check the Chat wiring, run "CI alerts" from
+the Actions tab with "Only post a test message" ticked.
