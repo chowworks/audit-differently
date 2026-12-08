@@ -23,7 +23,7 @@ import {
   type StatementMark,
 } from '@ad/types'
 import { AccessLogService } from '../core/access-log.service'
-import { staffName, tenantWhere, workspaceRole, type Caller } from '../core/caller'
+import { seesMonth, staffName, tenantWhere, workspaceRole, type Caller } from '../core/caller'
 import { howMany, monthName } from '../core/changes'
 import { keyInWorkspace } from '../documents/documents.service'
 import { csv, day, ext, money, safe } from '../engagements/audit-package.service'
@@ -294,6 +294,8 @@ export class MonthBundleService {
       },
     })
     if (!r || !r.workspaceId || !workspaceRole(caller, r.workspaceId)) throw new NotFoundException()
+    // An auditor's bundle is of a submitted month only (#185), as the month page is.
+    if (!seesMonth(caller, r.workspaceId, r.status)) throw new NotFoundException()
     const workspaceId = r.workspaceId
     const c = r.engagement
     const monthDocs: Doc[] = await this.prisma.document.findMany({

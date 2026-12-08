@@ -825,7 +825,8 @@ export const ROLE_HELP: Record<Role, string> = {
   owner: 'Runs the workspace: people, lists, every engagement. Signs the monthly report.',
   bookkeeper:
     'Records spending, attaches proof, records the month-end closing and submits the monthly report.',
-  auditor: 'Reads everything, personal records included, and changes nothing.',
+  auditor:
+    'Reads the submitted months and the records they cite, personal records included, and changes nothing.',
 }
 /** Roles that may change records. An auditor reads. */
 export const WRITE_ROLES: Role[] = ['owner', 'bookkeeper']
@@ -2974,7 +2975,7 @@ export interface ReleaseReceiptsAddressBody {
 // ── Workspace payroll match (GitHub issue #22) ─────────────────────────────
 // One payroll zip for the whole workspace and a month, matched against the payroll items of every engagement with a
 // month for that period; each proof is filed once as a workspace document and linked from each item it proves. The
-// reconciliation accounts for every person-pay found in the files. Owners run it; auditors read the reconciliation.
+// reconciliation accounts for every person-pay found in the files. Owners run it and read the reconciliation.
 
 /** The files whose lines are person-pays: a register's rows, a bank statement's transactions, a pay stub. */
 export const PAY_LINE_KINDS = ['payroll-register', 'paystub', 'bank-statement'] as const

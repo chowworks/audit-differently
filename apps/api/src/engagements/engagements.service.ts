@@ -33,7 +33,14 @@ import { Prisma } from '@prisma/client'
 import { ChecksService } from '../checks/checks.service'
 import { dueDate } from '../checks/rules'
 import { AccessLogService } from '../core/access-log.service'
-import { allow, tenantWhere, workspaceRole, type Caller } from '../core/caller'
+import {
+  allow,
+  isAuditor,
+  seesMonth,
+  tenantWhere,
+  workspaceRole,
+  type Caller,
+} from '../core/caller'
 import { changesOf, howMany, monthName, type Fields } from '../core/changes'
 import { documentDto } from '../documents/document.dto'
 import { PrismaService } from '../prisma/prisma.service'
@@ -292,7 +299,7 @@ export class EngagementsService {
       include: this.summaryInclude,
       orderBy: [{ workspace: { name: 'asc' } }, { name: 'asc' }],
     })
-    const summaries = rows.map((c) => this.summary(c))
+    const summaries = rows.map((c) => this.summary(caller, c))
     const byWorkspace = new Map<string, EngagementSummary[]>()
     for (const c of summaries)
       byWorkspace.set(c.workspaceId, [...(byWorkspace.get(c.workspaceId) ?? []), c])
@@ -413,10 +420,11 @@ export class EngagementsService {
       },
     })
     if (!c) throw new NotFoundException()
-    // What was charged to each budget line to date, every month together.
+    // What was charged to each budget line to date, every month together; an auditor's, the submitted months' (#185).
+    const shown = isAuditor(caller, c.workspaceId) ? { status: 'submitted' } : {}
     const [spent, paid] = await Promise.all([
       this.prisma.expense.findMany({
-        where: { engagementId: c.id, ...tenantWhere(caller) },
+        where: { engagementId: c.id, monthlyReport: shown, ...tenantWhere(caller) },
         select: {
           reportLine: true,
           budgetLineId: true,
@@ -430,7 +438,7 @@ export class EngagementsService {
       }),
       this.prisma.wexPayment.groupBy({
         by: ['monthlyReportId'],
-        where: { monthlyReport: { engagementId: c.id }, ...tenantWhere(caller) },
+        where: { monthlyReport: { engagementId: c.id, ...shown }, ...tenantWhere(caller) },
         _sum: { grossAmount: true },
         _count: { _all: true },
       }),
@@ -465,7 +473,7 @@ export class EngagementsService {
     // The net of every saved budget modification per line (#93): the current budget is approved + this.
     const deltas = await savedDeltasByLine(this.prisma, c.id)
     return {
-      ...this.summary(c),
+      ...this.summary(caller, c),
       funderContact: c.funderContact,
       solicitation: c.solicitation,
       proposalSubmittedOn: c.proposalSubmittedOn ? iso(c.proposalSubmittedOn) : null,
@@ -964,32 +972,42 @@ export class EngagementsService {
     return participantDto(p)
   }
 
-  private summary(c: {
-    id: string
-    workspaceId: string
-    kind: string
-    name: string
-    funder: string | null
-    number: string | null
-    code: string | null
-    status: string
-    tracks: string[]
-    periodStart: Date | null
-    periodEnd: Date | null
-    graceBefore: number
-    graceAfter: number
-    requestedAmount: unknown
-    awardAmount: unknown
-    waivers: unknown
-    eligibilityItems: unknown
-    customValues: unknown
-    workspace: { name: string; featuredDemo: boolean; customFields?: unknown }
-    monthlyReports: Parameters<EngagementsService['reportSummary']>[0][]
-    documents: Parameters<typeof documentDto>[0][]
-    participants: { documents: { purpose: string }[] }[]
-    _count: { budgetLines: number }
-  }): EngagementSummary {
-    const reports = c.monthlyReports.map((r) => this.reportSummary(r))
+  /**
+   * An engagement as its card and page show it. An auditor's (#185): its submitted months only, their billed totals,
+   * no open checks, and of its documents those of no month or of a submitted one.
+   */
+  private summary(
+    caller: Caller,
+    c: {
+      id: string
+      workspaceId: string
+      kind: string
+      name: string
+      funder: string | null
+      number: string | null
+      code: string | null
+      status: string
+      tracks: string[]
+      periodStart: Date | null
+      periodEnd: Date | null
+      graceBefore: number
+      graceAfter: number
+      requestedAmount: unknown
+      awardAmount: unknown
+      waivers: unknown
+      eligibilityItems: unknown
+      customValues: unknown
+      workspace: { name: string; featuredDemo: boolean; customFields?: unknown }
+      monthlyReports: Parameters<EngagementsService['reportSummary']>[0][]
+      documents: Parameters<typeof documentDto>[0][]
+      participants: { documents: { purpose: string }[] }[]
+      _count: { budgetLines: number }
+    }
+  ): EngagementSummary {
+    const auditor = isAuditor(caller, c.workspaceId)
+    const months = c.monthlyReports.filter((r) => seesMonth(caller, c.workspaceId, r.status))
+    const periods = new Set(months.map((r) => r.period))
+    const reports = months.map((r) => this.reportSummary(r, !auditor))
     const required = eligibilityItemsOf(c).filter((i) => i.required)
     const participantsComplete = c.participants.filter((p) => {
       const have = new Set(p.documents.map((d) => d.purpose))
@@ -1016,7 +1034,10 @@ export class EngagementsService {
       cumulativeBilled: reports.reduce((t, r) => t + r.billedThisPeriod, 0),
       budgetLineCount: c._count.budgetLines,
       reports,
-      documents: c.documents.map(documentDto),
+      documents: (auditor
+        ? c.documents.filter((d) => !d.period || periods.has(d.period))
+        : c.documents
+      ).map(documentDto),
       waivers: (c.waivers ?? {}) as EngagementSummary['waivers'],
       participantCount: c.participants.length,
       participantsComplete,
@@ -1025,17 +1046,21 @@ export class EngagementsService {
     }
   }
 
-  private reportSummary(r: {
-    id: string
-    period: string
-    status: string
-    dueDate: Date
-    submittedAt: Date | null
-    expenses: { allocatedAmount: unknown }[]
-    checks: { severity: string }[]
-    /** The latest reopening first, if any. */
-    reopenings?: { reopenedAt: Date }[]
-  }): ReportSummary {
+  private reportSummary(
+    r: {
+      id: string
+      period: string
+      status: string
+      dueDate: Date
+      submittedAt: Date | null
+      expenses: { allocatedAmount: unknown }[]
+      checks: { severity: string }[]
+      /** The latest reopening first, if any. */
+      reopenings?: { reopenedAt: Date }[]
+    },
+    /** Its open checks counted: not for an auditor, who sees none of the work (#185). */
+    checks = true
+  ): ReportSummary {
     return {
       id: r.id,
       period: r.period,
@@ -1045,8 +1070,8 @@ export class EngagementsService {
       lastReopenedAt: r.reopenings?.[0] ? iso(r.reopenings[0].reopenedAt) : null,
       billedThisPeriod: r.expenses.reduce((t, e) => t + Number(e.allocatedAmount), 0),
       expenseCount: r.expenses.length,
-      openBlockers: r.checks.filter((k) => k.severity === 'blocker').length,
-      openAttention: r.checks.filter((k) => k.severity === 'attention').length,
+      openBlockers: checks ? r.checks.filter((k) => k.severity === 'blocker').length : 0,
+      openAttention: checks ? r.checks.filter((k) => k.severity === 'attention').length : 0,
     }
   }
 }

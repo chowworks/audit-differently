@@ -324,7 +324,9 @@ describe('MonthBundleService', () => {
   it.each(['owner', 'bookkeeper', 'auditor'] as Role[])(
     'leaves every personal record out of a %s copy and says so',
     async (role) => {
-      const { paths, text, storage, entries } = await download(role)
+      // An auditor's bundle is of a submitted month only (#185).
+      const month = role === 'auditor' ? { ...report(), status: 'submitted' } : report()
+      const { paths, text, storage, entries } = await download(role, month)
       expect(storage.read).not.toHaveBeenCalledWith(stub.storageKey)
       expect(paths.some((p) => p.includes('pay stub'))).toBe(false)
       expect(text('Index.csv')).not.toContain('pay stub')
@@ -339,13 +341,22 @@ describe('MonthBundleService', () => {
     }
   )
 
+  it('gives an auditor no bundle of a month not yet submitted (#185)', async () => {
+    for (const status of ['draft', 'closed']) {
+      const s = await setup({ ...report(), status }, [])
+      await expect(s.service.make(caller('auditor'), 'r-1')).rejects.toThrow(NotFoundException)
+      // The month is there for the team as before.
+      await expect(s.service.make(caller('owner'), 'r-1')).resolves.toBeDefined()
+    }
+  })
+
   it('says in the README the month status, who approved the closing and whether it was submitted', async () => {
-    const { text } = await download('auditor')
+    const { text } = await download('owner')
     const readme = text('README.txt')
     expect(readme).toContain('Month status: closing approved')
     expect(readme).toContain('Month-end closing: approved 2026-10-03 by Sam Whitfield')
     expect(readme).toContain('Submitted to the funder: not submitted yet')
-    expect(readme).toContain('by auditor@example.test')
+    expect(readme).toContain('by owner@example.test')
 
     const draft = { ...report(), status: 'draft', authorizedAt: null, authorizedByName: null }
     const d = (await download('bookkeeper', draft as never)).text('README.txt')

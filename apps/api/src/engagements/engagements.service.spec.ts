@@ -135,6 +135,69 @@ describe('EngagementsService', () => {
     expect(log.entries).toEqual([])
   })
 
+  it('gives an auditor its submitted months only: their totals, no open checks, and their files (#185)', async () => {
+    const { service: s, prisma } = service()
+    const month = (id: string, period: string, status: string, billed: number) => ({
+      id,
+      period,
+      status,
+      dueDate: new Date(`${period}-12T00:00:00Z`),
+      submittedAt: status === 'submitted' ? new Date(`${period}-10T00:00:00Z`) : null,
+      expenses: [{ allocatedAmount: billed }],
+      checks: [{ severity: 'blocker' }, { severity: 'attention' }],
+      reopenings: [],
+    })
+    const file = (id: string, period: string | null) => ({
+      id,
+      workspaceId: W,
+      engagementId: 'e-1',
+      kind: period ? 'receipt' : 'contract',
+      sensitivity: 'financial',
+      fileName: `${id}.pdf`,
+      contentType: 'application/pdf',
+      size: 1,
+      period,
+      uploadedAt: new Date('2026-10-01T00:00:00Z'),
+    })
+    const withMonths = {
+      ...engagement(),
+      monthlyReports: [
+        month('r-7', '2026-07', 'submitted', 100),
+        month('r-8', '2026-08', 'closed', 200),
+        month('r-9', '2026-09', 'draft', 400),
+      ],
+      documents: [file('d-contract', null), file('d-jul', '2026-07'), file('d-sep', '2026-09')],
+    }
+    // The fake's rows are typed as the plain engagement's: this one carries months and files.
+    prisma.engagement.findFirst.mockResolvedValue(withMonths as never)
+    prisma.engagement.findMany.mockResolvedValue([withMonths] as never)
+
+    for (const seen of [
+      (await s.list(member('auditor')))[0]!,
+      await s.get(member('auditor'), 'e-1'),
+    ]) {
+      expect(seen.reports.map((r) => r.period)).toEqual(['2026-07'])
+      expect(seen.cumulativeBilled).toBe(100)
+      expect(seen.reports[0]).toMatchObject({ openBlockers: 0, openAttention: 0 })
+      expect(seen.documents.map((d) => d.id).sort()).toEqual(['d-contract', 'd-jul'])
+    }
+    // Its spending on each budget line counts the submitted months only.
+    expect(prisma.expense.findMany).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({ monthlyReport: { status: 'submitted' } }),
+      })
+    )
+
+    const owner = await s.get(member('owner'), 'e-1')
+    expect(owner.reports.map((r) => r.status)).toEqual(['submitted', 'closed', 'draft'])
+    expect(owner.cumulativeBilled).toBe(700)
+    expect(owner.reports[2]).toMatchObject({ openBlockers: 1, openAttention: 1 })
+    expect(owner.documents).toHaveLength(3)
+    expect(prisma.expense.findMany).toHaveBeenLastCalledWith(
+      expect.objectContaining({ where: expect.objectContaining({ monthlyReport: {} }) })
+    )
+  })
+
   it('scopes the list to the caller workspaces', async () => {
     const { service: s, prisma } = service()
     await s.list(stranger())

@@ -31,7 +31,15 @@ import {
 import { Prisma, type MonthlyReport } from '@prisma/client'
 import { ChecksService } from '../checks/checks.service'
 import { AccessLogService } from '../core/access-log.service'
-import { allow, staffName, tenantWhere, workspaceRole, type Caller } from '../core/caller'
+import {
+  allow,
+  isAuditor,
+  seesMonth,
+  staffName,
+  tenantWhere,
+  workspaceRole,
+  type Caller,
+} from '../core/caller'
 import { changesOf, howMany, monthName, type Fields } from '../core/changes'
 import { withCurrentAmounts } from '../engagements/budget-current'
 import { participantDto } from '../engagements/engagements.service'
@@ -189,6 +197,8 @@ export class ReportsService {
   /** The month's page, as the person opens it: one line names what it lists. */
   async get(caller: Caller, id: string): Promise<ReportDetail> {
     const r = await this.load(caller, id)
+    // An auditor sees a month only once it is submitted (#185): before that it is work in progress, and not there for them.
+    if (!seesMonth(caller, r.workspaceId!, r.status)) throw new NotFoundException()
     const detail = await this.detail(caller, r)
     await this.log.log(caller, {
       workspaceId: r.workspaceId!,
@@ -262,16 +272,23 @@ export class ReportsService {
       ),
     ]
     const lineNames = new Map(r.engagement.budgetLines.map((b) => [b.id, b.name]))
-    const documents = await this.prisma.document.findMany({
-      where: { workspaceId: r.workspaceId! },
-      orderBy: { uploadedAt: 'desc' },
-      take: 300,
-    })
-    const receipts = await this.prisma.document.findMany({
-      where: receiptsWhere(r.engagementId, r.period),
-      include: receiptsInclude,
-      orderBy: { uploadedAt: 'asc' },
-    })
+    // An auditor gets the final month and what it cites, never the work on it (#185): no checks, no receipt matching, no
+    // internal notes, and of the workspace's documents only those the month cites.
+    const auditor = isAuditor(caller, r.workspaceId!)
+    const documents = auditor
+      ? []
+      : await this.prisma.document.findMany({
+          where: { workspaceId: r.workspaceId! },
+          orderBy: { uploadedAt: 'desc' },
+          take: 300,
+        })
+    const receipts = auditor
+      ? []
+      : await this.prisma.document.findMany({
+          where: receiptsWhere(r.engagementId, r.period),
+          include: receiptsInclude,
+          orderBy: { uploadedAt: 'asc' },
+        })
     const payroll = await this.prisma.document.findMany({
       where: {
         period: r.period,
@@ -301,6 +318,21 @@ export class ReportsService {
     const c = r.engagement
     const writer = workspaceRole(caller, c.workspaceId, WRITE_ROLES)
     const empty = isEmptyMonth(r, await this.prisma.document.count({ where: monthFiles(r) }))
+    const payrollDocuments = payroll.filter(
+      (d) =>
+        (d.engagementId === r.engagementId || d.engagementId === null) &&
+        d.period === r.period &&
+        (PAYROLL_DOCUMENT_KINDS as readonly string[]).includes(d.kind)
+    )
+    const cited = new Map(
+      [
+        ...r.expenses.flatMap((e) => e.documents.map((l) => l.document)),
+        ...r.wexPayments.flatMap((w) => w.documents.map((l) => l.document)),
+        ...payrollDocuments,
+        ...signedCopies,
+      ].map((d) => [d.id, d])
+    )
+    const notes = !auditor
     return {
       id: r.id,
       period: r.period,
@@ -310,14 +342,14 @@ export class ReportsService {
       preparedByName: r.preparedByName,
       authorizedByName: r.authorizedByName,
       authorizedAt: r.authorizedAt ? iso(r.authorizedAt) : null,
-      comments: r.comments,
-      closingNote: r.closingNote,
-      sentBackReason: r.sentBackReason,
-      sentBackAt: r.sentBackAt ? iso(r.sentBackAt) : null,
-      sentBackBy: r.sentBackByEmail,
-      editsRequestedAt: r.editsRequestedAt ? iso(r.editsRequestedAt) : null,
-      editsRequestedBy: r.editsRequestedByEmail,
-      editsRequestComment: r.editsRequestComment,
+      comments: notes ? r.comments : null,
+      closingNote: notes ? r.closingNote : null,
+      sentBackReason: notes ? r.sentBackReason : null,
+      sentBackAt: notes && r.sentBackAt ? iso(r.sentBackAt) : null,
+      sentBackBy: notes ? r.sentBackByEmail : null,
+      editsRequestedAt: notes && r.editsRequestedAt ? iso(r.editsRequestedAt) : null,
+      editsRequestedBy: notes ? r.editsRequestedByEmail : null,
+      editsRequestComment: notes ? r.editsRequestComment : null,
       reopenings: r.reopenings.map((o) => {
         const d = signedCopies.find((x) => x.id === o.signedDocumentId)
         return {
@@ -376,7 +408,7 @@ export class ReportsService {
         expenseDto(e, lineNames, countsOnBudget(e, covers.get(r.id)))
       ),
       wexPayments: r.wexPayments.map(wexDto),
-      checks: [...r.checks]
+      checks: (auditor ? [] : [...r.checks])
         .sort(
           (a, b) =>
             SEVERITY_RANK[a.severity as keyof typeof SEVERITY_RANK] -
@@ -385,22 +417,17 @@ export class ReportsService {
         .map(checkDto),
       participants: c.participants.map(participantDto),
       tagTypes: allTagTypes(c.workspace),
-      documents: documents.map(documentDto),
-      matching: {
-        ...matchingOf(
-          receipts.filter((d) => d.engagementId === r.engagementId && d.period === r.period),
-          r.expenses
-        ),
-        receiptsEmail: receiptsEmail(c.workspace.receiptsAddress),
-      },
-      payrollDocuments: payroll
-        .filter(
-          (d) =>
-            (d.engagementId === r.engagementId || d.engagementId === null) &&
-            d.period === r.period &&
-            (PAYROLL_DOCUMENT_KINDS as readonly string[]).includes(d.kind)
-        )
-        .map(documentDto),
+      documents: (auditor ? [...cited.values()] : documents).map(documentDto),
+      matching: auditor
+        ? { receipts: [], suggestions: [], aiAvailable: false, receiptsEmail: null }
+        : {
+            ...matchingOf(
+              receipts.filter((d) => d.engagementId === r.engagementId && d.period === r.period),
+              r.expenses
+            ),
+            receiptsEmail: receiptsEmail(c.workspace.receiptsAddress),
+          },
+      payrollDocuments: payrollDocuments.map(documentDto),
       can: {
         edit: writer && r.status === 'draft',
         close: writer && r.status === 'draft',

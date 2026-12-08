@@ -27,7 +27,7 @@ import { currentAmount, savedDeltasByLine } from './budget-current'
 import { customFieldsOf, customValuesOf } from '../workspaces/custom-fields'
 import { zipEntries, type ZipSource } from './zip-stream'
 import { splitParts, streamPart, type ExportObject, type PartLayout } from './export-parts'
-import { staffName, tenantWhere, workspaceRole, type Caller } from '../core/caller'
+import { seesMonth, staffName, tenantWhere, workspaceRole, type Caller } from '../core/caller'
 import { countsOnBudget, participantPaySpend, payrollCovers } from '../reports/report-lines'
 import { howMany } from '../core/changes'
 import { splitMarks } from '../expenses/books-note'
@@ -155,7 +155,7 @@ export class AuditPackageService {
     engagementId: string,
     options: { complete?: boolean } = {}
   ): Promise<PackagePlan> {
-    const c = await this.prisma.engagement.findFirst({
+    const found = await this.prisma.engagement.findFirst({
       where: { id: engagementId, ...tenantWhere(caller) },
       include: {
         workspace: true,
@@ -182,7 +182,15 @@ export class AuditPackageService {
         },
       },
     })
-    if (!c) throw new NotFoundException()
+    if (!found) throw new NotFoundException()
+    // An auditor's package holds the submitted months only (#185): the rest is work in progress. Everyone else's, and
+    // the deletion export, every month.
+    const c = {
+      ...found,
+      monthlyReports: found.monthlyReports.filter((r) =>
+        seesMonth(caller, found.workspaceId, r.status)
+      ),
+    }
     const personal = workspaceRole(caller, c.workspaceId, [...PERSONAL_DOCUMENT_ROLES] as Role[])
     const root = safe(`${c.name}${c.number ? ` (${c.number})` : ''}`)
     const lineNames = new Map(c.budgetLines.map((b) => [b.id, b.name]))

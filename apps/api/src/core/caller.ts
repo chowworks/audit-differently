@@ -80,6 +80,19 @@ export function workspaceRole(c: Caller, workspaceId: string, roles?: Role[]): b
   )
 }
 
+/**
+ * An auditor of the workspace (#185). They see the final report and the records it cites, never the work before it: a
+ * month only once it is submitted, and none of its checks, receipt matching or internal notes.
+ */
+export function isAuditor(c: Caller, workspaceId: string): boolean {
+  return workspaceRole(c, workspaceId, ['auditor'])
+}
+
+/** Whether the caller sees this month at all (#185): an auditor, only once it is submitted; anyone else, every month. */
+export function seesMonth(c: Caller, workspaceId: string, status: string): boolean {
+  return status === 'submitted' || !isAuditor(c, workspaceId)
+}
+
 export function allow(condition: boolean, message = 'Not allowed'): void {
   if (!condition) throw new ForbiddenException(message)
 }

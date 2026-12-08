@@ -75,6 +75,8 @@ const engagement = () => ({
   monthlyReports: [
     {
       period: '2026-09',
+      // Submitted: an auditor's package holds submitted months only (#185).
+      status: 'submitted',
       reopenings: [] as object[],
       expenses: [
         {
@@ -191,9 +193,9 @@ const caller = (role: Role): Caller => ({
   workspaceIds: [W],
 })
 
-const build = async (role: Role) => {
+const build = async (role: Role, e: object = engagement()) => {
   const prisma = {
-    engagement: { findFirst: jest.fn().mockResolvedValue(engagement()) },
+    engagement: { findFirst: jest.fn().mockResolvedValue(e) },
     budgetModificationLine: { groupBy: jest.fn().mockResolvedValue([]) },
   }
   const log = { log: jest.fn().mockResolvedValue(undefined) }
@@ -394,6 +396,24 @@ describe('AuditPackageService', () => {
     const { out, paths } = await build('auditor')
     expect(out.personal).toBe(true)
     expect(paths.some((p) => p.startsWith('Participant Eligibility'))).toBe(true)
+  })
+
+  it("leaves the months not yet submitted out of an auditor's package, and keeps them in the team's (#185)", async () => {
+    const e = engagement()
+    const september = e.monthlyReports[0]!
+    const withDraft = {
+      ...e,
+      monthlyReports: [september, { ...september, period: '2026-10', status: 'draft' }],
+    }
+    const months = (paths: string[]) =>
+      [...new Set(paths.filter((p) => p.startsWith('Months/')).map((p) => p.split('/')[1]!))].map(
+        (m) => m.split(' - ')[0]
+      )
+    expect(months((await build('auditor', withDraft)).paths)).toEqual(['September 2026'])
+    expect(months((await build('owner', withDraft)).paths)).toEqual([
+      'September 2026',
+      'October 2026',
+    ])
   })
 
   it('asks only for the caller workspaces, and answers 404 for an engagement of another one', async () => {
