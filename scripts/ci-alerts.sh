@@ -119,7 +119,10 @@ $url" "$(key "$number")"
 ci_run() {
   local issue number url
   # A re-run of an older commit, passing or failing, says nothing about main now; main's own run reports that.
-  if [ "$(gh api "repos/$REPO/commits/main" --jq .sha)" != "$HEAD_SHA" ]; then
+  # Assigned on its own line so a failed lookup fails the job (set -e) instead of looking like an old commit.
+  local main_sha
+  main_sha=$(gh api "repos/$REPO/commits/main" --jq .sha)
+  if [ "$main_sha" != "$HEAD_SHA" ]; then
     echo "${HEAD_SHA:0:7} is no longer main's head; nothing to report."
     return 0
   fi
