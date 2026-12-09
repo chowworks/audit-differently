@@ -1,5 +1,6 @@
 import { awardWindow, MAX_GRACE_MONTHS, type AwardDates } from '@ad/types'
 import { periodLabel, shortDate } from '@/lib/format'
+import { Field, inputClass } from '@/components/ui'
 
 const months = (n: number) => `${n} month${n === 1 ? '' : 's'}`
 
@@ -45,4 +46,44 @@ export function awardDatesWords(c: AwardDates): string | null {
   const base = `${shortDate(`${w.start}T00:00:00Z`)} to ${shortDate(`${w.end}T00:00:00Z`)} · ${months(w.months)}`
   if (!w.graceMonthsBefore && !w.graceMonthsAfter) return base
   return `${base} · with grace, ${periodLabel(w.allowedStartPeriod)} to ${periodLabel(w.allowedEndPeriod)}`
+}
+
+type GraceKey = 'graceMonthsBefore' | 'graceMonthsAfter'
+
+/**
+ * The grace period's two fields and what the dates give, under the award's Starts and Ends (#92). The same on the
+ * engagement's Details, the new engagement's contract step and the review of documents read for it.
+ */
+export function GraceFields({
+  form,
+  set,
+  errors = {},
+}: {
+  form: AwardDates
+  set: (k: GraceKey, v: number) => void
+  errors?: Partial<Record<GraceKey, string>>
+}) {
+  const field = (k: GraceKey, label: string) => (
+    <Field
+      label={label}
+      hint="Optional. Activity in these months counts as the award's."
+      error={errors[k]}
+    >
+      <input
+        type="number"
+        min="0"
+        max={MAX_GRACE_MONTHS}
+        className={inputClass}
+        value={form[k] ?? 0}
+        onChange={(e) => set(k, e.target.value === '' ? 0 : Number(e.target.value))}
+      />
+    </Field>
+  )
+  return (
+    <>
+      {field('graceMonthsBefore', 'Grace months before the start')}
+      {field('graceMonthsAfter', 'Grace months after the end')}
+      <AwardWindowNote dates={form} className="sm:col-span-2" />
+    </>
+  )
 }

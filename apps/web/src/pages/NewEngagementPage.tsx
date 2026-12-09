@@ -4,7 +4,6 @@ import {
   ENGAGEMENT_KINDS,
   ENGAGEMENT_KIND_LABELS,
   ENGAGEMENT_TRACKS,
-  MAX_GRACE_MONTHS,
   ENGAGEMENT_TRACK_LABELS,
   tagValueLabel,
   type DocumentDto,
@@ -32,7 +31,7 @@ import {
   inputClass,
 } from '@/components/ui'
 import { HandCard } from '@/components/HandCard'
-import { AwardWindowNote, graceError } from '@/components/AwardWindowNote'
+import { GraceFields, graceError } from '@/components/AwardWindowNote'
 // #113 prefill — the read-my-documents path's components.
 import {
   ClassifyDocs,
@@ -483,7 +482,10 @@ export function NewEngagementPage() {
     graceMonthsBefore: graceError(form.graceMonthsBefore),
     graceMonthsAfter: graceError(form.graceMonthsAfter),
   }
-  if (stepKey === 'contract' && (graceErrors.graceMonthsBefore || graceErrors.graceMonthsAfter))
+  if (
+    (stepKey === 'contract' || stepKey === 'review-docs') &&
+    (graceErrors.graceMonthsBefore || graceErrors.graceMonthsAfter)
+  )
     problems.push('the grace period')
   // The same problems beside their fields on the AI review (the manual steps name them in the footer).
   const reviewErrors = {
@@ -491,6 +493,7 @@ export function NewEngagementPage() {
     name: !form.name.trim() ? 'Give it a name' : undefined,
     funder: !form.funder?.trim() ? 'Name the funding organization' : undefined,
     periodEnd: endsBeforeStart ? 'The end date must be on or after the start date' : undefined,
+    ...graceErrors,
   }
 
   const create = async () => {
@@ -1116,28 +1119,7 @@ export function NewEngagementPage() {
                   onChange={(e) => set('periodEnd', e.target.value)}
                 />
               </Field>
-              {(['graceMonthsBefore', 'graceMonthsAfter'] as const).map((k) => (
-                <Field
-                  key={k}
-                  label={
-                    k === 'graceMonthsBefore'
-                      ? 'Grace months before the start'
-                      : 'Grace months after the end'
-                  }
-                  hint="Optional. Activity in these months counts as the award's."
-                  error={graceErrors[k]}
-                >
-                  <input
-                    type="number"
-                    min="0"
-                    max={MAX_GRACE_MONTHS}
-                    className={inputClass}
-                    value={form[k] ?? 0}
-                    onChange={(e) => set(k, e.target.value === '' ? 0 : Number(e.target.value))}
-                  />
-                </Field>
-              ))}
-              <AwardWindowNote dates={form} className="sm:col-span-2" />
+              <GraceFields form={form} set={set} errors={graceErrors} />
               {tracks.includes('contract') &&
                 fileField(
                   'contract',

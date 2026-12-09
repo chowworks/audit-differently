@@ -841,6 +841,16 @@ export class EngagementsService {
         throw new BadRequestException(duplicateWords(e, input))
       throw e
     }
+    // The award's dates decide what is outside them (#92): a change to them or to the grace period checks every month
+    // again, closed and submitted ones included, so no month keeps a flag the new dates lift or misses one they add.
+    const dated = ['periodStart', 'periodEnd', 'graceMonthsBefore', 'graceMonthsAfter'] as const
+    if (dated.some((k) => data[k] !== undefined && String(data[k]) !== String(c[k]))) {
+      const months = await this.prisma.monthlyReport.findMany({
+        where: { engagementId: id, ...tenantWhere(caller) },
+        select: { id: true },
+      })
+      for (const m of months) await this.checks.refresh(m.id)
+    }
     return this.detail(caller, id)
   }
 

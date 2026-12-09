@@ -4,7 +4,6 @@ import {
   DEFAULT_ELIGIBILITY_ITEMS,
   ENGAGEMENT_KINDS,
   ENGAGEMENT_KIND_LABELS,
-  MAX_GRACE_MONTHS,
   type DocumentKind,
   type EligibilityItemDef,
   type EngagementDetail,
@@ -13,7 +12,7 @@ import {
 import { useApi } from '@/hooks/useApi'
 import { Button, ErrorNote, Field, Modal, MoneyInput, inputClass } from '@/components/ui'
 import { TagPicker } from '@/components/Tags'
-import { AwardWindowNote, graceError } from '@/components/AwardWindowNote'
+import { GraceFields, graceError } from '@/components/AwardWindowNote'
 import { CustomFieldInputs, missingFieldNames, sendableValues } from '@/components/CustomFields'
 
 const day = (iso: string | null) => (iso ? iso.slice(0, 10) : '')
@@ -131,23 +130,6 @@ export function EditEngagementModal({
       setBusy(false)
     }
   }
-  // Optional (#92): months before the start and after the end in which activity still counts.
-  const graceField = (k: 'graceMonthsBefore' | 'graceMonthsAfter', label: string) => (
-    <Field
-      label={label}
-      hint="Optional. Activity in these months counts as the award's."
-      error={showMissing ? dateErrors[k] : undefined}
-    >
-      <input
-        type="number"
-        min="0"
-        max={MAX_GRACE_MONTHS}
-        className={inputClass}
-        value={form[k] ?? 0}
-        onChange={(e) => set(k, e.target.value === '' ? 0 : Number(e.target.value))}
-      />
-    </Field>
-  )
   const text = (k: keyof EngagementInput, label: string, hint?: string, className?: string) => (
     <Field label={label} hint={hint} className={className}>
       <input
@@ -293,9 +275,18 @@ export function EditEngagementModal({
                 onChange={(e) => set('periodEnd', e.target.value)}
               />
             </Field>
-            {graceField('graceMonthsBefore', 'Grace months before the start')}
-            {graceField('graceMonthsAfter', 'Grace months after the end')}
-            <AwardWindowNote dates={form} className="sm:col-span-2" />
+            <GraceFields
+              form={form}
+              set={set}
+              errors={
+                showMissing
+                  ? {
+                      graceMonthsBefore: dateErrors.graceMonthsBefore,
+                      graceMonthsAfter: dateErrors.graceMonthsAfter,
+                    }
+                  : {}
+              }
+            />
           </>
         )}
         {group(

@@ -81,6 +81,7 @@ function service() {
     // The custom fields' lock a save of an engagement takes (pg_advisory_xact_lock).
     $queryRaw: jest.fn().mockResolvedValue([{ locked: 1 }]),
     monthlyReport: {
+      findMany: jest.fn().mockResolvedValue([{ id: 'r-7' }, { id: 'r-8' }]),
       create: jest.fn(async ({ data }: { data: object }) => ({
         id: 'r-1',
         status: 'draft',
@@ -362,6 +363,16 @@ describe('EngagementsService', () => {
       'The end date must be on or after the start date'
     )
     await s.update(who, 'e-1', { periodEnd: '2026-07-01' })
+  })
+
+  it('checks every month again when the dates or the grace period change, and not otherwise', async () => {
+    const prisma = service().prisma
+    const checks = { refresh: jest.fn().mockResolvedValue([]) }
+    const s = new EngagementsService(prisma as never, checks as never, fakeLog(prisma) as never)
+    await s.update(member('owner'), 'e-1', { name: 'Coding Pathway 2' })
+    expect(checks.refresh).not.toHaveBeenCalled()
+    await s.update(member('owner'), 'e-1', { graceMonthsAfter: 2 })
+    expect(checks.refresh.mock.calls).toEqual([['r-7'], ['r-8']])
   })
 
   it('returns the new month with the checks its first run opened', async () => {

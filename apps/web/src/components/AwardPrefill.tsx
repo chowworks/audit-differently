@@ -26,6 +26,7 @@ import { Field, MoneyInput, Notice, inputClass } from '@/components/ui'
 import { TagPicker } from '@/components/Tags'
 import { CustomFieldInputs } from '@/components/CustomFields'
 import { AwardSource, BudgetDraftReview } from '@/components/award-budget'
+import { GraceFields } from '@/components/AwardWindowNote'
 
 /** The sources each prefilled value was read from, keyed by field (#113). */
 export type AwardSources = Partial<Record<AwardField, AwardCite>>
@@ -219,7 +220,12 @@ export function ReviewDetails({
   /** The uploaded documents, in the order the sources index them, to open at a value's page. */
   files: File[]
   /** What is still wrong, beside its field: Continue waits for these, as on the manual path. */
-  errors?: Partial<Record<'kind' | 'name' | 'funder' | 'periodEnd', string>>
+  errors?: Partial<
+    Record<
+      'kind' | 'name' | 'funder' | 'periodEnd' | 'graceMonthsBefore' | 'graceMonthsAfter',
+      string
+    >
+  >
 }) {
   const hasCustomFields =
     !!kind && !!workspace && (workspace.customFields ?? []).some((f) => f.kinds.includes(kind))
@@ -475,6 +481,7 @@ export function ReviewDetails({
                 unsure={unsure.includes('periodEnd')}
               />
             </Field>
+            <GraceFields form={form} set={set} errors={errors} />
             <Field label="Monthly report due on day">
               <input
                 type="number"
