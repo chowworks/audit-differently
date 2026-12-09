@@ -18,13 +18,15 @@ const TEXT_FIELDS = [
   'awardedOn',
   'periodStart',
   'periodEnd',
+  'graceBeforeUnit',
+  'graceAfterUnit',
 ] as const
 const NUMBER_FIELDS = [
   'requestedAmount',
   'awardAmount',
   'reportDueDay',
-  'graceMonthsBefore',
-  'graceMonthsAfter',
+  'graceBefore',
+  'graceAfter',
 ] as const
 
 /**

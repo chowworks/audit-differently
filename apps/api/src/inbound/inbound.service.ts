@@ -990,8 +990,10 @@ export class InboundService {
         status: true,
         periodStart: true,
         periodEnd: true,
-        graceMonthsBefore: true,
-        graceMonthsAfter: true,
+        graceBefore: true,
+        graceBeforeUnit: true,
+        graceAfter: true,
+        graceAfterUnit: true,
       },
     })
     // Award documents (#156): a new engagement, made from them. A person filing by hand files receipts or payroll files.
@@ -1752,7 +1754,7 @@ export class InboundService {
     const outside = periods.find((p) => p < w.allowedStartPeriod || p > w.allowedEndPeriod)
     if (outside)
       throw new Unmatched(
-        `${monthName(outside)} is outside ${w.graceMonthsBefore || w.graceMonthsAfter ? "the award's dates with its grace period" : 'the contract period'} of ${e.name}`,
+        `${monthName(outside)} is outside ${w.graceBefore || w.graceAfter ? "the award's dates with its grace period" : 'the contract period'} of ${e.name}`,
         e.id
       )
     const find = () =>

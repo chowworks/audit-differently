@@ -221,10 +221,7 @@ export function ReviewDetails({
   files: File[]
   /** What is still wrong, beside its field: Continue waits for these, as on the manual path. */
   errors?: Partial<
-    Record<
-      'kind' | 'name' | 'funder' | 'periodEnd' | 'graceMonthsBefore' | 'graceMonthsAfter',
-      string
-    >
+    Record<'kind' | 'name' | 'funder' | 'periodEnd' | 'graceBefore' | 'graceAfter', string>
   >
 }) {
   const hasCustomFields =

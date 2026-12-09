@@ -1,4 +1,4 @@
-import { awardWindow, shiftMonths } from '@ad/types'
+import { awardWindow, shiftDays, shiftMonths } from '@ad/types'
 import { allowedDays, windowOf } from './award-window'
 
 describe('the award window (#92)', () => {
@@ -17,8 +17,10 @@ describe('the award window (#92)', () => {
       startPeriod: '2026-07',
       endPeriod: '2027-06',
       months: 12,
-      graceMonthsBefore: 0,
-      graceMonthsAfter: 0,
+      graceBefore: 0,
+      graceBeforeUnit: 'months',
+      graceAfter: 0,
+      graceAfterUnit: 'months',
       allowedStart: '2026-07-01',
       allowedEnd: '2027-06-30',
       allowedStartPeriod: '2026-07',
@@ -29,8 +31,8 @@ describe('the award window (#92)', () => {
       awardWindow({
         periodStart: '2026-07-01T00:00:00.000Z',
         periodEnd: '2027-06-30T00:00:00.000Z',
-        graceMonthsBefore: 1,
-        graceMonthsAfter: 3,
+        graceBefore: 1,
+        graceAfter: 3,
       })
     ).toMatchObject({
       months: 12,
@@ -43,12 +45,36 @@ describe('the award window (#92)', () => {
     expect(awardWindow({ periodStart: '2026-07-01', periodEnd: null })).toBeNull()
   })
 
+  it('counts a side in days when its unit is days (#92)', () => {
+    expect(shiftDays('2027-06-30', 120)).toBe('2027-10-28')
+    expect(shiftDays('2026-03-01', -1)).toBe('2026-02-28')
+    expect(
+      awardWindow({
+        periodStart: '2026-07-01',
+        periodEnd: '2027-06-30',
+        graceBefore: 90,
+        graceBeforeUnit: 'days',
+        graceAfter: 120,
+        graceAfterUnit: 'days',
+      })
+    ).toMatchObject({
+      allowedStart: '2026-04-02',
+      allowedEnd: '2027-10-28',
+      allowedStartPeriod: '2026-04',
+      allowedEndPeriod: '2027-10',
+      allowedMonths: 19,
+      graceBeforeUnit: 'days',
+    })
+  })
+
   it('reads a row, and extends whichever date is set', () => {
     const row = {
       periodStart: new Date('2026-07-01T00:00:00Z'),
       periodEnd: null,
-      graceMonthsBefore: 2,
-      graceMonthsAfter: 2,
+      graceBefore: 2,
+      graceBeforeUnit: 'months',
+      graceAfter: 90,
+      graceAfterUnit: 'days',
     }
     expect(windowOf(row)).toBeNull()
     expect(allowedDays(row)).toEqual({ start: '2026-05-01', end: null })

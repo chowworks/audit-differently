@@ -35,8 +35,8 @@ describe('the award months with a grace period (#92)', () => {
   const c = {
     periodStart: '2026-07-01T00:00:00.000Z',
     periodEnd: '2026-09-30T00:00:00.000Z',
-    graceMonthsBefore: 1,
-    graceMonthsAfter: 2,
+    graceBefore: 1,
+    graceAfter: 2,
     reports: [],
   } as unknown as EngagementSummary
 
@@ -50,6 +50,12 @@ describe('the award months with a grace period (#92)', () => {
       '2026-11',
     ])
     expect(lastDayOf(c)).toBe('2026-11-30')
-    expect(lastMonthOf({ ...c, graceMonthsAfter: 0 })).toBe('2026-09')
+    expect(lastMonthOf({ ...c, graceAfter: 0 })).toBe('2026-09')
+  })
+
+  it('counts a grace period in days to the day', () => {
+    const d = { ...c, graceBefore: 0, graceAfter: 90, graceAfterUnit: 'days' } as EngagementSummary
+    expect(lastDayOf(d)).toBe('2026-12-29')
+    expect(lastMonthOf(d)).toBe('2026-12')
   })
 })

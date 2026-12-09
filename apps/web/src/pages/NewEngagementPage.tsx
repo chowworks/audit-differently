@@ -17,6 +17,7 @@ import {
   type AwardBudgetUnplaced,
   type AwardPrefillRead,
   type AwardPrefillResult,
+  graceWords,
 } from '@ad/types'
 import { useApi, useLoad } from '@/hooks/useApi'
 import { money, shortDate } from '@/lib/format'
@@ -267,8 +268,10 @@ export function NewEngagementPage() {
     number: '',
     periodStart: '',
     periodEnd: '',
-    graceMonthsBefore: 0,
-    graceMonthsAfter: 0,
+    graceBefore: 0,
+    graceBeforeUnit: 'months',
+    graceAfter: 0,
+    graceAfterUnit: 'months',
     reportDueDay: 12,
     reportTo: '',
     preparerName: '',
@@ -479,12 +482,12 @@ export function NewEngagementPage() {
   if ((stepKey === 'contract' || stepKey === 'review-docs') && endsBeforeStart)
     problems.push('an end date on or after the start')
   const graceErrors = {
-    graceMonthsBefore: graceError(form.graceMonthsBefore),
-    graceMonthsAfter: graceError(form.graceMonthsAfter),
+    graceBefore: graceError(form.graceBefore, form.graceBeforeUnit),
+    graceAfter: graceError(form.graceAfter, form.graceAfterUnit),
   }
   if (
     (stepKey === 'contract' || stepKey === 'review-docs') &&
-    (graceErrors.graceMonthsBefore || graceErrors.graceMonthsAfter)
+    (graceErrors.graceBefore || graceErrors.graceAfter)
   )
     problems.push('the grace period')
   // The same problems beside their fields on the AI review (the manual steps name them in the footer).
@@ -1223,8 +1226,8 @@ export function NewEngagementPage() {
                       form.periodStart && form.periodEnd
                         ? `${shortDate(`${form.periodStart}T00:00:00Z`)} to ${shortDate(`${form.periodEnd}T00:00:00Z`)}`
                         : null,
-                      form.graceMonthsBefore || form.graceMonthsAfter
-                        ? `grace ${form.graceMonthsBefore ?? 0} month(s) before, ${form.graceMonthsAfter ?? 0} after`
+                      form.graceBefore || form.graceAfter
+                        ? `grace ${graceWords(form.graceBefore ?? 0, form.graceBeforeUnit)} before, ${graceWords(form.graceAfter ?? 0, form.graceAfterUnit)} after`
                         : null,
                       `report due day ${form.reportDueDay}`,
                       files.contract?.name,

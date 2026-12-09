@@ -538,7 +538,7 @@ export class ImportsService {
       }
       if (t.date < start || t.date > end) {
         out(
-          `Outside ${w.graceMonthsBefore || w.graceMonthsAfter ? "the award's dates with its grace period" : 'the contract period'} (${start} to ${end})`
+          `Outside ${w.graceBefore || w.graceAfter ? "the award's dates with its grace period" : 'the contract period'} (${start} to ${end})`
         )
         continue
       }

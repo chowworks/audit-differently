@@ -33,6 +33,7 @@ import { howMany } from '../core/changes'
 import { splitMarks } from '../expenses/books-note'
 import { itemCopy, markPlace, NOT_DRAWN } from '../payroll/mark-pdf'
 import { PrismaService } from '../prisma/prisma.service'
+import { graceWords } from '@ad/types'
 import { windowOf, type AwardRow } from './award-window'
 import {
   currentSignedCopy,
@@ -46,9 +47,9 @@ import { DOCUMENT_STORAGE, type DocumentStorage } from '../storage/document-stor
 /** The README's grace-period line (#92): the dates activity is allowed in, when the award has a grace period. */
 function graceLine(c: AwardRow): string[] {
   const w = windowOf(c)
-  if (!w || (!w.graceMonthsBefore && !w.graceMonthsAfter)) return []
+  if (!w || (!w.graceBefore && !w.graceAfter)) return []
   return [
-    `Grace period: ${w.graceMonthsBefore} month(s) before, ${w.graceMonthsAfter} after; activity allowed ${w.allowedStart} to ${w.allowedEnd}`,
+    `Grace period: ${graceWords(w.graceBefore, w.graceBeforeUnit)} before, ${graceWords(w.graceAfter, w.graceAfterUnit)} after; activity allowed ${w.allowedStart} to ${w.allowedEnd}`,
   ]
 }
 

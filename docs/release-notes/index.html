@@ -586,7 +586,7 @@
         id="award-grace-period"
         data-status="shipped"
         data-short="A grace period on the award's dates"
-        data-summary="Give an engagement a grace period, months before its start and after its end, and everything that checks the award's dates counts those months too."
+        data-summary="Give an engagement a grace period, in days or months, before its start and after its end, and everything that checks the award's dates counts that time too."
       >
         <div class="meta">
           <span class="chip shipped">SHIPPED</span><time datetime="2026-12-09">Dec 9, 2026</time>
@@ -594,19 +594,21 @@
         <h2>A grace period on the award's dates</h2>
         <p>
           Some awards let you count activity a little before the start date or after the end date.
-          In an engagement's Details, under Step 4 · Contract, set "Grace months before the start"
-          and "Grace months after the end". Both are optional and start at 0.
+          In an engagement's Details, under Step 4 · Contract, set "Grace period before the start"
+          and "Grace period after the end", each in days or months (for example 90 days to close
+          out). Both are optional and start at 0.
         </p>
         <p>
-          The grace months count as the award's months everywhere: you can start those months,
-          import transactions dated in them, and Month End Close, emailed receipts and the payroll
-          match treat them as inside the award. A transaction dated outside the award's dates and
-          its grace period is still flagged, and the flag names the dates that are allowed.
+          The grace period counts as the award's time everywhere: you can start the months it
+          reaches, import transactions dated in it, and Month End Close, emailed receipts and the
+          payroll match treat them as inside the award. A transaction dated outside the award's
+          dates and its grace period is still flagged, and the flag names the dates that are
+          allowed.
         </p>
         <p>
           Under the dates you now see the award's first and last month and how many months it runs,
-          and, with a grace period, the months activity counts in. They change as you edit the
-          dates.
+          and, with a grace period, the dates activity counts from and to. They change as you edit
+          the dates.
         </p>
         <div class="know">
           <strong>Good to know</strong>
@@ -625,7 +627,7 @@
             <a href="../screenshots/grace-period/01-details-grace.jpg"
               ><img
                 src="../screenshots/grace-period/01-details-grace.jpg"
-                alt="Details, Step 4: the grace months under the dates, and the months the award runs with and without them"
+                alt="Details, Step 4: the grace period under the dates, and the months the award runs with and without it"
             /></a>
           </figure>
           <figure>

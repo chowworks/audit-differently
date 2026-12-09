@@ -31,21 +31,25 @@ function allowedDates(
   e: {
     periodStart: Date | null
     periodEnd: Date | null
-    graceMonthsBefore: number
-    graceMonthsAfter: number
+    graceBefore: number
+    graceBeforeUnit: string
+    graceAfter: number
+    graceAfterUnit: string
   },
   fallback: Date
 ): Pick<RuleMonth, 'contractStart' | 'contractEnd' | 'grace'> {
   const w = awardWindow({
     periodStart: isoDate(e.periodStart ?? fallback),
     periodEnd: isoDate(e.periodEnd ?? fallback),
-    graceMonthsBefore: e.graceMonthsBefore,
-    graceMonthsAfter: e.graceMonthsAfter,
+    graceBefore: e.graceBefore,
+    graceBeforeUnit: e.graceBeforeUnit,
+    graceAfter: e.graceAfter,
+    graceAfterUnit: e.graceAfterUnit,
   })!
   return {
     contractStart: w.allowedStart,
     contractEnd: w.allowedEnd,
-    grace: w.graceMonthsBefore > 0 || w.graceMonthsAfter > 0,
+    grace: w.graceBefore > 0 || w.graceAfter > 0,
   }
 }
 

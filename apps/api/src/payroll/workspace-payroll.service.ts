@@ -1389,8 +1389,10 @@ export class WorkspacePayrollService {
         name: true,
         periodStart: true,
         periodEnd: true,
-        graceMonthsBefore: true,
-        graceMonthsAfter: true,
+        graceBefore: true,
+        graceBeforeUnit: true,
+        graceAfter: true,
+        graceAfterUnit: true,
         reportDueDay: true,
       },
     })

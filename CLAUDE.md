@@ -135,7 +135,7 @@ Decided 2026-10-11 with the owner: one mental model, named from the bookkeeper's
 - **Engagement** = an `Engagement` row, with `kind` (`ENGAGEMENT_KINDS`: grant, contract, cooperative
   agreement, other) and `status` (proposed, awarded, active, closed). It may start at the proposal, so the
   award and contract facts are optional columns. An optional **grace period** (#92, owner's decisions, 2026-11-24:
-  `graceMonthsBefore`, `graceMonthsAfter`, 0 to 24) extends the start and end dates everywhere, with no switch to
+  `graceBefore`, `graceAfter`, each in days (0 to 730) or months (0 to 24), `grace*Unit`; days asked for 2026-12-09) extends the start and end dates everywhere, with no switch to
   leave it out: the months that can be started, imports, Month End Close, emailed receipts, the workspace payroll
   match's months and the `date-outside-contract` check all read `awardWindow` (`packages/types`; `allowed*`), never
   `periodStart`/`periodEnd` alone; the funder's form keeps the contract's own dates. Each walks the same eight steps

@@ -64,8 +64,10 @@ export function EditEngagementModal({
     code: c.code ?? '',
     periodStart: day(c.periodStart),
     periodEnd: day(c.periodEnd),
-    graceMonthsBefore: c.graceMonthsBefore,
-    graceMonthsAfter: c.graceMonthsAfter,
+    graceBefore: c.graceBefore,
+    graceBeforeUnit: c.graceBeforeUnit,
+    graceAfter: c.graceAfter,
+    graceAfterUnit: c.graceAfterUnit,
     reportDueDay: c.reportDueDay,
     reportTo: c.reportTo ?? '',
     submissionMethod: c.submissionMethod ?? '',
@@ -98,16 +100,16 @@ export function EditEngagementModal({
       form.periodStart && form.periodEnd && form.periodEnd < form.periodStart
         ? 'The end date must be on or after the start date'
         : undefined,
-    graceMonthsBefore: graceError(form.graceMonthsBefore),
-    graceMonthsAfter: graceError(form.graceMonthsAfter),
+    graceBefore: graceError(form.graceBefore, form.graceBeforeUnit),
+    graceAfter: graceError(form.graceAfter, form.graceAfterUnit),
   }
   const save = async (ev: React.FormEvent) => {
     ev.preventDefault()
     const missing = [
       ...missingFieldNames(c.customFields, form.kind!, form.customValues ?? {}),
       ...(dateErrors.periodEnd ? ['Ends'] : []),
-      ...(dateErrors.graceMonthsBefore ? ['Grace months before the start'] : []),
-      ...(dateErrors.graceMonthsAfter ? ['Grace months after the end'] : []),
+      ...(dateErrors.graceBefore ? ['Grace period before the start'] : []),
+      ...(dateErrors.graceAfter ? ['Grace period after the end'] : []),
     ]
     if (missing.length) {
       setShowMissing(true)
@@ -281,8 +283,8 @@ export function EditEngagementModal({
               errors={
                 showMissing
                   ? {
-                      graceMonthsBefore: dateErrors.graceMonthsBefore,
-                      graceMonthsAfter: dateErrors.graceMonthsAfter,
+                      graceBefore: dateErrors.graceBefore,
+                      graceAfter: dateErrors.graceAfter,
                     }
                   : {}
               }
