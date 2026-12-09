@@ -37,6 +37,7 @@ import { dueDate } from '../checks/rules'
 import { AccessLogService } from '../core/access-log.service'
 import { allow, tenantWhere, workspaceRole, type Caller } from '../core/caller'
 import { dollars, howMany, monthName } from '../core/changes'
+import { windowOf } from '../engagements/award-window'
 import { EngagementsService } from '../engagements/engagements.service'
 import { PrismaService } from '../prisma/prisma.service'
 import { ReportsService } from '../reports/reports.service'
@@ -79,7 +80,6 @@ type Update = ImportRowDto & {
 
 type Engagement = NonNullable<Awaited<ReturnType<ImportsService['find']>>>
 
-const isoDate = (d: Date) => d.toISOString().slice(0, 10)
 const sameHeaders = (a: string[], b: string[]) =>
   a.length === b.length && a.map(headerKey).sort().join('\n') === b.map(headerKey).sort().join('\n')
 
@@ -434,15 +434,16 @@ export class ImportsService {
 
   /** The file through the mapping: each row ready (with its month, item number and report line) or left out, and why. */
   private async plan(c: Engagement, table: Table, request: unknown) {
-    if (!c.periodStart || !c.periodEnd)
-      throw new BadRequestException('Set the contract period (step 4) before importing')
+    const w = windowOf(c)
+    if (!w) throw new BadRequestException('Set the contract period (step 4) before importing')
     const req = (request ?? {}) as Partial<ImportRequest>
     const columns = cleanColumns(req.columns, table.headers)
     const items = new Map(this.options(c).map((i) => [i.key, i]))
     const categories = cleanCategories(req.categories, new Set(items.keys()))
     const lines = cleanLines(req.lines, new Set(items.keys()))
-    const start = isoDate(c.periodStart)
-    const end = isoDate(c.periodEnd)
+    // The award's dates with its grace period (#92).
+    const start = w.allowedStart
+    const end = w.allowedEnd
     const months = new Map(c.monthlyReports.map((m) => [m.period, m]))
     const list = await this.listFor(c)
     const existing = await this.prisma.expense.findMany({
@@ -536,7 +537,9 @@ export class ImportsService {
         continue
       }
       if (t.date < start || t.date > end) {
-        out(`Outside the contract period (${start} to ${end})`)
+        out(
+          `Outside ${w.graceMonthsBefore || w.graceMonthsAfter ? "the award's dates with its grace period" : 'the contract period'} (${start} to ${end})`
+        )
         continue
       }
       const period = t.date.slice(0, 7)

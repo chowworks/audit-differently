@@ -29,6 +29,8 @@ const engagement = () => ({
   tracks: ['proposal', 'award-letter', 'contract'],
   periodStart: new Date('2026-07-01T00:00:00Z'),
   periodEnd: new Date('2027-06-30T00:00:00Z'),
+  graceMonthsBefore: 0,
+  graceMonthsAfter: 0,
   proposalSubmittedOn: null,
   awardedOn: null,
   requestedAmount: null,
@@ -328,6 +330,38 @@ describe('EngagementsService', () => {
       ['engagement', 'update'],
       ['participant', 'create'],
     ])
+  })
+
+  it("starts a grace period's month, and no month past it (#92)", async () => {
+    const { service: s, prisma } = service()
+    const who = member('bookkeeper')
+    await expect(s.createReport(who, 'e-1', '2026-06')).rejects.toThrow(BadRequestException)
+    prisma.engagement.findFirst.mockResolvedValue({
+      ...engagement(),
+      graceMonthsBefore: 1,
+      graceMonthsAfter: 2,
+    })
+    await s.createReport(who, 'e-1', '2026-06')
+    await s.createReport(who, 'e-1', '2027-08')
+    await expect(s.createReport(who, 'e-1', '2027-09')).rejects.toThrow(
+      "period must be within the award's dates (2026-06 to 2027-08)"
+    )
+  })
+
+  it('saves a grace period of whole months from 0 to 24, and an end on or after the start', async () => {
+    const { service: s, prisma } = service()
+    const who = member('owner')
+    await s.update(who, 'e-1', { graceMonthsBefore: 2, graceMonthsAfter: 3 })
+    const [{ data }] = prisma.engagement.update.mock.calls[0] as [{ data: Record<string, unknown> }]
+    expect(data).toMatchObject({ graceMonthsBefore: 2, graceMonthsAfter: 3 })
+    for (const bad of [-1, 25, 1.5])
+      await expect(s.update(who, 'e-1', { graceMonthsAfter: bad })).rejects.toThrow(
+        'A grace period is a whole number of months from 0 to 24'
+      )
+    await expect(s.update(who, 'e-1', { periodEnd: '2026-06-30' })).rejects.toThrow(
+      'The end date must be on or after the start date'
+    )
+    await s.update(who, 'e-1', { periodEnd: '2026-07-01' })
   })
 
   it('returns the new month with the checks its first run opened', async () => {

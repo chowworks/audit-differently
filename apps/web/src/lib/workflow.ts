@@ -2,6 +2,7 @@ import type { DocumentDto, DocumentKind, EngagementSummary, ReportSummary } from
 import {
   DEFAULT_ELIGIBILITY_ITEMS,
   ENGAGEMENT_TRACKS,
+  awardWindow,
   type EligibilityItemDef,
   type EngagementTrack,
   type ParticipantDto,
@@ -130,13 +131,25 @@ const nextMonth = (p: string) => {
   const [y, m] = p.split('-').map(Number)
   return m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, '0')}`
 }
+/** The award's last month with its grace period (#92); the end date's month when only it is set. */
+export const lastMonthOf = (c: EngagementSummary) =>
+  awardWindow(c)?.allowedEndPeriod ?? monthOf(c.periodEnd ?? '')
+
+/** The award's last day with its grace period (#92), YYYY-MM-DD, or null with no end date. */
+export const lastDayOf = (c: EngagementSummary) =>
+  awardWindow(c)?.allowedEnd ?? (c.periodEnd ? c.periodEnd.slice(0, 10) : null)
+
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
 
-/** Months of the contract that have ended before `today`, in order. None until the period is set. */
+/**
+ * Months of the contract that have ended before `today`, in order. None until the period is set. A grace period's
+ * months are the award's months too (#92).
+ */
 export function expectedPeriods(c: EngagementSummary, today: Date): string[] {
-  if (!c.periodStart || !c.periodEnd) return []
-  const start = monthOf(c.periodStart)
-  const last = monthOf(c.periodEnd)
+  const w = awardWindow(c)
+  if (!w) return []
+  const start = w.allowedStartPeriod
+  const last = w.allowedEndPeriod
   const current = today.toISOString().slice(0, 7)
   const out: string[] = []
   for (let p = start; p <= last && p < current; p = nextMonth(p)) out.push(p)
@@ -233,7 +246,7 @@ export function workflow(
   const kept = (t: EngagementTrack) => (c.tracks ?? ENGAGEMENT_TRACKS).includes(t)
   const periods = expectedPeriods(c, today)
   const started = periods.length > 0
-  const ended = !!c.periodEnd && monthOf(c.periodEnd) < today.toISOString().slice(0, 7)
+  const ended = !!c.periodEnd && lastMonthOf(c) < today.toISOString().slice(0, 7)
   const byPeriod = new Map(c.reports.map((r) => [r.period, r]))
 
   const ledgerRecords: RecordItem[] = periods.map((p) => {
@@ -482,7 +495,8 @@ export function nextDue(
   c: EngagementSummary,
   today = new Date()
 ): { period: string; dueDate: string; report: ReportSummary | null } | null {
-  if (!c.periodStart || !c.periodEnd) return null
+  const w = awardWindow(c)
+  if (!w) return null
   const periods = expectedPeriods(c, today)
   for (const p of periods) {
     const r = c.reports.find((x) => x.period === p)
@@ -493,7 +507,7 @@ export function nextDue(
   }
   // Nothing owed from the past: the month running now, due next month.
   const current = today.toISOString().slice(0, 7)
-  if (current <= monthOf(c.periodEnd) && current >= monthOf(c.periodStart)) {
+  if (current <= w.allowedEndPeriod && current >= w.allowedStartPeriod) {
     const r = c.reports.find((x) => x.period === current)
     return { period: current, dueDate: r ? r.dueDate : dueDateFor(current, 12), report: r ?? null }
   }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import type { DocumentDto } from '@ad/types'
-import { signedCopyOf } from './workflow'
+import type { DocumentDto, EngagementSummary } from '@ad/types'
+import { expectedPeriods, lastDayOf, lastMonthOf, signedCopyOf } from './workflow'
 
 const signed = (id: string, uploadedAt: string, period = '2026-09'): DocumentDto => ({
   id,
@@ -28,5 +28,28 @@ describe('signedCopyOf', () => {
     expect(signedCopyOf([submitted, corrected], '2026-09', '2026-10-09T00:00:00.000Z')).toBe(
       corrected
     )
+  })
+})
+
+describe('the award months with a grace period (#92)', () => {
+  const c = {
+    periodStart: '2026-07-01T00:00:00.000Z',
+    periodEnd: '2026-09-30T00:00:00.000Z',
+    graceMonthsBefore: 1,
+    graceMonthsAfter: 2,
+    reports: [],
+  } as unknown as EngagementSummary
+
+  it('expects a month for each grace month too, and counts the award live until its grace ends', () => {
+    expect(expectedPeriods(c, new Date('2027-01-15T00:00:00Z'))).toEqual([
+      '2026-06',
+      '2026-07',
+      '2026-08',
+      '2026-09',
+      '2026-10',
+      '2026-11',
+    ])
+    expect(lastDayOf(c)).toBe('2026-11-30')
+    expect(lastMonthOf({ ...c, graceMonthsAfter: 0 })).toBe('2026-09')
   })
 })

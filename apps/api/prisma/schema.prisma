@@ -175,6 +175,9 @@ model Engagement {
   code                   String?
   periodStart            DateTime?
   periodEnd              DateTime?
+  // The grace period (#92): months before the start and after the end in which activity still counts (0 to 24).
+  graceMonthsBefore      Int                  @default(0)
+  graceMonthsAfter       Int                  @default(0)
   tags                   String[]             @default([]) // `<type key>:<value key>`, of the types that apply to engagements
   customValues           Json                 @default("{}") // the workspace's custom fields' values, by field key (#95)
   // Day of the following month the monthly report is due (the form says the 12th); a month can override it.

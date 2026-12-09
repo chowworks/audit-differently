@@ -19,7 +19,13 @@ const TEXT_FIELDS = [
   'periodStart',
   'periodEnd',
 ] as const
-const NUMBER_FIELDS = ['requestedAmount', 'awardAmount', 'reportDueDay'] as const
+const NUMBER_FIELDS = [
+  'requestedAmount',
+  'awardAmount',
+  'reportDueDay',
+  'graceMonthsBefore',
+  'graceMonthsAfter',
+] as const
 
 /**
  * The body of POST /engagements (`partial` false) or PATCH /engagements/:id (`partial` true), with the type of each

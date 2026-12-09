@@ -342,6 +342,8 @@ export class ReportsService {
         funder: c.funder,
         periodStart: c.periodStart ? iso(c.periodStart) : null,
         periodEnd: c.periodEnd ? iso(c.periodEnd) : null,
+        graceMonthsBefore: c.graceMonthsBefore,
+        graceMonthsAfter: c.graceMonthsAfter,
         tags: c.tags,
         reportDueDay: c.reportDueDay,
         awardAmount: c.awardAmount == null ? null : Number(c.awardAmount),

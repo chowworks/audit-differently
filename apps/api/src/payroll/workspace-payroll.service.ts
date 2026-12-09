@@ -60,6 +60,7 @@ import {
   type ReportDetail,
 } from '@ad/types'
 import { Prisma, type Document } from '@prisma/client'
+import { windowOf } from '../engagements/award-window'
 import { ChecksService, REMATCH_PENDING } from '../checks/checks.service'
 import { withCurrentAmounts } from '../engagements/budget-current'
 import { lockPayrollMapping, payrollTicksOf } from '../engagements/payroll-mapping-lock'
@@ -1383,12 +1384,20 @@ export class WorkspacePayrollService {
         monthlyReports: { none: { period } },
       },
       orderBy: { name: 'asc' },
-      select: { id: true, name: true, periodStart: true, periodEnd: true, reportDueDay: true },
+      select: {
+        id: true,
+        name: true,
+        periodStart: true,
+        periodEnd: true,
+        graceMonthsBefore: true,
+        graceMonthsAfter: true,
+        reportDueDay: true,
+      },
     })
     for (const e of missing) {
-      const from = e.periodStart!.toISOString().slice(0, 7)
-      const to = e.periodEnd!.toISOString().slice(0, 7)
-      if (period < from || period > to) continue
+      // The award's months with its grace period (#92).
+      const w = windowOf(e)!
+      if (period < w.allowedStartPeriod || period > w.allowedEndPeriod) continue
       const due = dueDate(period, e.reportDueDay)
       const made = await this.log
         .change(

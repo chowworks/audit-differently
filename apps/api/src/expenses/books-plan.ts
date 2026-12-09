@@ -38,7 +38,7 @@ import {
 export interface PlanEngagement {
   id: string
   name: string
-  /** yyyy-mm-dd */
+  /** yyyy-mm-dd: the award's dates extended by its grace period (#92), the dates a transaction may carry. */
   periodStart: string | null
   periodEnd: string | null
   budgetLines: { id: string; name: string; amount: number }[]

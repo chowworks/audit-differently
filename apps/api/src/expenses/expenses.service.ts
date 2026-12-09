@@ -36,6 +36,7 @@ import {
   type WorkspaceExpensesSavedDto,
 } from '@ad/types'
 import { ChecksService } from '../checks/checks.service'
+import { allowedDays } from '../engagements/award-window'
 import { dueDate } from '../checks/rules'
 import { AccessLogService } from '../core/access-log.service'
 import { allow, workspaceRole, type Caller } from '../core/caller'
@@ -284,8 +285,9 @@ export class ExpensesService {
     const planEngagements: PlanEngagement[] = engagements.map((e) => ({
       id: e.id,
       name: e.name,
-      periodStart: day(e.periodStart),
-      periodEnd: day(e.periodEnd),
+      // The award's dates with its grace period (#92): a transaction outside them is flagged.
+      periodStart: allowedDays(e).start,
+      periodEnd: allowedDays(e).end,
       budgetLines: e.budgetLines.map((b) => ({ id: b.id, name: b.name, amount: Number(b.amount) })),
       months: e.monthlyReports.map((m) => ({ period: m.period, status: m.status })),
     }))

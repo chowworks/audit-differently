@@ -4,6 +4,7 @@ import {
   ENGAGEMENT_KINDS,
   ENGAGEMENT_KIND_LABELS,
   ENGAGEMENT_TRACKS,
+  MAX_GRACE_MONTHS,
   ENGAGEMENT_TRACK_LABELS,
   tagValueLabel,
   type DocumentDto,
@@ -31,6 +32,7 @@ import {
   inputClass,
 } from '@/components/ui'
 import { HandCard } from '@/components/HandCard'
+import { AwardWindowNote, graceError } from '@/components/AwardWindowNote'
 // #113 prefill — the read-my-documents path's components.
 import {
   ClassifyDocs,
@@ -266,6 +268,8 @@ export function NewEngagementPage() {
     number: '',
     periodStart: '',
     periodEnd: '',
+    graceMonthsBefore: 0,
+    graceMonthsAfter: 0,
     reportDueDay: 12,
     reportTo: '',
     preparerName: '',
@@ -474,13 +478,19 @@ export function NewEngagementPage() {
   const endsBeforeStart =
     !!form.periodStart && !!form.periodEnd && form.periodEnd < form.periodStart
   if ((stepKey === 'contract' || stepKey === 'review-docs') && endsBeforeStart)
-    problems.push('an end date after the start')
+    problems.push('an end date on or after the start')
+  const graceErrors = {
+    graceMonthsBefore: graceError(form.graceMonthsBefore),
+    graceMonthsAfter: graceError(form.graceMonthsAfter),
+  }
+  if (stepKey === 'contract' && (graceErrors.graceMonthsBefore || graceErrors.graceMonthsAfter))
+    problems.push('the grace period')
   // The same problems beside their fields on the AI review (the manual steps name them in the footer).
   const reviewErrors = {
     kind: !kind ? 'Choose a kind' : undefined,
     name: !form.name.trim() ? 'Give it a name' : undefined,
     funder: !form.funder?.trim() ? 'Name the funding organization' : undefined,
-    periodEnd: endsBeforeStart ? 'Choose an end date after the start' : undefined,
+    periodEnd: endsBeforeStart ? 'The end date must be on or after the start date' : undefined,
   }
 
   const create = async () => {
@@ -1093,7 +1103,12 @@ export function NewEngagementPage() {
                   onChange={(e) => set('periodStart', e.target.value)}
                 />
               </Field>
-              <Field label="Ends">
+              <Field
+                label="Ends"
+                error={
+                  endsBeforeStart ? 'The end date must be on or after the start date' : undefined
+                }
+              >
                 <input
                   type="date"
                   className={inputClass}
@@ -1101,6 +1116,28 @@ export function NewEngagementPage() {
                   onChange={(e) => set('periodEnd', e.target.value)}
                 />
               </Field>
+              {(['graceMonthsBefore', 'graceMonthsAfter'] as const).map((k) => (
+                <Field
+                  key={k}
+                  label={
+                    k === 'graceMonthsBefore'
+                      ? 'Grace months before the start'
+                      : 'Grace months after the end'
+                  }
+                  hint="Optional. Activity in these months counts as the award's."
+                  error={graceErrors[k]}
+                >
+                  <input
+                    type="number"
+                    min="0"
+                    max={MAX_GRACE_MONTHS}
+                    className={inputClass}
+                    value={form[k] ?? 0}
+                    onChange={(e) => set(k, e.target.value === '' ? 0 : Number(e.target.value))}
+                  />
+                </Field>
+              ))}
+              <AwardWindowNote dates={form} className="sm:col-span-2" />
               {tracks.includes('contract') &&
                 fileField(
                   'contract',
@@ -1203,6 +1240,9 @@ export function NewEngagementPage() {
                       form.number?.trim(),
                       form.periodStart && form.periodEnd
                         ? `${shortDate(`${form.periodStart}T00:00:00Z`)} to ${shortDate(`${form.periodEnd}T00:00:00Z`)}`
+                        : null,
+                      form.graceMonthsBefore || form.graceMonthsAfter
+                        ? `grace ${form.graceMonthsBefore ?? 0} month(s) before, ${form.graceMonthsAfter ?? 0} after`
                         : null,
                       `report due day ${form.reportDueDay}`,
                       files.contract?.name,

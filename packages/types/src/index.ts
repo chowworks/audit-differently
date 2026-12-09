@@ -694,6 +694,85 @@ export const ENGAGEMENT_STATUSES = ['proposed', 'awarded', 'active', 'closed'] a
 export type EngagementStatus = (typeof ENGAGEMENT_STATUSES)[number]
 
 /**
+ * An award's optional grace period (#92): months before its start date and after its end date in which its activity
+ * still counts. It extends the start and end dates everywhere (months, imports, checks, exports); there is no switch to
+ * leave it out (owner's decision, 2026-11-24).
+ */
+export const MAX_GRACE_MONTHS = 24
+
+/** The award's dates as an engagement holds them: YYYY-MM-DD (or a full ISO time), and its grace months. */
+export interface AwardDates {
+  periodStart?: string | null
+  periodEnd?: string | null
+  graceMonthsBefore?: number | null
+  graceMonthsAfter?: number | null
+}
+
+/**
+ * The day `n` months from `day` (YYYY-MM-DD), keeping its day of the month where the month has it and the last day
+ * otherwise; a month's last day stays the last day (2026-06-30 plus two months is 2026-08-31).
+ */
+export function shiftMonths(day: string, n: number): string {
+  const [y, m, d] = day.slice(0, 10).split('-').map(Number)
+  const lastOf = (yy: number, mm: number) => new Date(Date.UTC(yy, mm, 0)).getUTCDate()
+  const at = new Date(Date.UTC(y, m - 1 + n, 1))
+  const ty = at.getUTCFullYear()
+  const tm = at.getUTCMonth() + 1
+  const td = d === lastOf(y, m) ? lastOf(ty, tm) : Math.min(d, lastOf(ty, tm))
+  return `${ty}-${String(tm).padStart(2, '0')}-${String(td).padStart(2, '0')}`
+}
+
+/** Months from `from` to `to` (YYYY-MM), both counted. */
+export const monthsBetween = (from: string, to: string) =>
+  (Number(to.slice(0, 4)) - Number(from.slice(0, 4))) * 12 +
+  Number(to.slice(5, 7)) -
+  Number(from.slice(5, 7)) +
+  1
+
+/** What an award's dates give: its start and end periods and month count, before and after its grace period (#92). */
+export interface AwardWindow {
+  /** The award's own dates and months, YYYY-MM-DD and YYYY-MM. */
+  start: string
+  end: string
+  startPeriod: string
+  endPeriod: string
+  months: number
+  graceMonthsBefore: number
+  graceMonthsAfter: number
+  /** The dates activity is allowed in: the award's dates extended by the grace period (the same when it has none). */
+  allowedStart: string
+  allowedEnd: string
+  allowedStartPeriod: string
+  allowedEndPeriod: string
+  allowedMonths: number
+}
+
+/** The award's window, or null until both dates are set. Every reader of "inside the award" uses `allowed*`. */
+export function awardWindow(e: AwardDates): AwardWindow | null {
+  if (!e.periodStart || !e.periodEnd) return null
+  const start = e.periodStart.slice(0, 10)
+  const end = e.periodEnd.slice(0, 10)
+  const before = e.graceMonthsBefore ?? 0
+  const after = e.graceMonthsAfter ?? 0
+  const allowedStart = before ? shiftMonths(start, -before) : start
+  const allowedEnd = after ? shiftMonths(end, after) : end
+  return {
+    start,
+    end,
+    startPeriod: start.slice(0, 7),
+    endPeriod: end.slice(0, 7),
+    months: monthsBetween(start.slice(0, 7), end.slice(0, 7)),
+    graceMonthsBefore: before,
+    graceMonthsAfter: after,
+    allowedStart,
+    allowedEnd,
+    allowedStartPeriod: allowedStart.slice(0, 7),
+    allowedEndPeriod: allowedEnd.slice(0, 7),
+    allowedMonths: monthsBetween(allowedStart.slice(0, 7), allowedEnd.slice(0, 7)),
+  }
+}
+
+/**
  * The records an engagement keeps besides its financials, which every engagement keeps (the budget narrative,
  * the contract's dates and budget lines, the months, the audit package). A step left out shows greyed out as not
  * used and counts for nothing; a contract left out drops only the signed contract file from step 4.
@@ -1337,6 +1416,9 @@ export interface EngagementSummary {
   tracks: EngagementTrack[]
   periodStart: string | null
   periodEnd: string | null
+  /** The grace period (#92): months before the start and after the end in which activity still counts; 0 for none. */
+  graceMonthsBefore: number
+  graceMonthsAfter: number
   requestedAmount: number | null
   awardAmount: number | null
   cumulativeBilled: number
@@ -1465,6 +1547,9 @@ export interface EngagementInput {
   code?: string | null
   periodStart?: string | null
   periodEnd?: string | null
+  /** The grace period in months (#92), 0 to MAX_GRACE_MONTHS. */
+  graceMonthsBefore?: number
+  graceMonthsAfter?: number
   /** Tags of the types that apply to engagements, from the workspace's list. */
   tags?: string[]
   reportDueDay?: number
@@ -1761,6 +1846,8 @@ export interface ReportDetail {
     funder: string | null
     periodStart: string | null
     periodEnd: string | null
+    graceMonthsBefore: number
+    graceMonthsAfter: number
     /** The engagement's tags: the printed form's "Source of funds" shows their labels. */
     tags: string[]
     reportDueDay: number

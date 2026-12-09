@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom'
 import type { EngagementSummary } from '@ad/types'
-import { money, shortDate } from '@/lib/format'
+import { money } from '@/lib/format'
+import { awardDatesWords } from '@/components/AwardWindowNote'
 import { workflow } from '@/lib/workflow'
 import { FullDemoChip, Chip } from '@/components/ui'
 import { CustomFieldPills } from '@/components/CustomFields'
@@ -18,7 +19,7 @@ export function EngagementCard({
   const meta = [
     c.funder ? `Funded by ${c.funder}` : 'Funder not named yet',
     c.periodStart && c.periodEnd
-      ? `${shortDate(c.periodStart)} to ${shortDate(c.periodEnd)}`
+      ? awardDatesWords(c)
       : c.status === 'proposed'
         ? 'proposal stage'
         : 'dates not set',

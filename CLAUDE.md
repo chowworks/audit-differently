@@ -134,7 +134,11 @@ Decided 2026-10-11 with the owner: one mental model, named from the bookkeeper's
   here; the financials are always kept. A step not kept shows greyed out as "not used" and counts nowhere.
 - **Engagement** = an `Engagement` row, with `kind` (`ENGAGEMENT_KINDS`: grant, contract, cooperative
   agreement, other) and `status` (proposed, awarded, active, closed). It may start at the proposal, so the
-  award and contract facts are optional columns. Each walks the same eight steps
+  award and contract facts are optional columns. An optional **grace period** (#92, owner's decisions, 2026-11-24:
+  `graceMonthsBefore`, `graceMonthsAfter`, 0 to 24) extends the start and end dates everywhere, with no switch to
+  leave it out: the months that can be started, imports, Month End Close, emailed receipts, the workspace payroll
+  match's months and the `date-outside-contract` check all read `awardWindow` (`packages/types`; `allowed*`), never
+  `periodStart`/`periodEnd` alone; the funder's form keeps the contract's own dates. Each walks the same eight steps
   (`apps/web/src/lib/workflow.ts`): proposal, award letter, budget narrative, contract and approved budget,
   participants and eligibility (step 5, from the day the program starts enrolling), monthly ledger and
   proof, signed report submitted by the due day, final audit package. Every record carries a `task` in

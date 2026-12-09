@@ -9,6 +9,7 @@ import {
 } from '@nestjs/common'
 import { createHash } from 'node:crypto'
 import { Prisma, type InboundReceipt } from '@prisma/client'
+import { windowOf, type AwardRow } from '../engagements/award-window'
 import {
   ALLOWED_UPLOAD_TYPES,
   DISMISS_REASONS,
@@ -989,6 +990,8 @@ export class InboundService {
         status: true,
         periodStart: true,
         periodEnd: true,
+        graceMonthsBefore: true,
+        graceMonthsAfter: true,
       },
     })
     // Award documents (#156): a new engagement, made from them. A person filing by hand files receipts or payroll files.
@@ -1662,7 +1665,7 @@ export class InboundService {
     row: InboundReceipt,
     forcedPeriod: string | null,
     words: Words,
-    e: { id: string; name: string; periodStart: Date | null; periodEnd: Date | null },
+    e: { id: string; name: string } & AwardRow,
     accepted: Awaited<ReturnType<InboundService['pick']>>['accepted'],
     skipped: string[],
     counts: { filed: number; matched: number; unread: number; readMs: number | null }
@@ -1740,16 +1743,18 @@ export class InboundService {
    */
   private async draftMonths(
     caller: Caller,
-    e: { id: string; name: string; periodStart: Date | null; periodEnd: Date | null },
+    e: { id: string; name: string } & AwardRow,
     periods: string[]
   ): Promise<Map<string, string>> {
-    if (!e.periodStart || !e.periodEnd)
-      throw new Unmatched(`${e.name} has no contract period yet`, e.id)
-    const start = e.periodStart.toISOString().slice(0, 7)
-    const end = e.periodEnd.toISOString().slice(0, 7)
-    const outside = periods.find((p) => p < start || p > end)
+    const w = windowOf(e)
+    if (!w) throw new Unmatched(`${e.name} has no contract period yet`, e.id)
+    // The award's months with its grace period (#92).
+    const outside = periods.find((p) => p < w.allowedStartPeriod || p > w.allowedEndPeriod)
     if (outside)
-      throw new Unmatched(`${monthName(outside)} is outside the contract period of ${e.name}`, e.id)
+      throw new Unmatched(
+        `${monthName(outside)} is outside ${w.graceMonthsBefore || w.graceMonthsAfter ? "the award's dates with its grace period" : 'the contract period'} of ${e.name}`,
+        e.id
+      )
     const find = () =>
       this.prisma.monthlyReport.findMany({
         where: { engagementId: e.id, period: { in: periods }, ...tenantWhere(caller) },

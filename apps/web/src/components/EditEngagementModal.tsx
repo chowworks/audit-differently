@@ -4,6 +4,7 @@ import {
   DEFAULT_ELIGIBILITY_ITEMS,
   ENGAGEMENT_KINDS,
   ENGAGEMENT_KIND_LABELS,
+  MAX_GRACE_MONTHS,
   type DocumentKind,
   type EligibilityItemDef,
   type EngagementDetail,
@@ -12,6 +13,7 @@ import {
 import { useApi } from '@/hooks/useApi'
 import { Button, ErrorNote, Field, Modal, MoneyInput, inputClass } from '@/components/ui'
 import { TagPicker } from '@/components/Tags'
+import { AwardWindowNote, graceError } from '@/components/AwardWindowNote'
 import { CustomFieldInputs, missingFieldNames, sendableValues } from '@/components/CustomFields'
 
 const day = (iso: string | null) => (iso ? iso.slice(0, 10) : '')
@@ -63,6 +65,8 @@ export function EditEngagementModal({
     code: c.code ?? '',
     periodStart: day(c.periodStart),
     periodEnd: day(c.periodEnd),
+    graceMonthsBefore: c.graceMonthsBefore,
+    graceMonthsAfter: c.graceMonthsAfter,
     reportDueDay: c.reportDueDay,
     reportTo: c.reportTo ?? '',
     submissionMethod: c.submissionMethod ?? '',
@@ -89,9 +93,23 @@ export function EditEngagementModal({
     setItems([...items, { key: '', label: newItem.trim(), required: false }])
     setNewItem('')
   }
+  // The award's dates (#92): the end on or after the start, and each grace period a whole number of months.
+  const dateErrors = {
+    periodEnd:
+      form.periodStart && form.periodEnd && form.periodEnd < form.periodStart
+        ? 'The end date must be on or after the start date'
+        : undefined,
+    graceMonthsBefore: graceError(form.graceMonthsBefore),
+    graceMonthsAfter: graceError(form.graceMonthsAfter),
+  }
   const save = async (ev: React.FormEvent) => {
     ev.preventDefault()
-    const missing = missingFieldNames(c.customFields, form.kind!, form.customValues ?? {})
+    const missing = [
+      ...missingFieldNames(c.customFields, form.kind!, form.customValues ?? {}),
+      ...(dateErrors.periodEnd ? ['Ends'] : []),
+      ...(dateErrors.graceMonthsBefore ? ['Grace months before the start'] : []),
+      ...(dateErrors.graceMonthsAfter ? ['Grace months after the end'] : []),
+    ]
     if (missing.length) {
       setShowMissing(true)
       setError(`Fill in or fix ${missing.join(', ')} before saving`)
@@ -113,6 +131,23 @@ export function EditEngagementModal({
       setBusy(false)
     }
   }
+  // Optional (#92): months before the start and after the end in which activity still counts.
+  const graceField = (k: 'graceMonthsBefore' | 'graceMonthsAfter', label: string) => (
+    <Field
+      label={label}
+      hint="Optional. Activity in these months counts as the award's."
+      error={showMissing ? dateErrors[k] : undefined}
+    >
+      <input
+        type="number"
+        min="0"
+        max={MAX_GRACE_MONTHS}
+        className={inputClass}
+        value={form[k] ?? 0}
+        onChange={(e) => set(k, e.target.value === '' ? 0 : Number(e.target.value))}
+      />
+    </Field>
+  )
   const text = (k: keyof EngagementInput, label: string, hint?: string, className?: string) => (
     <Field label={label} hint={hint} className={className}>
       <input
@@ -250,7 +285,7 @@ export function EditEngagementModal({
                 onChange={(e) => set('periodStart', e.target.value)}
               />
             </Field>
-            <Field label="Ends">
+            <Field label="Ends" error={showMissing ? dateErrors.periodEnd : undefined}>
               <input
                 type="date"
                 className={inputClass}
@@ -258,6 +293,9 @@ export function EditEngagementModal({
                 onChange={(e) => set('periodEnd', e.target.value)}
               />
             </Field>
+            {graceField('graceMonthsBefore', 'Grace months before the start')}
+            {graceField('graceMonthsAfter', 'Grace months after the end')}
+            <AwardWindowNote dates={form} className="sm:col-span-2" />
           </>
         )}
         {group(

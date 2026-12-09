@@ -183,6 +183,29 @@ describe('runRules', () => {
     ).toEqual(['date-far-from-period'])
   })
 
+  it('names the extended dates when the award has a grace period (#92)', () => {
+    const [f] = runRules(
+      month({
+        contractStart: '2026-06-01',
+        grace: true,
+        expenses: [expense({ date: '2026-05-31' })],
+      })
+    )
+    expect(f!.code).toBe('date-outside-contract')
+    expect(f!.message).toContain(
+      "outside the award's dates with its grace period, 2026-06-01 to 2027-06-30"
+    )
+    expect(
+      codes(
+        month({
+          contractStart: '2026-06-01',
+          grace: true,
+          expenses: [expense({ date: '2026-06-30' })],
+        })
+      )
+    ).not.toContain('date-outside-contract')
+  })
+
   it('notices an overhead line on program costs when indirect is not budgeted', () => {
     const found = runRules(month({ expenses: [expense({ memo: '10% General & Administrative' })] }))
     expect(found.map((f) => f.code)).toEqual(['indirect-as-direct'])

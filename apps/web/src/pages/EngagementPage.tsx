@@ -12,8 +12,10 @@ import {
   type ParticipantDto,
   type ReportSummary,
   type WorkspaceDto,
+  awardWindow,
 } from '@ad/types'
 import { useApi, useLoad } from '@/hooks/useApi'
+import { awardDatesWords } from '@/components/AwardWindowNote'
 import { money, nextPeriod, periodLabel, shortDate } from '@/lib/format'
 import {
   daysUntil,
@@ -120,9 +122,10 @@ export function EngagementPage() {
   const w = workflow(c, c.participants, today, items)
   const due = nextDue(c, today)
   const last = c.reports[c.reports.length - 1]
-  const next = last ? nextPeriod(last.period) : (c.periodStart ?? '').slice(0, 7)
-  const canAddMonth =
-    c.canManage && !!c.periodStart && !!c.periodEnd && next <= c.periodEnd.slice(0, 7)
+  // The award's months with its grace period (#92).
+  const award = awardWindow(c)
+  const next = last ? nextPeriod(last.period) : (award?.allowedStartPeriod ?? '')
+  const canAddMonth = c.canManage && !!award && next <= award.allowedEndPeriod
   const run = async (fn: () => Promise<void>, ok?: string) => {
     setBusy('x')
     setNotice(null)
@@ -195,9 +198,7 @@ export function EngagementPage() {
   const facts = [
     c.funder ? `Funded by ${c.funder}` : 'Funder not named yet',
     c.tags.length ? c.tags.map((t) => tagValueLabel(c.tagTypes, t)).join(', ') : null,
-    c.periodStart && c.periodEnd
-      ? `${shortDate(c.periodStart)} to ${shortDate(c.periodEnd)}`
-      : null,
+    awardDatesWords(c),
   ].filter(Boolean)
   const others = c.documents.filter(
     (d) => !d.period && !STEP_KINDS.includes(d.kind) && d.sensitivity !== 'personal'
