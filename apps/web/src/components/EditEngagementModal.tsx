@@ -92,7 +92,7 @@ export function EditEngagementModal({
     setItems([...items, { key: '', label: newItem.trim(), required: false }])
     setNewItem('')
   }
-  // The award's dates (#92): the end on or after the start, and each grace period a whole number of months.
+  // The award's dates (#92): the end on or after the start, and each grace period a whole number of days from 0 to 90.
   const dateErrors = {
     periodEnd:
       form.periodStart && form.periodEnd && form.periodEnd < form.periodStart

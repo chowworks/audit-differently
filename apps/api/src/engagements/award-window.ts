@@ -1,4 +1,4 @@
-import { awardWindow, type AwardWindow } from '@ad/types'
+import { awardWindow, shiftDays, type AwardWindow } from '@ad/types'
 
 /** An engagement row's award dates, as Prisma reads them. */
 export interface AwardRow {
@@ -23,11 +23,8 @@ export const windowOf = (e: AwardRow): AwardWindow | null =>
 export function allowedDays(e: AwardRow): { start: string | null; end: string | null } {
   const start = day(e.periodStart)
   const end = day(e.periodEnd)
-  // A date alone is extended as if the other were the same day: awardWindow needs both.
-  const w = (a: string, b: string) =>
-    windowOf({ ...e, periodStart: new Date(a), periodEnd: new Date(b) })!
   return {
-    start: start ? w(start, start).allowedStart : null,
-    end: end ? w(end, end).allowedEnd : null,
+    start: start ? shiftDays(start, -e.graceBefore) : null,
+    end: end ? shiftDays(end, e.graceAfter) : null,
   }
 }

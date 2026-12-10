@@ -305,6 +305,9 @@ export class ExpensesService {
         OR: [
           { monthlyReport: { period: { in: periods } } },
           { booksKey: { startsWith: `${period}:` } },
+          // Saved from another month's export on a month no longer read above (the contract's dates moved since, #92):
+          // found by its transaction, so it is not billed again.
+          ...transactions.map((t) => ({ booksKey: { contains: `:${t.id}:` } })),
         ],
       },
       include: { monthlyReport: { select: { period: true, status: true } } },
