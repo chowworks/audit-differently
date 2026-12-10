@@ -409,8 +409,13 @@ export function runRules(month: RuleMonth): Finding[] {
       })
     else if (
       (e.date < earliest || e.date > bounds.end) &&
-      !(month.awardStart && e.date < month.awardStart) &&
-      !(month.awardEnd && e.date > month.awardEnd)
+      // Only on the month it is filed in: the contract's first (before the start) or last (after the end).
+      !(
+        month.awardStart &&
+        e.date < month.awardStart &&
+        month.period === month.awardStart.slice(0, 7)
+      ) &&
+      !(month.awardEnd && e.date > month.awardEnd && month.period === month.awardEnd.slice(0, 7))
     )
       findings.push({
         code: 'date-far-from-period',

@@ -58,6 +58,8 @@ export interface PlanExisting {
   booksKey: string | null
   /** yyyy-mm-dd */
   date: string
+  /** yyyy-mm: the month it is on; a line the plan now files in another month (#92) is changed. */
+  period?: string
   allocatedAmount: number
   totalCost: number
   budgetLineId: string | null
@@ -592,6 +594,7 @@ export const savedBills = (l: Pick<BooksLineDto, 'bills'>): BooksBillSaved[] =>
 function sameAs(x: PlanExisting, l: BooksLineDto) {
   return (
     x.date === l.date &&
+    (x.period == null || x.period === l.period) &&
     near(x.allocatedAmount, l.amount) &&
     near(x.totalCost, l.allocation?.total ?? l.amount) &&
     x.budgetLineId === l.budgetLineId &&

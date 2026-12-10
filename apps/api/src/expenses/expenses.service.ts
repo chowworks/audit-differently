@@ -271,7 +271,18 @@ export class ExpensesService {
     const transactions = files
       .flatMap((f) => f.transactions)
       .filter((t) => (seen.has(t.id) ? false : (seen.add(t.id), true)))
-    const periods = [...new Set([period, ...transactions.map((t) => t.date.slice(0, 7))])]
+    // A line dated in a grace period is on its contract's first or last month (#92): those months are read too, so a
+    // line saved there from another month's export is found and not billed again.
+    const periods = [
+      ...new Set([
+        period,
+        ...transactions.map((t) => t.date.slice(0, 7)),
+        ...engagements
+          .flatMap((e) => [day(e.periodStart), day(e.periodEnd)])
+          .filter((d): d is string => !!d)
+          .map((d) => d.slice(0, 7)),
+      ]),
+    ]
     const existing = await this.prisma.expense.findMany({
       where: {
         engagementId: { in: engagements.map((e) => e.id) },
@@ -305,6 +316,7 @@ export class ExpensesService {
         engagementId: x.engagementId,
         booksKey: x.booksKey,
         date: x.date.toISOString().slice(0, 10),
+        period: x.monthlyReport.period,
         allocatedAmount: Number(x.allocatedAmount),
         totalCost: Number(x.totalCost),
         budgetLineId: x.budgetLineId,

@@ -206,6 +206,18 @@ describe('runRules', () => {
     ).not.toContain('date-outside-contract')
   })
 
+  it('does not call a grace-dated expense far from the first month, only from another month (#92)', () => {
+    const graced = {
+      contractStart: '2026-05-02',
+      grace: true,
+      awardStart: '2026-07-01',
+      awardEnd: '2027-06-30',
+      expenses: [expense({ date: '2026-05-02' })],
+    }
+    expect(codes(month({ ...graced, period: '2026-07' }))).toEqual([])
+    expect(codes(month({ ...graced, period: '2026-10' }))).toEqual(['date-far-from-period'])
+  })
+
   it('notices an overhead line on program costs when indirect is not budgeted', () => {
     const found = runRules(month({ expenses: [expense({ memo: '10% General & Administrative' })] }))
     expect(found.map((f) => f.code)).toEqual(['indirect-as-direct'])

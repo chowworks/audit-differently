@@ -587,7 +587,7 @@ export class ImportsService {
       const budgetLineId = target
       if (before) {
         updates.push({
-          ...dto(t, { itemNumber: before.itemNumber }),
+          ...dto(t, { period, itemNumber: before.itemNumber }),
           expenseId: before.id,
           payrollKind: wanted,
           budgetLineId,
