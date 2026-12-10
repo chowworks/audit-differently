@@ -287,7 +287,9 @@ export class ImportsService {
           const locked = await tx.monthlyReport.findFirst({
             where: {
               engagementId: c.id,
-              period: { in: preview.months.map((m) => m.period) },
+              period: {
+                in: [...preview.months.map((m) => m.period), ...updates.map((u) => u.period!)],
+              },
               status: { not: 'draft' },
             },
           })
@@ -455,6 +457,7 @@ export class ImportsService {
         reportLine: true,
         importFingerprint: true,
         payrollKind: true,
+        monthlyReport: { select: { period: true } },
       },
     })
     const imported = new Map(
@@ -543,8 +546,11 @@ export class ImportsService {
         )
         continue
       }
-      // A date in the grace period is filed in the contract's first or last month (#92).
-      const period = filingPeriod(w, t.date)!
+      const fingerprint = prints[i]!
+      const before = imported.get(fingerprint)
+      // A date in the grace period is filed in the contract's first or last month (#92). A line imported before stays
+      // on the month it was saved on, even if the contract's dates have moved since: that is the month it changes.
+      const period = before ? before.monthlyReport.period : filingPeriod(w, t.date)!
       const month = months.get(period)
       if (month && month.status !== 'draft') {
         out(
@@ -554,10 +560,8 @@ export class ImportsService {
         )
         continue
       }
-      const fingerprint = prints[i]!
       // Imported before: skipped, unless its payroll choice is different now, which changes that line (the person's
       // re-import is how a choice is corrected, owner's decision, 2026-10-20).
-      const before = imported.get(fingerprint)
       const wanted = isPayroll ? kind : null
       if (before && (before.payrollKind ?? null) === wanted) {
         out('Already imported')

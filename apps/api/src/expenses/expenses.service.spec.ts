@@ -480,6 +480,39 @@ describe("ExpensesService: the month's page", () => {
     ).receiptsOf(W, '2026-09')
     expect(kept.map((d) => d.id)).toEqual(['a-ws', 'b-eng', 'c-eng'])
   })
+
+  it('also finds a receipt dated in a grace period and filed on the contract month (#92)', async () => {
+    const prisma = {
+      document: { findMany: jest.fn().mockResolvedValue([]) },
+      booksBill: { findMany: jest.fn().mockResolvedValue([]) },
+    }
+    const s = new ExpensesService(
+      prisma as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never
+    )
+    await (
+      s as unknown as {
+        receiptsOf: (
+          w: string,
+          p: string,
+          g: { engagementId: string; period: string }[]
+        ) => Promise<unknown>
+      }
+    ).receiptsOf(W, '2026-06', [{ engagementId: 'e-1', period: '2026-07' }])
+    const where = prisma.document.findMany.mock.calls[0][0].where
+    expect(where.OR[0]).toMatchObject({ workspaceId: W, period: '2026-06' })
+    expect(where.OR[1]).toMatchObject({
+      workspaceId: W,
+      OR: [{ engagementId: 'e-1', period: '2026-07' }],
+      receiptDate: { gte: new Date('2026-06-01'), lt: new Date('2026-07-01') },
+      receiptDismissed: false,
+    })
+    expect(where.OR[1].period).toBeUndefined()
+  })
 })
 
 describe("ExpensesService: an owner's word on a bill", () => {
@@ -531,8 +564,11 @@ describe("ExpensesService: a receipt opened from the Expense matching step (owne
     contentType: 'application/pdf',
     storageKey: `${W}/workspace/receipts/pixel.pdf`,
   }
-  const make = (doc: object | null) => {
-    const prisma = { document: { findFirst: jest.fn().mockResolvedValue(doc) } }
+  const make = (doc: object | null, engagements: object[] = []) => {
+    const prisma = {
+      document: { findFirst: jest.fn().mockResolvedValue(doc) },
+      engagement: { findMany: jest.fn().mockResolvedValue(engagements) },
+    }
     const log = fakeLog(prisma)
     const storage = { read: jest.fn().mockResolvedValue(Buffer.from('%PDF-1.4')) }
     const s = new ExpensesService(
@@ -557,7 +593,7 @@ describe("ExpensesService: a receipt opened from the Expense matching step (owne
       expect(prisma.document.findFirst.mock.calls[0][0].where).toMatchObject({
         id: 'd-receipt',
         workspaceId: W,
-        period: '2026-09',
+        OR: [{ period: '2026-09' }],
         sensitivity: 'financial',
       })
       expect(log.entries[0]).toMatchObject({
@@ -566,6 +602,38 @@ describe("ExpensesService: a receipt opened from the Expense matching step (owne
         subjectId: 'd-receipt',
       })
     }
+  })
+
+  it("also opens a receipt dated in the month's grace period and filed on the contract's first month (#92)", async () => {
+    const e = {
+      id: 'e-1',
+      periodStart: new Date('2026-07-01'),
+      periodEnd: new Date('2027-06-30'),
+      graceBefore: 30,
+      graceAfter: 0,
+    }
+    const { s, prisma } = make(
+      {
+        ...receipt,
+        engagementId: 'e-1',
+        period: '2026-07',
+        storageKey: `${W}/e-1/2026-07/pixel.pdf`,
+      },
+      [e]
+    )
+    await s.receiptFile(owner, W, '2026-06', 'd-receipt')
+    const or = prisma.document.findFirst.mock.calls[0][0].where.OR
+    expect(or[0]).toEqual({ period: '2026-06' })
+    expect(or[1]).toMatchObject({
+      OR: [{ engagementId: 'e-1', period: '2026-07' }],
+      receiptDate: { gte: new Date('2026-06-01'), lt: new Date('2026-07-01') },
+    })
+    // May is before the grace period: only May's own receipts.
+    const may = make(null, [e])
+    await expect(may.s.receiptFile(owner, W, '2026-05', 'd-receipt')).rejects.toThrow(
+      NotFoundException
+    )
+    expect(may.prisma.document.findFirst.mock.calls[0][0].where.OR).toEqual([{ period: '2026-05' }])
   })
 
   it('finds nothing for another workspace, a file stored outside it, or a month not YYYY-MM', async () => {

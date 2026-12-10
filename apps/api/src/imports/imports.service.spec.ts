@@ -84,7 +84,12 @@ const request = (extra: Partial<ImportRequest> = {}): ImportRequest => ({
 
 function service(
   months: Month[] = [AUG_SUBMITTED, SEP_DRAFT],
-  existing: { itemNumber: string; reportLine: string; importFingerprint: string | null }[] = [],
+  existing: {
+    itemNumber: string
+    reportLine: string
+    importFingerprint: string | null
+    monthlyReport?: { period: string }
+  }[] = [],
   saved: object[] = []
 ) {
   const prisma = {
@@ -96,7 +101,9 @@ function service(
       update: jest.fn(),
     },
     expense: {
-      findMany: jest.fn().mockResolvedValue(existing),
+      findMany: jest
+        .fn()
+        .mockResolvedValue(existing.map((x) => ({ monthlyReport: { period: '2026-09' }, ...x }))),
       createMany: jest.fn(async ({ data }: { data: unknown[] }) => ({ count: data.length })),
     },
     monthlyReport: {
@@ -677,6 +684,49 @@ describe('ImportsService', () => {
           change: 'Now an expense, not payroll',
         }),
       ])
+    })
+
+    it('changes a row imported before on the month it was saved on, not the month its date files in now (#92)', async () => {
+      const cats = { Supplies: 'supplies', Payroll: 'supplies' }
+      const first = service()
+      await first.s.import(
+        member('owner'),
+        'e-1',
+        file,
+        request({ categories: cats, payroll: { '2': false } })
+      )
+      const rows = first.prisma.expense.createMany.mock.calls[0][0].data as {
+        itemNumber: string
+        reportLine: string
+        importFingerprint: string
+      }[]
+      const wex = rows.find((x) => x.itemNumber === 'PR-1')!
+      // Saved on August (the contract's dates moved since): August is the month the change is made on.
+      const saved = [
+        {
+          ...wex,
+          id: 'x-9',
+          payrollKind: 'participant-pay',
+          monthlyReport: { period: '2026-08' },
+        } as never,
+      ]
+      const augDraft = { ...AUG_SUBMITTED, status: 'draft' }
+      const open = await service([augDraft, SEP_DRAFT], saved).s.preview(
+        member('owner'),
+        'e-1',
+        file,
+        request({ categories: cats, payroll: { '2': false } })
+      )
+      expect(open.updates).toEqual([expect.objectContaining({ line: 2, period: '2026-08' })])
+      // August submitted: the change waits, though September is a draft.
+      const locked = await service([AUG_SUBMITTED, SEP_DRAFT], saved).s.preview(
+        member('owner'),
+        'e-1',
+        file,
+        request({ categories: cats, payroll: { '2': false } })
+      )
+      expect(locked.updates).toEqual([])
+      expect(locked.notImported.find((r) => r.line === 2)?.reason).toMatch(/^August 2026 is /)
     })
 
     it('imports a row the person says is not payroll as an expense, by its category', async () => {

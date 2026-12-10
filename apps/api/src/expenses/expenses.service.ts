@@ -36,7 +36,7 @@ import {
   type WorkspaceExpensesSavedDto,
 } from '@ad/types'
 import { ChecksService } from '../checks/checks.service'
-import { allowedDays } from '../engagements/award-window'
+import { allowedDays, windowOf, type AwardRow } from '../engagements/award-window'
 import { dueDate } from '../checks/rules'
 import { AccessLogService } from '../core/access-log.service'
 import { allow, workspaceRole, type Caller } from '../core/caller'
@@ -58,7 +58,7 @@ import {
 } from '../payroll/workspace-set'
 import { describe } from '../documents/staged-file'
 import { readReceipt } from '../receipts/read-receipt'
-import { monthReceiptsWhere } from './month-receipts'
+import { graceReceiptsWhere, monthReceiptsWhere } from './month-receipts'
 import { isCardStatement } from '../payroll/card-statement'
 import { csvLines, sheetLines } from '../payroll/payroll-details'
 import { readStatement } from '../payroll/statement-lines'
@@ -73,6 +73,21 @@ import { ExpenseMatchingService } from './expense-matching.service'
 import { allocationNote, planBooks, savedBills, type PlanEngagement } from './books-plan'
 
 const day = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : null)
+
+/**
+ * The engagements whose grace period reaches into `period` from before their start or after their end, each with the
+ * contract month a transaction or receipt dated then is filed on (#92).
+ */
+const graceMonths = (engagements: ({ id: string } & AwardRow)[], period: string) =>
+  engagements.flatMap((e) => {
+    const w = windowOf(e)
+    if (!w) return []
+    if (period < w.startPeriod && period >= w.allowedStart.slice(0, 7))
+      return [{ engagementId: e.id, period: w.startPeriod }]
+    if (period > w.endPeriod && period <= w.allowedEnd.slice(0, 7))
+      return [{ engagementId: e.id, period: w.endPeriod }]
+    return []
+  })
 const CSV = 'text/csv'
 const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
 /** The payroll details files an accounting export can be: the sheets. */
@@ -234,6 +249,7 @@ export class ExpensesService {
 
   /** `blocks`: also why each receipt cannot move or be renamed, for the page (File Management's Receipts folder). */
   private async planOf(workspaceId: string, period: string, blocks = false) {
+    const engagementsP = this.engagementsOf(workspaceId)
     const [
       { files, unread },
       engagements,
@@ -245,7 +261,7 @@ export class ExpensesService {
       matching,
     ] = await Promise.all([
       this.booksOf(workspaceId, period),
-      this.engagementsOf(workspaceId),
+      engagementsP,
       this.prisma.lineAlias.findMany({
         where: { workspaceId, list: 'quickbooks' },
         orderBy: [{ name: 'asc' }, { engagementId: 'asc' }],
@@ -261,7 +277,7 @@ export class ExpensesService {
         where: { id: workspaceId },
         select: { programNames: true },
       }),
-      this.receiptsOf(workspaceId, period),
+      engagementsP.then((es) => this.receiptsOf(workspaceId, period, graceMonths(es, period))),
       this.prisma.booksBill.findMany({ where: { workspaceId, period } }),
       this.statementsOf(workspaceId, period),
       this.matching.current(),
@@ -354,6 +370,12 @@ export class ExpensesService {
           receipts.map((r) => r.id)
         )
       : new Map<string, Blocks>()
+    // A receipt filed on a contract's first or last month for its grace-period date (#92) is that month's file: it is
+    // moved or renamed there.
+    for (const r of receipts.filter((x) => x.period !== period)) {
+      const there = `It is filed on ${engagements.find((e) => e.id === r.engagementId)?.name ?? 'an engagement'}'s ${monthName(r.period!)}: change it there`
+      receiptBlocks.set(r.id, { move: there, rename: there })
+    }
     return {
       files,
       unread,
@@ -400,10 +422,17 @@ export class ExpensesService {
    * workspace's month and on an engagement's month (both match screens file a zip's Receipts folder) is one receipt,
    * or every bill it fits would have two and wait for an owner. The copy an owner chose stays, else the workspace's.
    */
-  private async receiptsOf(workspaceId: string, period: string) {
+  private async receiptsOf(
+    workspaceId: string,
+    period: string,
+    grace: { engagementId: string; period: string }[] = []
+  ) {
+    const graceWhere = graceReceiptsWhere(workspaceId, period, grace)
     const [docs, chosen] = await Promise.all([
       this.prisma.document.findMany({
-        where: monthReceiptsWhere(workspaceId, period),
+        where: graceWhere
+          ? { OR: [monthReceiptsWhere(workspaceId, period), graceWhere] }
+          : monthReceiptsWhere(workspaceId, period),
         orderBy: [{ fileName: 'asc' }, { id: 'asc' }],
       }),
       this.prisma.booksBill.findMany({
@@ -968,13 +997,18 @@ export class ExpensesService {
   ): Promise<{ bytes: Uint8Array; contentType: string; fileName: string }> {
     this.reader(caller, workspaceId)
     const p = this.period(period)
+    const grace = graceReceiptsWhere(
+      workspaceId,
+      p,
+      graceMonths(await this.engagementsOf(workspaceId), p)
+    )
     const doc = await this.prisma.document.findFirst({
       where: {
         id: documentId,
         workspaceId,
-        period: p,
         sensitivity: 'financial',
         kind: { in: [...RECEIPT_KINDS] },
+        OR: [{ period: p }, ...(grace ? [grace] : [])],
       },
     })
     if (!doc || !keyInWorkspace(doc)) throw new NotFoundException()
