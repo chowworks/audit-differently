@@ -198,11 +198,12 @@ export function provedCount(lines: BooksLineDto[]) {
 
 /**
  * The billed lines dated in another month than the one open (owner's decision, 2026-11-13: an upload into the wrong
- * month is said before Save, not found after). Each line is saved on the month of its own date, so these land there.
+ * month is said before Save, not found after). Each line is saved on its own month (its date's, or the contract's first
+ * or last month when dated in the grace period, #92), so these land there.
  */
 export function otherMonthLines(lines: BooksLineDto[], period: string) {
-  const other = billedLines(lines).filter((l) => l.date.slice(0, 7) !== period)
-  return { lines: other, months: [...new Set(other.map((l) => l.date.slice(0, 7)))].sort() }
+  const other = billedLines(lines).filter((l) => l.period !== period)
+  return { lines: other, months: [...new Set(other.map((l) => l.period))].sort() }
 }
 
 /** A group's lines by budget line, each with its total, in the order first met. */

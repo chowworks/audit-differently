@@ -285,9 +285,12 @@ export class ExpensesService {
     const planEngagements: PlanEngagement[] = engagements.map((e) => ({
       id: e.id,
       name: e.name,
-      // The award's dates with its grace period (#92): a transaction outside them is flagged.
+      // The award's dates with its grace period (#92): a transaction outside them is flagged, and one in the grace
+      // period is saved on the contract's first or last month.
       periodStart: allowedDays(e).start,
       periodEnd: allowedDays(e).end,
+      startPeriod: e.periodStart ? day(e.periodStart)!.slice(0, 7) : null,
+      endPeriod: e.periodEnd ? day(e.periodEnd)!.slice(0, 7) : null,
       budgetLines: e.budgetLines.map((b) => ({ id: b.id, name: b.name, amount: Number(b.amount) })),
       months: e.monthlyReports.map((m) => ({ period: m.period, status: m.status })),
     }))
@@ -507,7 +510,7 @@ export class ExpensesService {
     // written afresh, a person's own proofs on it kept (review fix, 2026-11-12).
     const moves = (l: BooksLineDto) => {
       const x = byKey.get(l.key)!
-      return x.engagementId !== l.engagementId || x.monthlyReport.period !== l.date.slice(0, 7)
+      return x.engagementId !== l.engagementId || x.monthlyReport.period !== l.period
     }
     const changed = billed.filter((l) => l.saved === 'changed')
     const moved = changed.filter(moves)
@@ -667,8 +670,8 @@ export class ExpensesService {
           // refuses the save, so no line of it is lost (review fix, 2026-11-12).
           const pairs = new Map(
             billed.map((l) => [
-              `${l.engagementId}\u0000${l.date.slice(0, 7)}`,
-              { engagementId: l.engagementId!, period: l.date.slice(0, 7) },
+              `${l.engagementId}\u0000${l.period}`,
+              { engagementId: l.engagementId!, period: l.period },
             ])
           )
           const rowMonths = [...new Set([...toRemove, ...movedRows].map((x) => x.monthlyReportId))]
@@ -686,7 +689,7 @@ export class ExpensesService {
           const months = new Map(reports.map((m) => [`${m.engagementId}\u0000${m.period}`, m.id]))
           const monthOf = async (l: BooksLineDto) => {
             const e = engagementOf.get(l.engagementId!)!
-            const p = l.date.slice(0, 7)
+            const p = l.period
             const known = months.get(`${e.id}\u0000${p}`)
             if (known) return known
             const made = await tx.monthlyReport.create({

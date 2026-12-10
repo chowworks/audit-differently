@@ -38,6 +38,7 @@ import { AccessLogService } from '../core/access-log.service'
 import { allow, tenantWhere, workspaceRole, type Caller } from '../core/caller'
 import { dollars, howMany, monthName } from '../core/changes'
 import { windowOf } from '../engagements/award-window'
+import { filingPeriod } from '@ad/types'
 import { EngagementsService } from '../engagements/engagements.service'
 import { PrismaService } from '../prisma/prisma.service'
 import { ReportsService } from '../reports/reports.service'
@@ -542,7 +543,8 @@ export class ImportsService {
         )
         continue
       }
-      const period = t.date.slice(0, 7)
+      // A date in the grace period is filed in the contract's first or last month (#92).
+      const period = filingPeriod(w, t.date)!
       const month = months.get(period)
       if (month && month.status !== 'draft') {
         out(

@@ -694,51 +694,28 @@ export const ENGAGEMENT_STATUSES = ['proposed', 'awarded', 'active', 'closed'] a
 export type EngagementStatus = (typeof ENGAGEMENT_STATUSES)[number]
 
 /**
- * An award's optional grace period (#92): days or months before its start date and after its end date in which its
- * activity still counts, each side in its own unit (owner's decision, 2026-12-09). It extends the start and end dates everywhere (months, imports, checks, exports); there is no switch to
- * leave it out (owner's decision, 2026-11-24).
+ * An award's optional grace period (#92): days before its start date and after its end date, 0 to MAX_GRACE_DAYS each
+ * (owner's decisions, 2026-12-10). It only widens the dates a transaction, receipt or proof may carry and still be
+ * the award's; it never adds a month or moves the contract's dates (months, reports, due dates and the funder's form
+ * keep the contract's own).
  */
-export const GRACE_UNITS = ['days', 'months'] as const
-export type GraceUnit = (typeof GRACE_UNITS)[number]
-/** The longest grace period on each side, by unit: two years either way. */
-export const MAX_GRACE: Record<GraceUnit, number> = { days: 730, months: 24 }
+export const MAX_GRACE_DAYS = 90
 
-/** The award's dates as an engagement holds them: YYYY-MM-DD (or a full ISO time), and its grace period. */
+/** The award's dates as an engagement holds them: YYYY-MM-DD (or a full ISO time), and its grace period in days. */
 export interface AwardDates {
   periodStart?: string | null
   periodEnd?: string | null
   graceBefore?: number | null
-  graceBeforeUnit?: GraceUnit | string | null
   graceAfter?: number | null
-  graceAfterUnit?: GraceUnit | string | null
 }
 
-/** "1 month", "90 days". */
-export const graceWords = (n: number, unit: GraceUnit | string | null | undefined) =>
-  `${n} ${unit === 'days' ? 'day' : 'month'}${n === 1 ? '' : 's'}`
+/** "1 day", "90 days". */
+export const graceWords = (n: number) => `${n} day${n === 1 ? '' : 's'}`
 
 /** The day `n` days from `day` (YYYY-MM-DD). */
 export function shiftDays(day: string, n: number): string {
   const [y, m, d] = day.slice(0, 10).split('-').map(Number)
   return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10)
-}
-
-/** `day` moved by a grace period: `n` (negative for before) in its unit. */
-const shiftGrace = (day: string, n: number, unit: GraceUnit | string | null | undefined) =>
-  unit === 'days' ? shiftDays(day, n) : shiftMonths(day, n)
-
-/**
- * The day `n` months from `day` (YYYY-MM-DD), keeping its day of the month where the month has it and the last day
- * otherwise; a month's last day stays the last day (2026-06-30 plus two months is 2026-08-31).
- */
-export function shiftMonths(day: string, n: number): string {
-  const [y, m, d] = day.slice(0, 10).split('-').map(Number)
-  const lastOf = (yy: number, mm: number) => new Date(Date.UTC(yy, mm, 0)).getUTCDate()
-  const at = new Date(Date.UTC(y, m - 1 + n, 1))
-  const ty = at.getUTCFullYear()
-  const tm = at.getUTCMonth() + 1
-  const td = d === lastOf(y, m) ? lastOf(ty, tm) : Math.min(d, lastOf(ty, tm))
-  return `${ty}-${String(tm).padStart(2, '0')}-${String(td).padStart(2, '0')}`
 }
 
 /** Months from `from` to `to` (YYYY-MM), both counted. */
@@ -748,37 +725,28 @@ export const monthsBetween = (from: string, to: string) =>
   Number(from.slice(5, 7)) +
   1
 
-/** What an award's dates give: its start and end periods and month count, before and after its grace period (#92). */
+/** What an award's dates give: its start and end periods and month count, and the dates its grace period allows (#92). */
 export interface AwardWindow {
-  /** The award's own dates and months, YYYY-MM-DD and YYYY-MM. */
+  /** The award's own dates and months, YYYY-MM-DD and YYYY-MM: the only months it has. */
   start: string
   end: string
   startPeriod: string
   endPeriod: string
   months: number
   graceBefore: number
-  graceBeforeUnit: GraceUnit
   graceAfter: number
-  graceAfterUnit: GraceUnit
-  /** The dates activity is allowed in: the award's dates extended by the grace period (the same when it has none). */
+  /** The dates a transaction may carry: the award's dates widened by the grace period (the same when it has none). */
   allowedStart: string
   allowedEnd: string
-  allowedStartPeriod: string
-  allowedEndPeriod: string
-  allowedMonths: number
 }
 
-/** The award's window, or null until both dates are set. Every reader of "inside the award" uses `allowed*`. */
+/** The award's window, or null until both dates are set. */
 export function awardWindow(e: AwardDates): AwardWindow | null {
   if (!e.periodStart || !e.periodEnd) return null
   const start = e.periodStart.slice(0, 10)
   const end = e.periodEnd.slice(0, 10)
   const before = e.graceBefore ?? 0
   const after = e.graceAfter ?? 0
-  const beforeUnit: GraceUnit = e.graceBeforeUnit === 'days' ? 'days' : 'months'
-  const afterUnit: GraceUnit = e.graceAfterUnit === 'days' ? 'days' : 'months'
-  const allowedStart = before ? shiftGrace(start, -before, beforeUnit) : start
-  const allowedEnd = after ? shiftGrace(end, after, afterUnit) : end
   return {
     start,
     end,
@@ -786,15 +754,22 @@ export function awardWindow(e: AwardDates): AwardWindow | null {
     endPeriod: end.slice(0, 7),
     months: monthsBetween(start.slice(0, 7), end.slice(0, 7)),
     graceBefore: before,
-    graceBeforeUnit: beforeUnit,
     graceAfter: after,
-    graceAfterUnit: afterUnit,
-    allowedStart,
-    allowedEnd,
-    allowedStartPeriod: allowedStart.slice(0, 7),
-    allowedEndPeriod: allowedEnd.slice(0, 7),
-    allowedMonths: monthsBetween(allowedStart.slice(0, 7), allowedEnd.slice(0, 7)),
+    allowedStart: before ? shiftDays(start, -before) : start,
+    allowedEnd: after ? shiftDays(end, after) : end,
   }
+}
+
+/**
+ * The month a transaction dated `day` (YYYY-MM-DD) is filed in (#92): its own month, or the contract's first or last
+ * month when it falls in the grace period before the start or after the end (owner's decision, 2026-12-10). Null when
+ * the date is outside the award's dates and its grace period.
+ */
+export function filingPeriod(w: AwardWindow, day: string): string | null {
+  const d = day.slice(0, 10)
+  if (d < w.allowedStart || d > w.allowedEnd) return null
+  const p = d.slice(0, 7)
+  return p < w.startPeriod ? w.startPeriod : p > w.endPeriod ? w.endPeriod : p
 }
 
 /**
@@ -1444,8 +1419,6 @@ export interface EngagementSummary {
   /** The grace period (#92): how long before the start and after the end, each in its unit in which activity still counts; 0 for none. */
   graceBefore: number
   graceAfter: number
-  graceBeforeUnit: GraceUnit
-  graceAfterUnit: GraceUnit
   requestedAmount: number | null
   awardAmount: number | null
   cumulativeBilled: number
@@ -1574,11 +1547,9 @@ export interface EngagementInput {
   code?: string | null
   periodStart?: string | null
   periodEnd?: string | null
-  /** The grace period (#92): a count from 0 to MAX_GRACE of its unit, each side. */
+  /** The grace period (#92): days before the start and after the end, 0 to MAX_GRACE_DAYS each. */
   graceBefore?: number
-  graceBeforeUnit?: GraceUnit
   graceAfter?: number
-  graceAfterUnit?: GraceUnit
   /** Tags of the types that apply to engagements, from the workspace's list. */
   tags?: string[]
   reportDueDay?: number
@@ -1877,8 +1848,6 @@ export interface ReportDetail {
     periodEnd: string | null
     graceBefore: number
     graceAfter: number
-    graceBeforeUnit: GraceUnit
-    graceAfterUnit: GraceUnit
     /** The engagement's tags: the printed form's "Source of funds" shows their labels. */
     tags: string[]
     reportDueDay: number
@@ -3963,6 +3932,11 @@ export interface BooksLineDto {
   key: string
   transactionId: string
   date: string
+  /**
+   * The month it is saved on (YYYY-MM): its date's, or its engagement's first or last month when dated in the award's
+   * grace period (#92).
+   */
+  period: string
   type: string
   vendor: string
   description: string

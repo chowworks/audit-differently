@@ -65,9 +65,7 @@ export function EditEngagementModal({
     periodStart: day(c.periodStart),
     periodEnd: day(c.periodEnd),
     graceBefore: c.graceBefore,
-    graceBeforeUnit: c.graceBeforeUnit,
     graceAfter: c.graceAfter,
-    graceAfterUnit: c.graceAfterUnit,
     reportDueDay: c.reportDueDay,
     reportTo: c.reportTo ?? '',
     submissionMethod: c.submissionMethod ?? '',
@@ -100,16 +98,16 @@ export function EditEngagementModal({
       form.periodStart && form.periodEnd && form.periodEnd < form.periodStart
         ? 'The end date must be on or after the start date'
         : undefined,
-    graceBefore: graceError(form.graceBefore, form.graceBeforeUnit),
-    graceAfter: graceError(form.graceAfter, form.graceAfterUnit),
+    graceBefore: graceError(form.graceBefore),
+    graceAfter: graceError(form.graceAfter),
   }
   const save = async (ev: React.FormEvent) => {
     ev.preventDefault()
     const missing = [
       ...missingFieldNames(c.customFields, form.kind!, form.customValues ?? {}),
       ...(dateErrors.periodEnd ? ['Ends'] : []),
-      ...(dateErrors.graceBefore ? ['Grace period before the start'] : []),
-      ...(dateErrors.graceAfter ? ['Grace period after the end'] : []),
+      ...(dateErrors.graceBefore ? ['Grace days before the start'] : []),
+      ...(dateErrors.graceAfter ? ['Grace days after the end'] : []),
     ]
     if (missing.length) {
       setShowMissing(true)

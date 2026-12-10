@@ -12,7 +12,6 @@ import {
   type ParticipantDto,
   type ReportSummary,
   type WorkspaceDto,
-  awardWindow,
 } from '@ad/types'
 import { useApi, useLoad } from '@/hooks/useApi'
 import { awardDatesWords } from '@/components/AwardWindowNote'
@@ -122,19 +121,9 @@ export function EngagementPage() {
   const w = workflow(c, c.participants, today, items)
   const due = nextDue(c, today)
   const last = c.reports[c.reports.length - 1]
-  // The award's months with its grace period (#92).
-  const award = awardWindow(c)
-  // The first month of the award's window not started yet, so months a grace period added before the earliest one
-  // are offered too; with every month started, the one after the latest (past the window, so not offered).
-  const started = new Set(c.reports.map((r) => r.period))
-  let next = last ? nextPeriod(last.period) : (award?.allowedStartPeriod ?? '')
-  if (award)
-    for (let p = award.allowedStartPeriod; p <= award.allowedEndPeriod; p = nextPeriod(p))
-      if (!started.has(p)) {
-        next = p
-        break
-      }
-  const canAddMonth = c.canManage && !!award && next <= award.allowedEndPeriod
+  const next = last ? nextPeriod(last.period) : (c.periodStart ?? '').slice(0, 7)
+  const canAddMonth =
+    c.canManage && !!c.periodStart && !!c.periodEnd && next <= c.periodEnd.slice(0, 7)
   const run = async (fn: () => Promise<void>, ok?: string) => {
     setBusy('x')
     setNotice(null)

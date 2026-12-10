@@ -586,36 +586,32 @@
         id="award-grace-period"
         data-status="shipped"
         data-short="A grace period on the award's dates"
-        data-summary="Give an engagement a grace period, in days or months, before its start and after its end, and everything that checks the award's dates counts that time too."
+        data-summary="Give an engagement up to 90 grace days before its start and after its end, so expenses and receipts dated then still count, filed in the first or last month."
       >
         <div class="meta">
-          <span class="chip shipped">SHIPPED</span><time datetime="2026-12-09">Dec 9, 2026</time>
+          <span class="chip shipped">SHIPPED</span><time datetime="2026-12-10">Dec 10, 2026</time>
         </div>
         <h2>A grace period on the award's dates</h2>
         <p>
-          Some awards let you count activity a little before the start date or after the end date.
-          In an engagement's Details, under Step 4 · Contract, set "Grace period before the start"
-          and "Grace period after the end", each in days or months (for example 90 days to close
-          out). Both are optional and start at 0.
+          Some awards accept spending dated a little before the start date or after the end date. In
+          an engagement's Details, under Step 4 · Contract, set "Grace days before the start" and
+          "Grace days after the end", up to 90 days each. Both are optional and start at 0.
         </p>
         <p>
-          The grace period counts as the award's time everywhere: you can start the months it
-          reaches, import transactions dated in it, and Month End Close, emailed receipts and the
-          payroll match treat them as inside the award. A transaction dated outside the award's
-          dates and its grace period is still flagged, and the flag names the dates that are
+          The grace period only changes which dates count. Import transactions, Month End Close and
+          emailed receipts accept a transaction dated in it and file it in the contract's first
+          month (before the start) or last month (after the end). A transaction dated outside the
+          award's dates and its grace period is still flagged, and the flag names the dates that are
           allowed.
         </p>
         <p>
-          Under the dates you now see the award's first and last month and how many months it runs,
-          and, with a grace period, the dates activity counts from and to. They change as you edit
-          the dates.
+          The contract's own dates don't move: the grace period adds no month and no report, and
+          next-report dates stay the same. Under the dates you now see the contract's first and last
+          month and how many months it runs.
         </p>
         <div class="know">
           <strong>Good to know</strong>
           <ul>
-            <li>
-              There's no switch to leave the grace period out of a view: it applies everywhere.
-            </li>
             <li>The funder's report form still shows the contract's own dates.</li>
             <li>
               The end date must be on or after the start date; the form says so beside the field.

@@ -3,7 +3,7 @@ import { ENGAGEMENT_KINDS, ENGAGEMENT_KIND_LABELS, type EngagementSummary } from
 import { useSession } from '@/auth/session'
 import { useLoad } from '@/hooks/useApi'
 import { periodLabel, shortDate } from '@/lib/format'
-import { daysUntil, lastDayOf, nextDue, workflow } from '@/lib/workflow'
+import { daysUntil, nextDue, workflow } from '@/lib/workflow'
 import { Card, Chip, Empty, ErrorNote, Tile } from '@/components/ui'
 import { EngagementCard } from '@/components/EngagementCard'
 import { CheerCard, HandCard } from '@/components/HandCard'
@@ -23,7 +23,7 @@ export function OverviewPage() {
   const workspaces = new Set(engagements.map((c) => c.workspaceId)).size
   const flows = engagements.map((c) => ({ c, w: workflow(c, null, today) }))
   const active = engagements.filter(
-    (c) => (lastDayOf(c) ?? '9999') >= today.toISOString().slice(0, 10)
+    (c) => !c.periodEnd || c.periodEnd >= today.toISOString()
   ).length
 
   const due = engagements
@@ -127,7 +127,7 @@ export function OverviewPage() {
           {ENGAGEMENT_KINDS.filter((k) => engagements.some((c) => c.kind === k)).map((k) => {
             const group = engagements.filter((c) => c.kind === k)
             const live = group.filter(
-              (c) => (lastDayOf(c) ?? '9999') >= today.toISOString().slice(0, 10)
+              (c) => !c.periodEnd || c.periodEnd >= today.toISOString()
             ).length
             return (
               <div key={k} className="grid gap-4">

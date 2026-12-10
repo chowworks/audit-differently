@@ -5,9 +5,7 @@ export interface AwardRow {
   periodStart: Date | null
   periodEnd: Date | null
   graceBefore: number
-  graceBeforeUnit: string
   graceAfter: number
-  graceAfterUnit: string
 }
 
 const day = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : null)
@@ -18,9 +16,7 @@ export const windowOf = (e: AwardRow): AwardWindow | null =>
     periodStart: day(e.periodStart),
     periodEnd: day(e.periodEnd),
     graceBefore: e.graceBefore,
-    graceBeforeUnit: e.graceBeforeUnit,
     graceAfter: e.graceAfter,
-    graceAfterUnit: e.graceAfterUnit,
   })
 
 /** The first and last day activity is allowed on (YYYY-MM-DD): each date set, extended by its side's grace period. */

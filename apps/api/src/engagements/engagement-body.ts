@@ -18,8 +18,6 @@ const TEXT_FIELDS = [
   'awardedOn',
   'periodStart',
   'periodEnd',
-  'graceBeforeUnit',
-  'graceAfterUnit',
 ] as const
 const NUMBER_FIELDS = [
   'requestedAmount',

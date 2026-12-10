@@ -30,9 +30,7 @@ const engagement = () => ({
   periodStart: new Date('2026-07-01T00:00:00Z'),
   periodEnd: new Date('2027-06-30T00:00:00Z'),
   graceBefore: 0,
-  graceBeforeUnit: 'months',
   graceAfter: 0,
-  graceAfterUnit: 'months',
   proposalSubmittedOn: null,
   awardedOn: null,
   requestedAmount: null,
@@ -335,43 +333,31 @@ describe('EngagementsService', () => {
     ])
   })
 
-  it("starts a grace period's month, and no month past it (#92)", async () => {
+  it("starts only the contract's own months: a grace period adds none (#92)", async () => {
     const { service: s, prisma } = service()
     const who = member('bookkeeper')
-    await expect(s.createReport(who, 'e-1', '2026-06')).rejects.toThrow(BadRequestException)
     prisma.engagement.findFirst.mockResolvedValue({
       ...engagement(),
-      graceBefore: 1,
-      graceAfter: 2,
+      graceBefore: 30,
+      graceAfter: 90,
     })
-    await s.createReport(who, 'e-1', '2026-06')
-    await s.createReport(who, 'e-1', '2027-08')
-    await expect(s.createReport(who, 'e-1', '2027-09')).rejects.toThrow(
-      "period must be within the award's dates (2026-06 to 2027-08)"
-    )
+    for (const p of ['2026-06', '2027-07'])
+      await expect(s.createReport(who, 'e-1', p)).rejects.toThrow(
+        'period must be within the contract (2026-07 to 2027-06)'
+      )
+    await s.createReport(who, 'e-1', '2027-06')
   })
 
-  it('saves a grace period in days or months, up to 730 days or 24 months, and an end on or after the start', async () => {
+  it('saves a grace period of 0 to 90 days, and an end on or after the start', async () => {
     const { service: s, prisma } = service()
     const who = member('owner')
-    await s.update(who, 'e-1', { graceBefore: 2, graceAfter: 120, graceAfterUnit: 'days' })
+    await s.update(who, 'e-1', { graceBefore: 30, graceAfter: 90 })
     const [{ data }] = prisma.engagement.update.mock.calls[0] as [{ data: Record<string, unknown> }]
-    expect(data).toMatchObject({ graceBefore: 2, graceAfter: 120, graceAfterUnit: 'days' })
-    // The engagement counts in months, so 25 is too many; in days it is fine.
-    await expect(s.update(who, 'e-1', { graceAfter: 25 })).rejects.toThrow(
-      'A grace period is at most 24 months'
-    )
-    await s.update(who, 'e-1', { graceAfter: 25, graceAfterUnit: 'days' })
-    await expect(
-      s.update(who, 'e-1', { graceBefore: 731, graceBeforeUnit: 'days' })
-    ).rejects.toThrow('A grace period is at most 730 days')
-    for (const bad of [-1, 1.5])
+    expect(data).toMatchObject({ graceBefore: 30, graceAfter: 90 })
+    for (const bad of [-1, 1.5, 91])
       await expect(s.update(who, 'e-1', { graceAfter: bad })).rejects.toThrow(
-        'A grace period is a whole number, 0 or more'
+        'A grace period is a whole number of days from 0 to 90'
       )
-    await expect(s.update(who, 'e-1', { graceAfterUnit: 'weeks' as never })).rejects.toThrow(
-      'A grace period is in days or months'
-    )
     await expect(s.update(who, 'e-1', { periodEnd: '2026-06-30' })).rejects.toThrow(
       'The end date must be on or after the start date'
     )

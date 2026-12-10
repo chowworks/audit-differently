@@ -74,6 +74,7 @@ const line = (over: Partial<BooksLineDto> = {}): BooksLineDto => ({
   bills: [bill()],
   saved: 'changed',
   ...over,
+  period: over.period ?? (over.date ?? '2026-09-05').slice(0, 7),
 })
 
 /** The line as Save wrote it before: on Youth Coding Program's September. */

@@ -34,7 +34,7 @@ import {
 } from '@/pages/report-layouts/FilterBar'
 import '@/pages/report-layouts/report-layouts.css'
 import { money, periodLabel, shortDate } from '@/lib/format'
-import { lastDayOf, nextDue, workflow } from '@/lib/workflow'
+import { nextDue, workflow } from '@/lib/workflow'
 import {
   FullDemoChip,
   Button,
@@ -112,7 +112,7 @@ export function WorkspacePage() {
     .filter((c) => c.workspaceId === w.id)
     .map((c) => ({ ...c, customValues: liveValues(fields, c.customValues) }))
   const active = engagements.filter(
-    (c) => (lastDayOf(c) ?? '9999') >= today.toISOString().slice(0, 10)
+    (c) => !c.periodEnd || c.periodEnd >= today.toISOString()
   ).length
   // Every custom field the viewer didn't hide is a column. Each list or checkbox field is a filter, beside the award
   // type, and the search finds any field's value.

@@ -10,6 +10,7 @@ import {
 import { createHash } from 'node:crypto'
 import { Prisma, type InboundReceipt } from '@prisma/client'
 import { windowOf, type AwardRow } from '../engagements/award-window'
+import { filingPeriod } from '@ad/types'
 import {
   ALLOWED_UPLOAD_TYPES,
   DISMISS_REASONS,
@@ -991,9 +992,7 @@ export class InboundService {
         periodStart: true,
         periodEnd: true,
         graceBefore: true,
-        graceBeforeUnit: true,
         graceAfter: true,
-        graceAfterUnit: true,
       },
     })
     // Award documents (#156): a new engagement, made from them. A person filing by hand files receipts or payroll files.
@@ -1687,8 +1686,13 @@ export class InboundService {
         { buffer: att.file.buffer, contentType: att.file.mimetype, sensitivity: 'financial' },
         withAi
       )
-      // The month the person chose or the subject named, else the receipt's own date, else the month it arrived.
-      const period = forcedPeriod ?? read.date?.slice(0, 7) ?? monthIn(row.receivedAt)
+      // The month the person chose or the subject named, else the receipt's own date (a date in the grace period goes in
+      // the contract's first or last month, #92), else the month it arrived.
+      const w = windowOf(e)
+      const period =
+        forcedPeriod ??
+        (read.date ? ((w && filingPeriod(w, read.date)) ?? read.date.slice(0, 7)) : null) ??
+        monthIn(row.receivedAt)
       reads.push({ att, read, period })
     }
     counts.readMs = Date.now() - readFrom
@@ -1750,13 +1754,10 @@ export class InboundService {
   ): Promise<Map<string, string>> {
     const w = windowOf(e)
     if (!w) throw new Unmatched(`${e.name} has no contract period yet`, e.id)
-    // The award's months with its grace period (#92).
-    const outside = periods.find((p) => p < w.allowedStartPeriod || p > w.allowedEndPeriod)
+    // The contract's own months: a grace period adds none (#92).
+    const outside = periods.find((p) => p < w.startPeriod || p > w.endPeriod)
     if (outside)
-      throw new Unmatched(
-        `${monthName(outside)} is outside ${w.graceBefore || w.graceAfter ? "the award's dates with its grace period" : 'the contract period'} of ${e.name}`,
-        e.id
-      )
+      throw new Unmatched(`${monthName(outside)} is outside the contract period of ${e.name}`, e.id)
     const find = () =>
       this.prisma.monthlyReport.findMany({
         where: { engagementId: e.id, period: { in: periods }, ...tenantWhere(caller) },

@@ -8,10 +8,7 @@ import {
   ENGAGEMENT_TRACK_LABELS,
   ENGAGEMENT_TRACKS,
   WRITE_ROLES,
-  GRACE_UNITS,
-  MAX_GRACE,
-  graceWords,
-  type GraceUnit,
+  MAX_GRACE_DAYS,
   awardWindow,
   type AwardBudgetDraft,
   type AwardPrefillResult,
@@ -105,10 +102,8 @@ const ENGAGEMENT_FIELDS: Fields = {
   awardedOn: { label: 'Award letter dated', show: 'date' },
   periodStart: { label: 'Starts', show: 'date' },
   periodEnd: { label: 'Ends', show: 'date' },
-  graceBefore: { label: 'Grace period before the start', show: 'text' },
-  graceBeforeUnit: { label: 'Grace period before the start, in', show: 'text' },
-  graceAfter: { label: 'Grace period after the end', show: 'text' },
-  graceAfterUnit: { label: 'Grace period after the end, in', show: 'text' },
+  graceBefore: { label: 'Grace days before the start', show: 'text' },
+  graceAfter: { label: 'Grace days after the end', show: 'text' },
   reportDueDay: { label: 'Monthly report due on day', show: 'text' },
   // On no screen today; kept for an API caller.
   indirectTerms: { label: 'Indirect terms' },
@@ -133,27 +128,6 @@ const fieldsFor = (w: { tagTypes?: unknown; customFields?: unknown }): Fields =>
   tags: { label: 'Tags', show: 'list', labels: tagWords(w) },
   ...Object.fromEntries(customFieldsOf(w).map((f) => [`custom:${f.key}`, { label: f.label }])),
 })
-
-/**
- * What is wrong with the grace period the change leaves (#92): a count past the most its unit allows (730 days or 24
- * months), each side read from the change, else the engagement as it was. Null when it is fine.
- */
-function graceProblem(
-  data: Record<string, unknown>,
-  was: {
-    graceBefore?: number
-    graceBeforeUnit?: string
-    graceAfter?: number
-    graceAfterUnit?: string
-  }
-): string | null {
-  for (const side of ['Before', 'After'] as const) {
-    const n = (data[`grace${side}`] ?? was[`grace${side}`] ?? 0) as number
-    const unit = (data[`grace${side}Unit`] ?? was[`grace${side}Unit`] ?? 'months') as GraceUnit
-    if (n > MAX_GRACE[unit]) return `A grace period is at most ${graceWords(MAX_GRACE[unit], unit)}`
-  }
-  return null
-}
 
 /** Which unique field a duplicate broke: the engagement code, or the contract number. */
 function duplicateWords(
@@ -689,19 +663,13 @@ export class EngagementsService {
     day('awardedOn')
     day('periodStart')
     day('periodEnd')
-    // The grace period (#92): each side a whole count of its unit; the count is checked against the unit it ends with
-    // (graceProblem), since a change may send one without the other.
+    // The grace period (#92): whole days, 0 to MAX_GRACE_DAYS each side.
     for (const k of ['graceBefore', 'graceAfter'] as const) {
       if (!has(k)) continue
       const n = input[k] == null || input[k] === ('' as unknown) ? 0 : Number(input[k])
-      if (!Number.isInteger(n) || n < 0) throw bad('A grace period is a whole number, 0 or more')
+      if (!Number.isInteger(n) || n < 0 || n > MAX_GRACE_DAYS)
+        throw bad(`A grace period is a whole number of days from 0 to ${MAX_GRACE_DAYS}`)
       out[k] = n
-    }
-    for (const k of ['graceBeforeUnit', 'graceAfterUnit'] as const) {
-      if (!has(k)) continue
-      const u = input[k] ?? 'months'
-      if (!GRACE_UNITS.includes(u)) throw bad('A grace period is in days or months')
-      out[k] = u
     }
     if (has('reportDueDay')) {
       const n = input.reportDueDay == null ? 12 : Number(input.reportDueDay)
@@ -756,8 +724,6 @@ export class EngagementsService {
       ) as unknown as Prisma.InputJsonValue
     if (data.periodStart && data.periodEnd && (data.periodEnd as Date) < (data.periodStart as Date))
       throw new BadRequestException('The end date must be on or after the start date')
-    const graceBad = graceProblem(data, {})
-    if (graceBad) throw new BadRequestException(graceBad)
     let created: { id: string }
     const values = { ...data, status: this.statusFor(data) }
     try {
@@ -822,8 +788,6 @@ export class EngagementsService {
     const end = (data.periodEnd as Date | null | undefined) ?? c.periodEnd
     if (start && end && end < start)
       throw new BadRequestException('The end date must be on or after the start date')
-    const graceBad = graceProblem(data, c)
-    if (graceBad) throw new BadRequestException(graceBad)
     // The Details modal sends every field on every Save: only what differs is a change.
     if (
       data.eligibilityItems !== undefined &&
@@ -880,14 +844,7 @@ export class EngagementsService {
     }
     // The award's dates decide what is outside them (#92): a change to them or to the grace period checks every month
     // again, closed and submitted ones included, so no month keeps a flag the new dates lift or misses one they add.
-    const dated = [
-      'periodStart',
-      'periodEnd',
-      'graceBefore',
-      'graceBeforeUnit',
-      'graceAfter',
-      'graceAfterUnit',
-    ] as const
+    const dated = ['periodStart', 'periodEnd', 'graceBefore', 'graceAfter'] as const
     if (dated.some((k) => data[k] !== undefined && String(data[k]) !== String(c[k]))) {
       const months = await this.prisma.monthlyReport.findMany({
         where: { engagementId: id, ...tenantWhere(caller) },
@@ -941,17 +898,13 @@ export class EngagementsService {
     const w = awardWindow({
       periodStart: c.periodStart?.toISOString() ?? null,
       periodEnd: c.periodEnd?.toISOString() ?? null,
-      graceBefore: c.graceBefore,
-      graceBeforeUnit: c.graceBeforeUnit,
-      graceAfter: c.graceAfter,
-      graceAfterUnit: c.graceAfterUnit,
     })
     if (!w)
       throw new BadRequestException('Set the contract period (step 4) before starting a month')
-    // A grace period's months are the award's months too (#92).
-    if (period < w.allowedStartPeriod || period > w.allowedEndPeriod)
+    // The contract's own months only: a grace period adds none (#92).
+    if (period < w.startPeriod || period > w.endPeriod)
       throw new BadRequestException(
-        `period must be within the award's dates (${w.allowedStartPeriod} to ${w.allowedEndPeriod})`
+        `period must be within the contract (${w.startPeriod} to ${w.endPeriod})`
       )
     const due = dueDate(period, c.reportDueDay)
     const report = await this.log.change(
@@ -1024,9 +977,7 @@ export class EngagementsService {
     periodStart: Date | null
     periodEnd: Date | null
     graceBefore: number
-    graceBeforeUnit: string
     graceAfter: number
-    graceAfterUnit: string
     requestedAmount: unknown
     awardAmount: unknown
     waivers: unknown
@@ -1059,9 +1010,7 @@ export class EngagementsService {
       periodStart: c.periodStart ? iso(c.periodStart) : null,
       periodEnd: c.periodEnd ? iso(c.periodEnd) : null,
       graceBefore: c.graceBefore,
-      graceBeforeUnit: c.graceBeforeUnit as GraceUnit,
       graceAfter: c.graceAfter,
-      graceAfterUnit: c.graceAfterUnit as GraceUnit,
       requestedAmount: c.requestedAmount == null ? null : Number(c.requestedAmount),
       awardAmount: c.awardAmount == null ? null : Number(c.awardAmount),
       cumulativeBilled: reports.reduce((t, r) => t + r.billedThisPeriod, 0),

@@ -134,11 +134,12 @@ Decided 2026-10-11 with the owner: one mental model, named from the bookkeeper's
   here; the financials are always kept. A step not kept shows greyed out as "not used" and counts nowhere.
 - **Engagement** = an `Engagement` row, with `kind` (`ENGAGEMENT_KINDS`: grant, contract, cooperative
   agreement, other) and `status` (proposed, awarded, active, closed). It may start at the proposal, so the
-  award and contract facts are optional columns. An optional **grace period** (#92, owner's decisions, 2026-11-24:
-  `graceBefore`, `graceAfter`, each in days (0 to 730) or months (0 to 24), `grace*Unit`; days asked for 2026-12-09) extends the start and end dates everywhere, with no switch to
-  leave it out: the months that can be started, imports, Month End Close, emailed receipts, the workspace payroll
-  match's months and the `date-outside-contract` check all read `awardWindow` (`packages/types`; `allowed*`), never
-  `periodStart`/`periodEnd` alone; the funder's form keeps the contract's own dates. Each walks the same eight steps
+  award and contract facts are optional columns. An optional **grace period** (#92, owner's decisions, 2026-12-10:
+  `graceBefore`, `graceAfter`, whole days, 0 to 90, `MAX_GRACE_DAYS`) only widens the dates a transaction may carry
+  (`awardWindow`'s `allowedStart`/`allowedEnd`, `packages/types`): import transactions, Month End Close, emailed receipts
+  and the `date-outside-contract` check accept them, and one dated in the grace period is filed in the contract's first
+  or last month (`filingPeriod`). It never adds a month or moves the contract's dates: months that can be started, next
+  due, the workspace payroll match's months and the funder's form keep the contract's own. Each walks the same eight steps
   (`apps/web/src/lib/workflow.ts`): proposal, award letter, budget narrative, contract and approved budget,
   participants and eligibility (step 5, from the day the program starts enrolling), monthly ledger and
   proof, signed report submitted by the due day, final audit package. Every record carries a `task` in

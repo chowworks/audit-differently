@@ -49,7 +49,7 @@ function graceLine(c: AwardRow): string[] {
   const w = windowOf(c)
   if (!w || (!w.graceBefore && !w.graceAfter)) return []
   return [
-    `Grace period: ${graceWords(w.graceBefore, w.graceBeforeUnit)} before, ${graceWords(w.graceAfter, w.graceAfterUnit)} after; activity allowed ${w.allowedStart} to ${w.allowedEnd}`,
+    `Grace period: ${graceWords(w.graceBefore)} before, ${graceWords(w.graceAfter)} after; transactions dated ${w.allowedStart} to ${w.allowedEnd} count`,
   ]
 }
 

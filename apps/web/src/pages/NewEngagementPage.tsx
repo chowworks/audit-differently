@@ -269,9 +269,7 @@ export function NewEngagementPage() {
     periodStart: '',
     periodEnd: '',
     graceBefore: 0,
-    graceBeforeUnit: 'months',
     graceAfter: 0,
-    graceAfterUnit: 'months',
     reportDueDay: 12,
     reportTo: '',
     preparerName: '',
@@ -482,8 +480,8 @@ export function NewEngagementPage() {
   if ((stepKey === 'contract' || stepKey === 'review-docs') && endsBeforeStart)
     problems.push('an end date on or after the start')
   const graceErrors = {
-    graceBefore: graceError(form.graceBefore, form.graceBeforeUnit),
-    graceAfter: graceError(form.graceAfter, form.graceAfterUnit),
+    graceBefore: graceError(form.graceBefore),
+    graceAfter: graceError(form.graceAfter),
   }
   if (
     (stepKey === 'contract' || stepKey === 'review-docs') &&
@@ -1227,7 +1225,7 @@ export function NewEngagementPage() {
                         ? `${shortDate(`${form.periodStart}T00:00:00Z`)} to ${shortDate(`${form.periodEnd}T00:00:00Z`)}`
                         : null,
                       form.graceBefore || form.graceAfter
-                        ? `grace ${graceWords(form.graceBefore ?? 0, form.graceBeforeUnit)} before, ${graceWords(form.graceAfter ?? 0, form.graceAfterUnit)} after`
+                        ? `grace ${graceWords(form.graceBefore ?? 0)} before, ${graceWords(form.graceAfter ?? 0)} after`
                         : null,
                       `report due day ${form.reportDueDay}`,
                       files.contract?.name,

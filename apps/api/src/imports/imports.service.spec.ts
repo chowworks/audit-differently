@@ -355,6 +355,29 @@ describe('ImportsService', () => {
     expect(one.notImported[0].reason).toBe('Outside the contract period (2026-07-01 to 2027-06-30)')
   })
 
+  it("files a row dated in the grace period on the contract's first month, and refuses one before it (#92)", async () => {
+    const { s, prisma } = service([{ id: 'r-jul', period: '2026-07', status: 'draft' }])
+    Object.assign((await prisma.engagement.findFirst())!, { graceBefore: 30, graceAfter: 0 })
+    const p = await s.preview(
+      member('owner'),
+      'e-1',
+      {
+        originalname: 'x.csv',
+        buffer: Buffer.from(
+          'Date,Name,Amount,Split\n06/15/2026,Bright Path,10.00,Office Supplies\n05/31/2026,Bright Path,12.00,Office Supplies\n'
+        ),
+      },
+      {
+        columns: { date: 'Date', vendor: 'Name', amount: 'Amount', category: 'Split' },
+        categories: CATEGORIES,
+      }
+    )
+    expect(p.rows.map((r) => [r.date, r.period])).toEqual([['2026-06-15', '2026-07']])
+    expect(p.notImported.map((r) => r.reason)).toEqual([
+      "Outside the award's dates with its grace period (2026-06-01 to 2027-06-30)",
+    ])
+  })
+
   it('flags a row imported before, and keeps identical purchases and split lines as rows of their own', async () => {
     const csv =
       'Date,Num,Name,Memo,Amount,Split\n' +

@@ -1390,16 +1390,14 @@ export class WorkspacePayrollService {
         periodStart: true,
         periodEnd: true,
         graceBefore: true,
-        graceBeforeUnit: true,
         graceAfter: true,
-        graceAfterUnit: true,
         reportDueDay: true,
       },
     })
     for (const e of missing) {
-      // The award's months with its grace period (#92).
+      // The contract's own months: a grace period adds none (#92).
       const w = windowOf(e)!
-      if (period < w.allowedStartPeriod || period > w.allowedEndPeriod) continue
+      if (period < w.startPeriod || period > w.endPeriod) continue
       const due = dueDate(period, e.reportDueDay)
       const made = await this.log
         .change(
