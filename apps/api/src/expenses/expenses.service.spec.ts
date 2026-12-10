@@ -392,6 +392,24 @@ describe("ExpensesService: the month's page", () => {
     expect(page.unread).toEqual(['broken.xlsx'])
   })
 
+  it('keeps a line whose month is now closed, though it was saved on another month (#92)', async () => {
+    const { s } = setup({ lines: [], existing: [row()] })
+    ;(s as unknown as { planOf: jest.Mock }).planOf.mockResolvedValue({
+      files: [],
+      unread: [],
+      engagements,
+      aliases: [],
+      receipts: [],
+      receiptBlocks: new Map(),
+      statements: [],
+      // The contract's dates moved: the line now files on a closed month, and its saved row is on a draft one.
+      lines: [line({ status: 'month-closed', period: '2026-10' })],
+      existing: [row()],
+    })
+    const page = await s.expenses(owner, W, '2026-09')
+    expect(page.toRemove).toEqual([])
+  })
+
   it('reads only the sheets among the payroll details, and leaves out one that cannot be read', async () => {
     const csv = BOOKS.map((r) =>
       r.text

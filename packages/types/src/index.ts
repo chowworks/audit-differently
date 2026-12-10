@@ -3916,6 +3916,11 @@ export interface BooksBillSaved {
 export interface BooksReceiptDto {
   documentId: string
   fileName: string
+  /**
+   * The month it is filed on, when that is not this month: a receipt dated in a grace period is filed on the contract's
+   * first or last month (#92). It matches this month's bills, but File Management lists it on its own month.
+   */
+  filedOn?: string
   /** Why it cannot be moved to a payroll folder (a locked month, a participant's record, payroll proof); null: it can. */
   cannotMove: string | null
   /** Why it cannot be renamed (its own month is closed, or an unsaved upload holds it); null: it can. */

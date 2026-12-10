@@ -370,12 +370,6 @@ export class ExpensesService {
           receipts.map((r) => r.id)
         )
       : new Map<string, Blocks>()
-    // A receipt filed on a contract's first or last month for its grace-period date (#92) is that month's file: it is
-    // moved or renamed there.
-    for (const r of receipts.filter((x) => x.period !== period)) {
-      const there = `It is filed on ${engagements.find((e) => e.id === r.engagementId)?.name ?? 'an engagement'}'s ${monthName(r.period!)}: change it there`
-      receiptBlocks.set(r.id, { move: there, rename: there })
-    }
     return {
       files,
       unread,
@@ -459,7 +453,9 @@ export class ExpensesService {
    * it is asked about, never removed for it (#132).
    */
   private removable(plan: Awaited<ReturnType<ExpensesService['planOf']>>, period: string) {
-    const waits = new Set(['billed', 'unmapped', 'no-budget-line'])
+    // A line whose month is closed keeps the line it has elsewhere too: a grace-dated line moved by a change of the
+    // contract's dates waits for that month to be sent back (#92), never removed with nothing in its place.
+    const waits = new Set(['billed', 'unmapped', 'no-budget-line', 'month-closed'])
     const keys = new Set(plan.lines.filter((l) => waits.has(l.status)).map((l) => l.key))
     return plan.existing.filter(
       (x) =>
@@ -494,6 +490,7 @@ export class ExpensesService {
         vendor: d.receiptVendor,
         cannotMove: plan.receiptBlocks.get(d.id)?.move ?? null,
         cannotRename: plan.receiptBlocks.get(d.id)?.rename ?? null,
+        ...(d.period && d.period !== period ? { filedOn: d.period } : {}),
         transactionIds: [
           ...new Set(
             plan.lines.flatMap((l) =>
