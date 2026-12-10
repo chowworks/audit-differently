@@ -88,10 +88,18 @@ export interface RuleWex {
 export interface RuleMonth {
   /** YYYY-MM */
   period: string
-  /** YYYY-MM-DD */
+  /** YYYY-MM-DD: the first day an expense may carry, the contract's start less its grace days (#92). */
   contractStart: string
-  /** YYYY-MM-DD */
+  /** YYYY-MM-DD: the last day, the contract's end plus its grace days. */
   contractEnd: string
+  /** The engagement has a grace period, so the dates above are the award's extended by it. */
+  grace?: boolean
+  /**
+   * YYYY-MM-DD: the contract's own dates, with a grace period. An expense dated in the grace period is filed in the
+   * first or last month on purpose (#92), so it is not flagged as far from that month.
+   */
+  awardStart?: string
+  awardEnd?: string
   /** Day of the following month the report is due. */
   dueDay: number
   /** Approved budget per report line. Lines absent here have no budget. */
@@ -395,9 +403,20 @@ export function runRules(month: RuleMonth): Finding[] {
         code: 'date-outside-contract',
         severity: 'blocker',
         expenseId: e.id,
-        message: `${label}: dated ${e.date}, outside the contract period ${month.contractStart} to ${month.contractEnd}.`,
+        message: `${label}: dated ${e.date}, outside ${
+          month.grace ? "the award's dates with its grace period," : 'the contract period'
+        } ${month.contractStart} to ${month.contractEnd}.`,
       })
-    else if (e.date < earliest || e.date > bounds.end)
+    else if (
+      (e.date < earliest || e.date > bounds.end) &&
+      // Only on the month it is filed in: the contract's first (before the start) or last (after the end).
+      !(
+        month.awardStart &&
+        e.date < month.awardStart &&
+        month.period === month.awardStart.slice(0, 7)
+      ) &&
+      !(month.awardEnd && e.date > month.awardEnd && month.period === month.awardEnd.slice(0, 7))
+    )
       findings.push({
         code: 'date-far-from-period',
         severity: 'attention',

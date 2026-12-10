@@ -14,6 +14,7 @@ import {
   type WorkspaceDto,
 } from '@ad/types'
 import { useApi, useLoad } from '@/hooks/useApi'
+import { awardDatesWords } from '@/components/AwardWindowNote'
 import { money, nextPeriod, periodLabel, shortDate } from '@/lib/format'
 import {
   daysUntil,
@@ -195,9 +196,7 @@ export function EngagementPage() {
   const facts = [
     c.funder ? `Funded by ${c.funder}` : 'Funder not named yet',
     c.tags.length ? c.tags.map((t) => tagValueLabel(c.tagTypes, t)).join(', ') : null,
-    c.periodStart && c.periodEnd
-      ? `${shortDate(c.periodStart)} to ${shortDate(c.periodEnd)}`
-      : null,
+    awardDatesWords(c),
   ].filter(Boolean)
   const others = c.documents.filter(
     (d) => !d.period && !STEP_KINDS.includes(d.kind) && d.sensitivity !== 'personal'

@@ -18,3 +18,25 @@ export const monthReceiptsWhere = (
   receiptDismissed: false,
   NOT: { expenses: { some: { purpose: 'invoice', expense: { booksKey: null } } } },
 })
+
+/**
+ * Where a month's receipts filed elsewhere because of a grace period are (#92): a receipt dated in an engagement's grace
+ * period before its start, or after its end, is filed on the contract's first or last month, so the month of its date
+ * also finds it, there, by that date. `months`: each such engagement and the month it files those receipts on.
+ */
+export const graceReceiptsWhere = (
+  workspaceId: string,
+  period: string,
+  months: { engagementId: string; period: string }[]
+): Prisma.DocumentWhereInput | null => {
+  if (!months.length) return null
+  const [y, m] = period.split('-').map(Number)
+  const from = new Date(Date.UTC(y, m - 1, 1))
+  const to = new Date(Date.UTC(y, m, 1))
+  return {
+    ...monthReceiptsWhere(workspaceId, period),
+    period: undefined,
+    OR: months.map((g) => ({ engagementId: g.engagementId, period: g.period })),
+    receiptDate: { gte: from, lt: to },
+  }
+}

@@ -694,6 +694,85 @@ export const ENGAGEMENT_STATUSES = ['proposed', 'awarded', 'active', 'closed'] a
 export type EngagementStatus = (typeof ENGAGEMENT_STATUSES)[number]
 
 /**
+ * An award's optional grace period (#92): days before its start date and after its end date, 0 to MAX_GRACE_DAYS each
+ * (owner's decisions, 2026-12-10). It only widens the dates a transaction, receipt or proof may carry and still be
+ * the award's; it never adds a month or moves the contract's dates (months, reports, due dates and the funder's form
+ * keep the contract's own).
+ */
+export const MAX_GRACE_DAYS = 90
+
+/** The award's dates as an engagement holds them: YYYY-MM-DD (or a full ISO time), and its grace period in days. */
+export interface AwardDates {
+  periodStart?: string | null
+  periodEnd?: string | null
+  graceBefore?: number | null
+  graceAfter?: number | null
+}
+
+/** "1 day", "90 days". */
+export const graceWords = (n: number) => `${n} day${n === 1 ? '' : 's'}`
+
+/** The day `n` days from `day` (YYYY-MM-DD). */
+export function shiftDays(day: string, n: number): string {
+  const [y, m, d] = day.slice(0, 10).split('-').map(Number)
+  return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10)
+}
+
+/** Months from `from` to `to` (YYYY-MM), both counted. */
+export const monthsBetween = (from: string, to: string) =>
+  (Number(to.slice(0, 4)) - Number(from.slice(0, 4))) * 12 +
+  Number(to.slice(5, 7)) -
+  Number(from.slice(5, 7)) +
+  1
+
+/** What an award's dates give: its start and end periods and month count, and the dates its grace period allows (#92). */
+export interface AwardWindow {
+  /** The award's own dates and months, YYYY-MM-DD and YYYY-MM: the only months it has. */
+  start: string
+  end: string
+  startPeriod: string
+  endPeriod: string
+  months: number
+  graceBefore: number
+  graceAfter: number
+  /** The dates a transaction may carry: the award's dates widened by the grace period (the same when it has none). */
+  allowedStart: string
+  allowedEnd: string
+}
+
+/** The award's window, or null until both dates are set. */
+export function awardWindow(e: AwardDates): AwardWindow | null {
+  if (!e.periodStart || !e.periodEnd) return null
+  const start = e.periodStart.slice(0, 10)
+  const end = e.periodEnd.slice(0, 10)
+  const before = e.graceBefore ?? 0
+  const after = e.graceAfter ?? 0
+  return {
+    start,
+    end,
+    startPeriod: start.slice(0, 7),
+    endPeriod: end.slice(0, 7),
+    months: monthsBetween(start.slice(0, 7), end.slice(0, 7)),
+    graceBefore: before,
+    graceAfter: after,
+    allowedStart: before ? shiftDays(start, -before) : start,
+    allowedEnd: after ? shiftDays(end, after) : end,
+  }
+}
+
+/**
+ * The month a transaction dated `day` (YYYY-MM-DD) is filed in (#92): its own month, or the contract's first or last
+ * month when it falls in the grace period before the start or after the end (owner's decision, 2026-12-10). Null when
+ * the date is outside the award's dates and its grace period.
+ */
+export function filingPeriod(w: AwardWindow, day: string): string | null {
+  const d = day.slice(0, 10)
+  if (d < w.allowedStart || d > w.allowedEnd) return null
+  const p = d.slice(0, 7)
+  return p < w.startPeriod ? w.startPeriod : p > w.endPeriod ? w.endPeriod : p
+}
+
+/**
  * The records an engagement keeps besides its financials, which every engagement keeps (the budget narrative,
  * the contract's dates and budget lines, the months, the audit package). A step left out shows greyed out as not
  * used and counts for nothing; a contract left out drops only the signed contract file from step 4.
@@ -1337,6 +1416,9 @@ export interface EngagementSummary {
   tracks: EngagementTrack[]
   periodStart: string | null
   periodEnd: string | null
+  /** The grace period (#92): how long before the start and after the end, each in its unit in which activity still counts; 0 for none. */
+  graceBefore: number
+  graceAfter: number
   requestedAmount: number | null
   awardAmount: number | null
   cumulativeBilled: number
@@ -1465,6 +1547,9 @@ export interface EngagementInput {
   code?: string | null
   periodStart?: string | null
   periodEnd?: string | null
+  /** The grace period (#92): days before the start and after the end, 0 to MAX_GRACE_DAYS each. */
+  graceBefore?: number
+  graceAfter?: number
   /** Tags of the types that apply to engagements, from the workspace's list. */
   tags?: string[]
   reportDueDay?: number
@@ -1761,6 +1846,8 @@ export interface ReportDetail {
     funder: string | null
     periodStart: string | null
     periodEnd: string | null
+    graceBefore: number
+    graceAfter: number
     /** The engagement's tags: the printed form's "Source of funds" shows their labels. */
     tags: string[]
     reportDueDay: number
@@ -3829,6 +3916,11 @@ export interface BooksBillSaved {
 export interface BooksReceiptDto {
   documentId: string
   fileName: string
+  /**
+   * The month it is filed on, when that is not this month: a receipt dated in a grace period is filed on the contract's
+   * first or last month (#92). It matches this month's bills, but File Management lists it on its own month.
+   */
+  filedOn?: string
   /** Why it cannot be moved to a payroll folder (a locked month, a participant's record, payroll proof); null: it can. */
   cannotMove: string | null
   /** Why it cannot be renamed (its own month is closed, or an unsaved upload holds it); null: it can. */
@@ -3845,6 +3937,11 @@ export interface BooksLineDto {
   key: string
   transactionId: string
   date: string
+  /**
+   * The month it is saved on (YYYY-MM): its date's, or its engagement's first or last month when dated in the award's
+   * grace period (#92).
+   */
+  period: string
   type: string
   vendor: string
   description: string

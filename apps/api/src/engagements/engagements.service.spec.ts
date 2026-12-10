@@ -29,6 +29,8 @@ const engagement = () => ({
   tracks: ['proposal', 'award-letter', 'contract'],
   periodStart: new Date('2026-07-01T00:00:00Z'),
   periodEnd: new Date('2027-06-30T00:00:00Z'),
+  graceBefore: 0,
+  graceAfter: 0,
   proposalSubmittedOn: null,
   awardedOn: null,
   requestedAmount: null,
@@ -79,6 +81,7 @@ function service() {
     // The custom fields' lock a save of an engagement takes (pg_advisory_xact_lock).
     $queryRaw: jest.fn().mockResolvedValue([{ locked: 1 }]),
     monthlyReport: {
+      findMany: jest.fn().mockResolvedValue([{ id: 'r-7' }, { id: 'r-8' }]),
       create: jest.fn(async ({ data }: { data: object }) => ({
         id: 'r-1',
         status: 'draft',
@@ -328,6 +331,47 @@ describe('EngagementsService', () => {
       ['engagement', 'update'],
       ['participant', 'create'],
     ])
+  })
+
+  it("starts only the contract's own months: a grace period adds none (#92)", async () => {
+    const { service: s, prisma } = service()
+    const who = member('bookkeeper')
+    prisma.engagement.findFirst.mockResolvedValue({
+      ...engagement(),
+      graceBefore: 30,
+      graceAfter: 90,
+    })
+    for (const p of ['2026-06', '2027-07'])
+      await expect(s.createReport(who, 'e-1', p)).rejects.toThrow(
+        'period must be within the contract (2026-07 to 2027-06)'
+      )
+    await s.createReport(who, 'e-1', '2027-06')
+  })
+
+  it('saves a grace period of 0 to 90 days, and an end on or after the start', async () => {
+    const { service: s, prisma } = service()
+    const who = member('owner')
+    await s.update(who, 'e-1', { graceBefore: 30, graceAfter: 90 })
+    const [{ data }] = prisma.engagement.update.mock.calls[0] as [{ data: Record<string, unknown> }]
+    expect(data).toMatchObject({ graceBefore: 30, graceAfter: 90 })
+    for (const bad of [-1, 1.5, 91])
+      await expect(s.update(who, 'e-1', { graceAfter: bad })).rejects.toThrow(
+        'A grace period is a whole number of days from 0 to 90'
+      )
+    await expect(s.update(who, 'e-1', { periodEnd: '2026-06-30' })).rejects.toThrow(
+      'The end date must be on or after the start date'
+    )
+    await s.update(who, 'e-1', { periodEnd: '2026-07-01' })
+  })
+
+  it('checks every month again when the dates or the grace period change, and not otherwise', async () => {
+    const prisma = service().prisma
+    const checks = { refresh: jest.fn().mockResolvedValue([]) }
+    const s = new EngagementsService(prisma as never, checks as never, fakeLog(prisma) as never)
+    await s.update(member('owner'), 'e-1', { name: 'Coding Pathway 2' })
+    expect(checks.refresh).not.toHaveBeenCalled()
+    await s.update(member('owner'), 'e-1', { graceAfter: 2 })
+    expect(checks.refresh.mock.calls).toEqual([['r-7'], ['r-8']])
   })
 
   it('returns the new month with the checks its first run opened', async () => {

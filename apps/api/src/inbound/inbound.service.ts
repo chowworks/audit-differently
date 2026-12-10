@@ -9,6 +9,8 @@ import {
 } from '@nestjs/common'
 import { createHash } from 'node:crypto'
 import { Prisma, type InboundReceipt } from '@prisma/client'
+import { windowOf, type AwardRow } from '../engagements/award-window'
+import { filingPeriod } from '@ad/types'
 import {
   ALLOWED_UPLOAD_TYPES,
   DISMISS_REASONS,
@@ -989,6 +991,8 @@ export class InboundService {
         status: true,
         periodStart: true,
         periodEnd: true,
+        graceBefore: true,
+        graceAfter: true,
       },
     })
     // Award documents (#156): a new engagement, made from them. A person filing by hand files receipts or payroll files.
@@ -1662,7 +1666,7 @@ export class InboundService {
     row: InboundReceipt,
     forcedPeriod: string | null,
     words: Words,
-    e: { id: string; name: string; periodStart: Date | null; periodEnd: Date | null },
+    e: { id: string; name: string } & AwardRow,
     accepted: Awaited<ReturnType<InboundService['pick']>>['accepted'],
     skipped: string[],
     counts: { filed: number; matched: number; unread: number; readMs: number | null }
@@ -1682,8 +1686,13 @@ export class InboundService {
         { buffer: att.file.buffer, contentType: att.file.mimetype, sensitivity: 'financial' },
         withAi
       )
-      // The month the person chose or the subject named, else the receipt's own date, else the month it arrived.
-      const period = forcedPeriod ?? read.date?.slice(0, 7) ?? monthIn(row.receivedAt)
+      // The month the person chose or the subject named, else the receipt's own date (a date in the grace period goes in
+      // the contract's first or last month, #92), else the month it arrived.
+      const w = windowOf(e)
+      const period =
+        forcedPeriod ??
+        (read.date ? ((w && filingPeriod(w, read.date)) ?? read.date.slice(0, 7)) : null) ??
+        monthIn(row.receivedAt)
       reads.push({ att, read, period })
     }
     counts.readMs = Date.now() - readFrom
@@ -1740,14 +1749,13 @@ export class InboundService {
    */
   private async draftMonths(
     caller: Caller,
-    e: { id: string; name: string; periodStart: Date | null; periodEnd: Date | null },
+    e: { id: string; name: string } & AwardRow,
     periods: string[]
   ): Promise<Map<string, string>> {
-    if (!e.periodStart || !e.periodEnd)
-      throw new Unmatched(`${e.name} has no contract period yet`, e.id)
-    const start = e.periodStart.toISOString().slice(0, 7)
-    const end = e.periodEnd.toISOString().slice(0, 7)
-    const outside = periods.find((p) => p < start || p > end)
+    const w = windowOf(e)
+    if (!w) throw new Unmatched(`${e.name} has no contract period yet`, e.id)
+    // The contract's own months: a grace period adds none (#92).
+    const outside = periods.find((p) => p < w.startPeriod || p > w.endPeriod)
     if (outside)
       throw new Unmatched(`${monthName(outside)} is outside the contract period of ${e.name}`, e.id)
     const find = () =>

@@ -8,6 +8,8 @@ import {
   ENGAGEMENT_TRACK_LABELS,
   ENGAGEMENT_TRACKS,
   WRITE_ROLES,
+  MAX_GRACE_DAYS,
+  awardWindow,
   type AwardBudgetDraft,
   type AwardPrefillResult,
   type DocumentKind,
@@ -100,6 +102,8 @@ const ENGAGEMENT_FIELDS: Fields = {
   awardedOn: { label: 'Award letter dated', show: 'date' },
   periodStart: { label: 'Starts', show: 'date' },
   periodEnd: { label: 'Ends', show: 'date' },
+  graceBefore: { label: 'Grace days before the start', show: 'text' },
+  graceAfter: { label: 'Grace days after the end', show: 'text' },
   reportDueDay: { label: 'Monthly report due on day', show: 'text' },
   // On no screen today; kept for an API caller.
   indirectTerms: { label: 'Indirect terms' },
@@ -659,6 +663,14 @@ export class EngagementsService {
     day('awardedOn')
     day('periodStart')
     day('periodEnd')
+    // The grace period (#92): whole days, 0 to MAX_GRACE_DAYS each side.
+    for (const k of ['graceBefore', 'graceAfter'] as const) {
+      if (!has(k)) continue
+      const n = input[k] == null || input[k] === ('' as unknown) ? 0 : Number(input[k])
+      if (!Number.isInteger(n) || n < 0 || n > MAX_GRACE_DAYS)
+        throw bad(`A grace period is a whole number of days from 0 to ${MAX_GRACE_DAYS}`)
+      out[k] = n
+    }
     if (has('reportDueDay')) {
       const n = input.reportDueDay == null ? 12 : Number(input.reportDueDay)
       if (!Number.isInteger(n) || n < 1 || n > 28)
@@ -711,7 +723,7 @@ export class EngagementsService {
         data.kind as EngagementKind
       ) as unknown as Prisma.InputJsonValue
     if (data.periodStart && data.periodEnd && (data.periodEnd as Date) < (data.periodStart as Date))
-      throw new BadRequestException('The engagement must end after it starts')
+      throw new BadRequestException('The end date must be on or after the start date')
     let created: { id: string }
     const values = { ...data, status: this.statusFor(data) }
     try {
@@ -775,7 +787,7 @@ export class EngagementsService {
     const start = (data.periodStart as Date | null | undefined) ?? c.periodStart
     const end = (data.periodEnd as Date | null | undefined) ?? c.periodEnd
     if (start && end && end < start)
-      throw new BadRequestException('The engagement must end after it starts')
+      throw new BadRequestException('The end date must be on or after the start date')
     // The Details modal sends every field on every Save: only what differs is a change.
     if (
       data.eligibilityItems !== undefined &&
@@ -830,6 +842,16 @@ export class EngagementsService {
         throw new BadRequestException(duplicateWords(e, input))
       throw e
     }
+    // The award's dates decide what is outside them (#92): a change to them or to the grace period checks every month
+    // again, closed and submitted ones included, so no month keeps a flag the new dates lift or misses one they add.
+    const dated = ['periodStart', 'periodEnd', 'graceBefore', 'graceAfter'] as const
+    if (dated.some((k) => data[k] !== undefined && String(data[k]) !== String(c[k]))) {
+      const months = await this.prisma.monthlyReport.findMany({
+        where: { engagementId: id, ...tenantWhere(caller) },
+        select: { id: true },
+      })
+      for (const m of months) await this.checks.refresh(m.id)
+    }
     return this.detail(caller, id)
   }
 
@@ -873,12 +895,17 @@ export class EngagementsService {
     if (!c) throw new NotFoundException()
     allow(workspaceRole(caller, c.workspaceId, WRITE_ROLES))
     if (!/^\d{4}-\d{2}$/.test(period)) throw new BadRequestException('period must be YYYY-MM')
-    if (!c.periodStart || !c.periodEnd)
+    const w = awardWindow({
+      periodStart: c.periodStart?.toISOString() ?? null,
+      periodEnd: c.periodEnd?.toISOString() ?? null,
+    })
+    if (!w)
       throw new BadRequestException('Set the contract period (step 4) before starting a month')
-    const start = c.periodStart.toISOString().slice(0, 7)
-    const end = c.periodEnd.toISOString().slice(0, 7)
-    if (period < start || period > end)
-      throw new BadRequestException(`period must be within the contract (${start} to ${end})`)
+    // The contract's own months only: a grace period adds none (#92).
+    if (period < w.startPeriod || period > w.endPeriod)
+      throw new BadRequestException(
+        `period must be within the contract (${w.startPeriod} to ${w.endPeriod})`
+      )
     const due = dueDate(period, c.reportDueDay)
     const report = await this.log.change(
       caller,
@@ -949,6 +976,8 @@ export class EngagementsService {
     tracks: string[]
     periodStart: Date | null
     periodEnd: Date | null
+    graceBefore: number
+    graceAfter: number
     requestedAmount: unknown
     awardAmount: unknown
     waivers: unknown
@@ -980,6 +1009,8 @@ export class EngagementsService {
       tracks: c.tracks as EngagementTrack[],
       periodStart: c.periodStart ? iso(c.periodStart) : null,
       periodEnd: c.periodEnd ? iso(c.periodEnd) : null,
+      graceBefore: c.graceBefore,
+      graceAfter: c.graceAfter,
       requestedAmount: c.requestedAmount == null ? null : Number(c.requestedAmount),
       awardAmount: c.awardAmount == null ? null : Number(c.awardAmount),
       cumulativeBilled: reports.reduce((t, r) => t + r.billedThisPeriod, 0),

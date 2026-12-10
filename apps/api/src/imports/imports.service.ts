@@ -37,6 +37,8 @@ import { dueDate } from '../checks/rules'
 import { AccessLogService } from '../core/access-log.service'
 import { allow, tenantWhere, workspaceRole, type Caller } from '../core/caller'
 import { dollars, howMany, monthName } from '../core/changes'
+import { windowOf } from '../engagements/award-window'
+import { filingPeriod } from '@ad/types'
 import { EngagementsService } from '../engagements/engagements.service'
 import { PrismaService } from '../prisma/prisma.service'
 import { ReportsService } from '../reports/reports.service'
@@ -79,7 +81,6 @@ type Update = ImportRowDto & {
 
 type Engagement = NonNullable<Awaited<ReturnType<ImportsService['find']>>>
 
-const isoDate = (d: Date) => d.toISOString().slice(0, 10)
 const sameHeaders = (a: string[], b: string[]) =>
   a.length === b.length && a.map(headerKey).sort().join('\n') === b.map(headerKey).sort().join('\n')
 
@@ -286,7 +287,9 @@ export class ImportsService {
           const locked = await tx.monthlyReport.findFirst({
             where: {
               engagementId: c.id,
-              period: { in: preview.months.map((m) => m.period) },
+              period: {
+                in: [...preview.months.map((m) => m.period), ...updates.map((u) => u.period!)],
+              },
               status: { not: 'draft' },
             },
           })
@@ -434,15 +437,16 @@ export class ImportsService {
 
   /** The file through the mapping: each row ready (with its month, item number and report line) or left out, and why. */
   private async plan(c: Engagement, table: Table, request: unknown) {
-    if (!c.periodStart || !c.periodEnd)
-      throw new BadRequestException('Set the contract period (step 4) before importing')
+    const w = windowOf(c)
+    if (!w) throw new BadRequestException('Set the contract period (step 4) before importing')
     const req = (request ?? {}) as Partial<ImportRequest>
     const columns = cleanColumns(req.columns, table.headers)
     const items = new Map(this.options(c).map((i) => [i.key, i]))
     const categories = cleanCategories(req.categories, new Set(items.keys()))
     const lines = cleanLines(req.lines, new Set(items.keys()))
-    const start = isoDate(c.periodStart)
-    const end = isoDate(c.periodEnd)
+    // The award's dates with its grace period (#92).
+    const start = w.allowedStart
+    const end = w.allowedEnd
     const months = new Map(c.monthlyReports.map((m) => [m.period, m]))
     const list = await this.listFor(c)
     const existing = await this.prisma.expense.findMany({
@@ -453,6 +457,7 @@ export class ImportsService {
         reportLine: true,
         importFingerprint: true,
         payrollKind: true,
+        monthlyReport: { select: { period: true } },
       },
     })
     const imported = new Map(
@@ -536,10 +541,16 @@ export class ImportsService {
         continue
       }
       if (t.date < start || t.date > end) {
-        out(`Outside the contract period (${start} to ${end})`)
+        out(
+          `Outside ${w.graceBefore || w.graceAfter ? "the award's dates with its grace period" : 'the contract period'} (${start} to ${end})`
+        )
         continue
       }
-      const period = t.date.slice(0, 7)
+      const fingerprint = prints[i]!
+      const before = imported.get(fingerprint)
+      // A date in the grace period is filed in the contract's first or last month (#92). A line imported before stays
+      // on the month it was saved on, even if the contract's dates have moved since: that is the month it changes.
+      const period = before ? before.monthlyReport.period : filingPeriod(w, t.date)!
       const month = months.get(period)
       if (month && month.status !== 'draft') {
         out(
@@ -549,10 +560,8 @@ export class ImportsService {
         )
         continue
       }
-      const fingerprint = prints[i]!
       // Imported before: skipped, unless its payroll choice is different now, which changes that line (the person's
       // re-import is how a choice is corrected, owner's decision, 2026-10-20).
-      const before = imported.get(fingerprint)
       const wanted = isPayroll ? kind : null
       if (before && (before.payrollKind ?? null) === wanted) {
         out('Already imported')
@@ -582,7 +591,7 @@ export class ImportsService {
       const budgetLineId = target
       if (before) {
         updates.push({
-          ...dto(t, { itemNumber: before.itemNumber }),
+          ...dto(t, { period, itemNumber: before.itemNumber }),
           expenseId: before.id,
           payrollKind: wanted,
           budgetLineId,

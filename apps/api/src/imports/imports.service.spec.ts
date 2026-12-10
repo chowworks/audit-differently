@@ -84,7 +84,12 @@ const request = (extra: Partial<ImportRequest> = {}): ImportRequest => ({
 
 function service(
   months: Month[] = [AUG_SUBMITTED, SEP_DRAFT],
-  existing: { itemNumber: string; reportLine: string; importFingerprint: string | null }[] = [],
+  existing: {
+    itemNumber: string
+    reportLine: string
+    importFingerprint: string | null
+    monthlyReport?: { period: string }
+  }[] = [],
   saved: object[] = []
 ) {
   const prisma = {
@@ -96,7 +101,9 @@ function service(
       update: jest.fn(),
     },
     expense: {
-      findMany: jest.fn().mockResolvedValue(existing),
+      findMany: jest
+        .fn()
+        .mockResolvedValue(existing.map((x) => ({ monthlyReport: { period: '2026-09' }, ...x }))),
       createMany: jest.fn(async ({ data }: { data: unknown[] }) => ({ count: data.length })),
     },
     monthlyReport: {
@@ -353,6 +360,29 @@ describe('ImportsService', () => {
       }
     )
     expect(one.notImported[0].reason).toBe('Outside the contract period (2026-07-01 to 2027-06-30)')
+  })
+
+  it("files a row dated in the grace period on the contract's first month, and refuses one before it (#92)", async () => {
+    const { s, prisma } = service([{ id: 'r-jul', period: '2026-07', status: 'draft' }])
+    Object.assign((await prisma.engagement.findFirst())!, { graceBefore: 30, graceAfter: 0 })
+    const p = await s.preview(
+      member('owner'),
+      'e-1',
+      {
+        originalname: 'x.csv',
+        buffer: Buffer.from(
+          'Date,Name,Amount,Split\n06/15/2026,Bright Path,10.00,Office Supplies\n05/31/2026,Bright Path,12.00,Office Supplies\n'
+        ),
+      },
+      {
+        columns: { date: 'Date', vendor: 'Name', amount: 'Amount', category: 'Split' },
+        categories: CATEGORIES,
+      }
+    )
+    expect(p.rows.map((r) => [r.date, r.period])).toEqual([['2026-06-15', '2026-07']])
+    expect(p.notImported.map((r) => r.reason)).toEqual([
+      "Outside the award's dates with its grace period (2026-06-01 to 2027-06-30)",
+    ])
   })
 
   it('flags a row imported before, and keeps identical purchases and split lines as rows of their own', async () => {
@@ -654,6 +684,49 @@ describe('ImportsService', () => {
           change: 'Now an expense, not payroll',
         }),
       ])
+    })
+
+    it('changes a row imported before on the month it was saved on, not the month its date files in now (#92)', async () => {
+      const cats = { Supplies: 'supplies', Payroll: 'supplies' }
+      const first = service()
+      await first.s.import(
+        member('owner'),
+        'e-1',
+        file,
+        request({ categories: cats, payroll: { '2': false } })
+      )
+      const rows = first.prisma.expense.createMany.mock.calls[0][0].data as {
+        itemNumber: string
+        reportLine: string
+        importFingerprint: string
+      }[]
+      const wex = rows.find((x) => x.itemNumber === 'PR-1')!
+      // Saved on August (the contract's dates moved since): August is the month the change is made on.
+      const saved = [
+        {
+          ...wex,
+          id: 'x-9',
+          payrollKind: 'participant-pay',
+          monthlyReport: { period: '2026-08' },
+        } as never,
+      ]
+      const augDraft = { ...AUG_SUBMITTED, status: 'draft' }
+      const open = await service([augDraft, SEP_DRAFT], saved).s.preview(
+        member('owner'),
+        'e-1',
+        file,
+        request({ categories: cats, payroll: { '2': false } })
+      )
+      expect(open.updates).toEqual([expect.objectContaining({ line: 2, period: '2026-08' })])
+      // August submitted: the change waits, though September is a draft.
+      const locked = await service([AUG_SUBMITTED, SEP_DRAFT], saved).s.preview(
+        member('owner'),
+        'e-1',
+        file,
+        request({ categories: cats, payroll: { '2': false } })
+      )
+      expect(locked.updates).toEqual([])
+      expect(locked.notImported.find((r) => r.line === 2)?.reason).toMatch(/^August 2026 is /)
     })
 
     it('imports a row the person says is not payroll as an expense, by its category', async () => {

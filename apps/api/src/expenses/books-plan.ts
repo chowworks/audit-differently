@@ -38,9 +38,15 @@ import {
 export interface PlanEngagement {
   id: string
   name: string
-  /** yyyy-mm-dd */
+  /** yyyy-mm-dd: the award's dates extended by its grace period (#92), the dates a transaction may carry. */
   periodStart: string | null
   periodEnd: string | null
+  /**
+   * yyyy-mm: the contract's own first and last month, the months a line is saved on (#92): one dated in the grace period
+   * goes on the nearer of them. Left out, a line goes on its date's month.
+   */
+  startPeriod?: string | null
+  endPeriod?: string | null
   budgetLines: { id: string; name: string; amount: number }[]
   months: { period: string; status: string }[]
 }
@@ -52,6 +58,8 @@ export interface PlanExisting {
   booksKey: string | null
   /** yyyy-mm-dd */
   date: string
+  /** yyyy-mm: the month it is on; a line the plan now files in another month (#92) is changed. */
+  period?: string
   allocatedAmount: number
   totalCost: number
   budgetLineId: string | null
@@ -313,6 +321,7 @@ export function planBooks(input: {
         key: `${base}:${n}`,
         transactionId: t.id,
         date: t.date,
+        period: t.date.slice(0, 7),
         type: t.type,
         vendor,
         description: l.description || t.description,
@@ -389,7 +398,10 @@ export function planBooks(input: {
         set('outside-contract')
         continue
       }
-      const month = e.months.find((m) => m.period === t.date.slice(0, 7))
+      // Dated in the grace period: saved on the contract's first or last month (#92).
+      if (e.startPeriod && line.period < e.startPeriod) line.period = e.startPeriod
+      if (e.endPeriod && line.period > e.endPeriod) line.period = e.endPeriod
+      const month = e.months.find((m) => m.period === line.period)
       if (month && month.status !== 'draft') {
         set('month-closed')
         continue
@@ -582,6 +594,7 @@ export const savedBills = (l: Pick<BooksLineDto, 'bills'>): BooksBillSaved[] =>
 function sameAs(x: PlanExisting, l: BooksLineDto) {
   return (
     x.date === l.date &&
+    (x.period == null || x.period === l.period) &&
     near(x.allocatedAmount, l.amount) &&
     near(x.totalCost, l.allocation?.total ?? l.amount) &&
     x.budgetLineId === l.budgetLineId &&

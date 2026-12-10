@@ -33,6 +33,8 @@ import { howMany } from '../core/changes'
 import { splitMarks } from '../expenses/books-note'
 import { itemCopy, markPlace, NOT_DRAWN } from '../payroll/mark-pdf'
 import { PrismaService } from '../prisma/prisma.service'
+import { graceWords } from '@ad/types'
+import { windowOf, type AwardRow } from './award-window'
 import {
   currentSignedCopy,
   earlierSignedName,
@@ -41,6 +43,15 @@ import {
   type Reopening,
 } from '../reports/reopenings'
 import { DOCUMENT_STORAGE, type DocumentStorage } from '../storage/document-storage.interface'
+
+/** The README's grace-period line (#92): the dates activity is allowed in, when the award has a grace period. */
+function graceLine(c: AwardRow): string[] {
+  const w = windowOf(c)
+  if (!w || (!w.graceBefore && !w.graceAfter)) return []
+  return [
+    `Grace period: ${graceWords(w.graceBefore)} before, ${graceWords(w.graceAfter)} after; transactions dated ${w.allowedStart} to ${w.allowedEnd} count`,
+  ]
+}
 
 /** Where each engagement-level record kind files, in the order the auditor reads them. */
 const STEP_FOLDER: Record<string, string> = {
@@ -643,6 +654,7 @@ export class AuditPackageService {
       `Workspace: ${c.workspace.name}`,
       `Funder: ${c.funder ?? 'not named'}`,
       `Period: ${c.periodStart ? day(c.periodStart) : '?'} to ${c.periodEnd ? day(c.periodEnd) : '?'}`,
+      ...graceLine(c),
       `Award: ${c.awardAmount == null ? 'not received' : money(Number(c.awardAmount))}`,
       `Prepared by: ${c.preparerName ?? '?'}${c.preparerOrganization ? `, ${c.preparerOrganization}` : ''}`,
       `Authorized by: ${c.authorizerName ?? '?'}${c.authorizerOrganization ? `, ${c.authorizerOrganization}` : ''}`,

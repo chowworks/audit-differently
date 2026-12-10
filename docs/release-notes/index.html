@@ -583,6 +583,68 @@
 
       <article
         class="entry"
+        id="award-grace-period"
+        data-status="shipped"
+        data-short="A grace period on the award's dates"
+        data-summary="Give an engagement up to 90 grace days before its start and after its end, so expenses and receipts dated then still count, filed in the first or last month."
+      >
+        <div class="meta">
+          <span class="chip shipped">SHIPPED</span><time datetime="2026-12-10">Dec 10, 2026</time>
+        </div>
+        <h2>A grace period on the award's dates</h2>
+        <p>
+          Some awards accept spending dated a little before the start date or after the end date. In
+          an engagement's Details, under Step 4 · Contract, set "Grace days before the start" and
+          "Grace days after the end", up to 90 days each. Both are optional and start at 0.
+        </p>
+        <p>
+          The grace period only changes which dates count. Import transactions, Month End Close and
+          emailed receipts accept a transaction dated in it and file it in the contract's first
+          month (before the start) or last month (after the end). A transaction dated outside the
+          award's dates and its grace period is still flagged, and the flag names the dates that are
+          allowed.
+        </p>
+        <p>
+          The contract's own dates don't move: the grace period adds no month and no report, and
+          next-report dates stay the same. Under the dates you now see the contract's first and last
+          month and how many months it runs.
+        </p>
+        <div class="know">
+          <strong>Good to know</strong>
+          <ul>
+            <li>The funder's report form still shows the contract's own dates.</li>
+            <li>
+              The end date must be on or after the start date; the form says so beside the field.
+            </li>
+          </ul>
+        </div>
+        <div class="shots">
+          <figure>
+            <a href="../screenshots/grace-period/01-details-grace.jpg"
+              ><img
+                src="../screenshots/grace-period/01-details-grace.jpg"
+                alt="Details, Step 4: grace days under the dates, and the dates expenses and proof may carry"
+            /></a>
+          </figure>
+          <figure>
+            <a href="../screenshots/grace-period/02-engagement-header.jpg"
+              ><img
+                src="../screenshots/grace-period/02-engagement-header.jpg"
+                alt="The engagement's header with its dates, month count and grace days; the next report is unchanged"
+            /></a>
+          </figure>
+          <figure>
+            <a href="../screenshots/grace-period/03-end-before-start.jpg"
+              ><img
+                src="../screenshots/grace-period/03-end-before-start.jpg"
+                alt="An end date before the start, said beside the Ends field"
+            /></a>
+          </figure>
+        </div>
+      </article>
+
+      <article
+        class="entry"
         id="email-award-documents"
         data-status="review"
         data-short="Email award documents to start an engagement"
