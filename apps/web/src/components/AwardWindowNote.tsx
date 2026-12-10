@@ -24,6 +24,13 @@ export function AwardWindowNote({
   dates: AwardDates
   className?: string
 }) {
+  // A grace value out of range (typed past the field's max) is shown beside its field; working out dates from it
+  // could throw, so nothing is shown until it is fixed.
+  if (
+    graceError(dates.graceBefore, dates.graceBeforeUnit) ||
+    graceError(dates.graceAfter, dates.graceAfterUnit)
+  )
+    return null
   const w = awardWindow(dates)
   if (!w || w.end < w.start) return null
   const grace = w.graceBefore > 0 || w.graceAfter > 0

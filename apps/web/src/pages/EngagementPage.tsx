@@ -124,7 +124,16 @@ export function EngagementPage() {
   const last = c.reports[c.reports.length - 1]
   // The award's months with its grace period (#92).
   const award = awardWindow(c)
-  const next = last ? nextPeriod(last.period) : (award?.allowedStartPeriod ?? '')
+  // The first month of the award's window not started yet, so months a grace period added before the earliest one
+  // are offered too; with every month started, the one after the latest (past the window, so not offered).
+  const started = new Set(c.reports.map((r) => r.period))
+  let next = last ? nextPeriod(last.period) : (award?.allowedStartPeriod ?? '')
+  if (award)
+    for (let p = award.allowedStartPeriod; p <= award.allowedEndPeriod; p = nextPeriod(p))
+      if (!started.has(p)) {
+        next = p
+        break
+      }
   const canAddMonth = c.canManage && !!award && next <= award.allowedEndPeriod
   const run = async (fn: () => Promise<void>, ok?: string) => {
     setBusy('x')
