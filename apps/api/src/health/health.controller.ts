@@ -87,7 +87,7 @@ export class HealthController {
   }
 
   /**
-   * What is deployed on a test system, for the web app's footer: the stamp is null in production and on a deploy that
+   * What is deployed on a test system, for the web app's "Test system" tag: the stamp is null in production and on a deploy that
    * deploy-dev.sh did not make. Public like the others; on dev it names a branch, a commit and the deployer's git name.
    */
   @Get('deploy')

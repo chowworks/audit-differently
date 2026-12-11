@@ -16,7 +16,7 @@ rules").
   Nothing deploys it automatically (no GitHub source). You deploy the working tree you are on, uncommitted changes
   included: `apps/api/scripts/deploy-dev.sh`. It is shared, so the last deploy wins.
   The script stamps what it uploads (branch, commit, uncommitted files, whether the commit is pushed, when and by
-  whom), and the web app's footer shows that line whenever it talks to `api-dev` (`GET /api/health/deploy`).
+  whom), and the web app's orange "Test system" tag shows the branch, when and by whom (`GET /api/health/deploy`).
 - **Dev keys only**: the dev Clerk instance (`sk_test_`) and a dev R2 bucket. Never a live key and never the
   production bucket.
 
