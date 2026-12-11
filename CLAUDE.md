@@ -495,7 +495,8 @@ instruction, 2026-10-16, after several plain boxes that looked bad):
   tip, a reminder, the end of a flow, or inside a dialog's steps (there, the problem goes beside its field, or as the
   `ErrorNote` at the top).
 - **How to use a screen**, when it isn't obvious: a closed "How to …?" line under its controls with the navy `info` icon (a `<details>`, `.ss-help`), opened
-  on a click, never on hover alone.
+  on a click, never on hover alone. Inside a navy `HandCard` it is a "How it works" pill (`.ad-hand-help`: the "i"
+  circle and a chevron, lit when open; the emailed documents card, #197).
 - **Adding from a file** (Bulk Add Names, a mapping, a list): never a bare file button. The button opens a dialog
   (`components/BulkAddModal.tsx`, owner's decision, 2026-11-27): the navy `HandCard` the payroll match's upload uses
   (one bold line on what the file adds, the steps, then the columns and "Download a sample (CSV)" in its pill, fictional
