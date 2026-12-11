@@ -296,8 +296,15 @@ export interface ModificationFilter {
   value: string
 }
 
-/** The words a search matches, amounts as typed without $ and commas, as the month page's search does. */
-const plain = (s: string) => s.toLowerCase().replace(/[$,]/g, '')
+/**
+ * The words a search matches, amounts as typed without $ and commas, as the month page's search does; the screen's
+ * minus sign (−) reads as a hyphen, so "−$500.00" and "-500" find the same change.
+ */
+const plain = (s: string) =>
+  s
+    .toLowerCase()
+    .replace(/[$,]/g, '')
+    .replace(/\u2212/g, '-')
 
 /**
  * Whether a modification shows under the search (#193): every chip holds (a budget line it changes, its status), and
@@ -315,7 +322,12 @@ export function matchesModification(
   }
   const words = plain(text).split(/\s+/).filter(Boolean)
   if (!words.length) return true
-  const amount = (n: number) => `${Math.abs(n).toFixed(2)} ${Math.abs(n)}`
+  // Each amount with and without its sign, as the screen shows a change ("+$20,000.00", "−$500.00").
+  const amount = (n: number) => {
+    const sign = n < 0 ? '-' : '+'
+    const abs = Math.abs(n)
+    return `${abs.toFixed(2)} ${abs} ${sign}${abs.toFixed(2)} ${sign}${abs}`
+  }
   const hay = plain(
     [
       m.effectiveDate,

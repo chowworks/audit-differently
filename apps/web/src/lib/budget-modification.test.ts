@@ -292,6 +292,16 @@ describe('modifications in Manage Budget (#193)', () => {
     expect(matchesModification(m, [], 'mar 4')).toBe(true)
     expect(matchesModification(m, [], '2026-03')).toBe(true)
     expect(matchesModification(m, [], '$20,000')).toBe(true)
+    // A change as the screen shows it, its sign kept: an increase, and a decrease with − or -.
+    expect(matchesModification(m, [], '+$20,000.00')).toBe(true)
+    expect(matchesModification(m, [], '-$20,000.00')).toBe(false)
+    const cut = mod({
+      id: 'm-4',
+      lines: [{ budgetLineId: 'b-2', lineName: 'Rent', newReportLine: null, delta: -500 }],
+    })
+    for (const typed of ['−$500.00', '-500', '-$500', '500'])
+      expect(matchesModification(cut, [], typed)).toBe(true)
+    expect(matchesModification(cut, [], '+500')).toBe(false)
     expect(matchesModification(m, [], 'modification-2')).toBe(true)
     expect(matchesModification(m, [], 'rent')).toBe(false)
     expect(matchesModification(m, [{ field: 'line', value: 'b-1' }], '')).toBe(true)
