@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { Fragment, useState } from 'react'
 import {
   REPORT_LINE_LABELS,
   REPORT_LINES,
@@ -168,7 +168,6 @@ export function BudgetModificationModal({
     const n = parseChange(text ?? '')
     return n === null || Number.isNaN(n) ? 0 : n
   }
-  const approved = lines.reduce((t, l) => t + l.amount, 0)
   const current = lines.reduce((t, l) => t + l.current, 0)
   const changed =
     lines.reduce((t, l) => t + deltaOf(form.changes[l.id]), 0) +
@@ -476,112 +475,110 @@ export function BudgetModificationModal({
                       <tr>
                         <th>Budget line</th>
                         <th>Rolls up to</th>
-                        <th className="ad-num">Approved</th>
-                        <th className="ad-num">Current</th>
+                        <th className="ad-num">Approved budget</th>
                         <th className="ad-num">Change (+ or −)</th>
                         <th className="ad-num">After this change</th>
                       </tr>
                     </thead>
                     <tbody>
                       {lines.map((l) => (
-                        <tr key={l.id}>
-                          <td className="font-semibold">
-                            {l.name}
-                            {readFile && <AwardSource cite={sources[l.id]} files={[readFile]} />}
-                          </td>
-                          <td className="text-sm">{REPORT_LINE_LABELS[l.reportLine]}</td>
-                          <td className="ad-num">{money(l.amount)}</td>
-                          <td className="ad-num">{money(l.current)}</td>
-                          <td className="ad-num">
-                            <input
-                              className={`${inputClass} ad-mod-input`}
-                              inputMode="decimal"
-                              aria-label={`Change to ${l.name}`}
-                              placeholder="+0.00"
-                              value={form.changes[l.id] ?? ''}
-                              onChange={(e) => change(l.id, e.target.value)}
-                            />
-                            <CellError text={problems[`change:${l.id}`]} />
-                          </td>
-                          <td className="ad-num">
-                            {money(l.current + deltaOf(form.changes[l.id]))}
-                          </td>
-                        </tr>
+                        <Fragment key={l.id}>
+                          <tr className={readFile && sources[l.id] ? 'ad-mod-has-src' : undefined}>
+                            <td className="font-semibold">{l.name}</td>
+                            <td className="text-sm">{REPORT_LINE_LABELS[l.reportLine]}</td>
+                            <td className="ad-num">{money(l.current)}</td>
+                            <td className="ad-num">
+                              <input
+                                className={`${inputClass} ad-mod-input`}
+                                inputMode="decimal"
+                                aria-label={`Change to ${l.name}`}
+                                placeholder="+0.00"
+                                value={form.changes[l.id] ?? ''}
+                                onChange={(e) => change(l.id, e.target.value)}
+                              />
+                              <CellError text={problems[`change:${l.id}`]} />
+                            </td>
+                            <td className="ad-num">
+                              {money(l.current + deltaOf(form.changes[l.id]))}
+                            </td>
+                          </tr>
+                          {readFile && <SourceRow cite={sources[l.id]} file={readFile} />}
+                        </Fragment>
                       ))}
                       {form.added.map((r) => (
-                        <tr key={r.key}>
-                          <td>
-                            <input
-                              className={inputClass}
-                              aria-label="New line's name"
-                              placeholder="New line's name"
-                              value={r.name}
-                              onChange={(e) => setRow(r.key, { name: e.target.value })}
-                            />
-                            <CellError text={problems[`name:${r.key}`]} />
-                            {readFile && <AwardSource cite={sources[r.key]} files={[readFile]} />}
-                            {/* Lines already on its report line: the person may move the amount onto one (never merged by
+                        <Fragment key={r.key}>
+                          <tr className={readFile && sources[r.key] ? 'ad-mod-has-src' : undefined}>
+                            <td>
+                              <input
+                                className={inputClass}
+                                aria-label="New line's name"
+                                placeholder="New line's name"
+                                value={r.name}
+                                onChange={(e) => setRow(r.key, { name: e.target.value })}
+                              />
+                              <CellError text={problems[`name:${r.key}`]} />
+                              {/* Lines already on its report line: the person may move the amount onto one (never merged by
                               itself, since several lines can share a report line). */}
-                            {r.reportLine &&
-                              lines
-                                .filter((l) => l.reportLine === r.reportLine)
-                                .map((l) => (
-                                  <button
-                                    key={l.id}
-                                    type="button"
-                                    className="mt-1 block text-left text-sm font-semibold text-navy hover:underline"
-                                    onClick={() => moveOnto(r.key, l.id)}
-                                  >
-                                    Add to {l.name} instead
-                                  </button>
+                              {r.reportLine &&
+                                lines
+                                  .filter((l) => l.reportLine === r.reportLine)
+                                  .map((l) => (
+                                    <button
+                                      key={l.id}
+                                      type="button"
+                                      className="mt-1 block text-left text-sm font-semibold text-navy hover:underline"
+                                      onClick={() => moveOnto(r.key, l.id)}
+                                    >
+                                      Add to {l.name} instead
+                                    </button>
+                                  ))}
+                              <Button
+                                kind="ghost"
+                                size="sm"
+                                className="mt-1 text-danger"
+                                onClick={() => removeRow(r.key)}
+                              >
+                                Remove
+                              </Button>
+                            </td>
+                            <td>
+                              <select
+                                className={inputClass}
+                                aria-label="Monthly report line"
+                                value={r.reportLine}
+                                onChange={(e) =>
+                                  setRow(r.key, { reportLine: e.target.value as ReportLine })
+                                }
+                              >
+                                <option value="">Choose…</option>
+                                {REPORT_LINES.map((k) => (
+                                  <option key={k} value={k}>
+                                    {REPORT_LINE_LABELS[k]}
+                                  </option>
                                 ))}
-                            <Button
-                              kind="ghost"
-                              size="sm"
-                              className="mt-1 text-danger"
-                              onClick={() => removeRow(r.key)}
-                            >
-                              Remove
-                            </Button>
-                          </td>
-                          <td>
-                            <select
-                              className={inputClass}
-                              aria-label="Monthly report line"
-                              value={r.reportLine}
-                              onChange={(e) =>
-                                setRow(r.key, { reportLine: e.target.value as ReportLine })
-                              }
-                            >
-                              <option value="">Choose…</option>
-                              {REPORT_LINES.map((k) => (
-                                <option key={k} value={k}>
-                                  {REPORT_LINE_LABELS[k]}
-                                </option>
-                              ))}
-                            </select>
-                            <CellError text={problems[`reportLine:${r.key}`]} />
-                          </td>
-                          <td className="ad-num text-soft">New</td>
-                          <td className="ad-num">{money(0)}</td>
-                          <td className="ad-num">
-                            <input
-                              className={`${inputClass} ad-mod-input`}
-                              inputMode="decimal"
-                              aria-label="New line's amount"
-                              placeholder="0.00"
-                              value={r.amount}
-                              onChange={(e) => setRow(r.key, { amount: e.target.value })}
-                            />
-                            <CellError text={problems[`amount:${r.key}`]} />
-                          </td>
-                          <td className="ad-num">{money(deltaOf(r.amount))}</td>
-                        </tr>
+                              </select>
+                              <CellError text={problems[`reportLine:${r.key}`]} />
+                            </td>
+                            <td className="ad-num text-soft">New</td>
+                            <td className="ad-num">
+                              <input
+                                className={`${inputClass} ad-mod-input`}
+                                inputMode="decimal"
+                                aria-label="New line's amount"
+                                placeholder="0.00"
+                                value={r.amount}
+                                onChange={(e) => setRow(r.key, { amount: e.target.value })}
+                              />
+                              <CellError text={problems[`amount:${r.key}`]} />
+                            </td>
+                            <td className="ad-num">{money(deltaOf(r.amount))}</td>
+                          </tr>
+                          {readFile && <SourceRow cite={sources[r.key]} file={readFile} />}
+                        </Fragment>
                       ))}
                       <tr>
                         <td className="font-bold">Total</td>
                         <td></td>
-                        <td className="ad-num font-bold">{money(approved)}</td>
                         <td className="ad-num font-bold">{money(current)}</td>
                         <td className="ad-num font-bold ad-mod">
                           {changed ? signedMoney(changed) : '–'}
@@ -692,5 +689,20 @@ export function BudgetModificationModal({
         </Card>
       </div>
     </Modal>
+  )
+}
+
+/**
+ * Where the document says a change, on its own row under the change it fills in (an amount on a line, or a new line),
+ * across the whole table so the quote reads in full beside what it changed.
+ */
+function SourceRow({ cite, file }: { cite?: AwardCite | null; file: File }) {
+  if (!cite) return null
+  return (
+    <tr className="ad-mod-src">
+      <td colSpan={5}>
+        <AwardSource cite={cite} files={[file]} />
+      </td>
+    </tr>
   )
 }

@@ -61,8 +61,7 @@ function LinesTable({
           <tr>
             <th>Budget line</th>
             <th>Rolls up to</th>
-            <th className="ad-num">Approved</th>
-            <th className="ad-num">Current</th>
+            <th className="ad-num">Approved budget</th>
             <th className="ad-num">Spent</th>
             <th className="ad-num">Left</th>
           </tr>
@@ -88,7 +87,6 @@ function LinesTable({
                   )}
                 </td>
                 <td className="text-sm">{REPORT_LINE_LABELS[l.reportLine]}</td>
-                <td className="ad-num">{money(l.amount)}</td>
                 <td className="ad-num">
                   <span className="font-semibold">{money(l.current)}</span>
                   {note && (
@@ -118,7 +116,6 @@ function LinesTable({
           <tr>
             <td className="font-bold">Total</td>
             <td></td>
-            <td className="ad-num font-bold">{money(total(lines, (l) => l.amount))}</td>
             <td className="ad-num font-bold">
               {money(total(lines, (l) => l.current))}
               {totalNote && <span className="ad-table-sub ad-mod">{totalNote}</span>}

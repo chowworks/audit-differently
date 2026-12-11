@@ -277,7 +277,7 @@ export const modificationsOfLine = (mods: BudgetModificationDto[], lineId: strin
   mods.filter((m) => m.status === 'saved' && m.lines.some((l) => l.budgetLineId === lineId))
 
 /**
- * What the Current column says after a line's amount (#193): "(+$20,000.00 Mar 4, 2026)" for one modification,
+ * What the Approved budget column says after a line's amount (#193): "(+$20,000.00 Mar 4, 2026)" for one modification,
  * "(+$15,000.00, 2 modifications)" for more, the change alone when the list is not known, '' when there is none.
  */
 export function modificationNote(net: number, mods: BudgetModificationDto[]): string {
