@@ -224,6 +224,37 @@ describe('EngagementsService', () => {
     )
   })
 
+  it('names the engagement that already uses a contract number (#196)', async () => {
+    const { service: s, prisma } = service()
+    const who = member('bookkeeper')
+    const other = { id: 'e-9', name: 'Youth Jobs 2025', funder: 'Riverbend Workforce Board' }
+    // Asked from the page: a blank number asks nothing, an auditor is answered 404.
+    expect(await s.numberInUse(who, W, '  ')).toBeNull()
+    await expect(s.numberInUse(member('auditor'), W, 'C-1')).rejects.toThrow(NotFoundException)
+    prisma.engagement.findFirst.mockResolvedValueOnce(other as never)
+    expect(await s.numberInUse(who, W, ' C-1 ')).toEqual(other)
+    expect(prisma.engagement.findFirst.mock.calls.at(-1)![0]).toMatchObject({
+      where: { workspaceId: W, number: 'C-1' },
+      select: { id: true, name: true, funder: true },
+    })
+    // Create refused for the same number carries it, with the words the page shows.
+    prisma.engagement.create.mockRejectedValueOnce(
+      new Prisma.PrismaClientKnownRequestError('taken', {
+        code: 'P2002',
+        clientVersion: 'x',
+        meta: { target: ['workspaceId', 'number'] },
+      })
+    )
+    prisma.engagement.findFirst.mockResolvedValueOnce(other as never)
+    const refused = await s.create(who, { ...input, number: 'C-1' }).catch((e: unknown) => e)
+    expect(refused).toBeInstanceOf(BadRequestException)
+    expect((refused as BadRequestException).getResponse()).toEqual({
+      statusCode: 400,
+      message: 'Youth Jobs 2025 (Riverbend Workforce Board) already uses this contract number',
+      inUse: other,
+    })
+  })
+
   it.each(['owner', 'bookkeeper'] as Role[])('lets a %s create and change one', async (role) => {
     const { service: s, prisma } = service()
     const who = member(role)

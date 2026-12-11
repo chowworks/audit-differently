@@ -22,6 +22,7 @@ import type {
   AuditPackagePartsDto,
   AwardPrefillResult,
   EngagementDetail,
+  EngagementInUse,
   EngagementSummary,
   ParticipantDto,
   ReportSummary,
@@ -80,6 +81,18 @@ export class EngagementsController {
       files ?? [],
       ai === 'true'
     )
+  }
+
+  /** Which engagement of the workspace already uses a contract number, `inUse` null when none (#196): the New engagement page asks. */
+  @Get('number-in-use')
+  async numberInUse(
+    @UserId() userId: string,
+    @Query('workspaceId') workspaceId: string | undefined,
+    @Query('number') number: string | undefined
+  ): Promise<{ inUse: EngagementInUse | null }> {
+    if (!workspaceId) throw new BadRequestException('Name the workspace')
+    const caller = await this.callers.load(userId)
+    return { inUse: await this.engagements.numberInUse(caller, workspaceId, number ?? '') }
   }
 
   @Get(':id')
