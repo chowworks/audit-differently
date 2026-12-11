@@ -1835,9 +1835,10 @@ export class InboundService {
 
   // ── The receipts inbox ────────────────────────────────────────────────────
 
-  /** The workspace's address and its emailed receipts, newest first. Every member reads it. */
+  /** The workspace's address and its emailed receipts, newest first. Owners and bookkeepers read it, never an auditor (#185). */
   async inbox(caller: Caller, workspaceId: string): Promise<ReceiptsInboxDto> {
-    if (!caller.workspaceIds.includes(workspaceId)) throw new NotFoundException()
+    // Owners and bookkeepers: an auditor sees the final report, never the documents still being sorted (#185).
+    if (!workspaceRole(caller, workspaceId, WRITE_ROLES)) throw new NotFoundException()
     const w = await this.prisma.workspace.findFirst({
       where: { id: workspaceId },
       select: { receiptsAddress: true },
