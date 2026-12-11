@@ -33,6 +33,7 @@ import { Prisma } from '@prisma/client'
 import { ChecksService } from '../checks/checks.service'
 import { dueDate } from '../checks/rules'
 import { AccessLogService } from '../core/access-log.service'
+import { citedByKind } from '../core/auditor-documents'
 import {
   allow,
   isAuditor,
@@ -414,14 +415,23 @@ export class EngagementsService {
           include: { _count: { select: { expenses: true } } },
         },
         participants: {
-          include: { documents: { include: { document: true } } },
+          include: {
+            documents: { include: { document: true } },
+            // Whether a submitted month pays them: the participants an auditor sees (#185).
+            wexPayments: {
+              where: { monthlyReport: { status: 'submitted' } },
+              select: { id: true },
+              take: 1,
+            },
+          },
           orderBy: { displayName: 'asc' },
         },
       },
     })
     if (!c) throw new NotFoundException()
+    const auditor = isAuditor(caller, c.workspaceId)
     // What was charged to each budget line to date, every month together; an auditor's, the submitted months' (#185).
-    const shown = isAuditor(caller, c.workspaceId) ? { status: 'submitted' } : {}
+    const shown = auditor ? { status: 'submitted' } : {}
     const [spent, paid] = await Promise.all([
       this.prisma.expense.findMany({
         where: { engagementId: c.id, monthlyReport: shown, ...tenantWhere(caller) },
@@ -506,7 +516,10 @@ export class EngagementsService {
       budgetNameSuggestions: suggestions,
       tagTypes: allTagTypes(c.workspace),
       customFields: customFieldsOf(c.workspace),
-      participants: c.participants.map(participantDto),
+      participants: (auditor
+        ? c.participants.filter((p) => p.wexPayments.length > 0)
+        : c.participants
+      ).map(participantDto),
       canManage: workspaceRole(caller, c.workspaceId, WRITE_ROLES),
       aiAvailable: aiConfigured(),
       // Owners and bookkeepers only: working records, not part of what an auditor reads.
@@ -1034,8 +1047,9 @@ export class EngagementsService {
       cumulativeBilled: reports.reduce((t, r) => t + r.billedThisPeriod, 0),
       budgetLineCount: c._count.budgetLines,
       reports,
+      // An auditor's: the engagement's records and the submitted months' signed copies and payroll files (#185).
       documents: (auditor
-        ? c.documents.filter((d) => !d.period || periods.has(d.period))
+        ? c.documents.filter((d) => citedByKind({ ...d, engagementId: c.id }, periods))
         : c.documents
       ).map(documentDto),
       waivers: (c.waivers ?? {}) as EngagementSummary['waivers'],

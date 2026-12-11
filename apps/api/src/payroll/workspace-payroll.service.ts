@@ -3861,7 +3861,7 @@ export class WorkspacePayrollService {
     return data
   }
 
-  /** The workspace's program names (owners and auditors read them), with its engagements to link them to. */
+  /** The workspace's program names (owners alone: not an auditor's, #185), with its engagements to link them to. */
   async programNames(caller: Caller, workspaceId: string): Promise<ProgramNamesDto> {
     const { programs, engagements } = await this.readProgramNames(caller, workspaceId)
     return { programs, engagements }
@@ -3871,8 +3871,8 @@ export class WorkspacePayrollService {
   private async readProgramNames(caller: Caller, workspaceId: string) {
     if (!caller.workspaceIds.includes(workspaceId)) throw new NotFoundException()
     allow(
-      workspaceRole(caller, workspaceId, ['owner', 'auditor']),
-      "Only an owner or auditor reads the workspace's program names"
+      workspaceRole(caller, workspaceId, ['owner']),
+      "Only an owner reads the workspace's program names"
     )
     const [w, engagements] = await Promise.all([
       this.prisma.workspace.findFirst({

@@ -75,9 +75,26 @@ const octoberSigned = row('d-signed-oct', 'signed-report', 'financial', {
   engagementId: 'e-1',
   period: '2026-10',
 })
+const CITED_BY_LINK = new Set(['d-age'])
 const tampered = row('d-bad', 'invoice', 'financial', {
   storageKey: `${OTHER}/workspace/general/d-bad.pdf`,
 })
+
+// August's month-end closing is approved; September is a draft (reopened); October is submitted.
+const monthOf = (where: { engagementId: string; period: string }) =>
+  where.engagementId !== 'e-1'
+    ? null
+    : where.period === '2026-08'
+      ? { period: where.period, status: 'closed', submittedAt: null }
+      : where.period === '2026-09'
+        ? { period: where.period, status: 'draft', submittedAt: null }
+        : where.period === '2026-10'
+          ? {
+              period: where.period,
+              status: 'submitted',
+              submittedAt: new Date('2026-11-09T00:00:00Z'),
+            }
+          : null
 
 function service() {
   const prisma = {
@@ -92,6 +109,10 @@ function service() {
         keptSigned,
         correctedSigned,
         octoberSigned
+      ),
+      // What a submitted month cites by a link (#185): the birth certificate, of a participant October pays.
+      count: jest.fn(async ({ where }: { where: { id: string } }) =>
+        CITED_BY_LINK.has(where.id) ? 1 : 0
       ),
       create: jest.fn(async ({ data }: { data: object }) => ({
         id: 'd-new',
@@ -111,20 +132,11 @@ function service() {
     expense: scoped({ id: 'x-1', workspaceId: W, itemNumber: '1001' }),
     // August's month-end closing is approved; September is a draft (reopened); October is submitted.
     monthlyReport: {
-      findFirst: jest.fn(async ({ where }: { where: { engagementId: string; period: string } }) =>
-        where.engagementId !== 'e-1'
-          ? null
-          : where.period === '2026-08'
-            ? { period: where.period, status: 'closed', submittedAt: null }
-            : where.period === '2026-09'
-              ? { period: where.period, status: 'draft', submittedAt: null }
-              : where.period === '2026-10'
-                ? {
-                    period: where.period,
-                    status: 'submitted',
-                    submittedAt: new Date('2026-11-09T00:00:00Z'),
-                  }
-                : null
+      findFirst: jest.fn(
+        async (args: { where: { engagementId: string; period: string; status?: string } }) => {
+          const month = monthOf(args.where)
+          return args.where.status && month?.status !== args.where.status ? null : month
+        }
       ),
     },
     // September's reopening kept the signed copy submitted on October 8.
@@ -244,15 +256,12 @@ describe('DocumentsService', () => {
     expect(log.entries).toEqual([])
   })
 
-  it('lets an auditor list and open, and neither upload nor remove', async () => {
+  it('lets an auditor open what the final report cites, and neither list, upload nor remove', async () => {
     const { service: s, prisma, log, storage } = service()
     const who = member('auditor')
-    expect(await s.list(who, W)).toHaveLength(9)
-    expect(prisma.document.findMany).toHaveBeenCalledWith(
-      expect.objectContaining({
-        where: { AND: [{ workspaceId: W }, { workspaceId: { in: [W] } }] },
-      })
-    )
+    // Choosing proof is work on the records: no list of the workspace's files (#185).
+    await expect(s.list(who, W)).rejects.toThrow(NotFoundException)
+    expect(prisma.document.findMany).not.toHaveBeenCalled()
     await expect(s.upload(who, file, upload('invoice'))).rejects.toThrow(ForbiddenException)
     await expect(
       s.upload(
@@ -264,7 +273,23 @@ describe('DocumentsService', () => {
     await expect(s.remove(who, 'd-inv')).rejects.toThrow(ForbiddenException)
     expect(storage.upload).not.toHaveBeenCalled()
     expect(prisma.document.delete).not.toHaveBeenCalled()
-    expect(log.entries.map((e) => e.description)).toEqual(['Listed 9 documents of the workspace'])
+    expect(log.entries).toEqual([])
+  })
+
+  it('opens to an auditor only what a submitted month or the engagement cites (#185)', async () => {
+    const { service: s, log } = service()
+    const who = member('auditor')
+    // The engagement's contract, October's signed copy (submitted) and a participant's record October pays.
+    for (const id of ['d-contract', 'd-signed-oct', 'd-age']) await s.url(who, id)
+    // An invoice on no submitted month, August's statement (closed, not submitted), September's signed copies (the
+    // month was reopened: gone until it is submitted again).
+    for (const id of ['d-inv', 'd-aug', 'd-signed-kept', 'd-signed-new'])
+      await expect(s.url(who, id)).rejects.toThrow(NotFoundException)
+    await expect(s.file(who, 'd-aug')).rejects.toThrow(NotFoundException)
+    expect(log.entries).toHaveLength(3)
+    // Owners and bookkeepers open them all, as before.
+    await s.url(member('bookkeeper'), 'd-aug')
+    await s.url(member('owner'), 'd-inv')
   })
 
   it('words the attach list for the record it is for, and logs it whatever the context says', async () => {

@@ -58,6 +58,18 @@ const engagement = () => ({
       enrollmentStatus: 'new',
       currentStatus: 'active',
       documents: [],
+      // A submitted month pays them, so an auditor sees them (#185).
+      wexPayments: [{ id: 'wx-1' }],
+    },
+    {
+      id: 'p-3',
+      participantId: '900003',
+      displayName: 'Riley Example',
+      enrollmentStatus: 'new',
+      currentStatus: 'active',
+      documents: [],
+      // No submitted month pays them yet: not an auditor's.
+      wexPayments: [],
     },
   ],
   _count: { budgetLines: 0 },
@@ -147,11 +159,11 @@ describe('EngagementsService', () => {
       checks: [{ severity: 'blocker' }, { severity: 'attention' }],
       reopenings: [],
     })
-    const file = (id: string, period: string | null) => ({
+    const file = (id: string, period: string | null, kind = period ? 'receipt' : 'contract') => ({
       id,
       workspaceId: W,
       engagementId: 'e-1',
-      kind: period ? 'receipt' : 'contract',
+      kind,
       sensitivity: 'financial',
       fileName: `${id}.pdf`,
       contentType: 'application/pdf',
@@ -166,7 +178,13 @@ describe('EngagementsService', () => {
         month('r-8', '2026-08', 'closed', 200),
         month('r-9', '2026-09', 'draft', 400),
       ],
-      documents: [file('d-contract', null), file('d-jul', '2026-07'), file('d-sep', '2026-09')],
+      documents: [
+        file('d-contract', null),
+        file('d-jul', '2026-07'),
+        file('d-jul-signed', '2026-07', 'signed-report'),
+        file('d-sep', '2026-09'),
+        file('d-sep-signed', '2026-09', 'signed-report'),
+      ],
     }
     // The fake's rows are typed as the plain engagement's: this one carries months and files.
     prisma.engagement.findFirst.mockResolvedValue(withMonths as never)
@@ -179,7 +197,8 @@ describe('EngagementsService', () => {
       expect(seen.reports.map((r) => r.period)).toEqual(['2026-07'])
       expect(seen.cumulativeBilled).toBe(100)
       expect(seen.reports[0]).toMatchObject({ openBlockers: 0, openAttention: 0 })
-      expect(seen.documents.map((d) => d.id).sort()).toEqual(['d-contract', 'd-jul'])
+      // The engagement's records and July's signed copy; July's receipts are cited on July's page, not here.
+      expect(seen.documents.map((d) => d.id).sort()).toEqual(['d-contract', 'd-jul-signed'])
     }
     // Its spending on each budget line counts the submitted months only.
     expect(prisma.expense.findMany).toHaveBeenLastCalledWith(
@@ -192,7 +211,7 @@ describe('EngagementsService', () => {
     expect(owner.reports.map((r) => r.status)).toEqual(['submitted', 'closed', 'draft'])
     expect(owner.cumulativeBilled).toBe(700)
     expect(owner.reports[2]).toMatchObject({ openBlockers: 1, openAttention: 1 })
-    expect(owner.documents).toHaveLength(3)
+    expect(owner.documents).toHaveLength(5)
     expect(prisma.expense.findMany).toHaveBeenLastCalledWith(
       expect.objectContaining({ where: expect.objectContaining({ monthlyReport: {} }) })
     )
@@ -211,7 +230,8 @@ describe('EngagementsService', () => {
     const who = member('auditor')
     const detail = await s.get(who, 'e-1')
     expect(detail.canManage).toBe(false)
-    expect(detail.participants).toHaveLength(1)
+    // Only the participants a submitted month pays (#185).
+    expect(detail.participants.map((p) => p.id)).toEqual(['p-1'])
     // Opening it writes one line, with the participant rows it lists counted.
     expect(log.entries).toEqual([
       {
@@ -378,7 +398,7 @@ describe('EngagementsService', () => {
     const { service: s, log } = service()
     const who = member('bookkeeper')
     const saved = await s.update(who, 'e-1', { waivers: { proposal: 'invited directly' } })
-    expect(saved).toMatchObject({ id: 'e-1', participantCount: 1, canManage: true })
+    expect(saved).toMatchObject({ id: 'e-1', participantCount: 2, canManage: true })
     const added = await s.createParticipant(who, 'e-1', newcomer)
     expect(added).toEqual({
       id: 'p-2',

@@ -46,7 +46,8 @@ import {
   type Role,
 } from '@ad/types'
 import { AccessLogService } from '../core/access-log.service'
-import { allow, tenantWhere, workspaceRole, type Caller } from '../core/caller'
+import { citedForAuditor } from '../core/auditor-documents'
+import { allow, isAuditor, tenantWhere, workspaceRole, type Caller } from '../core/caller'
 import { howMany, monthName } from '../core/changes'
 import { ServiceFailureLog } from '../core/service-failure-log'
 import { EngagementsService } from '../engagements/engagements.service'
@@ -449,6 +450,8 @@ export class DocumentsService {
     context: ListContext = {}
   ): Promise<DocumentDto[]> {
     if (!caller.workspaceIds.includes(workspaceId)) throw new NotFoundException('No such workspace')
+    // Choosing proof is work on the records: an auditor never lists the workspace's files (#185).
+    if (isAuditor(caller, workspaceId)) throw new NotFoundException('No such workspace')
     const docs = await this.prisma.document.findMany({
       where: { AND: [{ workspaceId }, tenantWhere(caller)] },
       orderBy: { uploadedAt: 'desc' },
@@ -675,6 +678,8 @@ export class DocumentsService {
         )
     }
     if (!keyInWorkspace(doc)) throw new NotFoundException()
+    if (isAuditor(caller, doc.workspaceId) && !(await citedForAuditor(this.prisma, doc)))
+      throw new NotFoundException()
     return { doc, personal }
   }
 }

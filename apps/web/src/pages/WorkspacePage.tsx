@@ -542,12 +542,9 @@ export function WorkspacePage() {
                 onChange={reload}
               />
             </div>
-            {(w.myRole === 'owner' || w.myRole === 'auditor') && (
-              <ProgramNamesCard
-                workspaceId={w.id}
-                canManage={w.myRole === 'owner'}
-                onChanged={reload}
-              />
+            {/* Owners only: an auditor keeps the staff list, not the program names (#185, 2026-12-09). */}
+            {w.myRole === 'owner' && (
+              <ProgramNamesCard workspaceId={w.id} canManage onChanged={reload} />
             )}
             {(w.myRole === 'owner' || w.myRole === 'bookkeeper') && (
               <PayrollRollupCard workspaceId={w.id} onChanged={reload} />

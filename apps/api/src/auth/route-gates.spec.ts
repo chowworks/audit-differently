@@ -227,7 +227,7 @@ const GATED = [
   'POST /api/participants/:id/documents',
   'DELETE /api/participants/:id/documents/:documentId',
   // The workspace payroll match and its reconciliation (GitHub issue #22): owners only (owner's decision, 2026-11-14:
-  // Month End Close is their working page); the program names, owners and auditors read.
+  // Month End Close is their working page); the program names too (an auditor's no more, #185).
   'GET /api/workspaces/:id/payroll',
   'PATCH /api/workspaces/:id/payroll',
   'GET /api/workspaces/:id/program-names',
