@@ -27,3 +27,6 @@ apps/api/.pglite/
 
 # Local agent worktrees (each its own checkout)
 .claude/worktrees/
+
+# What deploy-dev.sh deployed; written only into the upload, never committed
+apps/api/deploy-info.json
