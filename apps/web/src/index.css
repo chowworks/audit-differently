@@ -301,6 +301,8 @@
   .ad-footer-deploy {
     flex-basis: 100%;
     margin: 0;
+    /* Room under it for the fixed "Test system" pill (EnvironmentBanner), which would otherwise cover it on a phone. */
+    padding-bottom: 48px;
     font-size: 13px;
     overflow-wrap: anywhere;
   }
