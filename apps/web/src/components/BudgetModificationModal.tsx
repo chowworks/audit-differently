@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { Fragment, useState } from 'react'
 import {
   REPORT_LINE_LABELS,
   REPORT_LINES,
@@ -29,12 +29,13 @@ import {
   rowKeysAfterWrite,
   signedMoney,
   withoutRead,
+  wizardStart,
   type ModificationForm,
   type ReadFilled,
 } from '@/lib/budget-modification'
 import { recheckWarning } from '@/lib/budget-recheck'
 import { money } from '@/lib/format'
-import { Button, ErrorNote, Field, Modal, Notice, inputClass } from '@/components/ui'
+import { Button, Card, ErrorNote, Field, Modal, Notice, inputClass } from '@/components/ui'
 
 const today = () => new Date().toISOString().slice(0, 10)
 
@@ -44,6 +45,14 @@ const PROOF_KINDS = [
   { kind: 'budget-approval', label: 'The funder’s budget approval' },
 ] as const
 type ProofKind = (typeof PROOF_KINDS)[number]['kind']
+
+/** The wizard's steps (#193), as the new engagement wizard shows its own down the side. */
+const STEPS = [
+  { title: 'What you’ll need', blurb: 'The funder’s approval and the date they gave it.' },
+  { title: 'Upload the approval', blurb: 'The contract modification or the funder’s approval.' },
+  { title: 'Check the changes', blurb: 'What changes on each line. Fix anything, then save.' },
+] as const
+type Step = 0 | 1 | 2
 
 /** A problem under its box in a table cell, as `Field` shows one under its field. */
 const CellError = ({ text }: { text?: string }) =>
@@ -55,7 +64,8 @@ const CellError = ({ text }: { text?: string }) =>
 
 /**
  * Add or finish a budget modification (GitHub issue #93, B-05): what the funder approved changing in the approved
- * budget, recorded from their approval document. Each line shows its approved amount read only, with the change typed
+ * budget, recorded from their approval document. Three steps down the side, as the new engagement wizard (#193): what
+ * you'll need, upload the approval, check the changes; a draft opens at its check (its upload while it has no file). Each line shows its approved amount read only, with the change typed
  * beside it; a change raises or lowers a line, and a new line can be added. The approved budget is never overwritten.
  * Save needs the funder's approval attached and changes the current budget at once (there is no internal approval);
  * "Save as draft" keeps it to finish later and counts nowhere (U-04). Cancel drops what was typed since it opened.
@@ -120,6 +130,7 @@ export function BudgetModificationModal({
   const [discarding, setDiscarding] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const [step, setStep] = useState<Step>(() => wizardStart(draft))
 
   const lines = c.budgetLines
   const doc = documentId ? c.documents.find((d) => d.id === documentId) : undefined
@@ -157,7 +168,6 @@ export function BudgetModificationModal({
     const n = parseChange(text ?? '')
     return n === null || Number.isNaN(n) ? 0 : n
   }
-  const approved = lines.reduce((t, l) => t + l.amount, 0)
   const current = lines.reduce((t, l) => t + l.current, 0)
   const changed =
     lines.reduce((t, l) => t + deltaOf(form.changes[l.id]), 0) +
@@ -238,6 +248,8 @@ export function BudgetModificationModal({
           found: r.changes.length + r.newLines.length > 0,
           reason: r.description,
         })
+        // Show what it found straight away (#193).
+        setStep(2)
       } finally {
         setReading(false)
       }
@@ -251,6 +263,10 @@ export function BudgetModificationModal({
     })
 
   const warning = recheckWarning(c)
+  const go = (to: Step) => {
+    setError(null)
+    setStep(to)
+  }
   return (
     <Modal
       title={draft ? 'Finish the budget modification' : 'Add a budget modification'}
@@ -258,342 +274,435 @@ export function BudgetModificationModal({
       full
     >
       <ErrorNote message={error} />
-      <HandCard
-        title="A change the funder approved"
-        icon="✍️"
-        lead="Record what the funder approved changing: the approved budget stays as it was."
-      >
-        <ol className="ad-hand-steps">
-          <li>
-            Attach the contract modification or the funder&apos;s approval, with the date they
-            approved it.
-          </li>
-          <li>Type each change beside its line (+ to raise it, − to lower it), or add a line.</li>
-          <li>Save it, or save it as a draft to finish later. A draft changes nothing yet.</li>
-        </ol>
-      </HandCard>
+      <div className="ad-wizard">
+        <Card>
+          <ol className="ad-steps ad-steps-compact">
+            {STEPS.map((st, i) => {
+              const cls = i < step ? 'done' : i === step ? 'current' : 'later'
+              return (
+                <li key={st.title} className={`ad-step ad-step-${cls}`}>
+                  <span className="ad-step-dot" aria-hidden="true">
+                    {i < step ? '✓' : i + 1}
+                  </span>
+                  <div className="ad-step-body">
+                    <h3 className="ad-step-title">{st.title}</h3>
+                    <p className="ad-step-blurb !mb-0">{st.blurb}</p>
+                  </div>
+                </li>
+              )
+            })}
+          </ol>
+        </Card>
 
-      {toFix.length > 0 && (
-        <p className="ad-field-error-sum mt-4" role="status">
-          Fix {toFix.join(', ')} to {tried === 'save' ? 'save' : 'save the draft'}.
-        </p>
-      )}
-
-      {/* Locked while a save or a reading is under way, so nothing typed meanwhile is lost or saved stale. */}
-      <fieldset disabled={busy} className="m-0 min-w-0 border-0 p-0">
-        <div className="mt-4 grid gap-4 md:grid-cols-[200px_1fr]">
-          <Field label="Approved on" required error={problems.effectiveDate}>
-            <input
-              type="date"
-              className={inputClass}
-              value={form.effectiveDate}
-              onChange={(e) => setForm((f) => ({ ...f, effectiveDate: e.target.value }))}
-            />
-          </Field>
-          <Field label="What the funder approved" required error={problems.description}>
-            <input
-              className={inputClass}
-              value={form.description}
-              maxLength={2000}
-              placeholder="Moves $1,500 from Rent to Supplies for the spring cohort"
-              onChange={(e) => {
-                ownNow(READ_DESCRIPTION)
-                setForm((f) => ({ ...f, description: e.target.value }))
-              }}
-            />
-          </Field>
-        </div>
-
-        <Field
-          label="The funder’s approval"
-          required
-          className="mt-4"
-          error={problems.document}
-          hint={
-            doc || documentId
-              ? 'Choose a file to replace it.'
-              : 'PDF, PNG, JPG or DOCX, up to 25 MB. Needed to save; a draft can wait for it.'
-          }
-        >
-          {documentId && (
-            <span className="mb-1 block text-sm">
-              Attached: {doc ? <DocumentLink doc={doc} /> : (draft?.document?.fileName ?? 'a file')}
-            </span>
-          )}
-          <input
-            type="file"
-            accept=".pdf,.png,.jpg,.jpeg,.docx"
-            className="block w-full text-sm"
-            disabled={busy}
-            onChange={(e) => setFile(e.target.files?.[0] ?? null)}
-          />
-        </Field>
-
-        {file && (
-          <Field label="What is it?" className="mt-4">
-            <select
-              className={inputClass}
-              value={proofKind}
-              disabled={busy}
-              onChange={(e) => setProofKind(e.target.value as ProofKind)}
+        <Card eyebrow={`Step ${step + 1} of ${STEPS.length}`} title={STEPS[step]!.title}>
+          {step === 0 && (
+            <HandCard
+              title="A change the funder approved"
+              icon="✍️"
+              lead="Record what the funder approved changing: the approved budget stays as it was."
             >
-              {PROOF_KINDS.map((k) => (
-                <option key={k.kind} value={k.kind}>
-                  {k.label}
-                </option>
-              ))}
-            </select>
-          </Field>
-        )}
+              <ol className="ad-hand-steps">
+                <li>
+                  Have the contract modification or the funder&apos;s approval to hand, and the date
+                  they approved it.
+                </li>
+                <li>
+                  Upload it.
+                  {c.aiAvailable && ' AI can read the changes for you, if you say yes.'}
+                </li>
+                <li>
+                  Check each change beside its line (+ to raise it, − to lower it), or add a line.
+                </li>
+                <li>
+                  Save it, or save it as a draft to finish later. A draft changes nothing yet.
+                </li>
+              </ol>
+            </HandCard>
+          )}
 
-        {/* Shown whenever the server can read documents, so the option is seen before a file is chosen. */}
-        {c.aiAvailable && (
-          <div className="ad-ai-optin mt-4">
-            <span className="ad-ai-tag">✨ Optional AI Automation</span>
-            <p className="text-sm">
-              <b>
-                Read the changes from{' '}
-                {file ? file.name : 'the contract modification or the funder’s approval'}.
-              </b>{' '}
-              AI reads what it changes in the budget, in a table or in sentences, and fills in the
-              changes below: lines raised or lowered, and lines added. You check every one before
-              anything saves.
-            </p>
-            <small className="text-soft">
-              Sends this one file and your budget lines&apos; names, report lines and amounts to our
-              AI service, which keeps nothing after it answers. Nothing else of yours is sent.
-            </small>
-            <div className="mt-2 flex flex-wrap items-center gap-3">
-              <Button kind="navy" size="sm" onClick={readIt} disabled={busy || !file}>
-                ✨ Read it for me
-              </Button>
-              {!file && <span className="text-xs text-soft">Choose the file above first.</span>}
-            </div>
-            <small className="mt-2 block text-soft">
-              AI works best on PDF or Word files you get directly from the funder vs scans or
-              photos.
-            </small>
-          </div>
-        )}
-        {reading && (
-          <p className="mt-3 text-sm font-semibold" role="status">
-            <span className="ad-hourglass" aria-hidden="true">
-              ⏳
-            </span>{' '}
-            ✨ Reading the modification…
-          </p>
-        )}
-        {read && (
-          <div className="mt-3">
-            {read.found ? (
-              <Notice tone="info">
-                ✨ Filled in from the document. Check each change against it before you save.
-              </Notice>
-            ) : (
-              <Notice tone="warn">
-                No budget amounts change in this document.
-                {read.reason ? ` ${read.reason}` : ''} Type any change below.
-              </Notice>
-            )}
-          </div>
-        )}
+          {/* Locked while a save or a reading is under way, so nothing typed meanwhile is lost or saved stale. */}
+          <fieldset disabled={busy} className="m-0 min-w-0 border-0 p-0">
+            {step === 1 && (
+              <>
+                <Field
+                  label="The funder’s approval"
+                  error={tried === 'save' ? problems.document : undefined}
+                  hint={
+                    doc || documentId
+                      ? 'Choose a file to replace it.'
+                      : 'PDF, PNG, JPG or DOCX, up to 25 MB. Needed to save; a draft can wait for it.'
+                  }
+                >
+                  {documentId && (
+                    <span className="mb-1 block text-sm">
+                      Attached:{' '}
+                      {doc ? <DocumentLink doc={doc} /> : (draft?.document?.fileName ?? 'a file')}
+                    </span>
+                  )}
+                  <input
+                    type="file"
+                    accept=".pdf,.png,.jpg,.jpeg,.docx"
+                    className="block w-full text-sm"
+                    disabled={busy}
+                    onChange={(e) => setFile(e.target.files?.[0] ?? null)}
+                  />
+                  {file && <span className="mt-1 block text-sm">Chosen: {file.name}</span>}
+                </Field>
 
-        <h3 className="ad-group-title mt-6">The changes</h3>
-        {problems.lines && (
-          <p className="ad-field-error-sum mb-2" role="alert">
-            {problems.lines}
-          </p>
-        )}
-        <div className="ad-tablewrap">
-          <table className="ad-table">
-            <thead>
-              <tr>
-                <th>Budget line</th>
-                <th>Rolls up to</th>
-                <th className="ad-num">Approved</th>
-                <th className="ad-num">Current</th>
-                <th className="ad-num">Change (+ or −)</th>
-                <th className="ad-num">After this change</th>
-              </tr>
-            </thead>
-            <tbody>
-              {lines.map((l) => (
-                <tr key={l.id}>
-                  <td className="font-semibold">
-                    {l.name}
-                    {readFile && <AwardSource cite={sources[l.id]} files={[readFile]} />}
-                  </td>
-                  <td className="text-sm">{REPORT_LINE_LABELS[l.reportLine]}</td>
-                  <td className="ad-num">{money(l.amount)}</td>
-                  <td className="ad-num">{money(l.current)}</td>
-                  <td className="ad-num">
-                    <input
-                      className={`${inputClass} ad-mod-input`}
-                      inputMode="decimal"
-                      aria-label={`Change to ${l.name}`}
-                      placeholder="+0.00"
-                      value={form.changes[l.id] ?? ''}
-                      onChange={(e) => change(l.id, e.target.value)}
-                    />
-                    <CellError text={problems[`change:${l.id}`]} />
-                  </td>
-                  <td className="ad-num">{money(l.current + deltaOf(form.changes[l.id]))}</td>
-                </tr>
-              ))}
-              {form.added.map((r) => (
-                <tr key={r.key}>
-                  <td>
-                    <input
-                      className={inputClass}
-                      aria-label="New line's name"
-                      placeholder="New line's name"
-                      value={r.name}
-                      onChange={(e) => setRow(r.key, { name: e.target.value })}
-                    />
-                    <CellError text={problems[`name:${r.key}`]} />
-                    {readFile && <AwardSource cite={sources[r.key]} files={[readFile]} />}
-                    {/* Lines already on its report line: the person may move the amount onto one (never merged by
-                      itself, since several lines can share a report line). */}
-                    {r.reportLine &&
-                      lines
-                        .filter((l) => l.reportLine === r.reportLine)
-                        .map((l) => (
-                          <button
-                            key={l.id}
-                            type="button"
-                            className="mt-1 block text-left text-sm font-semibold text-navy hover:underline"
-                            onClick={() => moveOnto(r.key, l.id)}
-                          >
-                            Add to {l.name} instead
-                          </button>
-                        ))}
-                    <Button
-                      kind="ghost"
-                      size="sm"
-                      className="mt-1 text-danger"
-                      onClick={() => removeRow(r.key)}
-                    >
-                      Remove
-                    </Button>
-                  </td>
-                  <td>
+                {file && (
+                  <Field label="What is it?" className="mt-4">
                     <select
                       className={inputClass}
-                      aria-label="Monthly report line"
-                      value={r.reportLine}
-                      onChange={(e) => setRow(r.key, { reportLine: e.target.value as ReportLine })}
+                      value={proofKind}
+                      disabled={busy}
+                      onChange={(e) => setProofKind(e.target.value as ProofKind)}
                     >
-                      <option value="">Choose…</option>
-                      {REPORT_LINES.map((k) => (
-                        <option key={k} value={k}>
-                          {REPORT_LINE_LABELS[k]}
+                      {PROOF_KINDS.map((k) => (
+                        <option key={k.kind} value={k.kind}>
+                          {k.label}
                         </option>
                       ))}
                     </select>
-                    <CellError text={problems[`reportLine:${r.key}`]} />
-                  </td>
-                  <td className="ad-num text-soft">New</td>
-                  <td className="ad-num">{money(0)}</td>
-                  <td className="ad-num">
+                  </Field>
+                )}
+
+                {/* Shown whenever the server can read documents, so the option is seen before a file is chosen. */}
+                {c.aiAvailable && (
+                  <div className="ad-ai-optin mt-4">
+                    <span className="ad-ai-tag">✨ Optional AI Automation</span>
+                    <p className="text-sm">
+                      <b>
+                        Read the changes from{' '}
+                        {file ? file.name : 'the contract modification or the funder’s approval'}.
+                      </b>{' '}
+                      AI reads what it changes in the budget, in a table or in sentences, and fills
+                      in the next step: lines raised or lowered, and lines added. You check every
+                      one before anything saves.
+                    </p>
+                    <small className="text-soft">
+                      Sends this one file and your budget lines&apos; names, report lines and
+                      amounts to our AI service, which keeps nothing after it answers. Nothing else
+                      of yours is sent.
+                    </small>
+                    <div className="mt-2 flex flex-wrap items-center gap-3">
+                      <Button kind="navy" size="sm" onClick={readIt} disabled={busy || !file}>
+                        ✨ Read it for me
+                      </Button>
+                      {!file && (
+                        <span className="text-xs text-soft">Choose the file above first.</span>
+                      )}
+                    </div>
+                    <small className="mt-2 block text-soft">
+                      AI works best on PDF or Word files you get directly from the funder vs scans
+                      or photos.
+                    </small>
+                  </div>
+                )}
+                {reading && (
+                  <p className="mt-3 text-sm font-semibold" role="status">
+                    <span className="ad-hourglass" aria-hidden="true">
+                      ⏳
+                    </span>{' '}
+                    ✨ Reading the modification…
+                  </p>
+                )}
+              </>
+            )}
+
+            {step === 2 && (
+              <>
+                {read &&
+                  (read.found ? (
+                    <Notice tone="info">
+                      ✨ Filled in from the document. Check each change against it before you save.
+                    </Notice>
+                  ) : (
+                    <Notice tone="warn">
+                      No budget amounts change in this document.
+                      {read.reason ? ` ${read.reason}` : ''} Type any change below.
+                    </Notice>
+                  ))}
+                {toFix.length > 0 && (
+                  <p className="ad-field-error-sum mt-3" role="status">
+                    Fix {toFix.join(', ')} to {tried === 'save' ? 'save' : 'save the draft'}.
+                  </p>
+                )}
+                {problems.document && (
+                  <p className="ad-field-error mt-2" role="alert">
+                    {problems.document}:{' '}
+                    <button
+                      type="button"
+                      className="cursor-pointer border-0 bg-transparent p-0 font-semibold text-navy underline"
+                      onClick={() => go(1)}
+                    >
+                      go back to upload it
+                    </button>
+                  </p>
+                )}
+
+                <div className="mt-4 grid gap-4 md:grid-cols-[200px_1fr]">
+                  <Field label="Approved on" required error={problems.effectiveDate}>
                     <input
-                      className={`${inputClass} ad-mod-input`}
-                      inputMode="decimal"
-                      aria-label="New line's amount"
-                      placeholder="0.00"
-                      value={r.amount}
-                      onChange={(e) => setRow(r.key, { amount: e.target.value })}
+                      type="date"
+                      className={inputClass}
+                      value={form.effectiveDate}
+                      onChange={(e) => setForm((f) => ({ ...f, effectiveDate: e.target.value }))}
                     />
-                    <CellError text={problems[`amount:${r.key}`]} />
-                  </td>
-                  <td className="ad-num">{money(deltaOf(r.amount))}</td>
-                </tr>
+                  </Field>
+                  <Field label="What the funder approved" required error={problems.description}>
+                    <input
+                      className={inputClass}
+                      value={form.description}
+                      maxLength={2000}
+                      placeholder="Moves $1,500 from Rent to Supplies for the spring cohort"
+                      onChange={(e) => {
+                        ownNow(READ_DESCRIPTION)
+                        setForm((f) => ({ ...f, description: e.target.value }))
+                      }}
+                    />
+                  </Field>
+                </div>
+
+                <h3 className="ad-group-title mt-6">The changes</h3>
+                {problems.lines && (
+                  <p className="ad-field-error-sum mb-2" role="alert">
+                    {problems.lines}
+                  </p>
+                )}
+                <div className="ad-tablewrap">
+                  <table className="ad-table">
+                    <thead>
+                      <tr>
+                        <th>Budget line</th>
+                        <th>Rolls up to</th>
+                        <th className="ad-num">Approved budget</th>
+                        <th className="ad-num">Change (+ or −)</th>
+                        <th className="ad-num">After this change</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {lines.map((l) => (
+                        <Fragment key={l.id}>
+                          <tr className={readFile && sources[l.id] ? 'ad-mod-has-src' : undefined}>
+                            <td className="font-semibold">{l.name}</td>
+                            <td className="text-sm">{REPORT_LINE_LABELS[l.reportLine]}</td>
+                            <td className="ad-num">{money(l.current)}</td>
+                            <td className="ad-num">
+                              <input
+                                className={`${inputClass} ad-mod-input`}
+                                inputMode="decimal"
+                                aria-label={`Change to ${l.name}`}
+                                placeholder="+0.00"
+                                value={form.changes[l.id] ?? ''}
+                                onChange={(e) => change(l.id, e.target.value)}
+                              />
+                              <CellError text={problems[`change:${l.id}`]} />
+                            </td>
+                            <td className="ad-num">
+                              {money(l.current + deltaOf(form.changes[l.id]))}
+                            </td>
+                          </tr>
+                          {readFile && <SourceRow cite={sources[l.id]} file={readFile} />}
+                        </Fragment>
+                      ))}
+                      {form.added.map((r) => (
+                        <Fragment key={r.key}>
+                          <tr className={readFile && sources[r.key] ? 'ad-mod-has-src' : undefined}>
+                            <td>
+                              <input
+                                className={inputClass}
+                                aria-label="New line's name"
+                                placeholder="New line's name"
+                                value={r.name}
+                                onChange={(e) => setRow(r.key, { name: e.target.value })}
+                              />
+                              <CellError text={problems[`name:${r.key}`]} />
+                              {/* Lines already on its report line: the person may move the amount onto one (never merged by
+                              itself, since several lines can share a report line). */}
+                              {r.reportLine &&
+                                lines
+                                  .filter((l) => l.reportLine === r.reportLine)
+                                  .map((l) => (
+                                    <button
+                                      key={l.id}
+                                      type="button"
+                                      className="mt-1 block text-left text-sm font-semibold text-navy hover:underline"
+                                      onClick={() => moveOnto(r.key, l.id)}
+                                    >
+                                      Add to {l.name} instead
+                                    </button>
+                                  ))}
+                              <Button
+                                kind="ghost"
+                                size="sm"
+                                className="mt-1 text-danger"
+                                onClick={() => removeRow(r.key)}
+                              >
+                                Remove
+                              </Button>
+                            </td>
+                            <td>
+                              <select
+                                className={inputClass}
+                                aria-label="Monthly report line"
+                                value={r.reportLine}
+                                onChange={(e) =>
+                                  setRow(r.key, { reportLine: e.target.value as ReportLine })
+                                }
+                              >
+                                <option value="">Choose…</option>
+                                {REPORT_LINES.map((k) => (
+                                  <option key={k} value={k}>
+                                    {REPORT_LINE_LABELS[k]}
+                                  </option>
+                                ))}
+                              </select>
+                              <CellError text={problems[`reportLine:${r.key}`]} />
+                            </td>
+                            <td className="ad-num text-soft">New</td>
+                            <td className="ad-num">
+                              <input
+                                className={`${inputClass} ad-mod-input`}
+                                inputMode="decimal"
+                                aria-label="New line's amount"
+                                placeholder="0.00"
+                                value={r.amount}
+                                onChange={(e) => setRow(r.key, { amount: e.target.value })}
+                              />
+                              <CellError text={problems[`amount:${r.key}`]} />
+                            </td>
+                            <td className="ad-num">{money(deltaOf(r.amount))}</td>
+                          </tr>
+                          {readFile && <SourceRow cite={sources[r.key]} file={readFile} />}
+                        </Fragment>
+                      ))}
+                      <tr>
+                        <td className="font-bold">Total</td>
+                        <td></td>
+                        <td className="ad-num font-bold">{money(current)}</td>
+                        <td className="ad-num font-bold ad-mod">
+                          {changed ? signedMoney(changed) : '–'}
+                        </td>
+                        <td className="ad-num font-bold">{money(current + changed)}</td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+                <Button size="sm" className="mt-3" onClick={addRow} disabled={busy}>
+                  + Add a line
+                </Button>
+              </>
+            )}
+          </fieldset>
+
+          {step === 2 && read && read.unplaceable.length > 0 && (
+            <div className="mt-4">
+              <p className="text-sm font-semibold">Changes we couldn’t place, not dropped:</p>
+              <ul className="mt-1 grid gap-1 pl-1 text-sm text-soft">
+                {read.unplaceable.map((u, i) => (
+                  <li key={i}>
+                    {u.text}
+                    {u.amount != null ? ` — ${signedMoney(u.amount)}` : ''}
+                    {readFile && <AwardSource cite={u.cite} files={[readFile]} />}
+                  </li>
+                ))}
+              </ul>
+              <p className="mt-1 text-xs text-soft">
+                Type any of these beside its line, or add a line.
+              </p>
+            </div>
+          )}
+          {step === 2 && read && read.otherChanges.length > 0 && (
+            <details className="ss-help mt-4">
+              <summary>
+                Also in this modification, not changed here ({read.otherChanges.length})
+              </summary>
+              <ul className="mt-2 grid gap-1 pl-1 text-sm text-soft">
+                {read.otherChanges.map((o, i) => (
+                  <li key={i}>
+                    {o.text}
+                    {readFile && <AwardSource cite={o.cite} files={[readFile]} />}
+                  </li>
+                ))}
+              </ul>
+              <p className="mt-1 text-xs text-soft">
+                Update any that apply on the engagement&apos;s details.
+              </p>
+            </details>
+          )}
+
+          <div className="mt-6 flex flex-wrap items-center justify-end gap-3 border-t border-line pt-4">
+            {step === 2 &&
+              draftId &&
+              (discarding ? (
+                <span className="mr-auto flex items-center gap-3 text-sm">
+                  Discard this draft for good?
+                  <Button
+                    kind="ghost"
+                    size="sm"
+                    className="text-danger"
+                    onClick={() => void discard()}
+                  >
+                    Yes, discard it
+                  </Button>
+                  <Button kind="ghost" size="sm" onClick={() => setDiscarding(false)}>
+                    Keep it
+                  </Button>
+                </span>
+              ) : (
+                <Button
+                  kind="ghost"
+                  size="sm"
+                  className="mr-auto text-danger"
+                  onClick={() => setDiscarding(true)}
+                  disabled={busy}
+                >
+                  Discard this draft
+                </Button>
               ))}
-              <tr>
-                <td className="font-bold">Total</td>
-                <td></td>
-                <td className="ad-num font-bold">{money(approved)}</td>
-                <td className="ad-num font-bold">{money(current)}</td>
-                <td className="ad-num font-bold ad-mod">{changed ? signedMoney(changed) : '–'}</td>
-                <td className="ad-num font-bold">{money(current + changed)}</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-        <Button size="sm" className="mt-3" onClick={addRow} disabled={busy}>
-          + Add a line
-        </Button>
-      </fieldset>
-
-      {read && read.unplaceable.length > 0 && (
-        <div className="mt-4">
-          <p className="text-sm font-semibold">Changes we couldn’t place, not dropped:</p>
-          <ul className="mt-1 grid gap-1 pl-1 text-sm text-soft">
-            {read.unplaceable.map((u, i) => (
-              <li key={i}>
-                {u.text}
-                {u.amount != null ? ` — ${signedMoney(u.amount)}` : ''}
-                {readFile && <AwardSource cite={u.cite} files={[readFile]} />}
-              </li>
-            ))}
-          </ul>
-          <p className="mt-1 text-xs text-soft">
-            Type any of these beside its line, or add a line.
-          </p>
-        </div>
-      )}
-      {read && read.otherChanges.length > 0 && (
-        <details className="ss-help mt-4">
-          <summary>
-            Also in this modification, not changed here ({read.otherChanges.length})
-          </summary>
-          <ul className="mt-2 grid gap-1 pl-1 text-sm text-soft">
-            {read.otherChanges.map((o, i) => (
-              <li key={i}>
-                {o.text}
-                {readFile && <AwardSource cite={o.cite} files={[readFile]} />}
-              </li>
-            ))}
-          </ul>
-          <p className="mt-1 text-xs text-soft">
-            Update any that apply on the engagement&apos;s details.
-          </p>
-        </details>
-      )}
-
-      <div className="mt-6 flex flex-wrap items-center justify-end gap-3">
-        {draftId &&
-          (discarding ? (
-            <span className="mr-auto flex items-center gap-3 text-sm">
-              Discard this draft for good?
-              <Button kind="ghost" size="sm" className="text-danger" onClick={() => void discard()}>
-                Yes, discard it
+            {step === 2 && warning && (
+              <span className="max-w-[320px] text-right text-xs text-soft">{warning}</span>
+            )}
+            {step > 0 && (
+              <Button onClick={() => go(step === 2 ? 1 : 0)} disabled={busy}>
+                Back
               </Button>
-              <Button kind="ghost" size="sm" onClick={() => setDiscarding(false)}>
-                Keep it
-              </Button>
-            </span>
-          ) : (
-            <Button
-              kind="ghost"
-              size="sm"
-              className="mr-auto text-danger"
-              onClick={() => setDiscarding(true)}
-              disabled={busy}
-            >
-              Discard this draft
+            )}
+            <Button kind="ghost" onClick={onClose} disabled={busy}>
+              Cancel
             </Button>
-          ))}
-        {warning && <span className="max-w-[320px] text-right text-xs text-soft">{warning}</span>}
-        <Button kind="ghost" onClick={onClose} disabled={busy}>
-          Cancel
-        </Button>
-        <Button onClick={() => persist(false)} disabled={busy}>
-          Save as draft
-        </Button>
-        <Button kind="navy" onClick={() => persist(true)} disabled={busy}>
-          Save the modification
-        </Button>
+            {step < 2 ? (
+              <Button kind="navy" onClick={() => go(step === 0 ? 1 : 2)} disabled={busy}>
+                {step === 0 ? 'Next: upload the approval →' : 'Next: check the changes →'}
+              </Button>
+            ) : (
+              <>
+                <Button onClick={() => persist(false)} disabled={busy}>
+                  Save as draft
+                </Button>
+                <Button kind="navy" onClick={() => persist(true)} disabled={busy}>
+                  Save the modification
+                </Button>
+              </>
+            )}
+          </div>
+        </Card>
       </div>
     </Modal>
+  )
+}
+
+/**
+ * Where the document says a change, on its own row under the change it fills in (an amount on a line, or a new line),
+ * across the whole table so the quote reads in full beside what it changed.
+ */
+function SourceRow({ cite, file }: { cite?: AwardCite | null; file: File }) {
+  if (!cite) return null
+  return (
+    <tr className="ad-mod-src">
+      <td colSpan={5}>
+        <AwardSource cite={cite} files={[file]} />
+      </td>
+    </tr>
   )
 }
