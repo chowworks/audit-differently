@@ -392,6 +392,7 @@ of two.
 - **Every route carries `AuthenticatedGuard`** except `GET /api/health` and its failure counts
   (`/api/health/upload-failures`, `/api/health/server-errors`: status, count and window only, see "Health checks
   and monitoring"),
+  `GET /api/health/deploy` (what `deploy-dev.sh` stamped into a test system's deploy, for the "Test system" tag; null in production),
   `GET /api/documents/local/:token`
   (the file behind a signed, expiring token that the gated `/documents/:id/url` issued; local disk only, which
   a deployed API refuses) and `POST /api/contact` (the public contact form: validated, throttled, honeypot,
