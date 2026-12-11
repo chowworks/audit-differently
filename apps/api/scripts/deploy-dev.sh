@@ -53,4 +53,6 @@ ls -1 "$TMP/repo" | sed 's/^/  /'
 if find "$TMP/repo" \( -name '.env' -o -name '.env.*' \) -not -name '.env.example' | grep -q .; then
   echo "An .env file is in the upload set. Stopping." >&2; exit 1
 fi
-railway up "$TMP/repo" --path-as-root -e dev -s api-dev -c
+# The copy is already filtered by .gitignore above, and the stamp is gitignored on purpose, so the CLI must not
+# filter it again (today it doesn't, as the copy has no .git; the flag keeps the stamp in if that ever changes).
+railway up "$TMP/repo" --path-as-root --no-gitignore -e dev -s api-dev -c
