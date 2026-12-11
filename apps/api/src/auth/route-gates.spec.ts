@@ -70,6 +70,8 @@ const PUBLIC = [
   // monitors: status, count and window only, 503 when any, each result reused for a minute (health.controller.spec).
   'GET /api/health/upload-failures',
   'GET /api/health/server-errors',
+  // What deploy-dev.sh deployed: branch, commit, changed files, time, deployer's git name; null in production.
+  'GET /api/health/deploy',
   // The file behind a signed, expiring token that the gated (and logged) /documents/:id/url issued; local disk
   // only, 404 when R2 is configured. The signature is the credential, as with an R2 signed URL.
   'GET /api/documents/local/:token',
