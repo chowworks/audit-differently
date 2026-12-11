@@ -17,9 +17,12 @@ import {
   type AwardBudgetUnplaced,
   type AwardPrefillRead,
   type AwardPrefillResult,
+  type AwardField,
+  type EngagementInUse,
   graceWords,
 } from '@ad/types'
 import { useApi, useLoad } from '@/hooks/useApi'
+import { ApiError } from '@/services/api'
 import { money, shortDate } from '@/lib/format'
 import {
   Button,
@@ -40,6 +43,7 @@ import {
   ReviewDetails,
   ReviewBudget,
   type DocKind,
+  NumberInUseNote,
 } from '@/components/AwardPrefill'
 import { TagPicker } from '@/components/Tags'
 import { CustomFieldInputs, missingFieldNames, sendableValues } from '@/components/CustomFields'
@@ -245,6 +249,10 @@ export function engagementBody(
 }
 
 /** The setup flow for a new engagement: short steps, starting wherever the paperwork is. */
+
+/** The workspace and contract number a check answered for. */
+const numberKey = (workspaceId: string, number: string) => `${workspaceId}\n${number}`
+
 export function NewEngagementPage() {
   const api = useApi()
   const navigate = useNavigate()
@@ -301,6 +309,24 @@ export function NewEngagementPage() {
   // Fields the reader was unsure of (double-check), and ones it could not find (left blank, listed).
   const [unsure, setUnsure] = useState<AwardPrefillResult['unsure']>([])
   const [notFound, setNotFound] = useState<AwardPrefillResult['unsure']>([])
+  // The fields the person changed on the review: theirs from then on, so reading the files again (after skipping
+  // one) never puts the document's value back over them.
+  const edited = useRef(new Set<string>())
+  /** A value the person changes is theirs: its "double-check" note goes (#196). */
+  const edit = <K extends keyof EngagementInput>(k: K, v: EngagementInput[K]) => {
+    edited.current.add(k)
+    set(k, v)
+    setUnsure((u) => (u.includes(k as AwardField) ? u.filter((f) => f !== k) : u))
+  }
+  const editKind = (k: EngagementKind) => {
+    edited.current.add('kind')
+    setKind(k)
+    setUnsure((u) => u.filter((f) => f !== 'kind'))
+  }
+  // The engagement of the workspace that already uses the contract number typed or read (#196), and the workspace and
+  // number that answer is for: until it matches the form, the number is still being checked.
+  const [inUse, setInUse] = useState<EngagementInUse | null>(null)
+  const [checkedFor, setCheckedFor] = useState('')
   const [reading, setReading] = useState<'idle' | 'loading' | 'done' | 'error'>('idle')
   const [readError, setReadError] = useState<string | null>(null)
   // Which file set a read belongs to: adding or removing a file starts a new one, so an answer for the old set is
@@ -367,24 +393,31 @@ export function NewEngagementPage() {
   }
 
   // Put the reader's fields on the form — only what it found; the rest stay blank for the person to fill.
+  // A field the person changed on the review keeps their value (#196).
   const applyFields = (f: AwardPrefillRead) => {
-    if (f.kind) setKind(f.kind)
-    if (f.name) set('name', f.name)
-    if (f.funder) set('funder', f.funder)
-    if (f.funderContact) set('funderContact', f.funderContact)
-    if (f.solicitation) set('solicitation', f.solicitation)
-    if (f.requestedAmount != null) set('requestedAmount', f.requestedAmount)
-    if (f.proposalSubmittedOn) set('proposalSubmittedOn', f.proposalSubmittedOn)
-    if (f.awardAmount != null) set('awardAmount', f.awardAmount)
-    if (f.awardedOn) set('awardedOn', f.awardedOn)
-    if (f.number) set('number', f.number)
-    if (f.periodStart) set('periodStart', f.periodStart)
-    if (f.periodEnd) set('periodEnd', f.periodEnd)
-    if (f.reportDueDay != null) set('reportDueDay', f.reportDueDay)
-    if (f.indirectTerms) set('indirectTerms', f.indirectTerms)
-    if (f.reportTo) set('reportTo', f.reportTo)
-    if (f.preparerName) set('preparerName', f.preparerName)
-    if (f.authorizerName) set('authorizerName', f.authorizerName)
+    const fill = <K extends keyof EngagementInput>(
+      k: K,
+      v: EngagementInput[K] | null | undefined
+    ) => {
+      if (v != null && v !== '' && !edited.current.has(k)) set(k, v)
+    }
+    if (f.kind && !edited.current.has('kind')) setKind(f.kind)
+    fill('name', f.name)
+    fill('funder', f.funder)
+    fill('funderContact', f.funderContact)
+    fill('solicitation', f.solicitation)
+    fill('requestedAmount', f.requestedAmount)
+    fill('proposalSubmittedOn', f.proposalSubmittedOn)
+    fill('awardAmount', f.awardAmount)
+    fill('awardedOn', f.awardedOn)
+    fill('number', f.number)
+    fill('periodStart', f.periodStart)
+    fill('periodEnd', f.periodEnd)
+    fill('reportDueDay', f.reportDueDay)
+    fill('indirectTerms', f.indirectTerms)
+    fill('reportTo', f.reportTo)
+    fill('preparerName', f.preparerName)
+    fill('authorizerName', f.authorizerName)
   }
   useEffect(() => {
     // One workspace: no choice to make. Several: the person picks, unless the link named one.
@@ -395,6 +428,30 @@ export function NewEngagementPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [workspaces])
   const workspace = workspaces?.find((w) => w.id === form.workspaceId)
+  // Ask whether another engagement already uses the contract number, a moment after it stops changing (#196). Not once
+  // Create made this one, which then uses it itself.
+  useEffect(() => {
+    const n = form.number?.trim()
+    if (!n || !form.workspaceId || created) return setInUse(null)
+    let live = true
+    const t = setTimeout(() => {
+      const q = new URLSearchParams({ workspaceId: form.workspaceId, number: n })
+      const answered = (found: EngagementInUse | null) => {
+        if (!live) return
+        setInUse(found)
+        setCheckedFor(numberKey(form.workspaceId, n))
+      }
+      // A failed check never holds the person up: Create's own refusal still says so.
+      api.get<{ inUse: EngagementInUse | null }>(`/engagements/number-in-use?${q}`).then(
+        (r) => answered(r.inUse),
+        () => answered(null)
+      )
+    }, 400)
+    return () => {
+      live = false
+      clearTimeout(t)
+    }
+  }, [api, form.number, form.workspaceId, created])
   // Someone in several workspaces who came from a link naming none (the overview's) picks one first: the AI path
   // is offered by the workspace's server, and the later steps show the workspace rather than ask for it.
   const [pickWorkspace] = useState(() => !params.get('workspace'))
@@ -479,6 +536,17 @@ export function NewEngagementPage() {
     !!form.periodStart && !!form.periodEnd && form.periodEnd < form.periodStart
   if ((stepKey === 'contract' || stepKey === 'review-docs') && endsBeforeStart)
     problems.push('an end date on or after the start')
+  // Wait for the check before moving on, so a number in use is said here, never found out at Create.
+  const numberNow = form.number?.trim()
+  const checkingNumber =
+    !!numberNow &&
+    !!form.workspaceId &&
+    !created &&
+    checkedFor !== numberKey(form.workspaceId, numberNow)
+  if ((stepKey === 'contract' || stepKey === 'review-docs') && checkingNumber)
+    problems.push('the contract number to finish checking')
+  else if ((stepKey === 'contract' || stepKey === 'review-docs') && inUse)
+    problems.push('a contract number no other engagement uses')
   const graceErrors = {
     graceBefore: graceError(form.graceBefore),
     graceAfter: graceError(form.graceAfter),
@@ -496,6 +564,23 @@ export function NewEngagementPage() {
     periodEnd: endsBeforeStart ? 'The end date must be on or after the start date' : undefined,
     ...graceErrors,
   }
+
+  // The file the contract number was read from, when it was read (#196): skipping it reads the other files again.
+  const numberFile = path === 'ai' && sources.number ? docs[sources.number.doc] : undefined
+  const skipNumberFile = () => {
+    const i = sources.number!.doc
+    set('number', '')
+    setInUse(null)
+    const left = docs.length - 1
+    changeDocs((ds) => ds.filter((_, j) => j !== i))
+    setAt(active.indexOf(left ? 'classify' : 'upload'))
+  }
+  const numberNote = inUse && (
+    <NumberInUseNote
+      inUse={inUse}
+      skip={numberFile ? { fileName: numberFile.file.name, onSkip: skipNumberFile } : null}
+    />
+  )
 
   const create = async () => {
     setBusy(true)
@@ -552,6 +637,15 @@ export function NewEngagementPage() {
       navigate(`/engagements/${c.id}`)
     } catch (e) {
       const message = (e as Error).message
+      // Another engagement took the number meanwhile: say so beside the field, on the step that asks for it (#196).
+      const taken =
+        e instanceof ApiError ? (e.body as { inUse?: EngagementInUse } | null)?.inUse : undefined
+      if (!c && taken) {
+        setInUse(taken)
+        setAt(active.indexOf(path === 'ai' ? 'review-docs' : 'contract'))
+        setBusy(false)
+        return
+      }
       setError(
         c
           ? `The engagement was created, but not everything saved: ${message} Fix it and press Create and open again to save the rest, or open the engagement and finish there.`
@@ -909,9 +1003,9 @@ export function NewEngagementPage() {
             <ReviewDetails
               section={stepKey === 'review-docs' ? 'documents' : 'details'}
               form={form}
-              set={set}
+              set={edit}
               kind={kind}
-              setKind={setKind}
+              setKind={editKind}
               tracks={tracks}
               onToggleTrack={toggle}
               workspace={workspace}
@@ -920,6 +1014,7 @@ export function NewEngagementPage() {
               notFound={notFound}
               files={docs.map((d) => d.file)}
               errors={reviewErrors}
+              numberNote={numberNote}
             />
           )}
 
@@ -1086,6 +1181,7 @@ export function NewEngagementPage() {
                   onChange={(e) => set('number', e.target.value)}
                   autoFocus
                 />
+                {numberNote}
               </Field>
               {amountHere === 'contract' && (
                 <Field

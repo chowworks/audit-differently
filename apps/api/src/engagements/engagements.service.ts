@@ -8,6 +8,7 @@ import {
   ENGAGEMENT_TRACK_LABELS,
   ENGAGEMENT_TRACKS,
   WRITE_ROLES,
+  inUseWords,
   MAX_GRACE_DAYS,
   awardWindow,
   type AwardBudgetDraft,
@@ -15,6 +16,7 @@ import {
   type DocumentKind,
   type EngagementDetail,
   type EngagementInput,
+  type EngagementInUse,
   type EngagementKind,
   type EngagementTrack,
   type EngagementStatus,
@@ -754,11 +756,36 @@ export class EngagementsService {
         })
       )
     } catch (e) {
-      if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002')
-        throw new BadRequestException(duplicateWords(e, input))
+      if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') {
+        // A contract number in use names the engagement that has it, so the page can open it (#196).
+        const inUse = duplicateWords(e, input).startsWith('A contract')
+          ? await this.numberInUse(caller, input.workspaceId, input.number ?? '')
+          : null
+        throw new BadRequestException(
+          inUse ? { statusCode: 400, message: inUseWords(inUse), inUse } : duplicateWords(e, input)
+        )
+      }
       throw e
     }
     return this.detail(caller, created.id)
+  }
+
+  /**
+   * The engagement of the workspace that already uses this contract number, as saved (trimmed, exactly), or null
+   * (#196). Owners and bookkeepers, who add engagements; its name and funder only, no record, so no read line.
+   */
+  async numberInUse(
+    caller: Caller,
+    workspaceId: string,
+    number: string
+  ): Promise<EngagementInUse | null> {
+    if (!workspaceRole(caller, workspaceId, WRITE_ROLES)) throw new NotFoundException()
+    const n = number.trim()
+    if (!n) return null
+    return this.prisma.engagement.findFirst({
+      where: { ...tenantWhere(caller), workspaceId, number: n },
+      select: { id: true, name: true, funder: true },
+    })
   }
 
   /** Changes to an engagement's facts; the workspace cannot change. */
