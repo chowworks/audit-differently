@@ -43,10 +43,18 @@ export const citedByLink: Prisma.DocumentWhereInput = {
  * no month, or a month file of a month that is submitted (`submittedPeriods`, that engagement's).
  */
 export function citedByKind(
-  doc: { engagementId: string | null; period: string | null; kind: string },
+  doc: {
+    engagementId: string | null
+    period: string | null
+    kind: string
+    /** The budget modifications holding the file: one only drafts hold is work in progress, never an auditor's. */
+    budgetModifications?: { status: string }[]
+  },
   submittedPeriods: ReadonlySet<string>
 ): boolean {
   if (!doc.engagementId) return false
+  const mods = doc.budgetModifications ?? []
+  if (mods.length && mods.every((m) => m.status !== 'saved')) return false
   if (!doc.period) return (ENGAGEMENT_RECORD_KINDS as readonly string[]).includes(doc.kind)
   return (
     submittedPeriods.has(doc.period) && (MONTH_FILE_KINDS as readonly string[]).includes(doc.kind)
@@ -55,9 +63,13 @@ export function citedByKind(
 
 /** Whether an auditor may open this document: cited by its kind and month, or by a link (#185). */
 export async function citedForAuditor(
-  prisma: Pick<PrismaClient, 'monthlyReport' | 'document'>,
+  prisma: Pick<PrismaClient, 'monthlyReport' | 'document' | 'budgetModification'>,
   doc: { id: string; engagementId: string | null; period: string | null; kind: string }
 ): Promise<boolean> {
+  const budgetModifications = await prisma.budgetModification.findMany({
+    where: { documentId: doc.id },
+    select: { status: true },
+  })
   const submittedPeriods = new Set<string>()
   if (doc.engagementId && doc.period) {
     const month = await prisma.monthlyReport.findFirst({
@@ -66,6 +78,6 @@ export async function citedForAuditor(
     })
     if (month) submittedPeriods.add(doc.period)
   }
-  if (citedByKind(doc, submittedPeriods)) return true
+  if (citedByKind({ ...doc, budgetModifications }, submittedPeriods)) return true
   return (await prisma.document.count({ where: { id: doc.id, ...citedByLink } })) > 0
 }

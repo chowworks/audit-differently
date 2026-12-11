@@ -364,6 +364,28 @@ describe('ReportsService', () => {
     )
   })
 
+  it("gives an auditor the month's own participants, and only the submitted months in its totals (#185)", async () => {
+    const { service: s, prisma } = service('submitted')
+    // This month pays no one: no participant for the auditor, the enrolled one for the team.
+    expect((await s.get(member('auditor'), 'r-1')).participants).toEqual([])
+    const submittedOnly = expect.objectContaining({ status: 'submitted' })
+    expect(prisma.expense.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({ monthlyReport: submittedOnly }),
+      })
+    )
+    expect(prisma.wexPayment.groupBy).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { monthlyReport: submittedOnly } })
+    )
+    const team = service('submitted')
+    expect((await team.service.get(member('owner'), 'r-1')).participants).toHaveLength(1)
+    expect(team.prisma.expense.findMany).not.toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({ monthlyReport: submittedOnly }),
+      })
+    )
+  })
+
   it('lets an auditor read a submitted month and refuses every change, logging nothing for the refusals', async () => {
     const { service: s, log, writes } = service()
     const who = member('auditor')

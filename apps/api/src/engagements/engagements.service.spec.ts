@@ -184,6 +184,10 @@ describe('EngagementsService', () => {
         file('d-jul-signed', '2026-07', 'signed-report'),
         file('d-sep', '2026-09'),
         file('d-sep-signed', '2026-09', 'signed-report'),
+        {
+          ...file('d-mod-draft', null, 'contract-modification'),
+          budgetModifications: [{ status: 'draft' }],
+        },
       ],
     }
     // The fake's rows are typed as the plain engagement's: this one carries months and files.
@@ -197,8 +201,11 @@ describe('EngagementsService', () => {
       expect(seen.reports.map((r) => r.period)).toEqual(['2026-07'])
       expect(seen.cumulativeBilled).toBe(100)
       expect(seen.reports[0]).toMatchObject({ openBlockers: 0, openAttention: 0 })
-      // The engagement's records and July's signed copy; July's receipts are cited on July's page, not here.
+      // The engagement's records and July's signed copy; July's receipts are cited on July's page, not here, and a
+      // contract modification only a draft budget modification holds is work in progress.
       expect(seen.documents.map((d) => d.id).sort()).toEqual(['d-contract', 'd-jul-signed'])
+      // Only the participants a submitted month pays are counted.
+      expect(seen.participantCount).toBe(1)
     }
     // Its spending on each budget line counts the submitted months only.
     expect(prisma.expense.findMany).toHaveBeenLastCalledWith(
@@ -211,7 +218,8 @@ describe('EngagementsService', () => {
     expect(owner.reports.map((r) => r.status)).toEqual(['submitted', 'closed', 'draft'])
     expect(owner.cumulativeBilled).toBe(700)
     expect(owner.reports[2]).toMatchObject({ openBlockers: 1, openAttention: 1 })
-    expect(owner.documents).toHaveLength(5)
+    expect(owner.documents).toHaveLength(6)
+    expect(owner.participantCount).toBe(2)
     expect(prisma.expense.findMany).toHaveBeenLastCalledWith(
       expect.objectContaining({ where: expect.objectContaining({ monthlyReport: {} }) })
     )

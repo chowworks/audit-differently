@@ -284,8 +284,22 @@ export class EngagementsService {
       },
       orderBy: { period: 'asc' as const },
     },
-    documents: { orderBy: { uploadedAt: 'desc' as const } },
-    participants: { select: { documents: { select: { purpose: true } } } },
+    documents: {
+      orderBy: { uploadedAt: 'desc' as const },
+      // The budget modifications holding each file: one only a draft holds is work in progress (#185).
+      include: { budgetModifications: { select: { status: true } } },
+    },
+    participants: {
+      select: {
+        documents: { select: { purpose: true } },
+        // Whether a submitted month pays them: the participants an auditor sees and counts (#185).
+        wexPayments: {
+          where: { monthlyReport: { status: 'submitted' } },
+          select: { id: true },
+          take: 1,
+        },
+      },
+    },
     // The lines with an amount entered: a line a new engagement ticked starts at $0.
     _count: { select: { budgetLines: { where: { amount: { gt: 0 } } } } },
   }
@@ -1012,8 +1026,10 @@ export class EngagementsService {
       customValues: unknown
       workspace: { name: string; featuredDemo: boolean; customFields?: unknown }
       monthlyReports: Parameters<EngagementsService['reportSummary']>[0][]
-      documents: Parameters<typeof documentDto>[0][]
-      participants: { documents: { purpose: string }[] }[]
+      documents: (Parameters<typeof documentDto>[0] & {
+        budgetModifications?: { status: string }[]
+      })[]
+      participants: { documents: { purpose: string }[]; wexPayments: unknown[] }[]
       _count: { budgetLines: number }
     }
   ): EngagementSummary {
@@ -1022,7 +1038,11 @@ export class EngagementsService {
     const periods = new Set(months.map((r) => r.period))
     const reports = months.map((r) => this.reportSummary(r, !auditor))
     const required = eligibilityItemsOf(c).filter((i) => i.required)
-    const participantsComplete = c.participants.filter((p) => {
+    // An auditor's: the participants a submitted month pays, as their page lists them.
+    const participants = auditor
+      ? c.participants.filter((p) => p.wexPayments.length > 0)
+      : c.participants
+    const participantsComplete = participants.filter((p) => {
       const have = new Set(p.documents.map((d) => d.purpose))
       return required.every((i) => have.has(i.key))
     }).length
@@ -1053,7 +1073,7 @@ export class EngagementsService {
         : c.documents
       ).map(documentDto),
       waivers: (c.waivers ?? {}) as EngagementSummary['waivers'],
-      participantCount: c.participants.length,
+      participantCount: participants.length,
       participantsComplete,
       customValues: customValuesOf(c),
       customFields: customFieldsOf(c.workspace),

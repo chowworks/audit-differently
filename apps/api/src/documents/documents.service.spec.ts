@@ -76,6 +76,10 @@ const octoberSigned = row('d-signed-oct', 'signed-report', 'financial', {
   period: '2026-10',
 })
 const CITED_BY_LINK = new Set(['d-age'])
+// The funder's proposed change, attached to a budget modification still a draft.
+const draftModification = row('d-mod-draft', 'contract-modification', 'financial', {
+  engagementId: 'e-1',
+})
 const tampered = row('d-bad', 'invoice', 'financial', {
   storageKey: `${OTHER}/workspace/general/d-bad.pdf`,
 })
@@ -153,6 +157,10 @@ function service() {
     // No payroll upload holds a document unless a test says so.
     payrollMatchFile: { count: jest.fn().mockResolvedValue(0) },
     budgetModification: {
+      // A contract modification only a draft holds (#185); nothing else is held by one.
+      findMany: jest.fn(async ({ where }: { where: { documentId?: string } }) =>
+        where.documentId === 'd-mod-draft' ? [{ status: 'draft' }] : []
+      ),
       count: jest.fn().mockResolvedValue(0),
       updateMany: jest.fn().mockResolvedValue({ count: 0 }),
     },
@@ -277,7 +285,7 @@ describe('DocumentsService', () => {
   })
 
   it('opens to an auditor only what a submitted month or the engagement cites (#185)', async () => {
-    const { service: s, log } = service()
+    const { service: s, prisma, log } = service()
     const who = member('auditor')
     // The engagement's contract, October's signed copy (submitted) and a participant's record October pays.
     for (const id of ['d-contract', 'd-signed-oct', 'd-age']) await s.url(who, id)
@@ -285,6 +293,9 @@ describe('DocumentsService', () => {
     // month was reopened: gone until it is submitted again).
     for (const id of ['d-inv', 'd-aug', 'd-signed-kept', 'd-signed-new'])
       await expect(s.url(who, id)).rejects.toThrow(NotFoundException)
+    // A contract modification only a draft budget modification holds: work in progress.
+    prisma.document.findFirst.mockResolvedValueOnce(draftModification)
+    await expect(s.url(who, 'd-mod-draft')).rejects.toThrow(NotFoundException)
     await expect(s.file(who, 'd-aug')).rejects.toThrow(NotFoundException)
     expect(log.entries).toHaveLength(3)
     // Owners and bookkeepers open them all, as before.

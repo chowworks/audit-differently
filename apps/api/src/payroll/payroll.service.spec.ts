@@ -191,6 +191,7 @@ function setup(status = 'draft', docs: Row[] = []) {
       ),
     },
     check: { findMany: jest.fn().mockResolvedValue([]) },
+    budgetModification: { findMany: jest.fn().mockResolvedValue([]) },
     document: {
       findFirst: jest.fn(
         async ({ where }: { where: Record<string, unknown> }) => pick(stored, where)[0] ?? null

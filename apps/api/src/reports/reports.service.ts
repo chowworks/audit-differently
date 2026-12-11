@@ -227,9 +227,17 @@ export class ReportsService {
         budgetLines: await withCurrentAmounts(this.prisma, r.engagement.budgetLines),
       },
     }
+    // An auditor gets the final month and what it cites, never the work on it (#185): no checks, no receipt matching, no
+    // internal notes, of the workspace's documents only those the month cites, and of the earlier months only the
+    // submitted ones in its totals (a reopened month's edits are work in progress).
+    const auditor = isAuditor(caller, r.workspaceId!)
+    const earlierMonths = auditor ? { status: 'submitted' } : {}
     const [spentBefore, wexBefore] = await Promise.all([
       this.prisma.expense.findMany({
-        where: { engagementId: r.engagementId, monthlyReport: { period: { lt: r.period } } },
+        where: {
+          engagementId: r.engagementId,
+          monthlyReport: { period: { lt: r.period }, ...earlierMonths },
+        },
         select: {
           reportLine: true,
           budgetLineId: true,
@@ -243,7 +251,13 @@ export class ReportsService {
       }),
       this.prisma.wexPayment.groupBy({
         by: ['monthlyReportId'],
-        where: { monthlyReport: { engagementId: r.engagementId, period: { lt: r.period } } },
+        where: {
+          monthlyReport: {
+            engagementId: r.engagementId,
+            period: { lt: r.period },
+            ...earlierMonths,
+          },
+        },
         _sum: { grossAmount: true },
         _count: { _all: true },
       }),
@@ -272,9 +286,6 @@ export class ReportsService {
       ),
     ]
     const lineNames = new Map(r.engagement.budgetLines.map((b) => [b.id, b.name]))
-    // An auditor gets the final month and what it cites, never the work on it (#185): no checks, no receipt matching, no
-    // internal notes, and of the workspace's documents only those the month cites.
-    const auditor = isAuditor(caller, r.workspaceId!)
     const documents = auditor
       ? []
       : await this.prisma.document.findMany({
@@ -415,7 +426,11 @@ export class ReportsService {
             SEVERITY_RANK[b.severity as keyof typeof SEVERITY_RANK]
         )
         .map(checkDto),
-      participants: c.participants.map(participantDto),
+      // An auditor's: the participants this month pays, not everyone enrolled.
+      participants: (auditor
+        ? c.participants.filter((p) => r.wexPayments.some((w) => w.participantId === p.id))
+        : c.participants
+      ).map(participantDto),
       tagTypes: allTagTypes(c.workspace),
       documents: (auditor ? [...cited.values()] : documents).map(documentDto),
       matching: auditor
