@@ -1,3 +1,5 @@
+import { DeployStampLine } from '@/components/DeployStamp'
+
 /** Public status page (Better Stack), shared with the other Differently products. The badge is served from it. */
 export const STATUS_PAGE_URL = 'https://status.learndifferently.tech'
 
@@ -41,6 +43,7 @@ export function SiteFooter() {
           style={{ colorScheme: 'normal' }}
         />
       </div>
+      <DeployStampLine />
     </footer>
   )
 }

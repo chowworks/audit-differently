@@ -1212,6 +1212,27 @@ export interface Health {
   environment: string
 }
 
+/**
+ * What apps/api/scripts/deploy-dev.sh deployed to a test system (GET /api/health/deploy), read from the git checkout
+ * it uploaded. `changedFiles` counts uncommitted and untracked files that went up with it (0: exactly `commit`);
+ * `pushed` is false when no remote branch the deployer's machine knows of holds `commit`. Never set in production.
+ */
+export interface DeployStamp {
+  /** Branch name, or "detached" when HEAD was not on a branch. */
+  branch: string
+  commit: string
+  changedFiles: number
+  pushed: boolean
+  deployedAt: string
+  /** The deployer's git user.name. */
+  deployedBy: string
+}
+
+export interface DeployInfo {
+  environment: string
+  stamp: DeployStamp | null
+}
+
 // ── API shapes: what the API returns and the web app renders ────────────────
 
 export interface DocumentDto {

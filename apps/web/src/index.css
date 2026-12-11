@@ -297,6 +297,20 @@
     align-items: center;
     gap: 8px 24px;
   }
+  /* Test systems only: what the API runs (DeployStamp.tsx). Its own row under the links. */
+  .ad-footer-deploy {
+    flex-basis: 100%;
+    margin: 0;
+    font-size: 13px;
+    overflow-wrap: anywhere;
+  }
+  .ad-footer-deploy code {
+    font-size: 12px;
+  }
+  .ad-footer-deploy-warn {
+    color: var(--warn);
+    font-weight: 600;
+  }
   /* Fixed box: if the badge cannot load, the footer keeps its shape. */
   .ad-footer-status {
     display: block;
