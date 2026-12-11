@@ -35,7 +35,7 @@ rsync -a --filter=':- .gitignore' --exclude '.git/' --exclude '/.claude/' ./ "$T
 # the checkout being uploaded: changed and untracked files that go up with it are counted (.claude/ never goes up),
 # and the commit is "not pushed" when no remote branch this machine knows of holds it. Only this script writes the
 # file; it is not in git, and a deploy made any other way shows as unstamped.
-CHANGED="$(git status --porcelain -- . ':(exclude).claude' | wc -l | tr -d ' ')"
+CHANGED="$(git status --porcelain --untracked-files=all -- . ':(exclude).claude' | wc -l | tr -d ' ')"
 PUSHED=false
 [[ -n "$(git branch -r --contains HEAD 2>/dev/null)" ]] && PUSHED=true
 BRANCH="$(git symbolic-ref --quiet --short HEAD || echo detached)" \

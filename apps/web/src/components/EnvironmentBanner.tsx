@@ -10,24 +10,45 @@ import { API_URL } from '@/services/api'
  */
 export function EnvironmentBanner({
   deployUrl = `${API_URL}/api/health/deploy`,
+  healthUrl = `${API_URL}/api/health`,
 }: {
   deployUrl?: string
+  healthUrl?: string
 }) {
   const [info, setInfo] = useState<DeployInfo | null>(null)
 
+  // Asked again every minute and when the tab comes back into focus, so a teammate's deploy shows without a reload.
   useEffect(() => {
     let cancelled = false
-    fetch(deployUrl)
-      .then((r) => (r.ok ? r.json() : null))
-      .then((body: DeployInfo | null) => {
-        const env = body?.environment
-        if (!cancelled && body && env && env !== 'production' && env !== 'local') setInfo(body)
-      })
-      .catch(() => undefined)
+    const load = () =>
+      fetch(deployUrl)
+        // An API from before this route (a branch deployed without it) still says which system it is.
+        .then((r) =>
+          r.ok
+            ? (r.json() as Promise<DeployInfo>)
+            : fetch(healthUrl)
+                .then((h) => (h.ok ? (h.json() as Promise<{ environment?: string }>) : null))
+                .then((h) => (h?.environment ? { environment: h.environment, stamp: null } : null))
+        )
+        .then((body: DeployInfo | null) => {
+          const env = body?.environment
+          if (env === 'production' || env === 'local')
+            stop() // never a test system: stop asking
+          else if (!cancelled && body && env) setInfo(body)
+        })
+        .catch(() => undefined)
+    const timer = setInterval(() => void load(), 60_000)
+    const stop = () => {
+      clearInterval(timer)
+      window.removeEventListener('focus', load)
+    }
+    window.addEventListener('focus', load)
+    void load()
     return () => {
       cancelled = true
+      stop()
     }
-  }, [deployUrl])
+  }, [deployUrl, healthUrl])
 
   if (!info) return null
   const s = info.stamp
@@ -54,7 +75,7 @@ export function EnvironmentBanner({
             Branch [{s.branch}] · Deployed: {when} by {s.deployedBy}
           </>
         ) : (
-          'Not deployed with deploy-dev.sh: branch unknown'
+          'Branch unknown'
         )}
       </div>
     </div>
