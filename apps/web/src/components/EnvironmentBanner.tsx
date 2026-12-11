@@ -51,7 +51,7 @@ export function EnvironmentBanner({
       <div className="text-xs font-semibold [overflow-wrap:anywhere]">
         {s ? (
           <>
-            Branch {s.branch} · deployed {when} by {s.deployedBy}
+            Branch [{s.branch}] · Deployed: {when} by {s.deployedBy}
           </>
         ) : (
           'Not deployed with deploy-dev.sh: branch unknown'
