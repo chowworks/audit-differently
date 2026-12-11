@@ -1,3 +1,5 @@
+import { useState } from 'react'
+import { createPortal } from 'react-dom'
 import {
   PAYROLL_BUDGET_KIND_LABELS,
   REPORT_LINE_LABELS,
@@ -5,10 +7,25 @@ import {
   type EngagementDetail,
 } from '@ad/types'
 import { DocumentLink } from '@/components/DocumentLink'
+import { canView, DocumentViewer } from '@/components/DocumentViewer'
 import { useLoad } from '@/hooks/useApi'
-import { signedMoney } from '@/lib/budget-modification'
+import {
+  approvedOn,
+  beforeAfter,
+  matchesModification,
+  modificationNote,
+  modificationsOfLine,
+  signedMoney,
+} from '@/lib/budget-modification'
 import { money, shortDate } from '@/lib/format'
-import { Button, Chip, ErrorNote, Modal } from '@/components/ui'
+import {
+  FilterBar,
+  searchOf,
+  type FieldChoices,
+  type FilterToken,
+} from '@/pages/report-layouts/FilterBar'
+import '@/pages/report-layouts/report-layouts.css'
+import { Button, Chip, Empty, ErrorNote, Modal } from '@/components/ui'
 
 type Line = EngagementDetail['budgetLines'][number]
 
@@ -19,11 +36,24 @@ const Mod = ({ n }: { n: number }) =>
   n ? <span className="ad-mod">{signedMoney(n)}</span> : <span className="text-soft">–</span>
 
 /**
- * The lines as one table: approved, the funder's modifications and the current budget (GitHub issue #93, B-06), then
- * spent to date and what is left of the current budget, with totals. With `showList`, a modified amount scrolls to
- * the modifications behind it.
+ * The lines as one table (GitHub issue #193): approved, then the current budget with the funder's modifications beside
+ * it ("$92,000.00 (+$20,000.00 Mar 4, 2026)"), spent to date and what is left, with totals. With `onLine`, a line's
+ * modifications narrow the list below to that line.
  */
-function LinesTable({ lines, showList }: { lines: Line[]; showList: boolean }) {
+function LinesTable({
+  lines,
+  mods,
+  onLine,
+}: {
+  lines: Line[]
+  /** The modifications, when this person may list them; null shows each change without its date. */
+  mods: BudgetModificationDto[] | null
+  onLine?: (l: Line) => void
+}) {
+  const totalNote = modificationNote(
+    total(lines, (l) => l.modifications),
+    []
+  )
   return (
     <div className="ad-tablewrap">
       <table className="ad-table">
@@ -32,7 +62,6 @@ function LinesTable({ lines, showList }: { lines: Line[]; showList: boolean }) {
             <th>Budget line</th>
             <th>Rolls up to</th>
             <th className="ad-num">Approved</th>
-            <th className="ad-num">Modifications</th>
             <th className="ad-num">Current</th>
             <th className="ad-num">Spent</th>
             <th className="ad-num">Left</th>
@@ -41,6 +70,8 @@ function LinesTable({ lines, showList }: { lines: Line[]; showList: boolean }) {
         <tbody>
           {lines.map((l) => {
             const left = l.current - l.spent
+            const behind = mods ? modificationsOfLine(mods, l.id) : []
+            const note = modificationNote(l.modifications, behind)
             return (
               <tr key={l.id}>
                 <td>
@@ -59,24 +90,24 @@ function LinesTable({ lines, showList }: { lines: Line[]; showList: boolean }) {
                 <td className="text-sm">{REPORT_LINE_LABELS[l.reportLine]}</td>
                 <td className="ad-num">{money(l.amount)}</td>
                 <td className="ad-num">
-                  {l.modifications && showList ? (
-                    <button
-                      type="button"
-                      className="cursor-pointer border-0 bg-transparent p-0 hover:underline"
-                      title="See the modifications"
-                      onClick={() =>
-                        document
-                          .getElementById('budget-modifications')
-                          ?.scrollIntoView({ behavior: 'smooth' })
-                      }
-                    >
-                      <Mod n={l.modifications} />
-                    </button>
-                  ) : (
-                    <Mod n={l.modifications} />
+                  <span className="font-semibold">{money(l.current)}</span>
+                  {note && (
+                    <span className="ad-table-sub">
+                      {onLine && behind.length ? (
+                        <button
+                          type="button"
+                          className="ad-mod cursor-pointer border-0 bg-transparent p-0 hover:underline"
+                          title={`See ${behind.length === 1 ? 'the modification' : 'the modifications'} to ${l.name}`}
+                          onClick={() => onLine(l)}
+                        >
+                          {note}
+                        </button>
+                      ) : (
+                        <span className="ad-mod">{note}</span>
+                      )}
+                    </span>
                   )}
                 </td>
-                <td className="ad-num font-semibold">{money(l.current)}</td>
                 <td className="ad-num">{money(l.spent)}</td>
                 <td className={`ad-num ${left < 0 ? 'text-danger font-bold' : ''}`}>
                   {money(left)}
@@ -89,9 +120,9 @@ function LinesTable({ lines, showList }: { lines: Line[]; showList: boolean }) {
             <td></td>
             <td className="ad-num font-bold">{money(total(lines, (l) => l.amount))}</td>
             <td className="ad-num font-bold">
-              <Mod n={total(lines, (l) => l.modifications)} />
+              {money(total(lines, (l) => l.current))}
+              {totalNote && <span className="ad-table-sub ad-mod">{totalNote}</span>}
             </td>
-            <td className="ad-num font-bold">{money(total(lines, (l) => l.current))}</td>
             <td className="ad-num font-bold">{money(total(lines, (l) => l.spent))}</td>
             <td className="ad-num font-bold">{money(total(lines, (l) => l.current - l.spent))}</td>
           </tr>
@@ -204,19 +235,186 @@ export function BudgetSummary({ lines, onManage }: { lines: Line[]; onManage: ()
 }
 
 /**
- * The funder's budget modifications, newest first (GitHub issue #93, B-06): each with its date, what it changed line
- * by line, and the funder's approval, which opens in the viewer. A draft counts nowhere and is finished from here.
+ * One modification in full (GitHub issue #193): what the funder approved, each line before and after it, who started
+ * and saved it, beside the funder's approval in the app's viewer. A draft is finished from here.
+ */
+function ModificationDetail({
+  c,
+  mods,
+  m,
+  onModify,
+  onClose,
+}: {
+  c: EngagementDetail
+  mods: BudgetModificationDto[]
+  m: BudgetModificationDto
+  onModify: (draft: BudgetModificationDto) => void
+  onClose: () => void
+}) {
+  const doc = m.document && c.documents.find((d) => d.id === m.document!.id)
+  return createPortal(
+    <Modal title={`Budget modification approved ${approvedOn(m)}`} onClose={onClose} full>
+      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+        <div className="grid gap-4">
+          <div className="flex flex-wrap items-center gap-3">
+            {m.status === 'draft' ? (
+              <Chip tone="muted" fill>
+                Draft: counts nowhere yet
+              </Chip>
+            ) : (
+              <Chip tone="ok">Saved</Chip>
+            )}
+            <span className="text-sm">
+              Net change <Mod n={m.total} />
+            </span>
+          </div>
+          <div>
+            <h3 className="ad-group-title m-0">What the funder approved</h3>
+            <p className="m-0 mt-1 text-sm">{m.description}</p>
+          </div>
+          {m.lines.length === 0 ? (
+            <p className="m-0 text-sm text-soft">No lines changed yet.</p>
+          ) : (
+            <div className="ad-tablewrap">
+              <table className="ad-table">
+                <thead>
+                  <tr>
+                    <th>Budget line</th>
+                    <th className="ad-num">Before</th>
+                    <th className="ad-num">Change</th>
+                    <th className="ad-num">After</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {m.lines.map((l, i) => {
+                    const { before, after } = beforeAfter(mods, m, l, c.budgetLines)
+                    return (
+                      <tr key={l.budgetLineId ?? `new-${i}`}>
+                        <td className="font-semibold">
+                          {l.lineName}
+                          {l.newReportLine && <span className="ad-table-sub">New line</span>}
+                        </td>
+                        <td className="ad-num">{money(before)}</td>
+                        <td className="ad-num">
+                          <Mod n={l.delta} />
+                        </td>
+                        <td className="ad-num font-semibold">{money(after)}</td>
+                      </tr>
+                    )
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+          <p className="m-0 text-xs text-soft">
+            Started by {m.createdByEmail}
+            {m.savedAt ? ` · saved ${shortDate(m.savedAt)}` : ''}
+          </p>
+          <div className="flex flex-wrap gap-3">
+            {m.status === 'draft' && (
+              <Button kind="navy" onClick={() => onModify(m)}>
+                Finish it
+              </Button>
+            )}
+            <Button kind="ghost" onClick={onClose}>
+              Close
+            </Button>
+          </div>
+        </div>
+        <div>
+          <h3 className="ad-group-title m-0 mb-2">The funder&apos;s approval</h3>
+          {!doc ? (
+            <Empty>No approval attached yet.</Empty>
+          ) : canView(doc) ? (
+            <DocumentViewer file={doc} doc={doc} src={`/documents/${doc.id}/file`} />
+          ) : (
+            <DocumentLink doc={doc} />
+          )}
+        </div>
+      </div>
+    </Modal>,
+    document.body
+  )
+}
+
+/** "Showing 2 of 7 modifications · budget line: Supplies · Clear filter", when anything filters the list. */
+function FilterNote({
+  shown,
+  all,
+  tokens,
+  text,
+  onClear,
+}: {
+  shown: number
+  all: number
+  tokens: FilterToken[]
+  text: string
+  onClear: () => void
+}) {
+  if (!tokens.length && !text) return null
+  const parts = [
+    ...tokens.map((t) => `${t.field === 'line' ? 'budget line' : t.field}: ${t.label}`),
+    text && `matching "${text}"`,
+  ].filter(Boolean)
+  return (
+    <div className="rl-c-filternote" role="status">
+      <span>
+        Showing <strong>{shown}</strong> of {all} modification{all === 1 ? '' : 's'}
+        {parts.length ? ` · ${parts.join(' · ')}` : ''}
+      </span>
+      <Button size="sm" kind="navy" onClick={onClear}>
+        Clear filter
+      </Button>
+    </div>
+  )
+}
+
+/**
+ * The funder's budget modifications, newest first (GitHub issue #193): one row each, searched as the month's expenses
+ * are, and opened in full beside the funder's approval. A draft counts nowhere and is finished from its row.
  */
 function ModificationsList({
   c,
+  mods,
+  error,
+  tokens,
+  onTokens,
+  text,
+  onText,
   onModify,
 }: {
   c: EngagementDetail
+  mods: BudgetModificationDto[] | null
+  error: string | null
+  tokens: FilterToken[]
+  onTokens: (t: FilterToken[]) => void
+  text: string
+  onText: (t: string) => void
   onModify: (draft: BudgetModificationDto | null) => void
 }) {
-  const { data: mods, error } = useLoad<BudgetModificationDto[]>(
-    `/engagements/${c.id}/budget-modifications`
-  )
+  const [open, setOpen] = useState<BudgetModificationDto | null>(null)
+  const all = mods ?? []
+  const lineOptions = new Map<string, string>()
+  for (const m of all)
+    for (const l of m.lines) if (l.budgetLineId) lineOptions.set(l.budgetLineId, l.lineName)
+  const fields: FieldChoices[] = [
+    {
+      field: 'line',
+      hint: 'a budget line',
+      options: [...lineOptions].map(([value, label]) => ({ value, label })),
+    },
+    {
+      field: 'status',
+      word: 'status',
+      hint: 'draft or saved',
+      options: [
+        { value: 'draft', label: 'Draft' },
+        { value: 'saved', label: 'Saved' },
+      ].filter((o) => all.some((m) => m.status === o.value)),
+    },
+  ]
+  const search = searchOf(text, fields)
+  const rows = all.filter((m) => matchesModification(m, tokens, search))
   return (
     <section id="budget-modifications" className="mt-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -232,59 +430,108 @@ function ModificationsList({
           approval: the approved budget stays as it was.
         </p>
       )}
-      {mods && mods.length > 0 && (
-        <ul className="mt-3 grid gap-3">
-          {mods.map((m) => {
-            const doc = m.document && c.documents.find((d) => d.id === m.document!.id)
-            return (
-              <li key={m.id} className="rounded-card border border-line p-3">
-                <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                  <b>{shortDate(`${m.effectiveDate}T12:00:00.000Z`)}</b>
-                  {m.status === 'draft' ? (
-                    <Chip tone="muted" fill>
-                      Draft
-                    </Chip>
-                  ) : (
-                    <Chip tone="ok">Saved</Chip>
-                  )}
-                  <Mod n={m.total} />
-                  <span className="ml-auto text-sm">
-                    {doc ? (
-                      <DocumentLink doc={doc}>Funder&apos;s approval</DocumentLink>
-                    ) : (
-                      <span className="text-soft">No approval attached yet</span>
-                    )}
-                  </span>
-                </div>
-                <p className="m-0 mt-1 text-sm">{m.description}</p>
-                <p className="m-0 mt-1 text-xs text-soft">
-                  {m.lines
-                    .map(
-                      (l) =>
-                        `${l.lineName}${l.newReportLine ? ' (new line)' : ''} ${signedMoney(l.delta)}`
-                    )
-                    .join(' · ') || 'No lines changed yet'}
-                  {' · '}
-                  started by {m.createdByEmail}
-                </p>
-                {m.status === 'draft' && (
-                  <Button kind="navy" size="sm" className="mt-2" onClick={() => onModify(m)}>
-                    Finish it
-                  </Button>
-                )}
-              </li>
-            )
-          })}
-        </ul>
+      {all.length > 0 && (
+        <div className="mt-3">
+          <FilterBar
+            fields={fields}
+            tokens={tokens}
+            onTokens={onTokens}
+            text={text}
+            onText={onText}
+            placeholder="Search date, what was approved, amount or file · type budget line: or status:"
+          />
+          <FilterNote
+            shown={rows.length}
+            all={all.length}
+            tokens={tokens}
+            text={search}
+            onClear={() => {
+              onTokens([])
+              onText('')
+            }}
+          />
+          {rows.length === 0 ? (
+            <Empty>No modification matches this filter.</Empty>
+          ) : (
+            <div className="ad-tablewrap">
+              <table className="ad-table">
+                <thead>
+                  <tr>
+                    <th>Approved on</th>
+                    <th>What the funder approved</th>
+                    <th>Lines changed</th>
+                    <th className="ad-num">Net change</th>
+                    <th>Status</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {rows.map((m) => (
+                    <tr
+                      key={m.id}
+                      className="cursor-pointer hover:bg-alt"
+                      onClick={() => setOpen(m)}
+                    >
+                      <td className="whitespace-nowrap">
+                        <button
+                          type="button"
+                          className="cursor-pointer border-0 bg-transparent p-0 font-semibold text-accent hover:underline"
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            setOpen(m)
+                          }}
+                        >
+                          {approvedOn(m)}
+                        </button>
+                      </td>
+                      <td className="max-w-[360px] truncate text-sm" title={m.description}>
+                        {m.description}
+                      </td>
+                      <td className="text-sm">
+                        {m.lines.map((l) => l.lineName).join(', ') || (
+                          <span className="text-soft">None yet</span>
+                        )}
+                      </td>
+                      <td className="ad-num">
+                        <Mod n={m.total} />
+                      </td>
+                      <td>
+                        {m.status === 'draft' ? (
+                          <Chip tone="muted" fill>
+                            Draft
+                          </Chip>
+                        ) : (
+                          <Chip tone="ok">Saved</Chip>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      )}
+      {open && (
+        <ModificationDetail
+          c={c}
+          mods={all}
+          m={open}
+          onModify={(d) => {
+            setOpen(null)
+            onModify(d)
+          }}
+          onClose={() => setOpen(null)}
+        />
       )}
     </section>
   )
 }
 
 /**
- * Manage Budget: every line with approved, modifications, current, spent and left. Owners and bookkeepers set the
- * approved budget from an Excel file only (GitHub issue #98): Upload budget, and Budget history for the files saved
- * before. A change the funder approves later is a budget modification (#93), listed under the lines.
+ * Manage Budget: every line with approved, current (with the funder's modifications beside it), spent and left.
+ * Owners and bookkeepers set the approved budget from an Excel file only (GitHub issue #98): Upload budget, and Budget
+ * history for the files saved before. A change the funder approves later is a budget modification (#93, #193), listed
+ * under the lines one row each.
  */
 export function ManageBudgetModal({
   engagement: c,
@@ -304,6 +551,17 @@ export function ManageBudgetModal({
   onClose: () => void
 }) {
   const lines = c.budgetLines
+  const listed = c.canManage && lines.length > 0
+  const { data: mods, error } = useLoad<BudgetModificationDto[]>(
+    listed ? `/engagements/${c.id}/budget-modifications` : null
+  )
+  const [tokens, setTokens] = useState<FilterToken[]>([])
+  const [text, setText] = useState('')
+  const showLine = (l: Line) => {
+    setTokens([{ field: 'line', value: l.id, label: l.name }])
+    setText('')
+    document.getElementById('budget-modifications')?.scrollIntoView({ behavior: 'smooth' })
+  }
   return (
     <Modal title="Manage Budget" onClose={onClose} wide>
       {lines.length === 0 ? (
@@ -312,7 +570,7 @@ export function ManageBudgetModal({
           {c.canManage && ' Download the budget template, fill it in, and upload it.'}
         </p>
       ) : (
-        <LinesTable lines={lines} showList={c.canManage} />
+        <LinesTable lines={lines} mods={mods} onLine={listed ? showLine : undefined} />
       )}
       {c.canManage && (
         <div className="mt-4 flex flex-wrap gap-3">
@@ -330,7 +588,18 @@ export function ManageBudgetModal({
           )}
         </div>
       )}
-      {c.canManage && lines.length > 0 && <ModificationsList c={c} onModify={onModify} />}
+      {listed && (
+        <ModificationsList
+          c={c}
+          mods={mods}
+          error={error}
+          tokens={tokens}
+          onTokens={setTokens}
+          text={text}
+          onText={setText}
+          onModify={onModify}
+        />
+      )}
     </Modal>
   )
 }
