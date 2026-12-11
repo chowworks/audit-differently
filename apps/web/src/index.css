@@ -1881,6 +1881,96 @@
   .ad-hand .ad-hand-steps + p {
     margin-top: 8px;
   }
+  /* The emailed documents card's questions (#197): split by a hairline, each with "How it works" closed. */
+  .ad-hand-q {
+    margin-top: 16px;
+    padding-top: 14px;
+    border-top: 1px solid rgba(255, 255, 255, 0.14);
+  }
+  .ad-hand-q h4 {
+    margin: 0;
+    color: var(--on-dark);
+    font-size: 15px;
+    font-weight: 800;
+  }
+  /* "How it works" on navy: the "How to …?" line (.ss-help) as a pill that answers a click. */
+  .ad-hand-help {
+    margin-top: 10px;
+    font-size: 13px;
+  }
+  .ad-hand-help summary {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 5px 12px 5px 6px;
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    border-radius: 999px;
+    color: var(--on-dark);
+    font-weight: 700;
+    cursor: pointer;
+    list-style: none;
+    user-select: none;
+  }
+  .ad-hand-help summary::-webkit-details-marker {
+    display: none;
+  }
+  .ad-hand-help summary:hover {
+    background: rgba(255, 255, 255, 0.1);
+    border-color: rgba(255, 255, 255, 0.4);
+  }
+  .ad-hand-help summary:active {
+    transform: scale(0.97);
+  }
+  .ad-hand-help summary:focus-visible {
+    outline-color: var(--on-dark);
+  }
+  .ad-hand-help[open] summary {
+    background: rgba(255, 255, 255, 0.14);
+    border-color: var(--brand);
+  }
+  .ad-hand-i {
+    display: inline-grid;
+    place-items: center;
+    width: 22px;
+    height: 22px;
+    border-radius: 999px;
+    background: var(--on-dark);
+    color: var(--navy);
+    font-size: 12px;
+    font-weight: 800;
+  }
+  .ad-hand-chev {
+    margin-left: 2px;
+    opacity: 0.9;
+    transition: transform 0.2s;
+  }
+  .ad-hand-help[open] .ad-hand-chev {
+    transform: rotate(180deg);
+  }
+  .ad-hand-help[open] .ad-hand-steps {
+    animation: ad-hand-drop 0.2s ease-out;
+  }
+  @keyframes ad-hand-drop {
+    from {
+      opacity: 0;
+      transform: translateY(-4px);
+    }
+    to {
+      opacity: 0.88;
+      transform: none;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .ad-hand-chev {
+      transition: none;
+    }
+    .ad-hand-help[open] .ad-hand-steps {
+      animation: none;
+    }
+    .ad-hand-help summary:active {
+      transform: none;
+    }
+  }
   /* The months a payroll mapping save sent back to draft, in its done dialog. */
   .ad-back-list {
     display: grid;

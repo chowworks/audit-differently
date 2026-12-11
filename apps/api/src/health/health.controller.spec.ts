@@ -1,3 +1,6 @@
+import { mkdtempSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import type { Response } from 'express'
 import type { ServiceFailureLog } from '../core/service-failure-log'
 import {
@@ -5,7 +8,42 @@ import {
   CHECK_TIMEOUT_MS,
   HealthController,
   environmentName,
+  readDeployStamp,
 } from './health.controller'
+
+describe('readDeployStamp', () => {
+  const stamp = {
+    branch: 'deploy-stamp',
+    commit: 'a'.repeat(40),
+    changedFiles: 2,
+    pushed: false,
+    deployedAt: '2026-12-11T15:00:00.000Z',
+    deployedBy: 'Sam Example',
+  }
+  const write = (body: unknown) => {
+    const file = join(mkdtempSync(join(tmpdir(), 'stamp-')), 'deploy-info.json')
+    writeFileSync(file, typeof body === 'string' ? body : JSON.stringify(body))
+    return file
+  }
+  const dev = { RAILWAY_ENVIRONMENT_NAME: 'dev' }
+
+  it('reads the stamp deploy-dev.sh wrote', () => {
+    expect(readDeployStamp(dev, write(stamp))).toEqual(stamp)
+  })
+  it('is null in production, whatever the file says', () => {
+    expect(readDeployStamp({ RAILWAY_ENVIRONMENT_NAME: 'production' }, write(stamp))).toBeNull()
+    expect(readDeployStamp({ NODE_ENV: 'production' }, write(stamp))).toBeNull()
+  })
+  it('is null with no file, or one that is not a stamp, never a guess', () => {
+    expect(readDeployStamp(dev, '/nonexistent/deploy-info.json')).toBeNull()
+    expect(readDeployStamp(dev, write('not json'))).toBeNull()
+    expect(readDeployStamp(dev, write({ ...stamp, commit: 'abc1234' }))).toBeNull()
+    expect(readDeployStamp(dev, write({ ...stamp, changedFiles: undefined }))).toBeNull()
+  })
+  it('keeps only the stamp fields', () => {
+    expect(readDeployStamp(dev, write({ ...stamp, extra: 'x' }))).toEqual(stamp)
+  })
+})
 
 describe('environmentName', () => {
   it('uses the Railway environment name when there is one', () => {
