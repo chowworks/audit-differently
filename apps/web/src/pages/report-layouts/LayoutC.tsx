@@ -369,7 +369,9 @@ function Tiles({
               </button>
             </td>
             <td className="ad-num">{money(l.billedThisPeriod)}</td>
-            <td className={`ad-num ${l.remaining < 0 ? 'rl-c-neg' : ''}`}>{money(l.remaining)}</td>
+            <td className={`ad-num ${l.remaining < 0 && !audit ? 'rl-c-neg' : ''}`}>
+              {money(l.remaining)}
+            </td>
           </tr>
         )
       })}
@@ -434,37 +436,34 @@ function Tiles({
             : `Day ${r.engagement.reportDueDay} of each month`}
         </span>
       </div>
-      {/* Spending by line, and what is left, is the team's to watch: not on an auditor's month (#186). */}
-      {!audit && (
-        <div className={`ad-tile rl-c-lines ${overWarn ? 'ad-tile-warn' : ''}`}>
-          <span className="rl-c-lines-head">
-            <span className="ad-tile-label">Monthly budget status</span>
-            <b>{money(p.billed)}</b>
-          </span>
-          <table className="rl-c-lines-table">
-            <thead>
-              <tr>
-                <th>Budget line</th>
-                <th className="ad-num">This month</th>
-                <th className="ad-num">Left</th>
-              </tr>
-            </thead>
-            <tbody>{lineRows(shown)}</tbody>
-          </table>
-          <span className="rl-c-lines-foot">
-            {lines.length > limit && (
-              <button
-                type="button"
-                className="rl-c-linkbtn rl-c-lines-more"
-                onClick={() => setAllLines(true)}
-              >
-                Show all {lines.length} budget lines
-              </button>
-            )}
-            <Link to={`/reports/${r.id}/form`}>Budget and cumulative on the funder's form</Link>
-          </span>
-        </div>
-      )}
+      <div className={`ad-tile rl-c-lines ${overWarn ? 'ad-tile-warn' : ''}`}>
+        <span className="rl-c-lines-head">
+          <span className="ad-tile-label">Monthly budget status</span>
+          <b>{money(p.billed)}</b>
+        </span>
+        <table className="rl-c-lines-table">
+          <thead>
+            <tr>
+              <th>Budget line</th>
+              <th className="ad-num">This month</th>
+              <th className="ad-num">Left</th>
+            </tr>
+          </thead>
+          <tbody>{lineRows(shown)}</tbody>
+        </table>
+        <span className="rl-c-lines-foot">
+          {lines.length > limit && (
+            <button
+              type="button"
+              className="rl-c-linkbtn rl-c-lines-more"
+              onClick={() => setAllLines(true)}
+            >
+              Show all {lines.length} budget lines
+            </button>
+          )}
+          <Link to={`/reports/${r.id}/form`}>Budget and cumulative on the funder's form</Link>
+        </span>
+      </div>
       {allLines && (
         <Modal title="Monthly budget status" onClose={() => setAllLines(false)} wide>
           <table className="rl-c-lines-table rl-c-lines-table-all">

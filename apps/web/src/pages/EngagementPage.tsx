@@ -457,20 +457,18 @@ export function EngagementPage() {
                 <>
                   <p className="ad-eyebrow !mb-0 md:text-right">Award</p>
                   <p className="ad-tile-value md:text-right">{money(c.awardAmount)}</p>
-                  {/* Spending is the team's to watch, not an auditor's screen (#186). */}
-                  {!audit && (
-                    <>
-                      <div className="ad-progress">
-                        <i style={{ width: `${billedPct}%` }} />
-                      </div>
-                      <dl className="ad-figure-rows">
-                        <dt>Billed</dt>
-                        <dd>{money(c.cumulativeBilled)}</dd>
-                        <dt>Remaining</dt>
-                        <dd className={remaining < 0 ? 'text-danger' : ''}>{money(remaining)}</dd>
-                      </dl>
-                    </>
-                  )}
+                  <div className="ad-progress">
+                    <i style={{ width: `${billedPct}%` }} />
+                  </div>
+                  <dl className="ad-figure-rows">
+                    <dt>Billed</dt>
+                    <dd>{money(c.cumulativeBilled)}</dd>
+                    <dt>Remaining</dt>
+                    {/* An auditor sees the figure, not a flag that it is over (#186). */}
+                    <dd className={remaining < 0 && !audit ? 'text-danger' : ''}>
+                      {money(remaining)}
+                    </dd>
+                  </dl>
                 </>
               ) : (
                 <>
