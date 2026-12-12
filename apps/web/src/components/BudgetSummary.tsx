@@ -145,17 +145,20 @@ export function BudgetBar({
 export function BudgetSummary({
   lines,
   onManage,
+  quiet = false,
 }: {
   lines: Line[]
   /** Opens Manage Budget; none for an auditor, who sees the budget here only (#186). */
   onManage?: () => void
+  /** An auditor: the figures stay, without the over-budget warnings, which are the team's to act on (#186). */
+  quiet?: boolean
 }) {
   const approved = total(lines, (l) => l.amount)
   const current = total(lines, (l) => l.current)
   const modified = current - approved
   const spent = total(lines, (l) => l.spent)
   const pct = current ? Math.min(100, Math.round((spent / current) * 100)) : 0
-  const over = lines.filter((l) => l.spent > l.current)
+  const over = quiet ? [] : lines.filter((l) => l.spent > l.current)
   return (
     <div id="budget" className="mt-3 flex flex-wrap items-center gap-x-6 gap-y-3">
       <div className="min-w-[220px] flex-1">

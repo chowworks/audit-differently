@@ -240,6 +240,7 @@ export function EngagementPage() {
           <BudgetSummary
             lines={c.budgetLines}
             onManage={audit ? undefined : () => setManaging(true)}
+            quiet={audit}
           />
         )}
         {s.key === 'participants' && (
@@ -432,7 +433,11 @@ export function EngagementPage() {
               <p className="ad-sub">{facts.join(' · ')}</p>
               <CustomFieldPills fields={c.customFields} kind={c.kind} values={c.customValues} />
               <p className="mt-3 flex flex-wrap items-center gap-2 text-sm">
-                <Chip tone={c.status === 'proposed' ? 'warn' : remaining < 0 ? 'danger' : 'ok'}>
+                <Chip
+                  tone={
+                    c.status === 'proposed' ? 'warn' : remaining < 0 && !audit ? 'danger' : 'ok'
+                  }
+                >
                   {c.status}
                 </Chip>
                 {due && (
@@ -459,7 +464,9 @@ export function EngagementPage() {
                     <dt>Billed</dt>
                     <dd>{money(c.cumulativeBilled)}</dd>
                     <dt>Remaining</dt>
-                    <dd className={remaining < 0 ? 'text-danger' : ''}>{money(remaining)}</dd>
+                    <dd className={remaining < 0 && !audit ? 'text-danger' : ''}>
+                      {money(remaining)}
+                    </dd>
                   </dl>
                 </>
               ) : (

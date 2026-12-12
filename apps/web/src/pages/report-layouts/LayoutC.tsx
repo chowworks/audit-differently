@@ -369,7 +369,9 @@ function Tiles({
               </button>
             </td>
             <td className="ad-num">{money(l.billedThisPeriod)}</td>
-            <td className={`ad-num ${l.remaining < 0 ? 'rl-c-neg' : ''}`}>{money(l.remaining)}</td>
+            <td className={`ad-num ${l.remaining < 0 && !audit ? 'rl-c-neg' : ''}`}>
+              {money(l.remaining)}
+            </td>
           </tr>
         )
       })}
