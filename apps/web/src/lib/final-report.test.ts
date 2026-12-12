@@ -1,0 +1,145 @@
+import { describe, expect, it } from 'vitest'
+import type { FinalReport, FinalReportMonth, LineRow } from '@ad/types'
+import {
+  budgetVsActual,
+  cellItems,
+  gridCsv,
+  gridLines,
+  monthTotal,
+  parseQuery,
+  proofSrc,
+  searchCells,
+  searchItems,
+  allItems,
+  yearsOf,
+} from './final-report'
+
+/** Fictional months only (#187): two submitted months of one engagement. */
+const line = (l: LineRow['line'], now: number, budget: number): LineRow => ({
+  line: l,
+  label: l,
+  budget,
+  previouslyBilled: 0,
+  billedThisPeriod: now,
+  cumulative: now,
+  remaining: budget - now,
+})
+
+const doc = (id: string, kind: string, fileName: string) =>
+  ({ purpose: 'invoice', document: { id, kind, fileName } }) as never
+
+const month = (period: string, over: Partial<FinalReportMonth> = {}): FinalReportMonth =>
+  ({
+    id: `r-${period}`,
+    period,
+    submittedAt: `${period}-28T00:00:00Z`,
+    authorizedByName: null,
+    authorizedAt: null,
+    lines: [line('staff-salaries', 0, 50000), line('program-costs', 1240.5, 9000)],
+    budgetLines: [
+      {
+        id: 'bl-1',
+        name: 'Supplies',
+        reportLine: 'program-costs',
+        budget: 9000,
+        previouslyBilled: 0,
+        billedThisPeriod: 1240.5,
+        cumulative: 1240.5,
+        remaining: 0,
+      },
+    ],
+    expenses: [
+      {
+        id: `x-${period}`,
+        itemNumber: '1001',
+        date: `${period}-12`,
+        vendor: 'Northwind Office Supply',
+        memo: 'Classroom supplies',
+        reportLine: 'program-costs',
+        budgetLineName: 'Supplies',
+        allocatedAmount: 1240.5,
+        documents: [doc(`d-${period}`, 'invoice', 'northwind-invoice.pdf')],
+      },
+    ],
+    wexPayments: [],
+    participantPayLine: null,
+    signedCopy: null,
+    reopenings: [],
+    ...over,
+  }) as FinalReportMonth
+
+const report = (months: FinalReportMonth[]) => ({ months }) as FinalReport
+
+describe('the final report (#187)', () => {
+  const sep = month('2026-09')
+  const oct = month('2026-10', {
+    participantPayLine: 'staff-salaries',
+    wexPayments: [
+      {
+        id: 'w-1',
+        participantId: 'p-1',
+        participantName: 'A. Rivera',
+        participantNumber: 'P-014',
+        payPeriodStart: '2026-10-01',
+        payPeriodEnd: '2026-10-15',
+        hours: 20,
+        grossAmount: 300,
+        tags: [],
+        documents: [doc('d-stub', 'paystub', 'rivera-stub.pdf')],
+      },
+    ],
+  })
+
+  it('reads the form from the months: lines in order, approved as of the latest month', () => {
+    const lines = gridLines([sep, oct])
+    expect(lines.map((l) => l.line).slice(0, 1)).toEqual(['staff-salaries'])
+    expect(lines.find((l) => l.line === 'program-costs')?.approved).toBe(9000)
+    expect(monthTotal(sep)).toBe(1240.5)
+    expect(yearsOf([sep, oct])).toEqual(['2026'])
+  })
+
+  it('puts each item on the line it counts on, participants’ pay on the line that holds it', () => {
+    expect(cellItems(oct, 'program-costs').map((i) => i.id)).toEqual(['x-2026-10'])
+    expect(cellItems(oct, 'staff-salaries').map((i) => i.id)).toEqual(['w-1'])
+    // No line holds participants' pay: their pay is on no cell.
+    expect(cellItems({ ...oct, participantPayLine: null }, 'staff-salaries')).toEqual([])
+  })
+
+  it('opens a payroll proof as the item’s own copy, any other file as stored', () => {
+    const [pay] = cellItems(oct, 'staff-salaries')
+    expect(proofSrc(pay, pay.documents[0])).toBe('/payroll/wex/w-1/proof/d-stub')
+    const [bill] = cellItems(sep, 'program-costs')
+    expect(proofSrc(bill, bill.documents[0])).toBe('/documents/d-2026-09/file')
+  })
+
+  it('reads a search as amounts, dates, months and words', () => {
+    expect(parseQuery('$1,240.50 9/12/26 Sep 2026 northwind')).toEqual({
+      amounts: [1240.5],
+      dates: ['2026-09-12'],
+      months: [{ month: 9, year: '2026' }],
+      words: ['northwind'],
+    })
+    expect(parseQuery('2026-10').months).toEqual([{ month: 10, year: '2026' }])
+  })
+
+  it('finds items within $1 of an amount, on a date, in a month or by name, and the cells they are in', () => {
+    const r = report([sep, oct])
+    const items = allItems(r)
+    expect(searchItems(items, '1240').map((i) => i.id)).toEqual(['x-2026-09', 'x-2026-10'])
+    expect(searchItems(items, '1240.50 oct').map((i) => i.id)).toEqual(['x-2026-10'])
+    expect(searchItems(items, '9/12/26').map((i) => i.id)).toEqual(['x-2026-09'])
+    expect(searchItems(items, 'rivera').map((i) => i.id)).toEqual(['w-1'])
+    expect(searchItems(items, 'northwind-invoice').length).toBe(2)
+    expect(searchItems(items, '')).toEqual([])
+    expect([...searchCells(r, '300')]).toEqual(['2026-10|staff-salaries'])
+  })
+
+  it('exports the grid as shown, and compares each budget line with what was reported', () => {
+    const csv = gridCsv([sep, oct]).split('\n')
+    expect(csv[0]).toBe('Line,2026-09,2026-10,Total,Approved')
+    expect(csv).toContain('program-costs,1240.50,1240.50,2481.00,9000.00')
+    expect(budgetVsActual([sep, oct])).toEqual([
+      { id: 'bl-1', name: 'Supplies', approved: 9000, reported: 2481 },
+    ])
+  })
+})

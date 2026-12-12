@@ -514,6 +514,70 @@ describe('ReportsService', () => {
     })
   })
 
+  describe('the final report (#187): the submitted months and the records they cite', () => {
+    const contract = { ...document('d-contract', W, 'contract'), engagementId: 'e-1', period: null }
+    const draftOnly = {
+      ...document('d-draft-mod', W, 'contract-modification'),
+      engagementId: 'e-1',
+      period: null,
+      budgetModifications: [{ status: 'draft' }],
+    }
+    const engagement = {
+      id: 'e-1',
+      workspaceId: W,
+      kind: 'grant',
+      name: 'Coding Pathway',
+      number: 'DEMO-1',
+      funder: 'Demo Workforce Board',
+      periodStart: new Date('2026-07-01T00:00:00Z'),
+      periodEnd: new Date('2027-06-30T00:00:00Z'),
+      awardAmount: 125000,
+      workspace: { name: 'Riverbend Youth Services' },
+      documents: [contract, draftOnly],
+      monthlyReports: [{ id: 'r-1' }],
+    }
+    const withEngagement = () => {
+      const s = service('submitted', {
+        submittedAt: new Date('2026-10-08T00:00:00Z'),
+        expenses: [{ ...stored, documents: [] }],
+      })
+      ;(s.prisma as Record<string, unknown>).engagement = scoped(engagement)
+      return s
+    }
+
+    it('gives every member the same report: its months, their items and lines, and the records an auditor may open', async () => {
+      for (const role of ['auditor', 'bookkeeper', 'owner'] as const) {
+        const s = withEngagement()
+        const seen = await s.service.finalReport(member(role), 'e-1')
+        expect(seen.engagement).toMatchObject({
+          id: 'e-1',
+          name: 'Coding Pathway',
+          awardAmount: 125000,
+        })
+        expect(seen.months.map((m) => m.period)).toEqual(['2026-09'])
+        expect(seen.months[0].expenses.map((e) => e.id)).toEqual(['x-1'])
+        expect(seen.months[0].lines.length).toBeGreaterThan(0)
+        // A file only a draft budget modification holds is work in progress, in no one's report.
+        expect(seen.records.map((d) => d.id)).toEqual(['d-contract'])
+        expect(s.log.entries).toHaveLength(1)
+        expect(s.log.entries[0]).toMatchObject({
+          resource: 'engagement',
+          subjectId: 'e-1',
+          action: 'read',
+        })
+        expect(s.log.entries[0].description).toBe(
+          'Viewed the final report of Coding Pathway: 1 submitted month, 1 item, 1 record'
+        )
+      }
+    })
+
+    it('answers a member of another workspace with 404 and logs nothing', async () => {
+      const s = withEngagement()
+      await expect(s.service.finalReport(stranger(), 'e-1')).rejects.toThrow(NotFoundException)
+      expect(s.log.entries).toEqual([])
+    })
+  })
+
   it("lets an owner or bookkeeper run a draft's checks again, changing nothing in it", async () => {
     const { service: s, checks, writes } = service()
     await s.recheck(member('bookkeeper'), 'r-1')

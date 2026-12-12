@@ -101,8 +101,12 @@ export function EngagementCard({
               )}
             </span>
           )}
-          <Link to={`/engagements/${c.id}`} className="font-bold">
-            Open engagement →
+          {/* An auditor lands on the final report (#187). */}
+          <Link
+            to={audit ? `/engagements/${c.id}/report` : `/engagements/${c.id}`}
+            className="font-bold"
+          >
+            {audit ? 'Open final report →' : 'Open engagement →'}
           </Link>
         </div>
       </div>

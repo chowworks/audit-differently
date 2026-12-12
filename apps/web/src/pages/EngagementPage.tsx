@@ -346,6 +346,10 @@ export function EngagementPage() {
               </>
             )}
             <div className="flex flex-wrap items-center gap-3">
+              {/* The final report (#187): the auditor's page, and the team's preview of it. */}
+              <Link to={`/engagements/${c.id}/report`} className="ad-btn ad-btn-navy ad-btn-sm">
+                {audit ? 'Open the final report' : "Preview the auditor's report"}
+              </Link>
               <Button kind="primary" size="sm" onClick={downloadPackage} disabled={!!busy}>
                 Download the audit package
               </Button>
