@@ -150,7 +150,7 @@ export function BudgetSummary({
   lines: Line[]
   /** Opens Manage Budget; none for an auditor, who sees the budget here only (#186). */
   onManage?: () => void
-  /** An auditor: the figures stay, without the over-budget warnings, which are the team's to act on (#186). */
+  /** An auditor: the approved budget only, without spending or over-budget warnings, the team's to act on (#186). */
   quiet?: boolean
 }) {
   const approved = total(lines, (l) => l.amount)
@@ -168,14 +168,25 @@ export function BudgetSummary({
           </p>
         ) : (
           <>
-            <div className="mb-1 flex justify-between text-sm">
-              <b>
-                {money(spent)} of {money(current)} spent · {lines.length} budget line
-                {lines.length === 1 ? '' : 's'}
-              </b>
-              <span className="text-soft">{pct}%</span>
-            </div>
-            <BudgetBar approved={approved} current={current} spent={spent} />
+            {quiet ? (
+              <p className="mb-1 text-sm">
+                <b>
+                  {money(current)} approved · {lines.length} budget line
+                  {lines.length === 1 ? '' : 's'}
+                </b>
+              </p>
+            ) : (
+              <>
+                <div className="mb-1 flex justify-between text-sm">
+                  <b>
+                    {money(spent)} of {money(current)} spent · {lines.length} budget line
+                    {lines.length === 1 ? '' : 's'}
+                  </b>
+                  <span className="text-soft">{pct}%</span>
+                </div>
+                <BudgetBar approved={approved} current={current} spent={spent} />
+              </>
+            )}
             {Math.abs(modified) >= 0.005 && (
               <p className="mt-1 text-xs text-soft">
                 Approved {money(approved)} ·{' '}
