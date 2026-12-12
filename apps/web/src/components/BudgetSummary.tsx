@@ -142,7 +142,14 @@ export function BudgetBar({
  * Step 4's budget at a glance, as the participants and months steps show theirs: spent against the current budget,
  * the funder's modifications in their own colour, and the lines over budget. The lines themselves are in Manage Budget.
  */
-export function BudgetSummary({ lines, onManage }: { lines: Line[]; onManage: () => void }) {
+export function BudgetSummary({
+  lines,
+  onManage,
+}: {
+  lines: Line[]
+  /** Opens Manage Budget; none for an auditor, who sees the budget here only (#186). */
+  onManage?: () => void
+}) {
   const approved = total(lines, (l) => l.amount)
   const current = total(lines, (l) => l.current)
   const modified = current - approved
@@ -181,24 +188,32 @@ export function BudgetSummary({ lines, onManage }: { lines: Line[]; onManage: ()
                   !
                 </span>
                 <span className="text-xs font-bold text-danger">Over budget</span>
-                {over.map((l) => (
-                  <button
-                    key={l.id}
-                    type="button"
-                    className="ad-chip ad-chip-danger"
-                    onClick={onManage}
-                  >
-                    {l.name} · {money(l.spent - l.current)} over
-                  </button>
-                ))}
+                {over.map((l) =>
+                  onManage ? (
+                    <button
+                      key={l.id}
+                      type="button"
+                      className="ad-chip ad-chip-danger"
+                      onClick={onManage}
+                    >
+                      {l.name} · {money(l.spent - l.current)} over
+                    </button>
+                  ) : (
+                    <span key={l.id} className="ad-chip ad-chip-danger">
+                      {l.name} · {money(l.spent - l.current)} over
+                    </span>
+                  )
+                )}
               </div>
             )}
           </>
         )}
       </div>
-      <Button size="sm" onClick={onManage}>
-        Manage Budget
-      </Button>
+      {onManage && (
+        <Button size="sm" onClick={onManage}>
+          Manage Budget
+        </Button>
+      )}
     </div>
   )
 }

@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom'
 import type { EngagementSummary } from '@ad/types'
-import { money } from '@/lib/format'
+import { lastSubmitted } from '@/lib/auditor'
+import { money, periodLabel, shortDate } from '@/lib/format'
 import { awardDatesWords } from '@/components/AwardWindowNote'
 import { workflow } from '@/lib/workflow'
 import { FullDemoChip, Chip } from '@/components/ui'
@@ -10,9 +11,12 @@ import { CustomFieldPills } from '@/components/CustomFields'
 export function EngagementCard({
   c,
   showWorkspace,
+  audit = false,
 }: {
   c: EngagementSummary
   showWorkspace: boolean
+  /** The person audits its workspace: no blockers, workflow or next step, which are the team's work (#186). */
+  audit?: boolean
 }) {
   const w = workflow(c, null)
   const blockers = c.reports.reduce((t, r) => t + r.openBlockers, 0)
@@ -57,43 +61,65 @@ export function EngagementCard({
               values={c.customValues}
             />
           </div>
-          <div className="ad-actions">
-            {blockers > 0 ? (
-              <Chip tone="danger" fill>
-                {blockers} blocking
-              </Chip>
-            ) : (
-              <Chip tone="ok">on track</Chip>
-            )}
-          </div>
+          {!audit && (
+            <div className="ad-actions">
+              {blockers > 0 ? (
+                <Chip tone="danger" fill>
+                  {blockers} blocking
+                </Chip>
+              ) : (
+                <Chip tone="ok">on track</Chip>
+              )}
+            </div>
+          )}
         </div>
-        <div>
-          <div className="mb-1 flex justify-between text-sm">
-            <span className="text-soft">Workflow progress</span>
-            <b>
-              {w.doneCount} of {w.total} steps
-            </b>
+        {!audit && (
+          <div>
+            <div className="mb-1 flex justify-between text-sm">
+              <span className="text-soft">Workflow progress</span>
+              <b>
+                {w.doneCount} of {w.total} steps
+              </b>
+            </div>
+            <div className="ad-progress">
+              <i style={{ width: `${(w.doneCount / w.total) * 100}%` }} />
+            </div>
           </div>
-          <div className="ad-progress">
-            <i style={{ width: `${(w.doneCount / w.total) * 100}%` }} />
-          </div>
-        </div>
+        )}
         <div className="ad-grant-foot">
-          <span>
-            <span className="ad-eyebrow mr-2 inline">Next up</span>
-            {w.nextUp ? (
-              <Link to={w.nextUp.href} className="font-semibold">
-                {w.nextUp.label}
-              </Link>
-            ) : (
-              'Nothing waiting'
-            )}
-          </span>
+          {audit ? (
+            <LastSubmitted c={c} />
+          ) : (
+            <span>
+              <span className="ad-eyebrow mr-2 inline">Next up</span>
+              {w.nextUp ? (
+                <Link to={w.nextUp.href} className="font-semibold">
+                  {w.nextUp.label}
+                </Link>
+              ) : (
+                'Nothing waiting'
+              )}
+            </span>
+          )}
           <Link to={`/engagements/${c.id}`} className="font-bold">
             Open engagement →
           </Link>
         </div>
       </div>
     </section>
+  )
+}
+
+/** An auditor's card foot: the latest month the team submitted, which is what is new to read (#186). */
+function LastSubmitted({ c }: { c: EngagementSummary }) {
+  const r = lastSubmitted(c.reports)
+  return r ? (
+    <span>
+      <span className="ad-eyebrow mr-2 inline">Last submitted</span>
+      <span className="font-semibold">{periodLabel(r.period)}</span>
+      <span className="text-soft"> · {shortDate(r.submittedAt)}</span>
+    </span>
+  ) : (
+    <span className="text-soft">No month submitted yet</span>
   )
 }

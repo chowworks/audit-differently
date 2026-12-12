@@ -35,6 +35,8 @@ import {
   useOpenChecks,
   type PayRow,
 } from './proof-rows'
+import { useMemberships } from '@/auth/memberships'
+import { auditsIn } from '@/lib/auditor'
 import { LineSections, lineGroups } from './budget-groups'
 import { FIELD_WORDS, FilterBar, searchOf, type FieldChoices, type FilterToken } from './FilterBar'
 import {
@@ -168,6 +170,8 @@ const quickOpensChecks = (quick: Quick) =>
 
 export function LayoutC({ r, busy, notice, highlight, sections: s, act }: MonthLayoutProps) {
   const p = progressOf(r)
+  // An auditor sees the submitted month, never the work on it (#186): no checks tiles, steps or receipt matching.
+  const audit = auditsIn(useMemberships(), r.engagement.workspace.id)
   const [quick, setQuick] = useState<Quick>(null)
   const [dialog, setDialog] = useState<Dialog>(null)
   const [expTokens, setExpTokens] = useState<FilterToken[]>([])
@@ -218,7 +222,8 @@ export function LayoutC({ r, busy, notice, highlight, sections: s, act }: MonthL
         onLine={filterLine}
         overruns={placed.onLine}
         late={placed.late}
-        stepper={<Stepper r={r} p={p} draft={draft} onQuick={filterTo} />}
+        stepper={audit ? null : <Stepper r={r} p={p} draft={draft} onQuick={filterTo} />}
+        audit={audit}
       />
 
       {row && <ActionRow row={row} busy={busy} />}
@@ -240,7 +245,7 @@ export function LayoutC({ r, busy, notice, highlight, sections: s, act }: MonthL
         highlight={highlight}
         recordingIsNext={p.current === 'expenses'}
         unmatched={unmatched.length}
-        openReceipts={() => setDialog('receipts')}
+        openReceipts={audit ? undefined : () => setDialog('receipts')}
       />
 
       <PayrollSection
@@ -305,6 +310,7 @@ function Tiles({
   overruns,
   late,
   stepper,
+  audit,
 }: {
   r: ReportDetail
   p: MonthProgress
@@ -316,6 +322,8 @@ function Tiles({
   late: CheckDto | null
   /** The stepper, under the three small tiles, beside the taller budget tile. */
   stepper: ReactNode
+  /** An auditor: no Blocking or Needs attention tiles, which are the team's checks (#186). */
+  audit: boolean
 }) {
   const [allLines, setAllLines] = useState(false)
   const daysLate = Math.max(
@@ -368,41 +376,45 @@ function Tiles({
     </>
   )
   return (
-    <div className="rl-c-tiles">
-      <button
-        type="button"
-        className={`ad-tile rl-c-tilebtn ${p.blockers.length ? 'ad-tile-warn' : ''}`}
-        aria-pressed={quick === 'blocker'}
-        onClick={() => onQuick('blocker')}
-        disabled={!p.blockers.length}
-      >
-        <span className="ad-tile-label">Blocking</span>
-        <span className="ad-tile-value">{p.blockers.length}</span>
-        <span className="ad-tile-note">
-          {p.blockers.length
-            ? quick === 'blocker'
-              ? 'Shown below · click to clear'
-              : 'Show them in the grid'
-            : 'Nothing blocks the closing'}
-        </span>
-      </button>
-      <button
-        type="button"
-        className={`ad-tile rl-c-tilebtn ${p.attention.length ? 'rl-c-tile-attention' : ''}`}
-        aria-pressed={quick === 'attention'}
-        onClick={() => onQuick('attention')}
-        disabled={!p.attention.length}
-      >
-        <span className="ad-tile-label">Needs attention</span>
-        <span className="ad-tile-value">{p.attention.length}</span>
-        <span className="ad-tile-note">
-          {p.attention.length
-            ? quick === 'attention'
-              ? 'Shown below · click to clear'
-              : 'Show them in the grid'
-            : 'Nothing flagged'}
-        </span>
-      </button>
+    <div className={`rl-c-tiles ${audit ? 'rl-c-tiles-audit' : ''}`}>
+      {!audit && (
+        <>
+          <button
+            type="button"
+            className={`ad-tile rl-c-tilebtn ${p.blockers.length ? 'ad-tile-warn' : ''}`}
+            aria-pressed={quick === 'blocker'}
+            onClick={() => onQuick('blocker')}
+            disabled={!p.blockers.length}
+          >
+            <span className="ad-tile-label">Blocking</span>
+            <span className="ad-tile-value">{p.blockers.length}</span>
+            <span className="ad-tile-note">
+              {p.blockers.length
+                ? quick === 'blocker'
+                  ? 'Shown below · click to clear'
+                  : 'Show them in the grid'
+                : 'Nothing blocks the closing'}
+            </span>
+          </button>
+          <button
+            type="button"
+            className={`ad-tile rl-c-tilebtn ${p.attention.length ? 'rl-c-tile-attention' : ''}`}
+            aria-pressed={quick === 'attention'}
+            onClick={() => onQuick('attention')}
+            disabled={!p.attention.length}
+          >
+            <span className="ad-tile-label">Needs attention</span>
+            <span className="ad-tile-value">{p.attention.length}</span>
+            <span className="ad-tile-note">
+              {p.attention.length
+                ? quick === 'attention'
+                  ? 'Shown below · click to clear'
+                  : 'Show them in the grid'
+                : 'Nothing flagged'}
+            </span>
+          </button>
+        </>
+      )}
       <div
         className={`ad-tile rl-c-due ${late ? `rl-c-tile-late rl-c-tile-late-${late.severity}` : ''}`}
         title={late?.message}
@@ -794,7 +806,8 @@ function ExpensesSection({
   highlight: string | null
   recordingIsNext: boolean
   unmatched: number
-  openReceipts: () => void
+  /** Opens receipt matching; none for an auditor (#186). */
+  openReceipts?: () => void
 }) {
   const [openChecks, toggleChecks] = useOpenChecks()
   const all = expensesOf(r)
@@ -843,7 +856,7 @@ function ExpensesSection({
     onText('')
   }
   const addProof = (e: ExpenseDto, purpose: DocumentPurpose) =>
-    purpose === 'invoice' && unmatched > 0 ? openReceipts() : act.attach(e, purpose)
+    purpose === 'invoice' && unmatched > 0 && openReceipts ? openReceipts() : act.attach(e, purpose)
   const expenseRow = (e: ExpenseDto) => (
     <ExpenseRow
       key={e.id}
@@ -899,11 +912,11 @@ function ExpensesSection({
               )}
             </Button>
           </>
-        ) : (
+        ) : openReceipts ? (
           <Button kind="navy" onClick={openReceipts}>
             Receipts
           </Button>
-        )
+        ) : null
       }
     >
       {loose.length > 0 && (

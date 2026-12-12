@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useRef, useState } from 'react'
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import {
   ENGAGEMENT_KINDS,
@@ -249,7 +249,12 @@ export function NewEngagementPage() {
   const api = useApi()
   const navigate = useNavigate()
   const [params] = useSearchParams()
-  const { data: workspaces } = useLoad<WorkspaceDto[]>('/workspaces')
+  const { data: allWorkspaces } = useLoad<WorkspaceDto[]>('/workspaces')
+  // Only the workspaces the person works in: an auditor adds nothing (#186).
+  const workspaces = useMemo(
+    () => allWorkspaces?.filter((w) => w.myRole !== 'auditor'),
+    [allWorkspaces]
+  )
   const [tracks, setTracks] = useState<EngagementTrack[]>([...ENGAGEMENT_TRACKS])
   const [kind, setKind] = useState<EngagementKind | null>(null)
   const [at, setAt] = useState(0) // index into the active steps
