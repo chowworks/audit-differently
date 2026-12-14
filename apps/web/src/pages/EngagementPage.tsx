@@ -248,12 +248,25 @@ export function EngagementPage() {
             rows={
               c.participants.length === 0
                 ? []
-                : summaryRows(s.records, (r) =>
-                    setParticipantsOpen({ fileFor: r.key.split(':')[1] })
-                  )
+                : audit
+                  ? // An auditor's: the participants the submitted months pay, counted, never judged (#186).
+                    c.participants.map((p) => ({
+                      key: p.id,
+                      label: p.displayName,
+                      done: true,
+                      onClick: () => setParticipantsOpen({ fileFor: p.id }),
+                    }))
+                  : summaryRows(s.records, (r) =>
+                      setParticipantsOpen({ fileFor: r.key.split(':')[1] })
+                    )
             }
+            neutral={audit}
             unit="participant"
-            empty="No participants yet. Add each person the program serves the day they enroll."
+            empty={
+              audit
+                ? 'No participant is paid in a submitted month.'
+                : 'No participants yet. Add each person the program serves the day they enroll.'
+            }
             action={{ label: 'Participants', onClick: () => setParticipantsOpen({}) }}
             extra={
               c.canManage && (
@@ -266,12 +279,23 @@ export function EngagementPage() {
         )}
         {(s.key === 'ledger' || s.key === 'submission') && (
           <StepSummary
-            rows={summaryRows(s.records, (r) =>
-              r.href?.startsWith('/reports/')
-                ? navigate(r.href)
-                : setMonthsOpen(s.key as 'ledger' | 'submission')
-            )}
-            unit="month"
+            rows={
+              audit
+                ? // An auditor's: every submitted month, whatever it holds (#186).
+                  c.reports.map((m) => ({
+                    key: m.id,
+                    label: periodLabel(m.period),
+                    done: true,
+                    onClick: () => navigate(`/reports/${m.id}`),
+                  }))
+                : summaryRows(s.records, (r) =>
+                    r.href?.startsWith('/reports/')
+                      ? navigate(r.href)
+                      : setMonthsOpen(s.key as 'ledger' | 'submission')
+                  )
+            }
+            neutral={audit}
+            unit={audit ? 'submitted month' : 'month'}
             empty={
               c.periodStart
                 ? 'No month has ended yet.'
@@ -800,6 +824,7 @@ export function EngagementPage() {
         >
           <MonthsTable
             c={c}
+            audit={audit}
             records={steps.find((s) => s.key === monthsOpen)!.records}
             kind={monthsOpen}
             onUpload={c.canManage ? setUpload : undefined}
@@ -1094,6 +1119,7 @@ function RecordChip({
 /** The months of a recurring step: one row each, with where it stands and what to do. */
 function MonthsTable({
   c,
+  audit = false,
   records,
   kind,
   onUpload,
@@ -1101,6 +1127,8 @@ function MonthsTable({
   footer,
 }: {
   c: EngagementDetail
+  /** An auditor: every month listed is submitted, so none reads as still in progress (#186). */
+  audit?: boolean
   records: RecordItem[]
   kind: 'ledger' | 'submission'
   onUpload?: (u: Upload) => void
@@ -1185,7 +1213,11 @@ function MonthsTable({
                 <td>
                   <StatusChip status={r.status} />
                 </td>
-                <td className="text-soft">in progress · due {shortDate(r.dueDate)}</td>
+                <td className="text-soft">
+                  {audit
+                    ? `submitted ${shortDate(r.submittedAt)}`
+                    : `in progress · due ${shortDate(r.dueDate)}`}
+                </td>
                 <td></td>
               </tr>
             ))}

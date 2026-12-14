@@ -831,6 +831,21 @@
   align-self: start;
   margin: 0;
 }
+/* An auditor's month (#186): no stepper, so the budget tile sits beside Due in the second column, one row high. */
+.rl-c-tiles.rl-c-tiles-audit > .ad-tile.rl-c-lines {
+  grid-column: 2;
+  grid-row: 1;
+}
+@media (max-width: 900px) {
+  /* Narrow: Due, then the budget under it, each the full width. */
+  .rl-c-tiles.rl-c-tiles-audit {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .rl-c-tiles.rl-c-tiles-audit > .ad-tile.rl-c-lines {
+    grid-column: 1;
+    grid-row: auto;
+  }
+}
 @media (max-width: 900px) {
   .rl-c-tiles > .ad-tile.rl-c-lines,
   .rl-c-tiles > .rl-c-stepper {
