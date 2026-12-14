@@ -262,3 +262,113 @@ export function signedMoney(n: number): string {
   const abs = Math.abs(n).toLocaleString('en-US', { style: 'currency', currency: 'USD' })
   return n < 0 ? `−${abs}` : `+${abs}`
 }
+
+/** The day a modification was approved, as the screens show it: "Mar 4, 2026". */
+export const approvedOn = (m: Pick<BudgetModificationDto, 'effectiveDate'>) =>
+  new Date(`${m.effectiveDate}T12:00:00.000Z`).toLocaleDateString('en-US', {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+    timeZone: 'UTC',
+  })
+
+/** The saved modifications that change a budget line (#193): a draft counts nowhere. */
+export const modificationsOfLine = (mods: BudgetModificationDto[], lineId: string) =>
+  mods.filter((m) => m.status === 'saved' && m.lines.some((l) => l.budgetLineId === lineId))
+
+/**
+ * What the Approved budget column says after a line's amount (#193): "(+$20,000.00 Mar 4, 2026)" for one modification,
+ * "(+$15,000.00, 2 modifications)" for more, the change alone when the list is not known, '' when there is none.
+ */
+export function modificationNote(net: number, mods: BudgetModificationDto[]): string {
+  if (!mods.length) return Math.abs(net) >= 0.005 ? `(${signedMoney(net)})` : ''
+  if (mods.length === 1) return `(${signedMoney(net)} ${approvedOn(mods[0]!)})`
+  return `(${signedMoney(net)}, ${mods.length} modifications)`
+}
+
+/** The step a modification opens at (#193): a new one at the start, a draft at its check, or its upload without a file. */
+export const wizardStart = (draft: Pick<BudgetModificationDto, 'document'> | null): 0 | 1 | 2 =>
+  !draft ? 0 : draft.document ? 2 : 1
+
+/** The search's chips (#193): a budget line (its id) or a status. */
+export interface ModificationFilter {
+  field: 'line' | 'status' | (string & {})
+  value: string
+}
+
+/**
+ * The words a search matches, amounts as typed without $ and commas, as the month page's search does; the screen's
+ * minus sign (−) reads as a hyphen, so "−$500.00" and "-500" find the same change.
+ */
+const plain = (s: string) =>
+  s
+    .toLowerCase()
+    .replace(/[$,]/g, '')
+    .replace(/\u2212/g, '-')
+
+/**
+ * Whether a modification shows under the search (#193): every chip holds (a budget line it changes, its status), and
+ * every word typed is in its date (as typed or as shown), what the funder approved, its lines' names, an amount, the
+ * file's name or who started it.
+ */
+export function matchesModification(
+  m: BudgetModificationDto,
+  filters: ModificationFilter[],
+  text: string
+): boolean {
+  for (const f of filters) {
+    if (f.field === 'line' && !m.lines.some((l) => l.budgetLineId === f.value)) return false
+    if (f.field === 'status' && m.status !== f.value) return false
+  }
+  const words = plain(text).split(/\s+/).filter(Boolean)
+  if (!words.length) return true
+  // Each amount with and without its sign, as the screen shows a change ("+$20,000.00", "−$500.00").
+  const amount = (n: number) => {
+    const sign = n < 0 ? '-' : '+'
+    const abs = Math.abs(n)
+    return `${abs.toFixed(2)} ${abs} ${sign}${abs.toFixed(2)} ${sign}${abs}`
+  }
+  const hay = plain(
+    [
+      m.effectiveDate,
+      approvedOn(m),
+      m.description,
+      m.document?.fileName,
+      m.createdByEmail,
+      amount(m.total),
+      ...m.lines.flatMap((l) => [l.lineName, amount(l.delta)]),
+    ]
+      .filter(Boolean)
+      .join(' ')
+  )
+  return words.every((w) => hay.includes(w))
+}
+
+/** The order the funder's changes happened in: by the day approved, then the day saved. */
+const happenedBefore = (a: BudgetModificationDto, b: BudgetModificationDto) =>
+  a.effectiveDate < b.effectiveDate ||
+  (a.effectiveDate === b.effectiveDate && (a.savedAt ?? '') < (b.savedAt ?? ''))
+
+/**
+ * A budget line before and after one modification (#193): a saved one from the approved amount plus the saved
+ * modifications before it; a draft from the current budget, which it would change next. A draft's new line starts at 0.
+ */
+export function beforeAfter(
+  mods: BudgetModificationDto[],
+  m: BudgetModificationDto,
+  change: BudgetModificationDto['lines'][number],
+  lines: Pick<Line, 'id' | 'amount' | 'current'>[]
+): { before: number; after: number } {
+  const line = change.budgetLineId ? lines.find((l) => l.id === change.budgetLineId) : undefined
+  let before = 0
+  if (line && m.status === 'draft') before = line.current
+  else if (line)
+    before =
+      line.amount +
+      mods
+        .filter((o) => o.id !== m.id && o.status === 'saved' && happenedBefore(o, m))
+        .flatMap((o) => o.lines)
+        .filter((l) => l.budgetLineId === line.id)
+        .reduce((t, l) => t + l.delta, 0)
+  return { before, after: before + change.delta }
+}
