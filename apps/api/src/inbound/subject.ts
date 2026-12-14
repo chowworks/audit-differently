@@ -1,4 +1,4 @@
-import { EMAILED_KINDS, EMAILED_KIND_WORDS, type EmailedKind } from '@ad/types'
+import { AWARD_EMAIL_WORD, EMAILED_KINDS, EMAILED_KIND_WORDS, type EmailedKind } from '@ad/types'
 
 /**
  * The time zone an email's "this month" is worked out in: an email sent at 9 PM on October 31 on the East Coast is
@@ -119,4 +119,16 @@ export function readSubject(subject: string | null, codes: string[], now: Date):
           ? 'The subject names more than one month'
           : null
   return { kind: kinds.length === 1 ? kinds[0]! : 'receipt', period: months[0] ?? null, problem }
+}
+
+/**
+ * Whether the subject says the files are award documents (#156): the word "award" (or "awards") on its own, whatever
+ * else it says ("Award: Harbor County youth contract", "New engagement - award"). An engagement code is taken out first,
+ * so a code like AWARD-2 is never read as the word. It wins over a folder word: the reply to an email with no award
+ * documents tells the sender the subject a receipt takes.
+ */
+export function namesAward(subject: string | null, codes: string[] = []): boolean {
+  let text = (subject ?? '').slice(0, 300).toLowerCase()
+  for (const code of codes) text = text.replace(new RegExp(whole(code).source, 'gi'), '$1 $2')
+  return whole(AWARD_EMAIL_WORD).test(text) || whole(`${AWARD_EMAIL_WORD}s`).test(text)
 }

@@ -52,7 +52,8 @@ export function AttachModal({
    */
   filedAt?: (kind: DocumentKind) => string | null
   period: string | null
-  defaultKind: DocumentKind
+  /** Absent: the person chooses, with no type picked for them (a copy of a file whose type nobody knows). */
+  defaultKind?: DocumentKind
   /** The document types that make sense here; one means no choice to make. */
   kinds?: DocumentKind[]
   /** A record of the engagement itself (award letter, signed report): a new file, no picking from the library. */
@@ -72,14 +73,16 @@ export function AttachModal({
   const picking = !uploadOnly && !!attachTo
   const { data: docs } = useLoad<DocumentDto[]>(picking ? listPath : null)
   const options: DocumentKind[] = kinds?.length ? kinds : [...DOCUMENT_KINDS]
-  const [kind, setKind] = useState<DocumentKind>(defaultKind)
+  const [kind, setKind] = useState<DocumentKind | null>(
+    defaultKind ?? (options.length === 1 ? options[0]! : null)
+  )
   const [file, setFile] = useState<File | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [filter, setFilter] = useState('')
 
   const upload = async () => {
-    if (!file) return
+    if (!file || !kind) return
     setBusy(true)
     setError(null)
     try {
@@ -144,9 +147,14 @@ export function AttachModal({
             <Field label="Document type">
               <select
                 className={inputClass}
-                value={kind}
+                value={kind ?? ''}
                 onChange={(e) => setKind(e.target.value as DocumentKind)}
               >
+                {!kind && (
+                  <option value="" disabled>
+                    Choose the document type
+                  </option>
+                )}
                 {options.map((k) => (
                   <option key={k} value={k}>
                     {kindLabel(k)}
@@ -163,7 +171,12 @@ export function AttachModal({
               onChange={(e) => setFile(e.target.files?.[0] ?? null)}
             />
           </Field>
-          <Button kind="primary" className="mt-4" onClick={upload} disabled={!file || busy}>
+          <Button
+            kind="primary"
+            className="mt-4"
+            onClick={upload}
+            disabled={!file || !kind || busy}
+          >
             {attachTo ? 'Upload and attach' : 'Upload'}
           </Button>
         </div>

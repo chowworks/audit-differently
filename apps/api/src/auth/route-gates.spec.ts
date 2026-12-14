@@ -147,6 +147,7 @@ const GATED = [
   'POST /api/engagements/prefill',
   'GET /api/engagements/:id',
   'PATCH /api/engagements/:id',
+  'POST /api/engagements/:id/reviewed',
   'GET /api/engagements/:id/audit-package',
   'GET /api/engagements/:id/deletion-summary',
   'POST /api/engagements/:id/deletion',

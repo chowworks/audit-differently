@@ -220,11 +220,15 @@ export class BudgetService {
   async upload(
     caller: Caller,
     engagementId: string,
-    file: BudgetUpload
+    file: BudgetUpload,
+    // An emailed award's budget (#156): saved only while the engagement has none, checked inside the lock, so a
+    // budget someone saved meanwhile is never replaced.
+    onlyIfEmpty = false
   ): Promise<BudgetUploadChange> {
     const c = await this.writable(caller, engagementId)
     const read = await this.read(file)
     const first = await this.check(this.prisma, c.id, read)
+    if (onlyIfEmpty && first.existing.length) return this.unchanged(caller, c.id)
     refuseProblems(first.dto)
     if (!changesIn(first)) return this.unchanged(caller, c.id)
 
@@ -242,6 +246,7 @@ export class BudgetService {
           await tx.$queryRaw`SELECT 1 AS "locked" FROM pg_advisory_xact_lock(hashtext(${`budget-upload:${c.id}`}))`
           await lockPayrollMapping(tx, c.workspaceId)
           const plan = await this.check(tx, c.id, read)
+          if (onlyIfEmpty && plan.existing.length) throw new NothingChanged()
           refuseProblems(plan.dto)
           if (!changesIn(plan)) throw new NothingChanged()
           counts = {
@@ -370,7 +375,8 @@ export class BudgetService {
   async saveDraft(
     caller: Caller,
     engagementId: string,
-    rows: AwardBudgetSaveRow[]
+    rows: AwardBudgetSaveRow[],
+    onlyIfEmpty = false
   ): Promise<BudgetUploadChange> {
     if (!rows.length) throw new BadRequestException('There are no budget lines to save')
     const bytes = await budgetFile(
@@ -381,10 +387,15 @@ export class BudgetService {
         narrative: r.narrative,
       }))
     )
-    return this.upload(caller, engagementId, {
-      buffer: bytes,
-      originalname: 'Budget drafted from documents.xlsx',
-    })
+    return this.upload(
+      caller,
+      engagementId,
+      {
+        buffer: bytes,
+        originalname: 'Budget drafted from documents.xlsx',
+      },
+      onlyIfEmpty
+    )
   }
 
   /** The content type a document reader expects, from the uploaded file's name (the modification reader's too). */

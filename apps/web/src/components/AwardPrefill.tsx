@@ -8,6 +8,7 @@
  */
 import { useEffect, useState } from 'react'
 import {
+  AWARD_FIELD_LABELS,
   ENGAGEMENT_KINDS,
   ENGAGEMENT_KIND_LABELS,
   ENGAGEMENT_TRACKS,
@@ -28,27 +29,6 @@ import { AwardSource, BudgetDraftReview } from '@/components/award-budget'
 
 /** The sources each prefilled value was read from, keyed by field (#113). */
 export type AwardSources = Partial<Record<AwardField, AwardCite>>
-
-/** Plain-words label for each field the reader fills, for the "not found" summary (#113). */
-export const AWARD_FIELD_LABELS: Record<AwardField, string> = {
-  name: 'Name',
-  funder: 'Funder',
-  funderContact: 'Funder contact',
-  kind: 'Kind',
-  solicitation: 'Proposal name',
-  requestedAmount: 'Amount requested',
-  proposalSubmittedOn: 'Proposal submitted on',
-  awardedOn: 'Award date',
-  awardAmount: 'Award amount',
-  number: 'Contract or award number',
-  periodStart: 'Start date',
-  periodEnd: 'End date',
-  reportDueDay: 'Monthly report due day',
-  indirectTerms: 'Indirect cost terms',
-  reportTo: 'Submitted to',
-  preparerName: 'Prepared by',
-  authorizerName: 'Authorized by',
-}
 
 /* ------------------------------------------------------------------ *
  * New Engagement "Read my documents for me" path.                     *

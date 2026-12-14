@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Body,
   Controller,
   Get,
@@ -24,6 +25,7 @@ import type {
   EngagementSummary,
   ParticipantDto,
   ReportSummary,
+  SetupFlag,
 } from '@ad/types'
 import { AuthenticatedGuard } from '../auth/authenticated.guard'
 import { BodyReader } from '../core/body'
@@ -93,6 +95,31 @@ export class EngagementsController {
   ): Promise<EngagementDetail> {
     const input = parseEngagementBody(body, true)
     return this.engagements.update(await this.callers.load(userId), id, input)
+  }
+
+  /** "Mark reviewed" on an engagement an email made (#156): the flags shown (`seen`, as listed) are cleared; logged. */
+  @Post(':id/reviewed')
+  async reviewed(
+    @UserId() userId: string,
+    @Param('id') id: string,
+    @Body() body: unknown
+  ): Promise<EngagementDetail> {
+    const seen = (body as { seen?: unknown } | null)?.seen
+    const flag = (f: unknown): f is SetupFlag =>
+      !!f &&
+      typeof f === 'object' &&
+      typeof (f as SetupFlag).text === 'string' &&
+      Object.keys(f).every(
+        (k) => k === 'text' || (k === 'fileName' && typeof (f as SetupFlag).fileName === 'string')
+      )
+    if (!Array.isArray(seen) || seen.length > 1000 || !seen.every(flag))
+      throw new BadRequestException('seen must be the flags shown')
+    // Only the flag's own keys, as the engagement keeps it, so each matches exactly.
+    const shown = seen.map((f) => ({
+      text: f.text,
+      ...(f.fileName !== undefined && { fileName: f.fileName }),
+    }))
+    return this.engagements.markReviewed(await this.callers.load(userId), id, shown)
   }
 
   /**
