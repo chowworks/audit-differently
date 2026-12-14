@@ -72,6 +72,18 @@ describe('forecast math', () => {
     expect(forecastOf(1000, 1500, 3, 4, '2026-09').runsOut).toBe('2026-09')
   })
 
+  it('reads a line spent to the cent as nothing left, never over its budget', () => {
+    // 3 × 6,076.64 adds up in floating point to a hair less than 18,229.92.
+    const f = forecastOf(18229.92, 6076.64 + 6076.64 + 6076.64, 3, 0, '2026-09')
+    expect(f).toMatchObject({ left: 0, status: 'ok', runsOut: null })
+  })
+
+  it('shows no burn rate when the counted months net to nothing', () => {
+    const f = award([800, -800, 0], 4000, 3)
+    expect(f.notReady).toBeNull()
+    expect(f.total).toMatchObject({ rate: null, projected: null, left: null, status: 'none' })
+  })
+
   it('adds months across a year', () => {
     expect(addMonths('2026-11', 2)).toBe('2027-01')
     expect(addMonths('2027-01', -1)).toBe('2026-12')
@@ -235,6 +247,33 @@ describe('ForecastService', () => {
     expect(prisma.wexPayment.findMany).toHaveBeenCalledTimes(1)
     // e-2 has no counted month of its own: e-1's months and spending never count on it.
     expect(list[1]).toMatchObject({ counted: 0 })
+  })
+
+  it("names an award's underspending line for the Overview, when the award as a whole is on track", async () => {
+    const { svc, prisma } = setup()
+    // Three counted months: Supplies spends 1,600 of 8,000 (far under); nothing else is spent.
+    prisma.monthlyReport.findMany.mockResolvedValue([
+      ...months,
+      { id: 'r-9', period: '2026-09', engagementId: 'e-1' },
+    ])
+    prisma.expense.findMany.mockResolvedValue([
+      expense({ allocatedAmount: 200 }),
+      expense({ id: 'x-2', monthlyReportId: 'r-8', allocatedAmount: 200 }),
+      expense({ id: 'x-4', monthlyReportId: 'r-9', allocatedAmount: 200 }),
+    ])
+    prisma.wexPayment.findMany.mockResolvedValue([])
+    const [w] = await svc.watch(member('owner'))
+    expect(w.firstUnder).toEqual({ name: 'Supplies', leftPercent: 70 })
+  })
+
+  it('groups many rows of one month without losing any', async () => {
+    const { svc, prisma } = setup()
+    prisma.expense.findMany.mockResolvedValue(
+      Array.from({ length: 2000 }, (_, i) => expense({ id: `x-${i}`, allocatedAmount: 1 }))
+    )
+    prisma.wexPayment.findMany.mockResolvedValue([])
+    const d = await svc.get(member('owner'), 'e-1')
+    expect(d.lines.find((l) => l.id === 'b-1')!.byMonth).toEqual([2000, 0])
   })
 
   it('leaves out an expense on no budget line, so the lines add up to the whole award', async () => {

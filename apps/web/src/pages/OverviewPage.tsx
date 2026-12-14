@@ -258,7 +258,9 @@ function ForecastsToWatch() {
   const { data } = useLoad<ForecastWatch[]>('/forecasts')
   if (!data?.length) return null
   const watch = data.filter(
-    (w) => !w.notReady && (w.firstOut || w.total.status === 'over' || w.total.status === 'under')
+    (w) =>
+      !w.notReady &&
+      (w.firstOut || w.firstUnder || w.total.status === 'over' || w.total.status === 'under')
   )
   const early = data.filter((w) => w.notReady === 'too-few')
   return (
@@ -283,10 +285,17 @@ function ForecastsToWatch() {
                   ? `${w.firstOut.name} runs out ${periodLabel(w.firstOut.runsOut)}`
                   : w.total.status === 'over'
                     ? `Projected ${money(-(w.total.left ?? 0))} over at the end`
-                    : `Projected ${money(w.total.left ?? 0)} left at the end`}
+                    : w.total.status === 'under'
+                      ? `Projected ${money(w.total.left ?? 0)} left at the end`
+                      : `${w.firstUnder!.name} underspends ${w.firstUnder!.leftPercent}%`}
               </span>
             </span>
-            <ForecastChip f={w.total} />
+            {/* An award on track as a whole is flagged by its underspending line, never shown "On track". */}
+            {!w.firstOut && w.total.status === 'ok' && w.firstUnder ? (
+              <Chip tone="warn">A line underspends</Chip>
+            ) : (
+              <ForecastChip f={w.total} />
+            )}
           </li>
         ))}
         {early.map((w) => (

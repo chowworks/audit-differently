@@ -1451,6 +1451,8 @@ export interface ForecastWatch {
   counted: number
   total: ForecastResult
   firstOut: { name: string; runsOut: string } | null
+  /** The line that would leave the largest share unspent, when one underspends: the award may not, as a whole. */
+  firstUnder: { name: string; leftPercent: number } | null
 }
 
 /**
@@ -1489,12 +1491,13 @@ export function forecastOf(
     }
   const rate = spent / counted
   const projected = spent + rate * Math.max(0, monthsLeft)
-  const left = budget - projected
+  // Rounded to the cent before its sign is read: a line spent to the cent has nothing left, never a hair over.
+  const left = cents(budget - projected)
   const leftPercent = budget > 0 ? (left / budget) * 100 : null
   const runsOut =
     left >= 0
       ? null
-      : spent >= budget
+      : cents(spent) >= budget
         ? lastCounted
         : addMonths(lastCounted, Math.ceil((budget - spent) / rate))
   const status: ForecastStatus =
@@ -1504,7 +1507,7 @@ export function forecastOf(
     spent: cents(spent),
     rate: cents(rate),
     projected: cents(projected),
-    left: cents(left),
+    left,
     leftPercent: leftPercent === null ? null : Math.round(leftPercent),
     runsOut,
     status,

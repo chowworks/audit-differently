@@ -78,6 +78,11 @@ export class ForecastService {
           .filter((l) => l.runsOut)
           .sort((a, b) => a.runsOut!.localeCompare(b.runsOut!))
           .map((l) => ({ name: l.name, runsOut: l.runsOut! }))[0] ?? null
+      const firstUnder =
+        f.lines
+          .filter((l) => l.status === 'under')
+          .sort((a, b) => (b.leftPercent ?? 0) - (a.leftPercent ?? 0))
+          .map((l) => ({ name: l.name, leftPercent: l.leftPercent ?? 0 }))[0] ?? null
       return {
         engagementId: c.id,
         name: c.name,
@@ -86,6 +91,7 @@ export class ForecastService {
         counted: d.counted.length,
         total: f.total,
         firstOut,
+        firstUnder,
       }
     })
   }
@@ -150,7 +156,11 @@ export class ForecastService {
     ])
     const group = <T extends { monthlyReportId: string }>(list: T[]) => {
       const out = new Map<string, T[]>()
-      for (const x of list) out.set(x.monthlyReportId, [...(out.get(x.monthlyReportId) ?? []), x])
+      for (const x of list) {
+        const month = out.get(x.monthlyReportId)
+        if (month) month.push(x)
+        else out.set(x.monthlyReportId, [x])
+      }
       return out
     }
     const expensesOf = group(expenses)

@@ -16,6 +16,7 @@ import { money, periodLabel, shortDate } from '@/lib/format'
 import {
   forecastCsv,
   matchesTransaction,
+  monthTicks,
   niceTop,
   paceOf,
   safeFileName,
@@ -42,9 +43,8 @@ const LABEL_CLEAR = 24
 const LABEL_BELOW = 26
 const LABEL_ABOVE = 16
 const RUN_OUT_BELOW = 32
-/** At most this many month labels along the bottom; the step between them is one of these. */
+/** At most this many month labels along the bottom. */
 const MAX_TICKS = 8
-const TICK_STEPS = [1, 2, 3, 6, 12]
 
 /**
  * Burn rate and forecast (#97): the whole award and each budget line, projected to the end of the award from what was
@@ -115,8 +115,10 @@ export function ForecastPage() {
           <div className="fc-tiles">
             <Tile
               label="Burn rate"
-              value={money(f.total.rate ?? 0)}
-              note={`a month, average of ${countedWords}`}
+              value={f.total.rate == null ? '—' : money(f.total.rate)}
+              note={
+                f.total.rate == null ? 'No spending yet' : `a month, average of ${countedWords}`
+              }
             />
             <Tile
               label="Spent to date"
@@ -125,12 +127,15 @@ export function ForecastPage() {
             />
             <Tile
               label={`Projected at ${end}`}
-              value={money(f.total.projected ?? f.total.spent)}
+              // No burn rate (spending nets to nothing): no projection either, never a $0 one.
+              value={f.total.projected == null ? '—' : money(f.total.projected)}
               warn={f.total.status === 'over'}
               note={
-                (f.total.left ?? 0) >= 0
-                  ? `${money(f.total.left ?? 0)} left (${f.total.leftPercent ?? 0}%)`
-                  : `${money(-(f.total.left ?? 0))} over`
+                f.total.left == null
+                  ? 'No spending yet'
+                  : f.total.left >= 0
+                    ? `${money(f.total.left)} left (${f.total.leftPercent ?? 0}%)`
+                    : `${money(-f.total.left)} over`
               }
             />
             <Tile
@@ -497,20 +502,17 @@ function LineChart({ d, rows, last }: { d: ForecastData; rows: Row[]; last: stri
           [lastX, cum],
           [months, projAt(months)],
         ]
-  const top = niceTop(Math.max(l.budget, ...proj.map((q) => q[1]), cum) * CHART_HEADROOM || 1)
+  // Sized to the highest point drawn: after a refund an earlier total can be higher than the latest.
+  const top = niceTop(
+    Math.max(l.budget, ...proj.map((q) => q[1]), ...act.map((q) => q[1])) * CHART_HEADROOM || 1
+  )
   const x = (k: number) => p.l + ((W - p.l - p.r) * k) / months
   const y = (v: number) => p.t + (H - p.t - p.b) * (1 - v / top)
   const pts = (a: [number, number][]) =>
     a.map(([k, v]) => `${x(k).toFixed(1)},${y(v).toFixed(1)}`).join(' ')
   const area = (a: [number, number][]) =>
     `M${x(a[0][0])},${y(0)} L${pts(a).replace(/ /g, ' L')} L${x(a[a.length - 1][0])},${y(0)} Z`
-  const step = TICK_STEPS.find((s) => months / s <= MAX_TICKS) ?? 12
-  const ticks = Array.from({ length: Math.floor(months / step) + 1 }, (_, i) => i * step)
-  // Over a year, a month name alone is ambiguous: the labels carry the year.
-  const tickLabel = (k: number) => {
-    const m = shortMonth(addMonths(start, k))
-    return months > 12 ? m.replace(/ (\d\d)(\d\d)$/, " '$2") : m.split(' ')[0]
-  }
+  const ticks = monthTicks(start, months, MAX_TICKS)
   const endLabel = `${money(projAt(months)).replace(/\.\d\d$/, '')} by ${shortMonth(endP).split(' ')[0]} ${d.engagement.periodEnd!.slice(8, 10).replace(/^0/, '')}`
   const endY = projAt(months)
   // The end label sits above its point, or below it when it would sit on the approved line (and it does not run out).
@@ -587,14 +589,9 @@ function LineChart({ d, rows, last }: { d: ForecastData; rows: Row[]; last: stri
                 </g>
               )
             })}
-            {ticks.map((k) => (
-              <text
-                key={k}
-                x={x(k)}
-                y={H - 10}
-                textAnchor={k === 0 ? 'start' : k === months ? 'end' : 'middle'}
-              >
-                {tickLabel(k)}
+            {ticks.map((t) => (
+              <text key={t.k} x={x(t.k)} y={H - 10} textAnchor={t.k === months ? 'end' : 'middle'}>
+                {t.label}
               </text>
             ))}
             {/* Above the approved amount: over budget. */}

@@ -3,6 +3,7 @@ import type { ForecastTransaction } from '@ad/types'
 import {
   forecastCsv,
   matchesTransaction,
+  monthTicks,
   niceTop,
   paceOf,
   safeFileName,
@@ -73,5 +74,21 @@ describe('forecast helpers', () => {
     expect(paceOf(45000, 96000, 5 / 12)).toEqual({ kind: 'ahead', amount: 5000 })
     expect(paceOf(22000, 72000, 5 / 12)).toEqual({ kind: 'behind', amount: 8000 })
     expect(paceOf(12000, 30000, 5 / 12)).toEqual({ kind: 'on', amount: 0 })
+  })
+})
+
+describe('the line chart month labels', () => {
+  it('labels each point with the month it closes, and the start with none', () => {
+    // A July–June award: July's point (k = 1) is under no label, August's (k = 2) under "Aug", the end under "Jun".
+    const t = monthTicks('2026-07', 12, 8)
+    expect(t[0]).toEqual({ k: 2, label: 'Aug' })
+    expect(t[t.length - 1]).toEqual({ k: 12, label: 'Jun' })
+    expect(t.some((x) => x.k === 0)).toBe(false)
+  })
+
+  it('keeps a three-year award to a few labels, each with its year', () => {
+    const t = monthTicks('2026-07', 36, 8)
+    expect(t.length).toBeLessThanOrEqual(8)
+    expect(t[t.length - 1]).toEqual({ k: 36, label: "Jun '29" })
   })
 })

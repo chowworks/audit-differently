@@ -1,4 +1,4 @@
-import type { ForecastTransaction } from '@ad/types'
+import { addMonths, type ForecastTransaction } from '@ad/types'
 
 /** 'YYYY-MM' as "Nov 2026". */
 export const shortMonth = (period: string) => {
@@ -65,6 +65,25 @@ export function paceOf(
   const diff = spent - budget * share
   if (Math.abs(diff) < budget * ON_PACE_BAND) return { kind: 'on', amount: 0 }
   return { kind: diff > 0 ? 'ahead' : 'behind', amount: Math.abs(diff) }
+}
+
+/**
+ * The month labels along the line chart's bottom: a point at k is the end of the award's k-th month, so it is labelled
+ * with that month (k = 1 is the first month), and the start (k = 0) has none. At most `max` labels, a step of 1, 2, 3, 6
+ * or 12 months between them; over a year each label carries its year ("Jul '27").
+ */
+export function monthTicks(
+  start: string,
+  months: number,
+  max: number
+): { k: number; label: string }[] {
+  const step = [1, 2, 3, 6, 12].find((s) => months / s <= max) ?? 12
+  const out: { k: number; label: string }[] = []
+  for (let k = step; k <= months; k += step) {
+    const m = shortMonth(addMonths(start, k - 1))
+    out.push({ k, label: months > 12 ? m.replace(/ \d\d(\d\d)$/, " '$1") : m.split(' ')[0] })
+  }
+  return out
 }
 
 /** A file name from a budget line's name: no slash, colon or other character a file system refuses. */
