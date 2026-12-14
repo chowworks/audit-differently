@@ -187,7 +187,13 @@ export function ForecastPage() {
                   onOpen={setOpen}
                 />
               ) : (
-                <LineChart d={d} rows={[total, ...rows]} last={last} />
+                <LineChart
+                  d={d}
+                  rows={[total, ...rows]}
+                  last={last}
+                  canOpen={canOpen}
+                  onOpen={setOpen}
+                />
               )}
             </div>
           </section>
@@ -223,21 +229,7 @@ export function ForecastPage() {
                           onClick={click ? () => setOpen(l.id) : undefined}
                         >
                           <td>
-                            {click ? (
-                              <button
-                                type="button"
-                                className="fc-link fc-btn"
-                                aria-label={`${l.name}: view transactions`}
-                                onClick={(ev) => {
-                                  ev.stopPropagation()
-                                  setOpen(l.id)
-                                }}
-                              >
-                                {l.name}
-                              </button>
-                            ) : (
-                              <b>{l.name}</b>
-                            )}
+                            <b>{l.name}</b>
                           </td>
                           <td className="ad-num">{money(l.budget)}</td>
                           <td className="ad-num">{money(l.spent)}</td>
@@ -251,9 +243,17 @@ export function ForecastPage() {
                           </td>
                           <td className="whitespace-nowrap">
                             {click && (
-                              <span className="fc-more" aria-hidden="true">
+                              <button
+                                type="button"
+                                className="fc-more fc-btn"
+                                aria-label={`${l.name}: view transactions`}
+                                onClick={(ev) => {
+                                  ev.stopPropagation()
+                                  setOpen(l.id)
+                                }}
+                              >
                                 View transactions ›
-                              </span>
+                              </button>
                             )}
                           </td>
                         </tr>
@@ -350,26 +350,20 @@ function ProgressChart({
               onClick={click ? () => onOpen(l.id) : undefined}
             >
               <div className="fc-name">
-                {click ? (
+                <b>{l.name}</b>
+                <span className="fc-sub">{money(l.budget)} approved</span>
+                {click && (
                   <button
                     type="button"
-                    className="fc-link fc-btn"
+                    className="fc-more fc-btn"
                     aria-label={`${l.name}: view transactions`}
                     onClick={(ev) => {
                       ev.stopPropagation()
                       onOpen(l.id)
                     }}
                   >
-                    {l.name}
-                  </button>
-                ) : (
-                  <b>{l.name}</b>
-                )}
-                <span className="fc-sub">{money(l.budget)} approved</span>
-                {click && (
-                  <span className="fc-more" aria-hidden="true">
                     View transactions ›
-                  </span>
+                  </button>
                 )}
               </div>
               <div>
@@ -467,7 +461,19 @@ function Pill({
 
 const pillWidth = (text: string) => text.length * CHAR_W + PILL_PAD
 
-function LineChart({ d, rows, last }: { d: ForecastData; rows: Row[]; last: string }) {
+function LineChart({
+  d,
+  rows,
+  last,
+  canOpen,
+  onOpen,
+}: {
+  d: ForecastData
+  rows: Row[]
+  last: string
+  canOpen: (lineId: string) => boolean
+  onOpen: (lineId: string) => void
+}) {
   const [pick, setPick] = useState('all')
   const [hover, setHover] = useState<number | null>(null)
   // Ids unique on the page, so a second chart never borrows this one's gradients.
@@ -761,6 +767,18 @@ function LineChart({ d, rows, last }: { d: ForecastData; rows: Row[]; last: stri
             </>
           )}
         </p>
+        {canOpen(l.id) && (
+          <div className="fc-more-row">
+            <button
+              type="button"
+              className="fc-more fc-btn"
+              aria-label={`${l.name}: view transactions`}
+              onClick={() => onOpen(l.id)}
+            >
+              View transactions ›
+            </button>
+          </div>
+        )}
       </div>
     </div>
   )

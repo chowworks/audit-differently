@@ -75,9 +75,8 @@
   outline: 3px solid var(--navy);
   outline-offset: -3px;
 }
-.fc-click:hover .fc-link,
 .fc-click:hover .fc-more,
-.fc-click:focus-visible .fc-link {
+.fc-click:focus-visible .fc-more {
   text-decoration-thickness: 2px;
 }
 .fc-assume {
@@ -169,9 +168,52 @@
   color: var(--navy);
   min-height: 44px;
 }
+/* Each line reads as a button: a raised card, a chevron, a lift on hover and a press on click. */
+.fc-pick button {
+  box-shadow: 0 1px 2px rgb(15 42 69 / 0.08);
+  transition:
+    background 0.12s,
+    border-color 0.12s,
+    box-shadow 0.12s,
+    transform 0.12s;
+}
+.fc-pick button > span:first-child {
+  flex: 1;
+}
+.fc-pick button::after {
+  content: '›';
+  font-size: 18px;
+  line-height: 1;
+  color: var(--muted, #6b7785);
+  transition:
+    transform 0.12s,
+    color 0.12s;
+}
+.fc-pick button:hover {
+  border-color: var(--navy);
+  background: #f3f7fa;
+  box-shadow: 0 3px 8px rgb(15 42 69 / 0.12);
+  transform: translateY(-1px);
+}
+.fc-pick button:hover::after {
+  color: var(--navy);
+  transform: translateX(2px);
+}
+.fc-pick button:active {
+  transform: translateY(0);
+  box-shadow: 0 1px 2px rgb(15 42 69 / 0.08);
+}
+.fc-pick button:focus-visible {
+  outline: 3px solid var(--navy);
+  outline-offset: 2px;
+}
 .fc-pick button[aria-pressed='true'] {
   border-color: var(--navy);
+  background: #eaf1f7;
   box-shadow: inset 4px 0 0 var(--navy);
+}
+.fc-pick button[aria-pressed='true']::after {
+  color: var(--navy);
 }
 .fc-svg {
   width: 100%;
@@ -372,13 +414,14 @@
   fill: #fff;
   stroke: var(--line);
 }
-/* A budget line's name as a button: it reads as the link it opens like, and the keyboard reaches it. */
+/* "View transactions" as a button, so the keyboard reaches it; it keeps the link's look. */
 .fc-btn {
   background: none;
   border: 0;
   padding: 0;
   font: inherit;
-  font-weight: 800;
+  font-size: 14px;
+  font-weight: 700;
   text-align: left;
   cursor: pointer;
 }
@@ -390,4 +433,10 @@
 .fc-click:has(.fc-btn:focus-visible) td,
 .fc-row.fc-click:has(.fc-btn:focus-visible) {
   background: #f3f7fa;
+}
+/* The line chart's "View transactions", centred under the chart. */
+.fc-more-row {
+  display: flex;
+  justify-content: center;
+  margin-top: 12px;
 }
