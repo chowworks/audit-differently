@@ -27,7 +27,15 @@ import { currentAmount, savedDeltasByLine } from './budget-current'
 import { customFieldsOf, customValuesOf } from '../workspaces/custom-fields'
 import { zipEntries, type ZipSource } from './zip-stream'
 import { splitParts, streamPart, type ExportObject, type PartLayout } from './export-parts'
-import { staffName, tenantWhere, workspaceRole, type Caller } from '../core/caller'
+import { citedByKind } from '../core/auditor-documents'
+import {
+  isAuditor,
+  seesMonth,
+  staffName,
+  tenantWhere,
+  workspaceRole,
+  type Caller,
+} from '../core/caller'
 import { countsOnBudget, participantPaySpend, payrollCovers } from '../reports/report-lines'
 import { howMany } from '../core/changes'
 import { splitMarks } from '../expenses/books-note'
@@ -155,11 +163,15 @@ export class AuditPackageService {
     engagementId: string,
     options: { complete?: boolean } = {}
   ): Promise<PackagePlan> {
-    const c = await this.prisma.engagement.findFirst({
+    const found = await this.prisma.engagement.findFirst({
       where: { id: engagementId, ...tenantWhere(caller) },
       include: {
         workspace: true,
-        documents: { orderBy: { uploadedAt: 'asc' } },
+        documents: {
+          orderBy: { uploadedAt: 'asc' },
+          // The budget modifications holding each file: one only a draft holds is not an auditor's (#185).
+          include: { budgetModifications: { select: { status: true } } },
+        },
         budgetLines: { orderBy: { sortOrder: 'asc' } },
         monthlyReports: {
           orderBy: { period: 'asc' },
@@ -182,7 +194,32 @@ export class AuditPackageService {
         },
       },
     })
-    if (!c) throw new NotFoundException()
+    if (!found) throw new NotFoundException()
+    // An auditor's package holds the submitted months only (#185): the rest is work in progress. Everyone else's, and
+    // the deletion export, every month.
+    const auditor = isAuditor(caller, found.workspaceId)
+    const monthlyReports = found.monthlyReports.filter((r) =>
+      seesMonth(caller, found.workspaceId, r.status)
+    )
+    // Their participants, those the submitted months pay: the rest are not in the final report.
+    const paid = new Set(monthlyReports.flatMap((r) => r.wexPayments.map((w) => w.participantId)))
+    const c = {
+      ...found,
+      monthlyReports,
+      participants: auditor ? found.participants.filter((p) => paid.has(p.id)) : found.participants,
+    }
+    // An auditor's engagement records: its own records and saved budget modifications' approvals, as they open them
+    // in the app (core/auditor-documents.ts); no other file kept with no month.
+    const savedApprovals = auditor
+      ? new Set(
+          (
+            await this.prisma.budgetModification.findMany({
+              where: { engagementId: c.id, status: 'saved', documentId: { not: null } },
+              select: { documentId: true },
+            })
+          ).map((m) => m.documentId)
+        )
+      : null
     const personal = workspaceRole(caller, c.workspaceId, [...PERSONAL_DOCUMENT_ROLES] as Role[])
     const root = safe(`${c.name}${c.number ? ` (${c.number})` : ''}`)
     const lineNames = new Map(c.budgetLines.map((b) => [b.id, b.name]))
@@ -275,6 +312,7 @@ export class AuditPackageService {
     for (const d of c.documents) {
       if (d.period) continue
       if (d.sensitivity === 'personal') continue
+      if (savedApprovals && !citedByKind(d, new Set()) && !savedApprovals.has(d.id)) continue
       if (d.kind === 'audit-letter') {
         await add(`Letter to the auditors - ${safe(d.fileName)}`, d, {
           step: '08 Letter to the auditors',

@@ -627,6 +627,26 @@ describe('WorkspacesService', () => {
     expect(prisma.engagement.count).not.toHaveBeenCalled()
   })
 
+  it("shows the workspace's suggestions to its owners and bookkeepers, never an auditor (#185)", async () => {
+    const { service: s, prisma } = service()
+    prisma.workspace.findFirst.mockResolvedValue({
+      ...workspace(),
+      suggestions: [
+        {
+          id: 's-1',
+          text: 'A column for mileage',
+          userId: 'u-bookkeeper-ws-1',
+          createdAt: new Date('2026-10-05T00:00:00Z'),
+        },
+      ],
+    } as never)
+    for (const role of ['owner', 'bookkeeper'] as const)
+      expect((await s.get(member(role), W)).suggestions.map((x) => x.text)).toEqual([
+        'A column for mileage',
+      ])
+    expect((await s.get(member('auditor'), W)).suggestions).toEqual([])
+  })
+
   it('gives the admin flag nothing of the access log or suggestions, and a non-admin no admin view', async () => {
     const { service: s, prisma } = service()
     await expect(s.activity(admin(), W)).rejects.toThrow(ForbiddenException)

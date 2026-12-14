@@ -966,6 +966,13 @@
     width: 130px;
     text-align: right;
   }
+  /* Where the document says a change: its own row under the change, across the table (#193). */
+  .ad-table tr.ad-mod-has-src > td {
+    border-bottom: 0;
+  }
+  .ad-table tr.ad-mod-src > td {
+    padding-top: 0;
+  }
   /* The budget bar: approved spent, the modified part (spent darker), and a cut shown struck through. */
   .ad-budget-bar {
     position: relative;

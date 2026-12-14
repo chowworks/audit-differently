@@ -206,7 +206,10 @@ export class WorkspacesService {
     return {
       ...this.dto(caller, w),
       members,
-      suggestions: suggestionDtos(members, w.suggestions),
+      // Owners' and bookkeepers' requests to us: not part of what an auditor reads (#185).
+      suggestions: workspaceRole(caller, id, WRITE_ROLES)
+        ? suggestionDtos(members, w.suggestions)
+        : [],
       tagUses: workspaceRole(caller, id, ['owner']) ? await this.tagUses(id) : {},
       setup: workspaceRole(caller, id, ['owner']) ? await this.setup(w) : [],
     }

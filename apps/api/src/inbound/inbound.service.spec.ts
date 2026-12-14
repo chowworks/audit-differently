@@ -1766,7 +1766,7 @@ describe('emailed receipts', () => {
     it('shows in the inbox the month a receipt filed by its own date went into', async () => {
       const t = withBooks()
       await t.receive('Lunch receipt')
-      const inbox = await asRequest('u-aud', (c) => t.s.inbox(c, W))
+      const inbox = await asRequest('u-book', (c) => t.s.inbox(c, W))
       expect(inbox.items[0]).toMatchObject({
         status: 'filed',
         kind: 'receipt',
@@ -1788,15 +1788,15 @@ describe('emailed receipts', () => {
       return { t, row }
     }
 
-    it('shows the address and the workspace rows, newest first, to every member', async () => {
+    it('shows the address and the workspace rows, newest first, to an owner or bookkeeper', async () => {
       const t = ready()
       await t.receive('Receipt CP26', undefined, undefined, '2026-09-20T15:00:00Z')
       await t.receive('Receipt CP26', undefined, undefined, '2026-09-21T15:00:00Z')
       await t.receive('Receipt', undefined, `nobody-here@${DOMAIN}`)
-      const inbox = await asRequest('u-aud', (c) => t.s.inbox(c, W))
+      const inbox = await asRequest('u-book', (c) => t.s.inbox(c, W))
       expect(inbox.address).toBe(`bright-path@${DOMAIN}`)
       expect(inbox.configured).toBe(true)
-      expect(inbox.canManage).toBe(false)
+      expect(inbox.canManage).toBe(true)
       expect(inbox.items.map((i) => i.receivedAt)).toEqual([
         '2026-09-21T15:00:00.000Z',
         '2026-09-20T15:00:00.000Z',
@@ -1807,6 +1807,8 @@ describe('emailed receipts', () => {
         documentCount: 1,
       })
       await expect(asRequest('u-other', (c) => t.s.inbox(c, W))).rejects.toThrow(NotFoundException)
+      // An auditor sees the final report, never the documents still being sorted (#185).
+      await expect(asRequest('u-aud', (c) => t.s.inbox(c, W))).rejects.toThrow(NotFoundException)
     })
 
     it('runs a failed receipt again, logged, for an owner or bookkeeper only', async () => {
@@ -1923,7 +1925,7 @@ describe('emailed receipts', () => {
       const fileOne = t.receipts.fileOne.getMockImplementation()!
       t.receipts.fileOne.mockImplementationOnce(async (...args) => {
         const claimed = await t.s.runDue()
-        const shown = (await asRequest('u-aud', (c) => t.s.inbox(c, W))).items[0]!.status
+        const shown = (await asRequest('u-book', (c) => t.s.inbox(c, W))).items[0]!.status
         during.push({ status: row.status, claimed, shown })
         return fileOne(...args)
       })
