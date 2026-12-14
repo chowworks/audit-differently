@@ -258,7 +258,8 @@ export function LayoutC({ r, busy, notice, highlight, sections: s, act }: MonthL
         onTokens={onTokensOf(setPayTokens)}
         text={payText}
         onText={setPayText}
-        openProof={() => setDialog('payroll')}
+        // Matching payroll proof is the team's work: not an auditor's (#186).
+        openProof={audit ? undefined : () => setDialog('payroll')}
       />
 
       {dialog === 'receipts' && (
@@ -266,7 +267,7 @@ export function LayoutC({ r, busy, notice, highlight, sections: s, act }: MonthL
           <div className="rl-c-dialog">{s.receipts}</div>
         </Modal>
       )}
-      {dialog === 'payroll' && (
+      {dialog === 'payroll' && !audit && (
         <Modal title="Match payroll & timecards" onClose={() => setDialog(null)} full>
           <div className="rl-c-dialog">
             {isValidElement<{ onDone?: () => void }>(s.payrollProof)
@@ -1012,7 +1013,8 @@ function PayrollSection({
   onTokens: (t: FilterToken[]) => void
   text: string
   onText: (t: string) => void
-  openProof: () => void
+  /** Opens the payroll match; none for an auditor (#186). */
+  openProof?: () => void
 }) {
   const [openChecks, toggleChecks] = useOpenChecks()
   const all: PayRow[] = payRowsOf(r)
@@ -1115,7 +1117,7 @@ function PayrollSection({
             </Button>
           )}
           {/* The match shows the files themselves, so it is not offered when they are hidden. */}
-          {files && (
+          {files && openProof && (
             <Button
               kind="navy"
               onClick={openProof}

@@ -395,6 +395,13 @@ export function WorkspacePage() {
                                     <div className="text-xs text-soft">
                                       submitted {shortDate(r.submittedAt)}
                                     </div>
+                                    {/* The auditor lands on the final report (#187). */}
+                                    <Link
+                                      to={`/engagements/${c.id}/report`}
+                                      className="text-xs font-semibold"
+                                    >
+                                      Open final report →
+                                    </Link>
                                   </>
                                 ) : (
                                   <span className="text-soft">None yet</span>
