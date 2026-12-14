@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import type { ForecastTransaction } from '@ad/types'
-import { forecastCsv, matchesTransaction, shortMonth, spanMonths } from './forecast'
+import {
+  forecastCsv,
+  matchesTransaction,
+  niceTop,
+  paceOf,
+  shortMonth,
+  spanMonths,
+} from './forecast'
 
 const t = (over: Partial<ForecastTransaction> = {}): ForecastTransaction => ({
   key: 'x-1',
@@ -39,5 +46,17 @@ describe('forecast helpers', () => {
     expect(row).toBe(
       '"2001","2026-07-04","2026-07","Maple Street Supply","Work gloves, ""large""","Supplies","1250.00","1"'
     )
+  })
+
+  it('rounds a chart axis up to four even steps', () => {
+    expect(niceTop(103680)).toBe(150000)
+    expect(niceTop(259200)).toBe(300000)
+    expect(niceTop(0)).toBe(1)
+  })
+
+  it('says how far a line is ahead of or behind an even pace', () => {
+    expect(paceOf(45000, 96000, 5 / 12)).toEqual({ kind: 'ahead', amount: 5000 })
+    expect(paceOf(22000, 72000, 5 / 12)).toEqual({ kind: 'behind', amount: 8000 })
+    expect(paceOf(12000, 30000, 5 / 12)).toEqual({ kind: 'on', amount: 0 })
   })
 })

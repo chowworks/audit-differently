@@ -112,16 +112,6 @@
   margin-right: 6px;
   vertical-align: -1px;
 }
-.fc-key-spent {
-  background: var(--navy);
-}
-.fc-key-proj {
-  background: repeating-linear-gradient(
-    135deg,
-    rgba(11, 31, 46, 0.35) 0 4px,
-    rgba(11, 31, 46, 0.12) 4px 8px
-  );
-}
 .fc-legend i.fc-key-cap {
   background: var(--ink);
   width: 3px;
@@ -131,7 +121,7 @@
   grid-template-columns: minmax(0, 220px) minmax(0, 1fr) minmax(0, 170px);
   gap: 8px 18px;
   align-items: center;
-  padding: 12px 8px;
+  padding: 14px 8px;
   border-bottom: 1px solid var(--line);
   border-radius: 8px;
 }
@@ -147,49 +137,6 @@
 .fc-name .fc-link {
   display: block;
   color: var(--navy);
-}
-.fc-track {
-  position: relative;
-  height: 22px;
-  border-radius: 6px;
-  background: #eef2f5;
-}
-.fc-spent {
-  position: absolute;
-  left: 0;
-  top: 0;
-  bottom: 0;
-  border-radius: 6px 0 0 6px;
-  background: var(--navy);
-}
-.fc-proj {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  background: repeating-linear-gradient(
-    135deg,
-    rgba(11, 31, 46, 0.35) 0 6px,
-    rgba(11, 31, 46, 0.12) 6px 12px
-  );
-}
-.fc-proj.over {
-  background: repeating-linear-gradient(
-    135deg,
-    rgba(155, 28, 28, 0.55) 0 6px,
-    rgba(155, 28, 28, 0.2) 6px 12px
-  );
-}
-.fc-cap {
-  position: absolute;
-  top: -5px;
-  bottom: -5px;
-  width: 2px;
-  background: var(--ink);
-}
-.fc-bar-meta {
-  font-size: 13px;
-  color: var(--muted);
-  margin-top: 4px;
 }
 /* Line chart */
 .fc-chart-wrap {
@@ -234,10 +181,6 @@
 .fc-svg text {
   font-size: 12px;
   fill: var(--muted);
-}
-.fc-svg .fc-svg-strong {
-  fill: var(--navy);
-  font-weight: 700;
 }
 .fc-call {
   margin: 8px 0 0;
@@ -285,4 +228,147 @@
 .fc-tx-foot td {
   font-weight: 800;
   border-top: 2px solid var(--line);
+}
+/* The charts (#97, the mock the team chose 2026-12-14). */
+.fc-key-spent {
+  background: linear-gradient(180deg, #1d3a52, #0b1f2e);
+}
+.fc-key-proj {
+  background: repeating-linear-gradient(
+    135deg,
+    rgba(74, 93, 108, 0.45) 0 4px,
+    rgba(74, 93, 108, 0.15) 4px 8px
+  );
+}
+.fc-legend i.fc-key-line {
+  height: 3px;
+  background: var(--navy);
+}
+.fc-legend i.fc-key-dash {
+  height: 3px;
+  background: repeating-linear-gradient(90deg, #4a5d6c 0 6px, transparent 6px 10px);
+}
+.fc-legend i.fc-key-dot {
+  height: 2px;
+  background: repeating-linear-gradient(90deg, var(--navy) 0 4px, transparent 4px 7px);
+}
+.fc-pace,
+.fc-legend i.fc-key-pace {
+  width: 0;
+  height: 0;
+  border-left: 6px solid transparent;
+  border-right: 6px solid transparent;
+  border-top: 8px solid #1a7a42;
+  border-radius: 0;
+  background: none;
+}
+.fc-pace {
+  position: absolute;
+  top: -9px;
+  transform: translateX(-6px);
+}
+.fc-track {
+  position: relative;
+  height: 30px;
+  border-radius: 8px;
+  background: #eef2f5;
+  box-shadow: inset 0 1px 2px rgba(11, 31, 46, 0.08);
+}
+.fc-spent {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  border-radius: 8px 4px 4px 8px;
+  background: linear-gradient(180deg, #1d3a52, #0b1f2e);
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  padding-right: 8px;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 800;
+}
+.fc-proj {
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  border-radius: 0 4px 4px 0;
+  background: repeating-linear-gradient(
+    135deg,
+    rgba(74, 93, 108, 0.45) 0 6px,
+    rgba(74, 93, 108, 0.15) 6px 12px
+  );
+}
+.fc-proj.over {
+  background: repeating-linear-gradient(
+    135deg,
+    rgba(155, 28, 28, 0.6) 0 6px,
+    rgba(155, 28, 28, 0.2) 6px 12px
+  );
+}
+.fc-cap {
+  position: absolute;
+  top: -6px;
+  bottom: -6px;
+  width: 3px;
+  border-radius: 2px;
+  background: var(--ink);
+}
+.fc-bar-meta {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 13px;
+  color: var(--muted);
+  margin-top: 6px;
+}
+.fc-bar-meta b {
+  color: var(--ink);
+}
+.fc-ahead {
+  font-weight: 700;
+}
+.fc-ahead.ahead {
+  color: var(--danger);
+}
+.fc-ahead.behind {
+  color: var(--warn);
+}
+.fc-ahead.on {
+  color: var(--ok);
+}
+.fc-tip {
+  position: absolute;
+  pointer-events: none;
+  background: var(--navy);
+  color: #fff;
+  border-radius: 8px;
+  padding: 7px 10px;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.35;
+  box-shadow: 0 6px 18px rgba(11, 31, 46, 0.25);
+  white-space: nowrap;
+  z-index: 5;
+  transform: translate(-50%, calc(-100% - 10px));
+}
+.fc-tip b {
+  display: block;
+  font-size: 14px;
+}
+.fc-plot {
+  position: relative;
+}
+.fc-svg .fc-svg-strong {
+  fill: var(--navy);
+  font-weight: 800;
+}
+.fc-svg .fc-svg-red {
+  fill: var(--danger);
+  font-weight: 800;
+}
+.fc-svg .fc-pill {
+  fill: #fff;
+  stroke: var(--line);
 }

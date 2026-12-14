@@ -11,7 +11,14 @@ import {
 import { useLoad } from '@/hooks/useApi'
 import { Chip, Empty, ErrorNote, Modal, Tile } from '@/components/ui'
 import { money, periodLabel, shortDate } from '@/lib/format'
-import { forecastCsv, matchesTransaction, shortMonth, spanMonths } from '@/lib/forecast'
+import {
+  forecastCsv,
+  matchesTransaction,
+  niceTop,
+  paceOf,
+  shortMonth,
+  spanMonths,
+} from '@/lib/forecast'
 import './forecast.css'
 
 type Row = ForecastResult & { id: string; name: string; byMonth: number[] }
@@ -143,7 +150,20 @@ export function ForecastPage() {
             </header>
             <div className="ad-card-body">
               {view === 'progress' ? (
-                <ProgressChart rows={rows} end={end} last={last} onOpen={setOpen} />
+                <ProgressChart
+                  rows={rows}
+                  end={end}
+                  last={last}
+                  pace={
+                    f.monthsTotal
+                      ? Math.min(
+                          1,
+                          (spanMonths(e.periodStart!.slice(0, 7), last) + 1) / f.monthsTotal
+                        )
+                      : 0
+                  }
+                  onOpen={setOpen}
+                />
               ) : (
                 <LineChart d={d} rows={[total, ...rows]} last={last} />
               )}
@@ -254,13 +274,17 @@ function ProgressChart({
   rows,
   end,
   last,
+  pace,
   onOpen,
 }: {
   rows: Row[]
   end: string
   last: string
+  /** How much of the award period is behind us, 0 to 1: where an even pace would be today. */
+  pace: number
   onOpen: (id: string) => void
 }) {
+  const [tip, setTip] = useState<{ id: string; x: number } | null>(null)
   return (
     <>
       <div className="fc-legend">
@@ -270,19 +294,25 @@ function ProgressChart({
         </span>
         <span>
           <i className="fc-key-proj" />
-          Projected
+          Projected to {end}
         </span>
         <span>
           <i className="fc-key-cap" />
           Approved
         </span>
+        <span>
+          <i className="fc-key-pace" />
+          Where an even pace would be today
+        </span>
       </div>
       <div className="fc-rows">
         {rows.map((l) => {
-          const max = Math.max(l.budget, l.projected ?? 0, l.spent) * 1.08 || 1
+          const max = Math.max(l.budget, l.projected ?? 0, l.spent) * 1.06 || 1
           const w = (v: number) => `${((v / max) * 100).toFixed(1)}%`
           const click = l.status !== 'none'
           const go = () => click && onOpen(l.id)
+          const p = paceOf(l.spent, l.budget, pace)
+          const pct = l.budget > 0 ? Math.round((l.spent / l.budget) * 100) : 0
           return (
             <div
               key={l.id}
@@ -303,8 +333,19 @@ function ProgressChart({
                 {click && <span className="fc-more">View transactions ›</span>}
               </div>
               <div>
-                <div className="fc-track">
-                  <span className="fc-spent" style={{ width: w(Math.min(l.spent, max)) }} />
+                <div
+                  className="fc-track"
+                  onMouseMove={(e) => {
+                    const r = e.currentTarget.getBoundingClientRect()
+                    setTip({ id: l.id, x: ((e.clientX - r.left) / r.width) * 100 })
+                  }}
+                  onMouseLeave={() => setTip(null)}
+                >
+                  {click && (
+                    <span className="fc-spent" style={{ width: w(Math.min(l.spent, max)) }}>
+                      {pct >= 12 ? `${pct}%` : ''}
+                    </span>
+                  )}
                   {l.projected != null && (
                     <span
                       className={`fc-proj ${l.status === 'over' ? 'over' : ''}`}
@@ -312,11 +353,34 @@ function ProgressChart({
                     />
                   )}
                   <span className="fc-cap" style={{ left: w(l.budget) }} />
+                  <span className="fc-pace" style={{ left: w(l.budget * pace) }} />
+                  {tip?.id === l.id && (
+                    <span className="fc-tip" style={{ left: `${tip.x}%`, top: 0 }}>
+                      <b>{l.name}</b>
+                      Spent {money(l.spent)} of {money(l.budget)} ({pct}%)
+                      <br />
+                      Even pace today: {money(l.budget * pace)}
+                      {l.projected != null && (
+                        <>
+                          <br />
+                          Projected by {end}: {money(l.projected)}
+                        </>
+                      )}
+                    </span>
+                  )}
                 </div>
                 <div className="fc-bar-meta">
-                  {l.rate == null
-                    ? 'No spending yet, so no burn rate'
-                    : `${money(l.spent)} spent · ${money(l.rate)} a month · ${money(l.projected ?? 0)} by ${end}`}
+                  <span>
+                    <b>{money(l.spent)}</b> spent
+                    {l.rate != null && <> · {money(l.rate)} a month</>}
+                  </span>
+                  {click && (
+                    <span className={`fc-ahead ${p.kind}`}>
+                      {p.kind === 'on'
+                        ? 'On pace'
+                        : `${money(p.amount)} ${p.kind === 'ahead' ? 'ahead of' : 'behind'} pace`}
+                    </span>
+                  )}
                 </div>
               </div>
               <div>
@@ -335,8 +399,35 @@ function ProgressChart({
   )
 }
 
+/** A label on a white pill, as the chart's notes are drawn (about 6.8 units a character at 12px). */
+function Pill({
+  x,
+  y,
+  text,
+  anchor = 'start',
+  red,
+}: {
+  x: number
+  y: number
+  text: string
+  anchor?: 'start' | 'middle' | 'end'
+  red?: boolean
+}) {
+  const w = text.length * 6.8 + 18
+  const left = anchor === 'start' ? x - 9 : anchor === 'end' ? x - w + 9 : x - w / 2
+  return (
+    <g>
+      <rect className="fc-pill" x={left} y={y - 14} rx={10} width={w} height={20} />
+      <text className={red ? 'fc-svg-red' : 'fc-svg-strong'} x={x} y={y} textAnchor={anchor}>
+        {text}
+      </text>
+    </g>
+  )
+}
+
 function LineChart({ d, rows, last }: { d: ForecastData; rows: Row[]; last: string }) {
   const [pick, setPick] = useState('all')
+  const [hover, setHover] = useState<number | null>(null)
   const l = rows.find((r) => r.id === pick) ?? rows[0]
   const start = d.engagement.periodStart!.slice(0, 7)
   const endP = d.engagement.periodEnd!.slice(0, 7)
@@ -346,28 +437,46 @@ function LineChart({ d, rows, last }: { d: ForecastData; rows: Row[]; last: stri
       ? d.counted.map((_, i) => rows.slice(1).reduce((t, r) => t + (r.byMonth[i] ?? 0), 0))
       : l.byMonth
   const W = 760
-  const H = 300
-  const p = { l: 72, r: 16, t: 16, b: 30 }
+  const H = 340
+  const p = { l: 72, r: 24, t: 26, b: 34 }
+  // Spending to date, a point at the end of each counted month (k = months from the start).
   let cum = 0
-  const points: [number, number][] = [[spanMonths(start, d.counted[0] ?? start), 0]]
+  const act: [number, number][] = [[0, 0]]
+  const atMonth = new Map<number, { cum: number; month: number }>()
   d.counted.forEach((m, i) => {
     cum += byMonth[i] ?? 0
-    points.push([spanMonths(start, m) + 1, cum])
+    const k = spanMonths(start, m) + 1
+    act.push([k, cum])
+    atMonth.set(k, { cum, month: byMonth[i] ?? 0 })
   })
-  const lastX = points[points.length - 1][0]
+  const lastX = act[act.length - 1][0]
+  const over = l.status === 'over'
+  const tone = over ? '#9b1c1c' : '#4a5d6c'
+  const projAt = (k: number) => cum + (l.rate ?? 0) * Math.max(0, k - lastX)
   const proj: [number, number][] =
     l.rate == null
       ? []
       : [
           [lastX, cum],
-          [months, cum + l.rate * Math.max(0, months - lastX)],
+          [months, projAt(months)],
         ]
-  const top = Math.max(l.budget, ...proj.map((q) => q[1]), cum) * 1.1 || 1
+  const top = niceTop(Math.max(l.budget, ...proj.map((q) => q[1]), cum) * 1.08 || 1)
   const x = (k: number) => p.l + ((W - p.l - p.r) * k) / months
   const y = (v: number) => p.t + (H - p.t - p.b) * (1 - v / top)
   const pts = (a: [number, number][]) =>
     a.map(([k, v]) => `${x(k).toFixed(1)},${y(v).toFixed(1)}`).join(' ')
+  const area = (a: [number, number][]) =>
+    `M${x(a[0][0])},${y(0)} L${pts(a).replace(/ /g, ' L')} L${x(a[a.length - 1][0])},${y(0)} Z`
   const ticks = Array.from({ length: Math.floor(months / 2) + 1 }, (_, i) => i * 2)
+  const endLabel = `${money(projAt(months)).replace(/\.\d\d$/, '')} by ${shortMonth(endP).split(' ')[0]} ${d.engagement.periodEnd!.slice(8, 10).replace(/^0/, '')}`
+  const endY = projAt(months)
+  // The end label sits above its point, or below it when it would sit on the approved line (and it does not run out).
+  const endLabelY = y(endY) + (!over && Math.abs(y(endY) - y(l.budget)) < 24 ? 26 : -16)
+  const outK = over && l.rate ? lastX + (l.budget - cum) / l.rate : null
+  const outLabel = l.runsOut ? `Runs out ${shortMonth(l.runsOut)}` : ''
+  const hv = hover == null ? null : hover <= lastX ? (atMonth.get(hover) ?? null) : null
+  const hoverValue = hover == null ? 0 : hover <= lastX ? (hv?.cum ?? 0) : projAt(hover)
+  const budgetLabel = `Approved ${money(l.budget).replace(/\.\d\d$/, '')}`
   return (
     <div className="fc-chart-wrap">
       <div className="fc-pick">
@@ -384,50 +493,199 @@ function LineChart({ d, rows, last }: { d: ForecastData; rows: Row[]; last: stri
         ))}
       </div>
       <div>
-        <svg
-          className="fc-svg"
-          viewBox={`0 0 ${W} ${H}`}
-          role="img"
-          aria-label={`${l.name}: spending and forecast`}
-        >
-          {[0, 1, 2, 3, 4].map((t) => {
-            const v = (top / 4) * t
-            return (
-              <g key={t}>
-                <line x1={p.l} x2={W - p.r} y1={y(v)} y2={y(v)} stroke="#dfe6ec" />
-                <text x={p.l - 8} y={y(v) + 4} textAnchor="end">
-                  {money(v).replace(/\.\d\d$/, '')}
-                </text>
-              </g>
-            )
-          })}
-          {ticks.map((k) => (
-            <text key={k} x={x(k)} y={H - 8} textAnchor={k === months ? 'end' : 'middle'}>
-              {shortMonth(addMonths(start, k)).split(' ')[0]}
+        <div className="fc-legend">
+          <span>
+            <i className="fc-key-line" />
+            Spent to date
+          </span>
+          <span>
+            <i className="fc-key-dash" />
+            Projected
+          </span>
+          <span>
+            <i className="fc-key-dot" />
+            Approved
+          </span>
+        </div>
+        <div className="fc-plot">
+          <svg
+            className="fc-svg"
+            viewBox={`0 0 ${W} ${H}`}
+            role="img"
+            aria-label={`${l.name}: spending and forecast`}
+          >
+            <defs>
+              <linearGradient id="fc-ga" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0" stopColor="#0b1f2e" stopOpacity={0.28} />
+                <stop offset="1" stopColor="#0b1f2e" stopOpacity={0.02} />
+              </linearGradient>
+              <linearGradient id="fc-gp" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0" stopColor={tone} stopOpacity={0.16} />
+                <stop offset="1" stopColor={tone} stopOpacity={0.01} />
+              </linearGradient>
+            </defs>
+            {[0, 1, 2, 3, 4].map((t) => {
+              const v = (top / 4) * t
+              return (
+                <g key={t}>
+                  <line x1={p.l} x2={W - p.r} y1={y(v)} y2={y(v)} stroke="#e8edf1" />
+                  <text x={p.l - 10} y={y(v) + 4} textAnchor="end">
+                    {money(v).replace(/\.\d\d$/, '')}
+                  </text>
+                </g>
+              )
+            })}
+            {ticks.map((k) => (
+              <text
+                key={k}
+                x={x(k)}
+                y={H - 10}
+                textAnchor={k === 0 ? 'start' : k === months ? 'end' : 'middle'}
+              >
+                {shortMonth(addMonths(start, k)).split(' ')[0]}
+              </text>
+            ))}
+            {/* Above the approved amount: over budget. */}
+            <rect
+              x={p.l}
+              y={p.t}
+              width={W - p.l - p.r}
+              height={Math.max(0, y(l.budget) - p.t)}
+              fill="#9b1c1c"
+              fillOpacity={0.04}
+            />
+            <line
+              x1={p.l}
+              x2={W - p.r}
+              y1={y(l.budget)}
+              y2={y(l.budget)}
+              stroke="#0b1f2e"
+              strokeWidth={1.5}
+              strokeDasharray="5 4"
+            />
+            <line
+              x1={x(lastX)}
+              x2={x(lastX)}
+              y1={p.t}
+              y2={y(0)}
+              stroke="#9aa9b5"
+              strokeDasharray="3 4"
+            />
+            <text x={x(lastX) + 6} y={p.t + 12}>
+              Last counted month · {shortMonth(last)}
             </text>
-          ))}
-          <line
-            x1={p.l}
-            x2={W - p.r}
-            y1={y(l.budget)}
-            y2={y(l.budget)}
-            stroke="#0b1f2e"
-            strokeWidth={2}
-          />
-          <text x={W - p.r} y={y(l.budget) - 6} textAnchor="end" className="fc-svg-strong">
-            Approved {money(l.budget).replace(/\.\d\d$/, '')}
-          </text>
-          <polyline fill="none" stroke="#0b1f2e" strokeWidth={3} points={pts(points)} />
-          {proj.length > 0 && (
+            {l.rate != null && (
+              <>
+                <path d={area(act)} fill="url(#fc-ga)" />
+                <path d={area(proj)} fill="url(#fc-gp)" />
+                <polyline
+                  fill="none"
+                  stroke={tone}
+                  strokeWidth={2.5}
+                  strokeDasharray="7 6"
+                  strokeLinecap="round"
+                  points={pts(proj)}
+                />
+              </>
+            )}
             <polyline
               fill="none"
-              stroke={l.status === 'over' ? '#9b1c1c' : '#4a5d6c'}
+              stroke="#0b1f2e"
               strokeWidth={3}
-              strokeDasharray="7 6"
-              points={pts(proj)}
+              strokeLinejoin="round"
+              strokeLinecap="round"
+              points={pts(act)}
             />
+            {act.slice(1).map(([k, v]) => (
+              <circle
+                key={k}
+                cx={x(k)}
+                cy={y(v)}
+                r={5}
+                fill="#0b1f2e"
+                stroke="#fff"
+                strokeWidth={2}
+              />
+            ))}
+            <Pill x={p.l + 15} y={y(l.budget) - 8} text={budgetLabel} />
+            {l.rate != null && (
+              <>
+                <circle
+                  cx={x(months)}
+                  cy={y(endY)}
+                  r={6}
+                  fill="#fff"
+                  stroke={tone}
+                  strokeWidth={3}
+                />
+                <Pill x={x(months) - 12} y={endLabelY} text={endLabel} anchor="end" red={over} />
+              </>
+            )}
+            {outK != null && (
+              <>
+                <circle
+                  cx={x(outK)}
+                  cy={y(l.budget)}
+                  r={7}
+                  fill="#9b1c1c"
+                  stroke="#fff"
+                  strokeWidth={2}
+                />
+                <Pill
+                  x={Math.min(x(outK), W - p.r - (outLabel.length * 6.8 + 18) / 2)}
+                  y={y(l.budget) + 32}
+                  text={outLabel}
+                  anchor="middle"
+                  red
+                />
+              </>
+            )}
+            {hover != null && (
+              <line
+                x1={x(hover)}
+                x2={x(hover)}
+                y1={p.t}
+                y2={y(0)}
+                stroke="#0b1f2e"
+                strokeOpacity={0.35}
+              />
+            )}
+            <rect
+              x={p.l}
+              y={p.t}
+              width={W - p.l - p.r}
+              height={y(0) - p.t}
+              fill="transparent"
+              onMouseMove={(e) => {
+                const r = e.currentTarget.ownerSVGElement!.getBoundingClientRect()
+                const vx = ((e.clientX - r.left) / r.width) * W
+                setHover(
+                  Math.max(1, Math.min(months, Math.round(((vx - p.l) / (W - p.l - p.r)) * months)))
+                )
+              }}
+              onMouseLeave={() => setHover(null)}
+            />
+          </svg>
+          {hover != null && (
+            <span
+              className="fc-tip"
+              style={{ left: `${(x(hover) / W) * 100}%`, top: `${(y(hoverValue) / H) * 100}%` }}
+            >
+              <b>{periodLabel(addMonths(start, hover - 1))}</b>
+              {hover <= lastX ? 'Spent to date' : 'Projected'}: {money(hoverValue)}
+              {hv && (
+                <>
+                  <br />
+                  That month: {money(hv.month)}
+                </>
+              )}
+              <br />
+              {l.budget - hoverValue >= 0
+                ? `${money(l.budget - hoverValue)} left`
+                : `${money(hoverValue - l.budget)} over`}
+            </span>
           )}
-        </svg>
+        </div>
         <p className="fc-call">
           <b>{l.name}</b>{' '}
           {l.rate == null ? (
