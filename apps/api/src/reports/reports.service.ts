@@ -243,7 +243,9 @@ export class ReportsService {
     // One month after another: each reads its earlier months' totals, and the pool stays free for other requests.
     for (const { id } of c.monthlyReports) {
       const r = await this.load(caller, id)
-      const d = await this.detail(caller, r)
+      // Reopened since the list was read: a draft again, and not in the report (its items are the team's work).
+      if (r.status !== 'submitted') continue
+      const d = await this.detail(caller, r, { submittedOnly: true })
       months.push({
         id: d.id,
         period: d.period,
@@ -294,7 +296,15 @@ export class ReportsService {
     return this.detail(caller, await this.load(caller, id))
   }
 
-  private async detail(caller: Caller, r: ReportRow): Promise<ReportDetail> {
+  /**
+   * `submittedOnly`: the final report's months (#187), whose totals count the earlier submitted months only, whoever
+   * reads them, as an auditor's do: the team's preview then shows the auditor's numbers.
+   */
+  private async detail(
+    caller: Caller,
+    r: ReportRow,
+    { submittedOnly = false }: { submittedOnly?: boolean } = {}
+  ): Promise<ReportDetail> {
     // Spending on the month page and its funder form is compared with the current budget, as the checks do (#93).
     r = {
       ...r,
@@ -307,7 +317,7 @@ export class ReportsService {
     // internal notes, of the workspace's documents only those the month cites, and of the earlier months only the
     // submitted ones in its totals (a reopened month's edits are work in progress).
     const auditor = isAuditor(caller, r.workspaceId!)
-    const earlierMonths = auditor ? { status: 'submitted' } : {}
+    const earlierMonths = auditor || submittedOnly ? { status: 'submitted' } : {}
     const [spentBefore, wexBefore] = await Promise.all([
       this.prisma.expense.findMany({
         where: {

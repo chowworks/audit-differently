@@ -45,8 +45,12 @@ import './final-report.css'
 const SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 const short = (period: string) => `${SHORT[Number(period.slice(5, 7)) - 1]} ${period.slice(0, 4)}`
 
-/** The page a proof opens at: its highlight's. */
-const pageOf = (d: AttachedDocument) => d.mark?.page ?? d.marks?.[0]?.page
+/**
+ * The page a proof opens at: its highlight's. A split staff line's pay stub opens at its first page, the note of the
+ * split the API puts before the stub (as the month page's `firstPage`).
+ */
+const pageOf = (d: AttachedDocument, noteFirst: boolean) =>
+  noteFirst && d.document.kind === 'paystub' ? undefined : (d.mark?.page ?? d.marks?.[0]?.page)
 
 function download(name: string, text: string) {
   const url = URL.createObjectURL(new Blob([text], { type: 'text/csv;charset=utf-8' }))
@@ -110,7 +114,7 @@ function Report({ r }: { r: FinalReport }) {
     setFailed(null)
     try {
       const listing = await api.download<AuditPackagePartsDto>(
-        `/engagements/${e.id}/audit-package`,
+        `/engagements/${e.id}/audit-package?final=1`,
         `${e.name} - audit package.zip`
       )
       if (listing) setParts(listing.parts)
@@ -124,7 +128,7 @@ function Report({ r }: { r: FinalReport }) {
   const downloadPart = async (n: number, fileName: string) => {
     setBusy(true)
     try {
-      await api.download(`/engagements/${e.id}/audit-package?part=${n}`, fileName)
+      await api.download(`/engagements/${e.id}/audit-package?final=1&part=${n}`, fileName)
       setNotice(`Part ${n} downloaded.`)
     } catch (err) {
       setFailed((err as Error).message)
@@ -349,16 +353,19 @@ function Report({ r }: { r: FinalReport }) {
             </Card>
           )}
 
-          <div className="mt-4 grid gap-4 lg:grid-cols-2">
+          <div className="mt-4">
             <Card title="Budget vs actual">
               <BudgetTable months={r.months} />
-            </Card>
-            <Card title="Contract records">
-              <Records records={r.records} />
             </Card>
           </div>
         </>
       )}
+      {/* The engagement's own records stand on their own: they show before any month is submitted, too. */}
+      <div className="mt-4">
+        <Card title="Contract records">
+          <Records records={r.records} />
+        </Card>
+      </div>
 
       {item && (
         <Evidence
@@ -415,7 +422,20 @@ function ItemTable({
             className={`fr-row ${on === i.key ? 'on' : ''}`}
             onClick={() => onPick(i)}
           >
-            <td className="ad-mono">{i.ref}</td>
+            <td>
+              {/* A button too, so the keyboard opens it as a click does. */}
+              <button
+                type="button"
+                className="fr-ref ad-mono"
+                onClick={(ev) => {
+                  ev.stopPropagation()
+                  onPick(i)
+                }}
+                aria-label={`Open ${i.ref}, ${i.payee}, ${money(i.amount)}`}
+              >
+                {i.ref}
+              </button>
+            </td>
             {month && <td>{short(i.period)}</td>}
             <td>{shortDate(i.date)}</td>
             <td>{i.payee}</td>
@@ -460,7 +480,7 @@ function Evidence({
       title: proofLabel(d),
       doc: d.document,
       src: proofSrc(item, d),
-      page: pageOf(d),
+      page: pageOf(d, item.noteFirst),
     })),
   ]
   const at = steps[Math.min(step, steps.length - 1)]
@@ -496,7 +516,20 @@ function Evidence({
                     className={`fr-row ${x.key === item.key ? 'on' : ''}`}
                     onClick={() => onPick(x)}
                   >
-                    <td className="ad-mono">{x.ref}</td>
+                    <td>
+                      <button
+                        type="button"
+                        className="fr-ref ad-mono"
+                        aria-pressed={x.key === item.key}
+                        onClick={(ev) => {
+                          ev.stopPropagation()
+                          onPick(x)
+                        }}
+                        aria-label={`Show ${x.ref}, ${x.payee}, ${money(x.amount)}`}
+                      >
+                        {x.ref}
+                      </button>
+                    </td>
                     <td>{x.payee}</td>
                     <td className="ad-num">{money(x.amount)}</td>
                   </tr>

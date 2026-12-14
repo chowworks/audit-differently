@@ -557,6 +557,14 @@ describe('ReportsService', () => {
         expect(seen.months.map((m) => m.period)).toEqual(['2026-09'])
         expect(seen.months[0].expenses.map((e) => e.id)).toEqual(['x-1'])
         expect(seen.months[0].lines.length).toBeGreaterThan(0)
+        // Earlier months count only once submitted, whoever reads it, so the team's preview has the auditor's numbers.
+        expect(s.prisma.expense.findMany).toHaveBeenCalledWith(
+          expect.objectContaining({
+            where: expect.objectContaining({
+              monthlyReport: expect.objectContaining({ status: 'submitted' }),
+            }),
+          })
+        )
         // A file only a draft budget modification holds is work in progress, in no one's report.
         expect(seen.records.map((d) => d.id)).toEqual(['d-contract'])
         expect(s.log.entries).toHaveLength(1)
@@ -569,6 +577,13 @@ describe('ReportsService', () => {
           'Viewed the final report of Coding Pathway: 1 submitted month, 1 item, 1 record'
         )
       }
+    })
+
+    it('leaves out a month reopened while the report was being built', async () => {
+      const s = service('draft')
+      ;(s.prisma as Record<string, unknown>).engagement = scoped(engagement)
+      const seen = await s.service.finalReport(member('owner'), 'e-1')
+      expect(seen.months).toEqual([])
     })
 
     it('answers a member of another workspace with 404 and logs nothing', async () => {

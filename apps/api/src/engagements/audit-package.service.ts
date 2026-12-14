@@ -161,7 +161,14 @@ export class AuditPackageService {
   async plan(
     caller: Caller,
     engagementId: string,
-    options: { complete?: boolean } = {}
+    options: {
+      complete?: boolean
+      /**
+       * The final report's download (#187): the auditor's package whoever asks, the submitted months and the records
+       * they cite only, so an owner or bookkeeper previewing the report downloads what the auditor would.
+       */
+      final?: boolean
+    } = {}
   ): Promise<PackagePlan> {
     const found = await this.prisma.engagement.findFirst({
       where: { id: engagementId, ...tenantWhere(caller) },
@@ -197,9 +204,9 @@ export class AuditPackageService {
     if (!found) throw new NotFoundException()
     // An auditor's package holds the submitted months only (#185): the rest is work in progress. Everyone else's, and
     // the deletion export, every month.
-    const auditor = isAuditor(caller, found.workspaceId)
+    const auditor = options.final || isAuditor(caller, found.workspaceId)
     const monthlyReports = found.monthlyReports.filter((r) =>
-      seesMonth(caller, found.workspaceId, r.status)
+      options.final ? r.status === 'submitted' : seesMonth(caller, found.workspaceId, r.status)
     )
     // Their participants, those the submitted months pay: the rest are not in the final report.
     const paid = new Set(monthlyReports.flatMap((r) => r.wexPayments.map((w) => w.participantId)))

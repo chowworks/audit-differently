@@ -114,12 +114,14 @@ describe('the final report (#187)', () => {
 
   it('reads a search as amounts, dates, months and words', () => {
     expect(parseQuery('$1,240.50 9/12/26 Sep 2026 northwind')).toEqual({
-      amounts: [1240.5],
+      amounts: [{ n: 1240.5, raw: '1240.50' }],
       dates: ['2026-09-12'],
       months: [{ month: 9, year: '2026' }],
+      years: [],
       words: ['northwind'],
     })
     expect(parseQuery('2026-10').months).toEqual([{ month: 10, year: '2026' }])
+    expect(parseQuery('2026').years).toEqual(['2026'])
   })
 
   it('finds items within $1 of an amount, on a date, in a month or by name, and the cells they are in', () => {
@@ -129,6 +131,13 @@ describe('the final report (#187)', () => {
     expect(searchItems(items, '1240.50 oct').map((i) => i.id)).toEqual(['x-2026-10'])
     expect(searchItems(items, '9/12/26').map((i) => i.id)).toEqual(['x-2026-09'])
     expect(searchItems(items, 'rivera').map((i) => i.id)).toEqual(['w-1'])
+    // A number is an amount or a reference: item 1001 whatever it cost, and a reference in the 2000s too.
+    expect(searchItems(items, '1001').map((i) => i.id)).toEqual(['x-2026-09', 'x-2026-10'])
+    const ref2045 = allItems(
+      report([month('2026-09', { expenses: [{ ...sep.expenses[0], itemNumber: '2045' }] })])
+    )
+    expect(searchItems(ref2045, '2045').map((i) => i.ref)).toEqual(['2045'])
+    expect(searchItems(items, '2026').length).toBe(3)
     expect(searchItems(items, 'northwind-invoice').length).toBe(2)
     expect(searchItems(items, '')).toEqual([])
     expect([...searchCells(r, '300')]).toEqual(['2026-10|staff-salaries'])

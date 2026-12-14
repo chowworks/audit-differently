@@ -30,6 +30,8 @@ export interface ReportItem {
   what: string
   amount: number
   documents: AttachedDocument[]
+  /** A split staff pay line: its pay stub's copy opens with the note of the split first (as on the month page). */
+  noteFirst: boolean
 }
 
 export interface GridLine {
@@ -79,6 +81,7 @@ export function itemsOf(m: FinalReportMonth): ReportItem[] {
       what: e.memo ?? e.budgetLineName ?? REPORT_LINE_LABELS[e.reportLine],
       amount: e.allocatedAmount,
       documents: e.documents,
+      noteFirst: !!e.payrollSplit,
     })),
     ...(m.participantPayLine
       ? m.wexPayments.map((w) => ({
@@ -93,6 +96,7 @@ export function itemsOf(m: FinalReportMonth): ReportItem[] {
           what: `Participant pay, ${w.payPeriodStart} to ${w.payPeriodEnd}`,
           amount: w.grossAmount,
           documents: w.documents,
+          noteFirst: false,
         }))
       : []),
   ]
@@ -132,14 +136,18 @@ const MONTHS = [
 
 /** What the auditor typed: amounts, dates, months and words, each read as the screen shows them. */
 interface Query {
-  amounts: number[]
+  /** Numbers read as amounts; each also finds an item whose reference has it ("1001"). */
+  amounts: { n: number; raw: string }[]
   dates: string[]
-  months: { month?: number; year?: string }[]
+  /** Named months ("Sep 2026", "2026-09"). */
+  months: { month: number; year?: string }[]
+  /** A year alone (2000 to 2099); it also finds an item whose reference has it. */
+  years: string[]
   words: string[]
 }
 
 export function parseQuery(q: string): Query {
-  const out: Query = { amounts: [], dates: [], months: [], words: [] }
+  const out: Query = { amounts: [], dates: [], months: [], years: [], words: [] }
   const tokens = q.toLowerCase().replace(/,/g, '').split(/\s+/).filter(Boolean)
   for (let k = 0; k < tokens.length; k++) {
     const t = tokens[k]
@@ -163,14 +171,15 @@ export function parseQuery(q: string): Query {
       out.months.push({ month: m + 1, year })
       continue
     }
-    // A four-figure number from 2000 to 2099 alone is a year; any other number is an amount.
+    // A four-figure number from 2000 to 2099 alone is a year; any other number is an amount. Either also finds a
+    // reference that has it.
     if (/^20\d\d$/.test(t)) {
-      out.months.push({ year: t })
+      out.years.push(t)
       continue
     }
     const amount = t.replace(/^\$/, '')
     if (/^\d+(\.\d{1,2})?$/.test(amount)) {
-      out.amounts.push(Number(amount))
+      out.amounts.push({ n: Number(amount), raw: amount })
       continue
     }
     out.words.push(t)
@@ -183,19 +192,29 @@ const nearAmount = (want: number, have: number) => Math.abs(want - have) < 1
 const inMonth = (q: Query, period: string) =>
   !q.months.length ||
   q.months.some(
-    (m) =>
-      (!m.year || period.slice(0, 4) === m.year) &&
-      (!m.month || Number(period.slice(5, 7)) === m.month)
+    (m) => (!m.year || period.slice(0, 4) === m.year) && Number(period.slice(5, 7)) === m.month
   )
 
-/** The items a search finds: within $1 of an amount, on a date, in a month, or naming a payee, reference or file. */
+const inYear = (q: Query, period: string) =>
+  !q.years.length || q.years.some((y) => period.startsWith(y))
+
+/**
+ * The items a search finds: within $1 of an amount, on a date, in a month or year, or naming a payee, reference or
+ * file. A number finds an amount or a reference ("1001" is item 1001 whatever it cost).
+ */
 export function searchItems(items: ReportItem[], q: string): ReportItem[] {
   const query = parseQuery(q)
   if (!q.trim()) return []
   return items.filter((i) => {
+    const ref = i.ref.toLowerCase()
     if (!inMonth(query, i.period)) return false
+    if (!inYear(query, i.period) && !query.years.some((y) => ref.includes(y))) return false
     if (query.dates.length && !query.dates.includes(i.date)) return false
-    if (query.amounts.length && !query.amounts.some((a) => nearAmount(a, i.amount))) return false
+    if (
+      query.amounts.length &&
+      !query.amounts.some((a) => nearAmount(a.n, i.amount) || ref.includes(a.raw))
+    )
+      return false
     const text =
       `${i.payee} ${i.ref} ${i.what} ${i.documents.map((d) => d.document.fileName).join(' ')}`.toLowerCase()
     return query.words.every((w) => text.includes(w))
@@ -210,9 +229,9 @@ export function searchCells(r: FinalReport, q: string): Set<string> {
   const query = parseQuery(q)
   if (query.amounts.length && !query.words.length && !query.dates.length)
     for (const m of r.months)
-      if (inMonth(query, m.period))
+      if (inMonth(query, m.period) && inYear(query, m.period))
         for (const l of m.lines)
-          if (query.amounts.some((a) => nearAmount(a, l.billedThisPeriod)))
+          if (query.amounts.some((a) => nearAmount(a.n, l.billedThisPeriod)))
             cells.add(`${m.period}|${l.line}`)
   return cells
 }
