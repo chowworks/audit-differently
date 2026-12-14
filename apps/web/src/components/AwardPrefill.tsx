@@ -21,6 +21,8 @@ import {
   type EngagementKind,
   type EngagementTrack,
   type WorkspaceDto,
+  inUseWords,
+  type EngagementInUse,
 } from '@ad/types'
 import { Field, MoneyInput, Notice, inputClass } from '@/components/ui'
 import { TagPicker } from '@/components/Tags'
@@ -187,6 +189,43 @@ export function ProcessingDocs({ done, onDone }: { done: boolean; onDone: () => 
 }
 
 /* ---- Step 4: review the details (engagement, funder, proposal, award, contract) --- */
+/**
+ * Under Contract number (#196): which engagement of the workspace already uses it, with Open it in a new window, and,
+ * when the number was read from one of the uploaded files, Skip that file and continue.
+ */
+export function NumberInUseNote({
+  inUse,
+  skip,
+}: {
+  inUse: EngagementInUse
+  skip?: { fileName: string; onSkip: () => void } | null
+}) {
+  return (
+    <div className="mt-1 grid gap-1" role="alert">
+      <small className="ad-field-error block">{inUseWords(inUse)}</small>
+      <span className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
+        <a
+          href={`/engagements/${inUse.id}`}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="font-semibold"
+        >
+          Open it in a new window ↗
+        </a>
+        {skip && (
+          <button
+            type="button"
+            className="cursor-pointer border-0 bg-transparent p-0 font-semibold text-accent hover:underline"
+            onClick={skip.onSkip}
+          >
+            Skip {skip.fileName} and continue
+          </button>
+        )}
+      </span>
+    </div>
+  )
+}
+
 export function ReviewDetails({
   section,
   form,
@@ -201,6 +240,7 @@ export function ReviewDetails({
   notFound = [],
   files = [],
   errors = {},
+  numberNote,
 }: {
   /** Which review subsection to show: the core details, or the documents (proposal + contract). */
   section: 'details' | 'documents'
@@ -223,6 +263,8 @@ export function ReviewDetails({
   errors?: Partial<
     Record<'kind' | 'name' | 'funder' | 'periodEnd' | 'graceBefore' | 'graceAfter', string>
   >
+  /** Under Contract number: the engagement that already uses it (#196). */
+  numberNote?: React.ReactNode
 }) {
   const hasCustomFields =
     !!kind && !!workspace && (workspace.customFields ?? []).some((f) => f.kinds.includes(kind))
@@ -451,6 +493,7 @@ export function ReviewDetails({
                 onChange={(e) => set('number', e.target.value)}
               />
               <AwardSource cite={sources.number} files={files} unsure={unsure.includes('number')} />
+              {numberNote}
             </Field>
             <Field label="Starts">
               <input

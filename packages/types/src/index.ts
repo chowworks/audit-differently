@@ -689,6 +689,20 @@ export interface BudgetModificationDto {
   total: number
 }
 
+/**
+ * The engagement that already uses a contract number in its workspace (#196): the New engagement page says so beside
+ * the field, and Create's refusal carries it as `inUse`.
+ */
+export interface EngagementInUse {
+  id: string
+  name: string
+  funder: string | null
+}
+
+/** "Youth Jobs 2025 (Riverbend Workforce Board) already uses this contract number" (#196): the page and the API alike. */
+export const inUseWords = (e: EngagementInUse) =>
+  `${e.name}${e.funder ? ` (${e.funder})` : ''} already uses this contract number`
+
 /** Where an engagement is in its life: proposed (nothing awarded yet), awarded, active (contract signed, months running), closed. */
 export const ENGAGEMENT_STATUSES = ['proposed', 'awarded', 'active', 'closed'] as const
 export type EngagementStatus = (typeof ENGAGEMENT_STATUSES)[number]
