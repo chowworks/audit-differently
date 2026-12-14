@@ -441,6 +441,13 @@ export function moreItems(r: ReportDetail, act: MonthActions, skip: string[] = [
     },
     { key: 'form', label: "Open the funder's form", to: `/reports/${r.id}/form` },
   ]
+  // A submitted month is in the engagement's final report (#187): the auditor's page, and the team's preview of it.
+  if (r.status === 'submitted')
+    items.push({
+      key: 'final',
+      label: 'Open the final report',
+      to: `/engagements/${r.engagement.id}/report`,
+    })
   if (r.can.edit) {
     items.push({ key: 'add', label: 'Add an expense', onClick: act.addExpense })
     items.push({ key: 'import', label: 'Import transactions', onClick: act.importTransactions })

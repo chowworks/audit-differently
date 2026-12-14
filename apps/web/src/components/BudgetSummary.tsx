@@ -170,13 +170,23 @@ export function BudgetBar({
  * Step 4's budget at a glance, as the participants and months steps show theirs: spent against the current budget,
  * the funder's modifications in their own colour, and the lines over budget. The lines themselves are in Manage Budget.
  */
-export function BudgetSummary({ lines, onManage }: { lines: Line[]; onManage: () => void }) {
+export function BudgetSummary({
+  lines,
+  onManage,
+  quiet = false,
+}: {
+  lines: Line[]
+  /** Opens Manage Budget; none for an auditor, who sees the budget here only (#186). */
+  onManage?: () => void
+  /** An auditor: the figures, spending included, without flagging a line over budget (#186). */
+  quiet?: boolean
+}) {
   const approved = total(lines, (l) => l.amount)
   const current = total(lines, (l) => l.current)
   const modified = current - approved
   const spent = total(lines, (l) => l.spent)
   const pct = current ? Math.min(100, Math.round((spent / current) * 100)) : 0
-  const over = lines.filter((l) => l.spent > l.current)
+  const over = quiet ? [] : lines.filter((l) => l.spent > l.current)
   return (
     <div id="budget" className="mt-3 flex flex-wrap items-center gap-x-6 gap-y-3">
       <div className="min-w-[220px] flex-1">
@@ -209,24 +219,32 @@ export function BudgetSummary({ lines, onManage }: { lines: Line[]; onManage: ()
                   !
                 </span>
                 <span className="text-xs font-bold text-danger">Over budget</span>
-                {over.map((l) => (
-                  <button
-                    key={l.id}
-                    type="button"
-                    className="ad-chip ad-chip-danger"
-                    onClick={onManage}
-                  >
-                    {l.name} · {money(l.spent - l.current)} over
-                  </button>
-                ))}
+                {over.map((l) =>
+                  onManage ? (
+                    <button
+                      key={l.id}
+                      type="button"
+                      className="ad-chip ad-chip-danger"
+                      onClick={onManage}
+                    >
+                      {l.name} · {money(l.spent - l.current)} over
+                    </button>
+                  ) : (
+                    <span key={l.id} className="ad-chip ad-chip-danger">
+                      {l.name} · {money(l.spent - l.current)} over
+                    </span>
+                  )
+                )}
               </div>
             )}
           </>
         )}
       </div>
-      <Button size="sm" onClick={onManage}>
-        Manage Budget
-      </Button>
+      {onManage && (
+        <Button size="sm" onClick={onManage}>
+          Manage Budget
+        </Button>
+      )}
     </div>
   )
 }
