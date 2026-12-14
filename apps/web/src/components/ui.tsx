@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useState } from 'react'
+import { Fragment, useEffect, useRef, useState } from 'react'
 import { REPORT_STATUS_LABELS, type CheckSeverity, type ReportStatus } from '@ad/types'
 
 export type Tone = 'ok' | 'warn' | 'danger' | 'info' | 'muted' | 'accent'
@@ -217,6 +217,9 @@ export function Tile({
   )
 }
 
+/** The dialogs open now, the last on top: the one Escape closes. */
+const openDialogs: object[] = []
+
 export function Modal({
   title,
   onClose,
@@ -234,11 +237,21 @@ export function Modal({
   /** One dialog's own look (the verification model's navy header). */
   className?: string
 }) {
+  // Escape closes the top dialog only: one opened over another (a modification's detail over Manage Budget) goes back
+  // to the one below, keeping its search and filters.
+  const close = useRef(onClose)
+  close.current = onClose
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
+    const me = {}
+    openDialogs.push(me)
+    const onKey = (e: KeyboardEvent) =>
+      e.key === 'Escape' && openDialogs[openDialogs.length - 1] === me && close.current()
     window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [onClose])
+    return () => {
+      window.removeEventListener('keydown', onKey)
+      openDialogs.splice(openDialogs.indexOf(me), 1)
+    }
+  }, [])
   return (
     <div className="ad-backdrop" onClick={onClose}>
       <div

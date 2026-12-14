@@ -3,6 +3,7 @@ import type { BudgetModificationDto } from '@ad/types'
 import type { BudgetModificationRead } from '@ad/types'
 import {
   addedChange,
+  beforeAfter,
   emptyForm,
   movedOnto,
   filledBy,
@@ -14,8 +15,12 @@ import {
   formOf,
   formProblems,
   inputOf,
+  matchesModification,
+  modificationNote,
+  modificationsOfLine,
   parseChange,
   signedMoney,
+  wizardStart,
 } from './budget-modification'
 
 const lines = [
@@ -235,5 +240,101 @@ describe('moving a new line onto an existing one (#93)', () => {
     const { form, filled } = movedOnto(f, { 'b-1': null }, 'own', 'b-1')
     expect(form.changes).toEqual({ 'b-1': '+800' })
     expect(withoutRead(form, filled).changes).toEqual({ 'b-1': '+300' })
+  })
+})
+
+describe('modifications in Manage Budget (#193)', () => {
+  const mod = (over: Partial<BudgetModificationDto>): BudgetModificationDto => ({
+    id: 'm-1',
+    effectiveDate: '2026-03-04',
+    description: 'Moves funds into Supplies for the spring cohort',
+    status: 'saved',
+    savedAt: '2026-03-05T10:00:00.000Z',
+    createdByEmail: 'bookkeeper@example.com',
+    document: { id: 'd-1', fileName: 'modification-2.pdf' },
+    lines: [{ budgetLineId: 'b-1', lineName: 'Supplies', newReportLine: null, delta: 20000 }],
+    total: 20000,
+    ...over,
+  })
+
+  it('says the change with its date, or how many changed the line', () => {
+    const one = mod({})
+    const two = mod({ id: 'm-2', effectiveDate: '2026-06-01' })
+    expect(modificationNote(20000, [one])).toBe('(+$20,000.00 Mar 4, 2026)')
+    expect(modificationNote(15000, [one, two])).toBe('(+$15,000.00, 2 modifications)')
+    expect(modificationNote(-500, [])).toBe('(−$500.00)')
+    expect(modificationNote(0, [])).toBe('')
+  })
+
+  it('counts only saved modifications that change the line', () => {
+    const mods = [
+      mod({}),
+      mod({ id: 'm-2', status: 'draft' }),
+      mod({
+        id: 'm-3',
+        lines: [{ budgetLineId: 'b-2', lineName: 'Rent', newReportLine: null, delta: -100 }],
+      }),
+    ]
+    expect(modificationsOfLine(mods, 'b-1').map((m) => m.id)).toEqual(['m-1'])
+    expect(modificationsOfLine(mods, 'b-2').map((m) => m.id)).toEqual(['m-3'])
+  })
+
+  it('opens a new one at the start, a draft at its check, or at the upload without a file', () => {
+    expect(wizardStart(null)).toBe(0)
+    expect(wizardStart({ document: null })).toBe(1)
+    expect(wizardStart({ document: { id: 'd-1', fileName: 'a.pdf' } })).toBe(2)
+  })
+
+  it('searches the date, words, amounts, file and lines, with budget line and status chips', () => {
+    const m = mod({})
+    expect(matchesModification(m, [], '')).toBe(true)
+    expect(matchesModification(m, [], 'spring supplies')).toBe(true)
+    expect(matchesModification(m, [], 'mar 4')).toBe(true)
+    expect(matchesModification(m, [], '2026-03')).toBe(true)
+    expect(matchesModification(m, [], '$20,000')).toBe(true)
+    // A change as the screen shows it, its sign kept: an increase, and a decrease with − or -.
+    expect(matchesModification(m, [], '+$20,000.00')).toBe(true)
+    expect(matchesModification(m, [], '-$20,000.00')).toBe(false)
+    const cut = mod({
+      id: 'm-4',
+      lines: [{ budgetLineId: 'b-2', lineName: 'Rent', newReportLine: null, delta: -500 }],
+    })
+    for (const typed of ['−$500.00', '-500', '-$500', '500'])
+      expect(matchesModification(cut, [], typed)).toBe(true)
+    expect(matchesModification(cut, [], '+500')).toBe(false)
+    expect(matchesModification(m, [], 'modification-2')).toBe(true)
+    expect(matchesModification(m, [], 'rent')).toBe(false)
+    expect(matchesModification(m, [{ field: 'line', value: 'b-1' }], '')).toBe(true)
+    expect(matchesModification(m, [{ field: 'line', value: 'b-2' }], '')).toBe(false)
+    expect(matchesModification(m, [{ field: 'status', value: 'draft' }], '')).toBe(false)
+  })
+
+  it('shows a line before and after each modification, in the order the funder approved them', () => {
+    const lines = [{ id: 'b-1', amount: 10000, current: 13000 }]
+    const first = mod({
+      lines: [{ budgetLineId: 'b-1', lineName: 'Supplies', newReportLine: null, delta: 1000 }],
+    })
+    const second = mod({
+      id: 'm-2',
+      effectiveDate: '2026-06-01',
+      lines: [{ budgetLineId: 'b-1', lineName: 'Supplies', newReportLine: null, delta: 2000 }],
+    })
+    const draft = mod({
+      id: 'm-3',
+      status: 'draft',
+      savedAt: null,
+      lines: [
+        { budgetLineId: 'b-1', lineName: 'Supplies', newReportLine: null, delta: -500 },
+        { budgetLineId: null, lineName: 'Printing', newReportLine: 'program-costs', delta: 300 },
+      ],
+    })
+    const all = [second, first, draft]
+    expect(beforeAfter(all, first, first.lines[0]!, lines)).toEqual({ before: 10000, after: 11000 })
+    expect(beforeAfter(all, second, second.lines[0]!, lines)).toEqual({
+      before: 11000,
+      after: 13000,
+    })
+    expect(beforeAfter(all, draft, draft.lines[0]!, lines)).toEqual({ before: 13000, after: 12500 })
+    expect(beforeAfter(all, draft, draft.lines[1]!, lines)).toEqual({ before: 0, after: 300 })
   })
 })
