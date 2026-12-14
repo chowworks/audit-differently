@@ -12,7 +12,7 @@ import { daysUntil, nextDue, workflow } from '@/lib/workflow'
 import { Card, Chip, Empty, ErrorNote, Tile } from '@/components/ui'
 import { EngagementCard } from '@/components/EngagementCard'
 import { CheerCard, HandCard } from '@/components/HandCard'
-import { ForecastChip } from '@/pages/forecast/ForecastPage'
+import { ForecastChip } from '@/components/ForecastChip'
 
 /** By the clock on this person's machine. */
 const greeting = (d: Date) => {

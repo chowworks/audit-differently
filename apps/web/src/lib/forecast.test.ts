@@ -5,8 +5,8 @@ import {
   matchesTransaction,
   niceTop,
   paceOf,
+  safeFileName,
   shortMonth,
-  spanMonths,
 } from './forecast'
 
 const t = (over: Partial<ForecastTransaction> = {}): ForecastTransaction => ({
@@ -25,9 +25,8 @@ const t = (over: Partial<ForecastTransaction> = {}): ForecastTransaction => ({
 })
 
 describe('forecast helpers', () => {
-  it('names a month short and counts months across a year', () => {
+  it('names a month short', () => {
     expect(shortMonth('2026-11')).toBe('Nov 2026')
-    expect(spanMonths('2026-07', '2027-06')).toBe(11)
   })
 
   it('finds a transaction by item, payee, words or amount as typed', () => {
@@ -42,10 +41,26 @@ describe('forecast helpers', () => {
   it('exports the shown rows as CSV, quotes escaped, the budget line named', () => {
     const csv = forecastCsv([t()], new Map([['b-1', 'Supplies']]))
     const [head, row] = csv.split('\n')
-    expect(head).toBe('"Item","Date","Month","Payee","Description","Budget line","Charged","Files"')
+    expect(head).toBe('"Item","Date","Month","Payee","Description","Budget line",Charged,"Files"')
     expect(row).toBe(
-      '"2001","2026-07-04","2026-07","Maple Street Supply","Work gloves, ""large""","Supplies","1250.00","1"'
+      '"2001","2026-07-04","2026-07","Maple Street Supply","Work gloves, ""large""","Supplies",1250.00,"1"'
     )
+  })
+
+  it('keeps a cell a spreadsheet would run as a formula as text, and a refund as a number', () => {
+    const csv = forecastCsv(
+      [t({ vendor: '=HYPERLINK("x")', description: '@SUM(A1)', amount: -40 })],
+      new Map()
+    )
+    const row = csv.split('\n')[1]
+    expect(row).toContain(`"'=HYPERLINK(""x"")"`)
+    expect(row).toContain(`"'@SUM(A1)"`)
+    expect(row).toContain(',-40.00,')
+  })
+
+  it('makes a file name a file system takes from a budget line name', () => {
+    expect(safeFileName('Supplies / materials: Q1')).toBe('Supplies - materials- Q1')
+    expect(safeFileName('   ')).toBe('transactions')
   })
 
   it('rounds a chart axis up to four even steps', () => {

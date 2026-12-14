@@ -1453,6 +1453,14 @@ export interface ForecastWatch {
   firstOut: { name: string; runsOut: string } | null
 }
 
+/**
+ * An amount to the cent: money added up in floating point is off by a hair (6,076.64 − 6,076.64 = −0.0000000001), and
+ * a line spent to the cent must read as nothing left, not as over its budget.
+ */
+export function cents(n: number): number {
+  return Math.round(n * 100) / 100 + 0
+}
+
 /** The month `n` months after a 'YYYY-MM' month. */
 export function addMonths(period: string, n: number): string {
   const [y, m] = period.split('-').map(Number)
@@ -1468,11 +1476,10 @@ export function forecastOf(
   monthsLeft: number,
   lastCounted: string
 ): ForecastResult {
-  const round = (n: number) => Math.round(n * 100) / 100 + 0
   if (spent <= 0 || counted <= 0)
     return {
       budget,
-      spent: round(spent),
+      spent: cents(spent),
       rate: null,
       projected: null,
       left: null,
@@ -1494,10 +1501,10 @@ export function forecastOf(
     left < 0 ? 'over' : leftPercent !== null && leftPercent > UNDERSPEND_PERCENT ? 'under' : 'ok'
   return {
     budget,
-    spent: round(spent),
-    rate: round(rate),
-    projected: round(projected),
-    left: round(left),
+    spent: cents(spent),
+    rate: cents(rate),
+    projected: cents(projected),
+    left: cents(left),
     leftPercent: leftPercent === null ? null : Math.round(leftPercent),
     runsOut,
     status,
@@ -1505,7 +1512,7 @@ export function forecastOf(
 }
 
 export interface AwardForecast {
-  /** Why there is no forecast: the award has no end date, or fewer than three counted months. */
+  /** Why there is no forecast: the award has no dates (or ends before it starts), or fewer than three counted months. */
   notReady: 'no-dates' | 'too-few' | null
   monthsTotal: number
   monthsLeft: number
@@ -1519,16 +1526,13 @@ export function awardForecast(
 ): AwardForecast {
   const start = d.engagement.periodStart?.slice(0, 7)
   const end = d.engagement.periodEnd?.slice(0, 7)
-  const span = (a: string, b: string) => {
-    const [ya, ma] = a.split('-').map(Number)
-    const [yb, mb] = b.split('-').map(Number)
-    return (yb - ya) * 12 + (mb - ma)
-  }
   const n = d.counted.length
   const last = d.counted[n - 1] ?? start ?? ''
-  const monthsTotal = start && end ? span(start, end) + 1 : 0
-  const monthsLeft = end && last ? Math.max(0, span(last, end)) : 0
-  const notReady = !start || !end ? 'no-dates' : n < FORECAST_MIN_MONTHS ? 'too-few' : null
+  // An award that ends before it starts has no period to forecast over: treated as having no dates.
+  // monthsBetween counts both ends: the months after the last counted one are one fewer.
+  const monthsTotal = start && end ? Math.max(0, monthsBetween(start, end)) : 0
+  const monthsLeft = end && last ? Math.max(0, monthsBetween(last, end) - 1) : 0
+  const notReady = !monthsTotal ? 'no-dates' : n < FORECAST_MIN_MONTHS ? 'too-few' : null
   const sum = (a: number[]) => a.reduce((t, v) => t + v, 0)
   const lines = d.lines.map((l) => ({
     ...l,

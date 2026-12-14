@@ -372,3 +372,22 @@
   fill: #fff;
   stroke: var(--line);
 }
+/* A budget line's name as a button: it reads as the link it opens like, and the keyboard reaches it. */
+.fc-btn {
+  background: none;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  font-weight: 800;
+  text-align: left;
+  cursor: pointer;
+}
+.fc-btn:focus-visible {
+  outline: 3px solid var(--navy);
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+.fc-click:has(.fc-btn:focus-visible) td,
+.fc-row.fc-click:has(.fc-btn:focus-visible) {
+  background: #f3f7fa;
+}

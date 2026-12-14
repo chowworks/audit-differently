@@ -1,5 +1,6 @@
 import {
   REPORT_LINES,
+  cents,
   REPORT_LINE_LABELS,
   type BudgetLineRow,
   type LineRow,
@@ -188,12 +189,4 @@ export function computeBudgetLines(
       remaining: cents(budget - prev - now),
     }
   })
-}
-
-/**
- * An amount to the cent: money added up in floating point is off by a hair (6,076.64 − 6,076.64 = −0.0000000001), and
- * a line spent to the cent must read as nothing left, not as over its budget.
- */
-function cents(n: number): number {
-  return Math.round(n * 100) / 100 + 0
 }

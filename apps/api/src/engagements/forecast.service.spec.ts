@@ -92,6 +92,7 @@ describe('ForecastService', () => {
         id: 'b-1',
         name: 'Supplies',
         reportLine: 'program-costs',
+        engagementId: 'e-1',
         amount: 8000,
         sortOrder: 0,
         payroll: [],
@@ -100,6 +101,7 @@ describe('ForecastService', () => {
         id: 'b-2',
         name: 'Participant wages',
         reportLine: 'participant-wages',
+        engagementId: 'e-1',
         amount: 72000,
         sortOrder: 1,
         payroll: ['participant-pay'],
@@ -107,8 +109,8 @@ describe('ForecastService', () => {
     ],
   }
   const months = [
-    { id: 'r-7', period: '2026-07' },
-    { id: 'r-8', period: '2026-08' },
+    { id: 'r-7', period: '2026-07', engagementId: 'e-1' },
+    { id: 'r-8', period: '2026-08', engagementId: 'e-1' },
   ]
   const expense = (over: Record<string, unknown>) => ({
     id: 'x-1',
@@ -168,8 +170,10 @@ describe('ForecastService', () => {
   it('counts only closed and submitted months, as the month pages count spending', async () => {
     const { prisma, svc } = setup()
     const d = await svc.get(member('bookkeeper'), 'e-1')
-    expect(prisma.monthlyReport.findMany.mock.calls[0][0].where.status).toEqual({
-      in: ['closed', 'submitted'],
+    expect(prisma.monthlyReport.findMany.mock.calls[0][0].where.OR[0]).toMatchObject({
+      engagementId: 'e-1',
+      status: { in: ['closed', 'submitted'] },
+      period: { gte: '2026-07', lte: '2027-06' },
     })
     expect(d.counted).toEqual(['2026-07', '2026-08'])
     expect(d.lines.find((l) => l.id === 'b-1')!.byMonth).toEqual([250, 300])
@@ -214,5 +218,33 @@ describe('ForecastService', () => {
     const [w] = await svc.watch(member('owner'))
     expect(w).toMatchObject({ engagementId: 'e-1', notReady: 'too-few', counted: 2 })
     expect(log.entries).toHaveLength(0)
+  })
+
+  it('reads every engagement of the Overview in one query per table', async () => {
+    const { svc, prisma } = setup()
+    const other = {
+      ...engagement,
+      id: 'e-2',
+      budgetLines: [{ ...engagement.budgetLines[0], id: 'b-9', engagementId: 'e-2' }],
+    }
+    prisma.engagement.findMany.mockResolvedValue([engagement, other])
+    const list = await svc.watch(member('owner'))
+    expect(list.map((w) => w.engagementId)).toEqual(['e-1', 'e-2'])
+    expect(prisma.monthlyReport.findMany).toHaveBeenCalledTimes(1)
+    expect(prisma.expense.findMany).toHaveBeenCalledTimes(1)
+    expect(prisma.wexPayment.findMany).toHaveBeenCalledTimes(1)
+    // e-2 has no counted month of its own: e-1's months and spending never count on it.
+    expect(list[1]).toMatchObject({ counted: 0 })
+  })
+
+  it('leaves out an expense on no budget line, so the lines add up to the whole award', async () => {
+    const { svc, prisma } = setup()
+    prisma.expense.findMany.mockResolvedValue([
+      expense({}),
+      expense({ id: 'x-9', budgetLineId: null, allocatedAmount: 5000 }),
+    ])
+    const d = await svc.get(member('owner'), 'e-1')
+    expect(d.transactions.map((t) => t.key)).not.toContain('x-9')
+    expect(d.lines.flatMap((l) => l.byMonth).reduce((a, v) => a + v, 0)).toBe(1250)
   })
 })

@@ -1,42 +1,50 @@
-import { useMemo, useState } from 'react'
+import { useId, useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import {
   FORECAST_MIN_MONTHS,
   UNDERSPEND_PERCENT,
   addMonths,
   awardForecast,
+  monthsBetween,
   type ForecastData,
   type ForecastResult,
 } from '@ad/types'
 import { useLoad } from '@/hooks/useApi'
 import { Chip, Empty, ErrorNote, Modal, Tile } from '@/components/ui'
+import { ForecastChip } from '@/components/ForecastChip'
 import { money, periodLabel, shortDate } from '@/lib/format'
 import {
   forecastCsv,
   matchesTransaction,
   niceTop,
   paceOf,
+  safeFileName,
   shortMonth,
-  spanMonths,
 } from '@/lib/forecast'
 import './forecast.css'
 
 type Row = ForecastResult & { id: string; name: string; byMonth: number[] }
 
-/** A line's forecast in one chip: when it runs out, how much it leaves, on track, or no spending. */
-export function ForecastChip({ f, last }: { f: ForecastResult; last?: string }) {
-  if (f.status === 'none') return <Chip tone="muted">No spending yet</Chip>
-  if (f.status === 'over')
-    return (
-      <Chip tone="danger">
-        {f.runsOut && f.runsOut === last && f.spent >= f.budget
-          ? 'Over budget now'
-          : `Runs out ${f.runsOut ? periodLabel(f.runsOut) : ''}`}
-      </Chip>
-    )
-  if (f.status === 'under') return <Chip tone="warn">Underspends {f.leftPercent}%</Chip>
-  return <Chip tone="ok">On track</Chip>
-}
+/** Room past the largest value, so a bar or line never touches the edge: 6% on the bars, 8% on the chart. */
+const BAR_HEADROOM = 1.06
+const CHART_HEADROOM = 1.08
+/** The smallest share of the bar that has room for its percent inside it. */
+const PERCENT_INSIDE_MIN = 12
+/** The line chart's drawing, in SVG units: its size and the margins the axes' labels sit in. */
+const W = 760
+const H = 340
+const PAD = { l: 72, r: 24, t: 26, b: 34 }
+/** About how wide a character of a 12px label is, for sizing the white pill behind it. */
+const CHAR_W = 6.8
+const PILL_PAD = 18
+/** A label nearer the approved line than this moves below its point; the run-out note sits this far below the line. */
+const LABEL_CLEAR = 24
+const LABEL_BELOW = 26
+const LABEL_ABOVE = 16
+const RUN_OUT_BELOW = 32
+/** At most this many month labels along the bottom; the step between them is one of these. */
+const MAX_TICKS = 8
+const TICK_STEPS = [1, 2, 3, 6, 12]
 
 /**
  * Burn rate and forecast (#97): the whole award and each budget line, projected to the end of the award from what was
@@ -63,6 +71,11 @@ export function ForecastPage() {
   const rows: Row[] = f.lines
   const watch = rows.filter((l) => l.status === 'over' || l.status === 'under')
   const total: Row = { ...f.total, id: 'all', name: 'Whole award', byMonth: [] }
+  // A line opens when it has rows behind it, even if they net to nothing (a refund against a charge).
+  const withRows = new Set(d.transactions.map((t) => t.budgetLineId))
+  const canOpen = (lineId: string) =>
+    lineId === 'all' ? d.transactions.length > 0 : withRows.has(lineId)
+  const openRow = open === 'all' ? total : rows.find((l) => l.id === open)
   const countedWords = d.counted.length
     ? `${shortMonth(d.counted[0])}–${shortMonth(last)}`
     : 'none yet'
@@ -158,10 +171,14 @@ export function ForecastPage() {
                     f.monthsTotal
                       ? Math.min(
                           1,
-                          (spanMonths(e.periodStart!.slice(0, 7), last) + 1) / f.monthsTotal
+                          Math.max(
+                            0,
+                            monthsBetween(e.periodStart!.slice(0, 7), last) / f.monthsTotal
+                          )
                         )
                       : 0
                   }
+                  canOpen={canOpen}
                   onOpen={setOpen}
                 />
               ) : (
@@ -192,23 +209,30 @@ export function ForecastPage() {
                   </thead>
                   <tbody>
                     {[...rows, total].map((l) => {
-                      const click = l.status !== 'none' || l.id === 'all'
-                      const go = () => click && setOpen(l.id)
+                      const click = canOpen(l.id)
                       return (
+                        // The whole row opens on a click; the keyboard and a screen reader use the line's button.
                         <tr
                           key={l.id}
                           className={click ? 'fc-click' : ''}
-                          tabIndex={click ? 0 : undefined}
-                          onClick={go}
-                          onKeyDown={(k) => {
-                            if (k.key === 'Enter' || k.key === ' ') {
-                              k.preventDefault()
-                              go()
-                            }
-                          }}
+                          onClick={click ? () => setOpen(l.id) : undefined}
                         >
                           <td>
-                            {click ? <span className="fc-link">{l.name}</span> : <b>{l.name}</b>}
+                            {click ? (
+                              <button
+                                type="button"
+                                className="fc-link fc-btn"
+                                aria-label={`${l.name}: view transactions`}
+                                onClick={(ev) => {
+                                  ev.stopPropagation()
+                                  setOpen(l.id)
+                                }}
+                              >
+                                {l.name}
+                              </button>
+                            ) : (
+                              <b>{l.name}</b>
+                            )}
                           </td>
                           <td className="ad-num">{money(l.budget)}</td>
                           <td className="ad-num">{money(l.spent)}</td>
@@ -221,7 +245,11 @@ export function ForecastPage() {
                             <ForecastChip f={l} last={last} />
                           </td>
                           <td className="whitespace-nowrap">
-                            {click && <span className="fc-more">View transactions ›</span>}
+                            {click && (
+                              <span className="fc-more" aria-hidden="true">
+                                View transactions ›
+                              </span>
+                            )}
                           </td>
                         </tr>
                       )
@@ -258,13 +286,8 @@ export function ForecastPage() {
           </section>
         </>
       )}
-      {open && (
-        <TransactionsModal
-          d={d}
-          row={open === 'all' ? total : rows.find((l) => l.id === open)!}
-          last={last}
-          onClose={() => setOpen(null)}
-        />
+      {openRow && (
+        <TransactionsModal d={d} row={openRow} last={last} onClose={() => setOpen(null)} />
       )}
     </div>
   )
@@ -275,6 +298,7 @@ function ProgressChart({
   end,
   last,
   pace,
+  canOpen,
   onOpen,
 }: {
   rows: Row[]
@@ -282,6 +306,7 @@ function ProgressChart({
   last: string
   /** How much of the award period is behind us, 0 to 1: where an even pace would be today. */
   pace: number
+  canOpen: (lineId: string) => boolean
   onOpen: (id: string) => void
 }) {
   const [tip, setTip] = useState<{ id: string; x: number } | null>(null)
@@ -307,30 +332,40 @@ function ProgressChart({
       </div>
       <div className="fc-rows">
         {rows.map((l) => {
-          const max = Math.max(l.budget, l.projected ?? 0, l.spent) * 1.06 || 1
-          const w = (v: number) => `${((v / max) * 100).toFixed(1)}%`
-          const click = l.status !== 'none'
-          const go = () => click && onOpen(l.id)
+          const max = Math.max(l.budget, l.projected ?? 0, l.spent) * BAR_HEADROOM || 1
+          const w = (v: number) => `${((Math.max(0, v) / max) * 100).toFixed(1)}%`
+          const click = canOpen(l.id)
           const p = paceOf(l.spent, l.budget, pace)
           const pct = l.budget > 0 ? Math.round((l.spent / l.budget) * 100) : 0
           return (
+            // The whole row opens on a click; the keyboard and a screen reader use the line's button.
             <div
               key={l.id}
               className={`fc-row ${click ? 'fc-click' : ''}`}
-              tabIndex={click ? 0 : undefined}
-              role={click ? 'button' : undefined}
-              onClick={go}
-              onKeyDown={(k) => {
-                if (k.key === 'Enter' || k.key === ' ') {
-                  k.preventDefault()
-                  go()
-                }
-              }}
+              onClick={click ? () => onOpen(l.id) : undefined}
             >
               <div className="fc-name">
-                {click ? <span className="fc-link">{l.name}</span> : <b>{l.name}</b>}
+                {click ? (
+                  <button
+                    type="button"
+                    className="fc-link fc-btn"
+                    aria-label={`${l.name}: view transactions`}
+                    onClick={(ev) => {
+                      ev.stopPropagation()
+                      onOpen(l.id)
+                    }}
+                  >
+                    {l.name}
+                  </button>
+                ) : (
+                  <b>{l.name}</b>
+                )}
                 <span className="fc-sub">{money(l.budget)} approved</span>
-                {click && <span className="fc-more">View transactions ›</span>}
+                {click && (
+                  <span className="fc-more" aria-hidden="true">
+                    View transactions ›
+                  </span>
+                )}
               </div>
               <div>
                 <div
@@ -341,9 +376,9 @@ function ProgressChart({
                   }}
                   onMouseLeave={() => setTip(null)}
                 >
-                  {click && (
+                  {l.spent > 0 && (
                     <span className="fc-spent" style={{ width: w(Math.min(l.spent, max)) }}>
-                      {pct >= 12 ? `${pct}%` : ''}
+                      {pct >= PERCENT_INSIDE_MIN ? `${pct}%` : ''}
                     </span>
                   )}
                   {l.projected != null && (
@@ -374,7 +409,7 @@ function ProgressChart({
                     <b>{money(l.spent)}</b> spent
                     {l.rate != null && <> · {money(l.rate)} a month</>}
                   </span>
-                  {click && (
+                  {l.status !== 'none' && (
                     <span className={`fc-ahead ${p.kind}`}>
                       {p.kind === 'on'
                         ? 'On pace'
@@ -399,7 +434,7 @@ function ProgressChart({
   )
 }
 
-/** A label on a white pill, as the chart's notes are drawn (about 6.8 units a character at 12px). */
+/** A label on a white pill, as the chart's notes are drawn. */
 function Pill({
   x,
   y,
@@ -413,7 +448,7 @@ function Pill({
   anchor?: 'start' | 'middle' | 'end'
   red?: boolean
 }) {
-  const w = text.length * 6.8 + 18
+  const w = pillWidth(text)
   const left = anchor === 'start' ? x - 9 : anchor === 'end' ? x - w + 9 : x - w / 2
   return (
     <g>
@@ -425,27 +460,29 @@ function Pill({
   )
 }
 
+const pillWidth = (text: string) => text.length * CHAR_W + PILL_PAD
+
 function LineChart({ d, rows, last }: { d: ForecastData; rows: Row[]; last: string }) {
   const [pick, setPick] = useState('all')
   const [hover, setHover] = useState<number | null>(null)
+  // Ids unique on the page, so a second chart never borrows this one's gradients.
+  const gid = useId().replace(/:/g, '')
   const l = rows.find((r) => r.id === pick) ?? rows[0]
   const start = d.engagement.periodStart!.slice(0, 7)
   const endP = d.engagement.periodEnd!.slice(0, 7)
-  const months = spanMonths(start, endP) + 1
+  const months = monthsBetween(start, endP)
   const byMonth =
     l.id === 'all'
       ? d.counted.map((_, i) => rows.slice(1).reduce((t, r) => t + (r.byMonth[i] ?? 0), 0))
       : l.byMonth
-  const W = 760
-  const H = 340
-  const p = { l: 72, r: 24, t: 26, b: 34 }
+  const p = PAD
   // Spending to date, a point at the end of each counted month (k = months from the start).
   let cum = 0
   const act: [number, number][] = [[0, 0]]
   const atMonth = new Map<number, { cum: number; month: number }>()
   d.counted.forEach((m, i) => {
     cum += byMonth[i] ?? 0
-    const k = spanMonths(start, m) + 1
+    const k = monthsBetween(start, m)
     act.push([k, cum])
     atMonth.set(k, { cum, month: byMonth[i] ?? 0 })
   })
@@ -460,22 +497,37 @@ function LineChart({ d, rows, last }: { d: ForecastData; rows: Row[]; last: stri
           [lastX, cum],
           [months, projAt(months)],
         ]
-  const top = niceTop(Math.max(l.budget, ...proj.map((q) => q[1]), cum) * 1.08 || 1)
+  const top = niceTop(Math.max(l.budget, ...proj.map((q) => q[1]), cum) * CHART_HEADROOM || 1)
   const x = (k: number) => p.l + ((W - p.l - p.r) * k) / months
   const y = (v: number) => p.t + (H - p.t - p.b) * (1 - v / top)
   const pts = (a: [number, number][]) =>
     a.map(([k, v]) => `${x(k).toFixed(1)},${y(v).toFixed(1)}`).join(' ')
   const area = (a: [number, number][]) =>
     `M${x(a[0][0])},${y(0)} L${pts(a).replace(/ /g, ' L')} L${x(a[a.length - 1][0])},${y(0)} Z`
-  const ticks = Array.from({ length: Math.floor(months / 2) + 1 }, (_, i) => i * 2)
+  const step = TICK_STEPS.find((s) => months / s <= MAX_TICKS) ?? 12
+  const ticks = Array.from({ length: Math.floor(months / step) + 1 }, (_, i) => i * step)
+  // Over a year, a month name alone is ambiguous: the labels carry the year.
+  const tickLabel = (k: number) => {
+    const m = shortMonth(addMonths(start, k))
+    return months > 12 ? m.replace(/ (\d\d)(\d\d)$/, " '$2") : m.split(' ')[0]
+  }
   const endLabel = `${money(projAt(months)).replace(/\.\d\d$/, '')} by ${shortMonth(endP).split(' ')[0]} ${d.engagement.periodEnd!.slice(8, 10).replace(/^0/, '')}`
   const endY = projAt(months)
   // The end label sits above its point, or below it when it would sit on the approved line (and it does not run out).
-  const endLabelY = y(endY) + (!over && Math.abs(y(endY) - y(l.budget)) < 24 ? 26 : -16)
+  const endLabelY =
+    y(endY) + (!over && Math.abs(y(endY) - y(l.budget)) < LABEL_CLEAR ? LABEL_BELOW : -LABEL_ABOVE)
   const outK = over && l.rate ? lastX + (l.budget - cum) / l.rate : null
   const outLabel = l.runsOut ? `Runs out ${shortMonth(l.runsOut)}` : ''
-  const hv = hover == null ? null : hover <= lastX ? (atMonth.get(hover) ?? null) : null
-  const hoverValue = hover == null ? 0 : hover <= lastX ? (hv?.cum ?? 0) : projAt(hover)
+  // Up to the last counted month the line holds its last counted total through a draft month (not counted).
+  const cumAt = (k: number) => {
+    let v = 0
+    for (const [kk, m] of atMonth) if (kk <= k) v = m.cum
+    return v
+  }
+  const hv = hover == null || hover > lastX ? null : (atMonth.get(hover) ?? null)
+  // Past the last counted month a line with no burn rate has nothing to project: no readout there.
+  const showTip = hover != null && (hover <= lastX || l.rate != null)
+  const hoverValue = hover == null ? 0 : hover <= lastX ? cumAt(hover) : projAt(hover)
   const budgetLabel = `Approved ${money(l.budget).replace(/\.\d\d$/, '')}`
   return (
     <div className="fc-chart-wrap">
@@ -515,11 +567,11 @@ function LineChart({ d, rows, last }: { d: ForecastData; rows: Row[]; last: stri
             aria-label={`${l.name}: spending and forecast`}
           >
             <defs>
-              <linearGradient id="fc-ga" x1="0" y1="0" x2="0" y2="1">
+              <linearGradient id={`${gid}-a`} x1="0" y1="0" x2="0" y2="1">
                 <stop offset="0" stopColor="#0b1f2e" stopOpacity={0.28} />
                 <stop offset="1" stopColor="#0b1f2e" stopOpacity={0.02} />
               </linearGradient>
-              <linearGradient id="fc-gp" x1="0" y1="0" x2="0" y2="1">
+              <linearGradient id={`${gid}-p`} x1="0" y1="0" x2="0" y2="1">
                 <stop offset="0" stopColor={tone} stopOpacity={0.16} />
                 <stop offset="1" stopColor={tone} stopOpacity={0.01} />
               </linearGradient>
@@ -542,7 +594,7 @@ function LineChart({ d, rows, last }: { d: ForecastData; rows: Row[]; last: stri
                 y={H - 10}
                 textAnchor={k === 0 ? 'start' : k === months ? 'end' : 'middle'}
               >
-                {shortMonth(addMonths(start, k)).split(' ')[0]}
+                {tickLabel(k)}
               </text>
             ))}
             {/* Above the approved amount: over budget. */}
@@ -576,8 +628,8 @@ function LineChart({ d, rows, last }: { d: ForecastData; rows: Row[]; last: stri
             </text>
             {l.rate != null && (
               <>
-                <path d={area(act)} fill="url(#fc-ga)" />
-                <path d={area(proj)} fill="url(#fc-gp)" />
+                <path d={area(act)} fill={`url(#${gid}-a)`} />
+                <path d={area(proj)} fill={`url(#${gid}-p)`} />
                 <polyline
                   fill="none"
                   stroke={tone}
@@ -632,18 +684,18 @@ function LineChart({ d, rows, last }: { d: ForecastData; rows: Row[]; last: stri
                   strokeWidth={2}
                 />
                 <Pill
-                  x={Math.min(x(outK), W - p.r - (outLabel.length * 6.8 + 18) / 2)}
-                  y={y(l.budget) + 32}
+                  x={Math.min(x(outK), W - p.r - pillWidth(outLabel) / 2)}
+                  y={y(l.budget) + RUN_OUT_BELOW}
                   text={outLabel}
                   anchor="middle"
                   red
                 />
               </>
             )}
-            {hover != null && (
+            {showTip && (
               <line
-                x1={x(hover)}
-                x2={x(hover)}
+                x1={x(hover!)}
+                x2={x(hover!)}
                 y1={p.t}
                 y2={y(0)}
                 stroke="#0b1f2e"
@@ -666,17 +718,17 @@ function LineChart({ d, rows, last }: { d: ForecastData; rows: Row[]; last: stri
               onMouseLeave={() => setHover(null)}
             />
           </svg>
-          {hover != null && (
+          {showTip && (
             <span
               className="fc-tip"
-              style={{ left: `${(x(hover) / W) * 100}%`, top: `${(y(hoverValue) / H) * 100}%` }}
+              style={{ left: `${(x(hover!) / W) * 100}%`, top: `${(y(hoverValue) / H) * 100}%` }}
             >
-              <b>{periodLabel(addMonths(start, hover - 1))}</b>
-              {hover <= lastX ? 'Spent to date' : 'Projected'}: {money(hoverValue)}
-              {hv && (
+              <b>{periodLabel(addMonths(start, hover! - 1))}</b>
+              {hover! <= lastX ? 'Spent to date' : 'Projected'}: {money(hoverValue)}
+              {hover! <= lastX && (
                 <>
                   <br />
-                  That month: {money(hv.month)}
+                  {hv ? `That month: ${money(hv.month)}` : 'That month: not counted (a draft)'}
                 </>
               )}
               <br />
@@ -737,12 +789,16 @@ function TransactionsModal({
   const shown = list.filter((t) => (!month || t.period === month) && matchesTransaction(t, q))
   const sum = shown.reduce((t, x) => t + x.amount, 0)
   const exportCsv = () => {
-    const blob = new Blob([forecastCsv(shown, names)], { type: 'text/csv' })
+    // The byte order mark tells a spreadsheet the file is UTF-8, so a payee's accents read right.
+    const blob = new Blob(['\uFEFF', forecastCsv(shown, names)], { type: 'text/csv;charset=utf-8' })
     const a = document.createElement('a')
     a.href = URL.createObjectURL(blob)
-    a.download = `${row.name} transactions.csv`
+    a.download = `${safeFileName(row.name)} transactions.csv`
+    document.body.appendChild(a)
     a.click()
-    URL.revokeObjectURL(a.href)
+    a.remove()
+    // Released once the browser has started the download: some revoke too early if it is released at once.
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000)
   }
   return (
     <Modal title={`${row.name}: transactions`} onClose={onClose} full>

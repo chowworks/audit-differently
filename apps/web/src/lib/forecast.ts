@@ -10,13 +10,6 @@ export const shortMonth = (period: string) => {
   })
 }
 
-/** How many months from one 'YYYY-MM' month to another. */
-export const spanMonths = (a: string, b: string) => {
-  const [ya, ma] = a.split('-').map(Number)
-  const [yb, mb] = b.split('-').map(Number)
-  return (yb - ya) * 12 + (mb - ma)
-}
-
 /** A transaction a search finds: by its item, payee or description, or by its amount as typed ($ and commas ignored). */
 export function matchesTransaction(t: ForecastTransaction, q: string): boolean {
   const s = q.trim().toLowerCase().replace(/[$,]/g, '')
@@ -28,7 +21,8 @@ export function matchesTransaction(t: ForecastTransaction, q: string): boolean {
 
 /** The transactions shown, as a CSV file: one row each, the budget line named. */
 export function forecastCsv(list: ForecastTransaction[], lineNames: Map<string, string>): string {
-  const cell = (v: string) => `"${v.replace(/"/g, '""')}"`
+  // A cell a spreadsheet would run as a formula (=, +, -, @, tab, return) starts with ' so it stays text.
+  const cell = (v: string) => `"${(/^[=+\-@\t\r]/.test(v) ? `'${v}` : v).replace(/"/g, '""')}"`
   const rows = [
     ['Item', 'Date', 'Month', 'Payee', 'Description', 'Budget line', 'Charged', 'Files'],
     ...list.map((t) => [
@@ -38,11 +32,12 @@ export function forecastCsv(list: ForecastTransaction[], lineNames: Map<string, 
       t.vendor,
       t.description,
       t.budgetLineId ? (lineNames.get(t.budgetLineId) ?? '') : '',
+      // A number, never guarded: a refund's minus sign is its value.
       t.amount.toFixed(2),
       String(t.files),
     ]),
   ]
-  return rows.map((r) => r.map(cell).join(',')).join('\n')
+  return rows.map((r) => r.map((v, i) => (i === 6 ? v : cell(v))).join(',')).join('\n')
 }
 
 /** A round top for a chart's axis: four even steps (25,000s, 37,500s…) that reach past `v`. */
@@ -55,9 +50,12 @@ export function niceTop(v: number): number {
   return Math.ceil(v / step) * step
 }
 
+/** How close to an even pace still reads "On pace": this share of the line's approved amount. */
+export const ON_PACE_BAND = 0.03
+
 /**
  * Where a line stands against an even pace: `share` of the award period is behind us, so an even pace has spent that
- * share of the approved amount. Within 3% of the amount is on pace.
+ * share of the approved amount. Within ON_PACE_BAND of the amount is on pace.
  */
 export function paceOf(
   spent: number,
@@ -65,6 +63,13 @@ export function paceOf(
   share: number
 ): { kind: 'ahead' | 'behind' | 'on'; amount: number } {
   const diff = spent - budget * share
-  if (Math.abs(diff) < budget * 0.03) return { kind: 'on', amount: 0 }
+  if (Math.abs(diff) < budget * ON_PACE_BAND) return { kind: 'on', amount: 0 }
   return { kind: diff > 0 ? 'ahead' : 'behind', amount: Math.abs(diff) }
 }
+
+/** A file name from a budget line's name: no slash, colon or other character a file system refuses. */
+export const safeFileName = (name: string) =>
+  name
+    .replace(/[\\/:*?"<>|]+/g, '-')
+    .replace(/\s+/g, ' ')
+    .trim() || 'transactions'
