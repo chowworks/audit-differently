@@ -145,10 +145,12 @@ export class EngagementsController {
     @UserId() userId: string,
     @Param('id') id: string,
     @Query('part') part: string | undefined,
+    @Query('final') final: string | undefined,
     @Res() res: Response
   ): Promise<void> {
     const caller = await this.callers.load(userId)
-    const plan = await this.audit.plan(caller, id)
+    // `?final=1`: the final report's "Download all artifacts" (#187), the submitted months only for every member.
+    const plan = await this.audit.plan(caller, id, { final: final === '1' })
     const layouts = this.audit.parts(plan)
     if (layouts.length > 1 && part === undefined) {
       const body: AuditPackagePartsDto = {
