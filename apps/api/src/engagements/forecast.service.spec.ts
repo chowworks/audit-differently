@@ -35,23 +35,15 @@ describe('forecast math', () => {
     })
   })
 
-  it('flags a line left with more than 10% as underspending, and says what a smaller leftover leaves', () => {
-    expect(award([3600, 4700, 4900, 4200, 4600], 72000).lines[0]).toMatchObject({
-      status: 'under',
-      leftPercent: 27,
-    })
-    // $1,200 of $30,000 (4%) is left: not flagged, and not "On track" either.
+  it('calls any leftover an underspend and any overrun over, with no percent', () => {
+    // $1,200 of $30,000 left: under, however small a share.
     expect(award([2100, 2600, 2300, 2500, 2500], 30000).lines[0]).toMatchObject({
-      status: 'leaves',
+      status: 'under',
       left: 1200,
     })
-    // Exactly 10% left is still not flagged; only spending it all is on track.
-    expect(award([750, 750, 750, 750, 750], 10000).lines[0]).toMatchObject({
-      status: 'leaves',
-      left: 1000,
-      leftPercent: 10,
-    })
-    expect(award([500, 500, 500, 500, 500], 6000).lines[0].status).toBe('ok')
+    expect(award([500, 500, 500, 500, 500], 6000).lines[0]).toMatchObject({ status: 'ok', left: 0 })
+    expect(award([500, 500, 500, 500, 500], 5999.99).lines[0].status).toBe('over')
+    expect(award([500, 500, 500, 500, 500], 6000).lines[0]).not.toHaveProperty('leftPercent')
   })
 
   it('shows no burn rate for a line with no spending, not zero', () => {
@@ -276,7 +268,7 @@ describe('ForecastService', () => {
     ])
     prisma.wexPayment.findMany.mockResolvedValue([])
     const [w] = await svc.watch(member('owner'))
-    expect(w.firstUnder).toEqual({ name: 'Supplies', leftPercent: 70 })
+    expect(w.firstUnder).toEqual({ name: 'Supplies', left: 5600 })
   })
 
   it('groups many rows of one month without losing any', async () => {

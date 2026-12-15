@@ -325,13 +325,11 @@ function ForecastsToWatch() {
                     ? `Projected ${money(-(w.total.left ?? 0))} over at the end`
                     : w.total.status === 'under'
                       ? `Projected ${money(w.total.left ?? 0)} left at the end`
-                      : `${w.firstUnder!.name} underspends ${w.firstUnder!.leftPercent}%`}
+                      : `${w.firstUnder!.name} underspends ${money(w.firstUnder!.left)}`}
               </span>
             </span>
             {/* An award on track as a whole is flagged by its underspending line, never shown "On track". */}
-            {!w.firstOut &&
-            (w.total.status === 'ok' || w.total.status === 'leaves') &&
-            w.firstUnder ? (
+            {!w.firstOut && w.total.status === 'ok' && w.firstUnder ? (
               <Chip tone="warn">A line underspends</Chip>
             ) : (
               <ForecastChip f={w.total} />

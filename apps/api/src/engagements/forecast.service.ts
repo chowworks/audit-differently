@@ -81,8 +81,8 @@ export class ForecastService {
       const firstUnder =
         f.lines
           .filter((l) => l.status === 'under')
-          .sort((a, b) => (b.leftPercent ?? 0) - (a.leftPercent ?? 0))
-          .map((l) => ({ name: l.name, leftPercent: l.leftPercent ?? 0 }))[0] ?? null
+          .sort((a, b) => (b.left ?? 0) - (a.left ?? 0))
+          .map((l) => ({ name: l.name, left: l.left ?? 0 }))[0] ?? null
       return {
         engagementId: c.id,
         name: c.name,

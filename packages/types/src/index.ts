@@ -1381,8 +1381,6 @@ export interface BudgetLineRow {
  * that rate to the end of the award period. Never shown to an auditor, and it never changes a budget.
  */
 export const FORECAST_MIN_MONTHS = 2
-/** A line projected to leave more than this percent of its approved amount is flagged as underspending. */
-export const UNDERSPEND_PERCENT = 10
 
 /** One transaction behind a budget line's spending in a counted month: an expense, or a month's participants' pay. */
 export interface ForecastTransaction {
@@ -1426,8 +1424,8 @@ export interface ForecastData {
   transactions: ForecastTransaction[]
 }
 
-/** over: runs out; under: leaves more than UNDERSPEND_PERCENT; leaves: some money, not flagged; ok: spends it all. */
-export type ForecastStatus = 'over' | 'under' | 'leaves' | 'ok' | 'none'
+/** over: projected past its approved amount; under: projected to leave money; ok: spends it all (owner's rule, 2026-12-15: no percent). */
+export type ForecastStatus = 'over' | 'under' | 'ok' | 'none'
 
 export interface ForecastResult {
   budget: number
@@ -1437,7 +1435,6 @@ export interface ForecastResult {
   projected: number | null
   /** Approved less projected: negative when it runs out. */
   left: number | null
-  leftPercent: number | null
   /** The month the money runs out, 'YYYY-MM': already, when it is spent past its budget now. */
   runsOut: string | null
   status: ForecastStatus
@@ -1453,7 +1450,7 @@ export interface ForecastWatch {
   total: ForecastResult
   firstOut: { name: string; runsOut: string } | null
   /** The line that would leave the largest share unspent, when one underspends: the award may not, as a whole. */
-  firstUnder: { name: string; leftPercent: number } | null
+  firstUnder: { name: string; left: number } | null
 }
 
 /**
@@ -1486,7 +1483,6 @@ export function forecastOf(
       rate: null,
       projected: null,
       left: null,
-      leftPercent: null,
       runsOut: null,
       status: 'none',
     }
@@ -1494,31 +1490,20 @@ export function forecastOf(
   const projected = spent + rate * Math.max(0, monthsLeft)
   // Rounded to the cent before its sign is read: a line spent to the cent has nothing left, never a hair over.
   const left = cents(budget - projected)
-  const leftPercent = budget > 0 ? (left / budget) * 100 : null
   const runsOut =
     left >= 0
       ? null
       : cents(spent) >= budget
         ? lastCounted
         : addMonths(lastCounted, Math.ceil((budget - spent) / rate))
-  // A leftover too small to flag still says so ("Leaves $X"): "On track" only when the whole amount is spent.
-  const status: ForecastStatus =
-    left < 0
-      ? 'over'
-      : leftPercent === null
-        ? 'ok'
-        : leftPercent > UNDERSPEND_PERCENT
-          ? 'under'
-          : left > 0
-            ? 'leaves'
-            : 'ok'
+  // Over is over and under is under, to the cent: no percent and no threshold.
+  const status: ForecastStatus = left < 0 ? 'over' : left > 0 ? 'under' : 'ok'
   return {
     budget,
     spent: cents(spent),
     rate: cents(rate),
     projected: cents(projected),
     left,
-    leftPercent: leftPercent === null ? null : Math.round(leftPercent),
     runsOut,
     status,
   }

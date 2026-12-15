@@ -16,7 +16,6 @@ export function ForecastChip({ f, last }: { f: ForecastResult; last?: string }) 
           : `Runs out ${f.runsOut ? periodLabel(f.runsOut) : ''}`}
       </Chip>
     )
-  if (f.status === 'under') return <Chip tone="warn">Underspends {f.leftPercent}%</Chip>
-  if (f.status === 'leaves') return <Chip tone="muted">Leaves {chipMoney(f.left ?? 0)}</Chip>
+  if (f.status === 'under') return <Chip tone="warn">Underspends {chipMoney(f.left ?? 0)}</Chip>
   return <Chip tone="ok">On track</Chip>
 }

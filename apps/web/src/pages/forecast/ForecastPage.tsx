@@ -2,7 +2,6 @@ import { useId, useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import {
   FORECAST_MIN_MONTHS,
-  UNDERSPEND_PERCENT,
   addMonths,
   awardForecast,
   monthsBetween,
@@ -134,7 +133,7 @@ export function ForecastPage() {
                 f.total.left == null
                   ? 'No spending yet'
                   : f.total.left >= 0
-                    ? `${money(f.total.left)} left (${f.total.leftPercent ?? 0}%)`
+                    ? `${money(f.total.left)} left`
                     : `${money(-f.total.left)} over`
               }
             />
@@ -269,21 +268,11 @@ export function ForecastPage() {
                   <dt>
                     <Chip tone="danger">Runs out Apr 2027</Chip>
                   </dt>
-                  <dd>Projected to pass its approved amount. Flagged, and on the Overview.</dd>
+                  <dd>Projected to go over its approved amount. Flagged, and on the Overview.</dd>
                   <dt>
-                    <Chip tone="warn">Underspends 22%</Chip>
+                    <Chip tone="warn">Underspends $5,520</Chip>
                   </dt>
-                  <dd>
-                    Projected to leave <b>more than {UNDERSPEND_PERCENT}%</b>. Flagged, and on the
-                    Overview.
-                  </dd>
-                  <dt>
-                    <Chip tone="muted">Leaves $5,520</Chip>
-                  </dt>
-                  <dd>
-                    Projected to leave some money, {UNDERSPEND_PERCENT}% or less. Shown, not
-                    flagged, not on the Overview.
-                  </dd>
+                  <dd>Projected to leave money at the end. Flagged, and on the Overview.</dd>
                   <dt>
                     <Chip tone="ok">On track</Chip>
                   </dt>
@@ -777,7 +766,7 @@ function LineChart({
               <b>{money(l.projected ?? 0)}</b> by {shortDate(d.engagement.periodEnd)}:{' '}
               {(l.left ?? 0) >= 0 ? (
                 <>
-                  <b>{money(l.left ?? 0)}</b> left ({l.leftPercent}%).
+                  <b>{money(l.left ?? 0)}</b> left.
                 </>
               ) : (
                 <>
