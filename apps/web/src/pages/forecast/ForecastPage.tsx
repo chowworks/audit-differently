@@ -264,6 +264,35 @@ export function ForecastPage() {
               </div>
               <details className="fc-assume">
                 <summary>How this is worked out</summary>
+                {/* What each chip means, with an example of each (#97). */}
+                <dl className="fc-chips">
+                  <dt>
+                    <Chip tone="danger">Runs out Apr 2027</Chip>
+                  </dt>
+                  <dd>Projected to pass its approved amount. Flagged, and on the Overview.</dd>
+                  <dt>
+                    <Chip tone="warn">Underspends 22%</Chip>
+                  </dt>
+                  <dd>
+                    Projected to leave <b>more than {UNDERSPEND_PERCENT}%</b>. Flagged, and on the
+                    Overview.
+                  </dd>
+                  <dt>
+                    <Chip tone="muted">Leaves $5,520</Chip>
+                  </dt>
+                  <dd>
+                    Projected to leave some money, {UNDERSPEND_PERCENT}% or less. Shown, not
+                    flagged, not on the Overview.
+                  </dd>
+                  <dt>
+                    <Chip tone="ok">On track</Chip>
+                  </dt>
+                  <dd>Projected to spend its whole amount, to the cent.</dd>
+                  <dt>
+                    <Chip tone="muted">No spending yet</Chip>
+                  </dt>
+                  <dd>No burn rate yet.</dd>
+                </dl>
                 <ul>
                   <li>
                     Counts only months that are closed or submitted ({countedWords}). Drafts aren't
@@ -276,9 +305,6 @@ export function ForecastPage() {
                   <li>
                     The forecast assumes each line keeps spending at its burn rate until the award
                     ends ({f.monthsLeft} month{f.monthsLeft === 1 ? '' : 's'} left).
-                  </li>
-                  <li>
-                    "Underspends" means more than {UNDERSPEND_PERCENT}% of a line would be left.
                   </li>
                   <li>
                     Needs at least {FORECAST_MIN_MONTHS} counted months; before then the page says

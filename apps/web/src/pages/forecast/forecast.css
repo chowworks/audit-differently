@@ -440,3 +440,21 @@
   justify-content: center;
   margin-top: 12px;
 }
+/* "How this is worked out": each chip beside what it means. */
+.fc-chips {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 10px 16px;
+  align-items: center;
+  margin: 12px 0 14px;
+}
+.fc-chips dt {
+  margin: 0;
+}
+.fc-chips dt .ad-chip {
+  width: 100%;
+  justify-content: flex-start;
+}
+.fc-chips dd {
+  margin: 0;
+}

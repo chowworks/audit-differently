@@ -1426,7 +1426,8 @@ export interface ForecastData {
   transactions: ForecastTransaction[]
 }
 
-export type ForecastStatus = 'over' | 'under' | 'ok' | 'none'
+/** over: runs out; under: leaves more than UNDERSPEND_PERCENT; leaves: some money, not flagged; ok: spends it all. */
+export type ForecastStatus = 'over' | 'under' | 'leaves' | 'ok' | 'none'
 
 export interface ForecastResult {
   budget: number
@@ -1500,8 +1501,17 @@ export function forecastOf(
       : cents(spent) >= budget
         ? lastCounted
         : addMonths(lastCounted, Math.ceil((budget - spent) / rate))
+  // A leftover too small to flag still says so ("Leaves $X"): "On track" only when the whole amount is spent.
   const status: ForecastStatus =
-    left < 0 ? 'over' : leftPercent !== null && leftPercent > UNDERSPEND_PERCENT ? 'under' : 'ok'
+    left < 0
+      ? 'over'
+      : leftPercent === null
+        ? 'ok'
+        : leftPercent > UNDERSPEND_PERCENT
+          ? 'under'
+          : left > 0
+            ? 'leaves'
+            : 'ok'
   return {
     budget,
     spent: cents(spent),

@@ -329,7 +329,9 @@ function ForecastsToWatch() {
               </span>
             </span>
             {/* An award on track as a whole is flagged by its underspending line, never shown "On track". */}
-            {!w.firstOut && w.total.status === 'ok' && w.firstUnder ? (
+            {!w.firstOut &&
+            (w.total.status === 'ok' || w.total.status === 'leaves') &&
+            w.firstUnder ? (
               <Chip tone="warn">A line underspends</Chip>
             ) : (
               <ForecastChip f={w.total} />

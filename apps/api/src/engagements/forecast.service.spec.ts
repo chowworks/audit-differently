@@ -35,12 +35,23 @@ describe('forecast math', () => {
     })
   })
 
-  it('flags a line left with more than 10% as underspending, and up to 10% as on track', () => {
+  it('flags a line left with more than 10% as underspending, and says what a smaller leftover leaves', () => {
     expect(award([3600, 4700, 4900, 4200, 4600], 72000).lines[0]).toMatchObject({
       status: 'under',
       leftPercent: 27,
     })
-    expect(award([2100, 2600, 2300, 2500, 2500], 30000).lines[0].status).toBe('ok')
+    // $1,200 of $30,000 (4%) is left: not flagged, and not "On track" either.
+    expect(award([2100, 2600, 2300, 2500, 2500], 30000).lines[0]).toMatchObject({
+      status: 'leaves',
+      left: 1200,
+    })
+    // Exactly 10% left is still not flagged; only spending it all is on track.
+    expect(award([750, 750, 750, 750, 750], 10000).lines[0]).toMatchObject({
+      status: 'leaves',
+      left: 1000,
+      leftPercent: 10,
+    })
+    expect(award([500, 500, 500, 500, 500], 6000).lines[0].status).toBe('ok')
   })
 
   it('shows no burn rate for a line with no spending, not zero', () => {
