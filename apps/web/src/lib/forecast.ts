@@ -1,0 +1,114 @@
+import { addMonths, type ForecastTransaction } from '@ad/types'
+import { money } from '@/lib/format'
+
+/** 'YYYY-MM' as "Nov 2026". */
+export const shortMonth = (period: string) => {
+  const [y, m] = period.split('-').map(Number)
+  return new Date(Date.UTC(y, m - 1, 1)).toLocaleDateString('en-US', {
+    month: 'short',
+    year: 'numeric',
+    timeZone: 'UTC',
+  })
+}
+
+/** A transaction a search finds: by its item, payee or description, or by its amount as typed ($ and commas ignored). */
+export function matchesTransaction(t: ForecastTransaction, q: string): boolean {
+  const s = q.trim().toLowerCase().replace(/[$,]/g, '')
+  if (!s) return true
+  return [t.itemNumber ?? '', t.vendor, t.description, t.amount.toFixed(2), String(t.amount)].some(
+    (x) => x.toLowerCase().includes(s)
+  )
+}
+
+/** The transactions shown, as a CSV file: one row each, the budget line named. */
+export function forecastCsv(list: ForecastTransaction[], lineNames: Map<string, string>): string {
+  // A cell a spreadsheet would run as a formula (=, +, -, @, tab, return) starts with ' so it stays text.
+  const cell = (v: string) => `"${(/^[=+\-@\t\r]/.test(v) ? `'${v}` : v).replace(/"/g, '""')}"`
+  const rows = [
+    ['Item', 'Date', 'Month', 'Payee', 'Description', 'Budget line', 'Charged', 'Files'],
+    ...list.map((t) => [
+      t.itemNumber ?? '',
+      t.date,
+      t.period,
+      t.vendor,
+      t.description,
+      t.budgetLineId ? (lineNames.get(t.budgetLineId) ?? '') : '',
+      // A number, never guarded: a refund's minus sign is its value.
+      t.amount.toFixed(2),
+      String(t.files),
+    ]),
+  ]
+  return rows.map((r) => r.map((v, i) => (i === 6 ? v : cell(v))).join(',')).join('\n')
+}
+
+/** A round top for a chart's axis: four even steps (25,000s, 37,500s…) that reach past `v`. */
+export function niceTop(v: number): number {
+  if (v <= 0) return 1
+  const raw = v / 4
+  const m = 10 ** Math.floor(Math.log10(raw))
+  const f = raw / m
+  const step = (f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10) * m
+  return Math.ceil(v / step) * step
+}
+
+/** How close to an even pace still reads "On pace": this share of the line's approved amount. */
+export const ON_PACE_BAND = 0.03
+
+/**
+ * Where a line stands against an even pace: `share` of the award period is behind us, so an even pace has spent that
+ * share of the approved amount. Within ON_PACE_BAND of the amount is on pace.
+ */
+export function paceOf(
+  spent: number,
+  budget: number,
+  share: number
+): { kind: 'ahead' | 'behind' | 'on'; amount: number } {
+  const diff = spent - budget * share
+  if (Math.abs(diff) < budget * ON_PACE_BAND) return { kind: 'on', amount: 0 }
+  return { kind: diff > 0 ? 'ahead' : 'behind', amount: Math.abs(diff) }
+}
+
+/**
+ * The month labels along the line chart's bottom: a point at k is the end of the award's k-th month, so it is labelled
+ * with that month (k = 1 is the first month), and the start (k = 0) has none. At most `max` labels, a step of 1, 2, 3, 6
+ * or 12 months between them; over a year each label carries its year ("Jul '27").
+ */
+export function monthTicks(
+  start: string,
+  months: number,
+  max: number
+): { k: number; label: string }[] {
+  const step = [1, 2, 3, 6, 12].find((s) => months / s <= max) ?? 12
+  const out: { k: number; label: string }[] = []
+  for (let k = step; k <= months; k += step) {
+    const m = shortMonth(addMonths(start, k - 1))
+    out.push({ k, label: months > 12 ? m.replace(/ \d\d(\d\d)$/, " '$1") : m.split(' ')[0] })
+  }
+  return out
+}
+
+/** A file name from a budget line's name: no slash, colon or other character a file system refuses. */
+export const safeFileName = (name: string) =>
+  name
+    .replace(/[\\/:*?"<>|]+/g, '-')
+    .replace(/\s+/g, ' ')
+    .trim() || 'transactions'
+
+const COMPACT = new Intl.NumberFormat('en-US', {
+  style: 'currency',
+  currency: 'USD',
+  notation: 'compact',
+  minimumFractionDigits: 0,
+  maximumFractionDigits: 1,
+})
+
+/**
+ * An amount on a chip, short enough to stay on one line: whole dollars ("$59,914"), shortened from $100,000
+ * ("$123.5K", "$1.2M"), and cents only under a dollar. The exact amount is always printed beside the chip.
+ */
+export function chipMoney(n: number): string {
+  const a = Math.abs(n)
+  if (a < 1) return money(n)
+  if (a < 100_000) return money(Math.round(n)).replace(/\.00$/, '')
+  return COMPACT.format(n)
+}

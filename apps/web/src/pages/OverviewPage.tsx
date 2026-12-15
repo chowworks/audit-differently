@@ -1,14 +1,20 @@
 import { Link } from 'react-router-dom'
-import { ENGAGEMENT_KINDS, ENGAGEMENT_KIND_LABELS, type EngagementSummary } from '@ad/types'
+import {
+  ENGAGEMENT_KINDS,
+  ENGAGEMENT_KIND_LABELS,
+  type EngagementSummary,
+  type ForecastWatch,
+} from '@ad/types'
 import { useMemberships } from '@/auth/memberships'
 import { useSession } from '@/auth/session'
 import { auditorOnly, auditsIn } from '@/lib/auditor'
 import { useLoad } from '@/hooks/useApi'
-import { periodLabel, shortDate } from '@/lib/format'
+import { money, periodLabel, shortDate } from '@/lib/format'
 import { daysUntil, nextDue, workflow } from '@/lib/workflow'
 import { Card, Chip, Empty, ErrorNote, Tile } from '@/components/ui'
 import { EngagementCard } from '@/components/EngagementCard'
 import { CheerCard, HandCard } from '@/components/HandCard'
+import { ForecastChip } from '@/components/ForecastChip'
 
 /** By the clock on this person's machine. */
 const greeting = (d: Date) => {
@@ -265,6 +271,8 @@ export function OverviewPage() {
                 </ul>
               </Card>
 
+              <ForecastsToWatch />
+
               <HandCard lead="Your records, one step at a time.">
                 <p>
                   Each engagement walks the same eight steps, from the proposal to the final audit.
@@ -277,5 +285,71 @@ export function OverviewPage() {
         </div>
       </div>
     </>
+  )
+}
+
+/**
+ * Awards projected to run out or underspend (#97), each linking to its forecast page. Owners and bookkeepers only: the
+ * list is empty for an auditor, and the card is not shown then.
+ */
+function ForecastsToWatch() {
+  const { data } = useLoad<ForecastWatch[]>('/forecasts')
+  if (!data?.length) return null
+  const watch = data.filter(
+    (w) =>
+      !w.notReady &&
+      (w.firstOut || w.firstUnder || w.total.status === 'over' || w.total.status === 'under')
+  )
+  const early = data.filter((w) => w.notReady === 'too-few')
+  return (
+    <Card
+      title="Forecasts to watch"
+      aside={
+        watch.length > 0 && (
+          <Chip tone={watch.some((w) => w.firstOut) ? 'danger' : 'warn'}>{watch.length}</Chip>
+        )
+      }
+    >
+      {watch.length === 0 && <Empty>No award is projected to run out or underspend.</Empty>}
+      <ul className="ad-rows">
+        {watch.map((w) => (
+          <li key={w.engagementId} className="ad-row">
+            <span className="ad-row-main">
+              <b>
+                <Link to={`/engagements/${w.engagementId}/forecast`}>{w.name}</Link>
+              </b>
+              <span>
+                {w.firstOut
+                  ? `${w.firstOut.name} runs out ${periodLabel(w.firstOut.runsOut)}`
+                  : w.total.status === 'over'
+                    ? `Projected ${money(-(w.total.left ?? 0))} over at the end`
+                    : w.total.status === 'under'
+                      ? `Projected ${money(w.total.left ?? 0)} left at the end`
+                      : `${w.firstUnder!.name} underspends ${money(w.firstUnder!.left)}`}
+              </span>
+            </span>
+            {/* An award on track as a whole is flagged by its underspending line, never shown "On track". */}
+            {!w.firstOut && w.total.status === 'ok' && w.firstUnder ? (
+              <Chip tone="warn">A line underspends</Chip>
+            ) : (
+              <ForecastChip f={w.total} />
+            )}
+          </li>
+        ))}
+        {early.map((w) => (
+          <li key={w.engagementId} className="ad-row">
+            <span className="ad-row-main">
+              <b>
+                <Link to={`/engagements/${w.engagementId}/forecast`}>{w.name}</Link>
+              </b>
+              <span>
+                {w.counted} month{w.counted === 1 ? '' : 's'} counted so far
+              </span>
+            </span>
+            <Chip tone="muted">Not enough data yet</Chip>
+          </li>
+        ))}
+      </ul>
+    </Card>
   )
 }

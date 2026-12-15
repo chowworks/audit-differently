@@ -1375,6 +1375,177 @@ export interface BudgetLineRow {
   remaining: number
 }
 
+/**
+ * Burn rate and forecast (#97; owner's decisions, 2026-12-14). Counts only the months that are closed or submitted;
+ * drafts change. A line's burn rate is what it spent in those months divided by how many there are; the forecast keeps
+ * that rate to the end of the award period. Never shown to an auditor, and it never changes a budget.
+ */
+export const FORECAST_MIN_MONTHS = 2
+
+/** One transaction behind a budget line's spending in a counted month: an expense, or a month's participants' pay. */
+export interface ForecastTransaction {
+  key: string
+  kind: 'expense' | 'participant-pay'
+  reportId: string
+  period: string
+  itemNumber: string | null
+  date: string
+  vendor: string
+  description: string
+  budgetLineId: string | null
+  amount: number
+  /** How many files prove it. */
+  files: number
+}
+
+export interface ForecastLineData {
+  id: string
+  name: string
+  reportLine: ReportLine
+  /** The approved amount, saved modifications included. */
+  budget: number
+  /** Spent in each counted month, in the order of `counted`. */
+  byMonth: number[]
+}
+
+/** What the forecast page reads: the counted months, each line's spending in them, and the transactions behind it. */
+export interface ForecastData {
+  engagement: {
+    id: string
+    name: string
+    workspaceId: string
+    workspaceName: string
+    periodStart: string | null
+    periodEnd: string | null
+  }
+  /** The closed and submitted months, 'YYYY-MM', oldest first. */
+  counted: string[]
+  lines: ForecastLineData[]
+  transactions: ForecastTransaction[]
+}
+
+/** over: projected past its approved amount; under: projected to leave money; ok: spends it all (owner's rule, 2026-12-15: no percent). */
+export type ForecastStatus = 'over' | 'under' | 'ok' | 'none'
+
+export interface ForecastResult {
+  budget: number
+  spent: number
+  /** Spent a month; null when nothing was spent. */
+  rate: number | null
+  projected: number | null
+  /** Approved less projected: negative when it runs out. */
+  left: number | null
+  /** The month the money runs out, 'YYYY-MM': already, when it is spent past its budget now. */
+  runsOut: string | null
+  status: ForecastStatus
+}
+
+/** An engagement on the Overview's "Forecasts to watch": its whole award, and the line that runs out first. */
+export interface ForecastWatch {
+  engagementId: string
+  name: string
+  workspaceId: string
+  notReady: 'no-dates' | 'too-few' | null
+  counted: number
+  total: ForecastResult
+  firstOut: { name: string; runsOut: string } | null
+  /** The line that would leave the largest share unspent, when one underspends: the award may not, as a whole. */
+  firstUnder: { name: string; left: number } | null
+}
+
+/**
+ * An amount to the cent: money added up in floating point is off by a hair (6,076.64 − 6,076.64 = −0.0000000001), and
+ * a line spent to the cent must read as nothing left, not as over its budget.
+ */
+export function cents(n: number): number {
+  return Math.round(n * 100) / 100 + 0
+}
+
+/** The month `n` months after a 'YYYY-MM' month. */
+export function addMonths(period: string, n: number): string {
+  const [y, m] = period.split('-').map(Number)
+  const i = y * 12 + (m - 1) + n
+  return `${Math.floor(i / 12)}-${String((i % 12) + 1).padStart(2, '0')}`
+}
+
+/** One budget line's (or the whole award's) forecast: `counted` months of spending, `monthsLeft` to go. */
+export function forecastOf(
+  budget: number,
+  spent: number,
+  counted: number,
+  monthsLeft: number,
+  lastCounted: string
+): ForecastResult {
+  if (spent <= 0 || counted <= 0)
+    return {
+      budget,
+      spent: cents(spent),
+      rate: null,
+      projected: null,
+      left: null,
+      runsOut: null,
+      status: 'none',
+    }
+  const rate = spent / counted
+  const projected = spent + rate * Math.max(0, monthsLeft)
+  // Rounded to the cent before its sign is read: a line spent to the cent has nothing left, never a hair over.
+  const left = cents(budget - projected)
+  const runsOut =
+    left >= 0
+      ? null
+      : cents(spent) >= budget
+        ? lastCounted
+        : addMonths(lastCounted, Math.ceil((budget - spent) / rate))
+  // Over is over and under is under, to the cent: no percent and no threshold.
+  const status: ForecastStatus = left < 0 ? 'over' : left > 0 ? 'under' : 'ok'
+  return {
+    budget,
+    spent: cents(spent),
+    rate: cents(rate),
+    projected: cents(projected),
+    left,
+    runsOut,
+    status,
+  }
+}
+
+export interface AwardForecast {
+  /** Why there is no forecast: the award has no dates (or ends before it starts), or fewer than three counted months. */
+  notReady: 'no-dates' | 'too-few' | null
+  monthsTotal: number
+  monthsLeft: number
+  lines: (ForecastLineData & ForecastResult)[]
+  total: ForecastResult
+}
+
+/** The whole award's forecast and each line's, from what the forecast page reads. */
+export function awardForecast(
+  d: Pick<ForecastData, 'engagement' | 'counted' | 'lines'>
+): AwardForecast {
+  const start = d.engagement.periodStart?.slice(0, 7)
+  const end = d.engagement.periodEnd?.slice(0, 7)
+  const n = d.counted.length
+  const last = d.counted[n - 1] ?? start ?? ''
+  // An award that ends before it starts has no period to forecast over: treated as having no dates.
+  // monthsBetween counts both ends: the months after the last counted one are one fewer.
+  const monthsTotal = start && end ? Math.max(0, monthsBetween(start, end)) : 0
+  const monthsLeft = end && last ? Math.max(0, monthsBetween(last, end) - 1) : 0
+  const notReady = !monthsTotal ? 'no-dates' : n < FORECAST_MIN_MONTHS ? 'too-few' : null
+  const sum = (a: number[]) => a.reduce((t, v) => t + v, 0)
+  const lines = d.lines.map((l) => ({
+    ...l,
+    ...forecastOf(l.budget, sum(l.byMonth), n, monthsLeft, last),
+  }))
+  const total = forecastOf(
+    sum(d.lines.map((l) => l.budget)),
+    sum(d.lines.map((l) => sum(l.byMonth))),
+    n,
+    monthsLeft,
+    last
+  )
+  return { notReady, monthsTotal, monthsLeft, lines, total }
+}
+
 export interface LineRow {
   line: ReportLine
   label: string

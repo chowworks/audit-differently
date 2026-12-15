@@ -12,6 +12,7 @@ import { OverviewPage } from '@/pages/OverviewPage'
 import { WorkspacesPage } from '@/pages/WorkspacesPage'
 import { WorkspacePage } from '@/pages/WorkspacePage'
 import { EngagementPage } from '@/pages/EngagementPage'
+import { ForecastPage } from '@/pages/forecast/ForecastPage'
 import { FinalReportPage } from '@/pages/final-report/FinalReportPage'
 import { NewEngagementPage } from '@/pages/NewEngagementPage'
 import { ReportPage } from '@/pages/ReportPage'
@@ -44,6 +45,7 @@ const APP_ROUTES: { path: string; element: ReactNode }[] = [
   { path: '/workspaces/:id/payroll', element: <NotForAuditors page={<WorkspacePayrollPage />} /> },
   { path: '/engagements/new', element: <NotForAuditors page={<NewEngagementPage />} /> },
   { path: '/engagements/:id', element: <EngagementPage /> },
+  { path: '/engagements/:id/forecast', element: <ForecastPage /> },
   { path: '/engagements/:id/report', element: <FinalReportPage /> },
   { path: '/reports/:id', element: <ReportPage /> },
   { path: '/reports/:id/form', element: <ReportFormPage /> },
