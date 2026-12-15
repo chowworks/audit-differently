@@ -177,6 +177,7 @@ const GATED = [
   'POST /api/engagements/:id/imports/suggest',
   'POST /api/engagements/:id/imports/preview',
   'POST /api/engagements/:id/imports',
+  'GET /api/engagements/:id/final-report',
   'GET /api/reports/:id',
   'GET /api/reports/:id/bundle',
   'POST /api/reports/:id/expenses',

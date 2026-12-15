@@ -3,7 +3,7 @@ import { Throttle } from '@nestjs/throttler'
 import { Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import type { Response } from 'express'
-import type { ReportDetail } from '@ad/types'
+import type { FinalReport, ReportDetail } from '@ad/types'
 import { AuthenticatedGuard } from '../auth/authenticated.guard'
 import { CallerService, UserId } from '../core/caller'
 import { MonthBundleService } from './month-bundle.service'
@@ -25,6 +25,12 @@ export class ReportsController {
     private readonly bundles: MonthBundleService,
     private readonly callers: CallerService
   ) {}
+
+  /** The engagement's final report (#187): its submitted months and the records they cite, for every member to read. */
+  @Get('engagements/:id/final-report')
+  async finalReport(@UserId() userId: string, @Param('id') id: string): Promise<FinalReport> {
+    return this.reports.finalReport(await this.callers.load(userId), id)
+  }
 
   @Get('reports/:id')
   async get(@UserId() userId: string, @Param('id') id: string): Promise<ReportDetail> {

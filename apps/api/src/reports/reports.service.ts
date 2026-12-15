@@ -15,6 +15,9 @@ import {
   type CheckDto,
   type DocumentPurpose,
   type ExpenseDto,
+  type FinalReport,
+  type FinalReportMonth,
+  type ReportLine,
   type LoggedChange,
   type ExpenseInput,
   type PayrollBudgetKind,
@@ -41,6 +44,7 @@ import {
   type Caller,
 } from '../core/caller'
 import { changesOf, howMany, monthName, type Fields } from '../core/changes'
+import { citedByKind, ENGAGEMENT_RECORD_KINDS } from '../core/auditor-documents'
 import { withCurrentAmounts } from '../engagements/budget-current'
 import { participantDto } from '../engagements/engagements.service'
 import { eligibilityItemsOf } from '../engagements/eligibility'
@@ -211,6 +215,80 @@ export class ReportsService {
   }
 
   /**
+   * The engagement's final report (#187): its submitted months only, each with the lines, items, proof and signed copy
+   * its own page shows, and the engagement's own records. The auditor lands on it; owners and bookkeepers open the same
+   * report read only. One read line for the whole report.
+   */
+  async finalReport(caller: Caller, engagementId: string): Promise<FinalReport> {
+    const c = await this.prisma.engagement.findFirst({
+      where: { id: engagementId, ...tenantWhere(caller) },
+      include: {
+        workspace: { select: { name: true } },
+        documents: {
+          where: { period: null, kind: { in: [...ENGAGEMENT_RECORD_KINDS] } },
+          orderBy: { uploadedAt: 'asc' },
+          include: { budgetModifications: { select: { status: true } } },
+        },
+        monthlyReports: {
+          where: { status: 'submitted' },
+          orderBy: { period: 'asc' },
+          select: { id: true },
+        },
+      },
+    })
+    if (!c) throw new NotFoundException()
+    // Every member reads the same report: the records an auditor may open, never a file only a draft modification holds.
+    const records = c.documents.filter((d) => citedByKind({ ...d, engagementId: c.id }, new Set()))
+    const months: FinalReportMonth[] = []
+    // One month after another: each reads its earlier months' totals, and the pool stays free for other requests.
+    for (const { id } of c.monthlyReports) {
+      const r = await this.load(caller, id)
+      // Reopened since the list was read: a draft again, and not in the report (its items are the team's work).
+      if (r.status !== 'submitted') continue
+      const d = await this.detail(caller, r, { submittedOnly: true })
+      months.push({
+        id: d.id,
+        period: d.period,
+        submittedAt: d.submittedAt,
+        authorizedByName: d.authorizedByName,
+        authorizedAt: d.authorizedAt,
+        lines: d.lines,
+        budgetLines: d.budgetLines,
+        expenses: d.expenses.filter((e) => e.counts),
+        wexPayments: d.wexPayments,
+        participantPayLine:
+          (participantPaySpend(r.engagement.budgetLines, 1)[0]?.reportLine as ReportLine) ?? null,
+        signedCopy: d.signedCopy,
+        reopenings: d.reopenings,
+      })
+    }
+    const items = months.reduce((t, m) => t + m.expenses.length + m.wexPayments.length, 0)
+    await this.log.log(caller, {
+      workspaceId: c.workspaceId,
+      resource: 'engagement',
+      subjectId: c.id,
+      action: 'read',
+      description: `Viewed the final report of ${c.name}: ${howMany(months.length, 'submitted month')}, ${howMany(items, 'item')}, ${howMany(records.length, 'record')}`,
+    })
+    return {
+      engagement: {
+        id: c.id,
+        workspaceId: c.workspaceId,
+        workspaceName: c.workspace.name,
+        kind: c.kind as FinalReport['engagement']['kind'],
+        name: c.name,
+        number: c.number,
+        funder: c.funder,
+        periodStart: c.periodStart ? c.periodStart.toISOString().slice(0, 10) : null,
+        periodEnd: c.periodEnd ? c.periodEnd.toISOString().slice(0, 10) : null,
+        awardAmount: c.awardAmount == null ? null : Number(c.awardAmount),
+      },
+      records: records.map(documentDto),
+      months,
+    }
+  }
+
+  /**
    * The month's page again, after a change the person just made on it. The open was logged; a change's answer
    * is not another read, so this writes no line.
    */
@@ -218,7 +296,15 @@ export class ReportsService {
     return this.detail(caller, await this.load(caller, id))
   }
 
-  private async detail(caller: Caller, r: ReportRow): Promise<ReportDetail> {
+  /**
+   * `submittedOnly`: the final report's months (#187), whose totals count the earlier submitted months only, whoever
+   * reads them, as an auditor's do: the team's preview then shows the auditor's numbers.
+   */
+  private async detail(
+    caller: Caller,
+    r: ReportRow,
+    { submittedOnly = false }: { submittedOnly?: boolean } = {}
+  ): Promise<ReportDetail> {
     // Spending on the month page and its funder form is compared with the current budget, as the checks do (#93).
     r = {
       ...r,
@@ -231,7 +317,7 @@ export class ReportsService {
     // internal notes, of the workspace's documents only those the month cites, and of the earlier months only the
     // submitted ones in its totals (a reopened month's edits are work in progress).
     const auditor = isAuditor(caller, r.workspaceId!)
-    const earlierMonths = auditor ? { status: 'submitted' } : {}
+    const earlierMonths = auditor || submittedOnly ? { status: 'submitted' } : {}
     const [spentBefore, wexBefore] = await Promise.all([
       this.prisma.expense.findMany({
         where: {

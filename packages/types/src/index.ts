@@ -2016,6 +2016,50 @@ export interface ReportReopeningDto {
   signedDocument: DocumentDto | null
 }
 
+/**
+ * One submitted month of an engagement's final report (#187): the form's lines and the engagement's budget lines that
+ * month, every expense and participant payment counted on them with its proof, the signed copy that counts, and what
+ * each reopening undid (shown only inside the month).
+ */
+export interface FinalReportMonth {
+  id: string
+  period: string
+  submittedAt: string | null
+  authorizedByName: string | null
+  authorizedAt: string | null
+  lines: LineRow[]
+  budgetLines: BudgetLineRow[]
+  /** The month's expenses that count on the budget (a books' payroll row the match covered does not). */
+  expenses: ExpenseDto[]
+  wexPayments: WexPaymentDto[]
+  /** The form line the participants' pay counts on, or null when no budget line holds it. */
+  participantPayLine: ReportLine | null
+  signedCopy: DocumentDto | null
+  reopenings: ReportReopeningDto[]
+}
+
+/**
+ * An engagement's final report (#187): what the auditor lands on, built from its submitted months only. Owners and
+ * bookkeepers open the same report read only, as a preview of what the auditor sees.
+ */
+export interface FinalReport {
+  engagement: {
+    id: string
+    workspaceId: string
+    workspaceName: string
+    kind: EngagementKind
+    name: string
+    number: string | null
+    funder: string | null
+    periodStart: string | null
+    periodEnd: string | null
+    awardAmount: number | null
+  }
+  /** The engagement's own records with no month (proposal, award letter, contract, saved modifications' approvals). */
+  records: DocumentDto[]
+  months: FinalReportMonth[]
+}
+
 export interface ReportDetail {
   id: string
   period: string

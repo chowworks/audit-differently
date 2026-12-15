@@ -34,7 +34,7 @@ function setup(sizes: number[], limit: number) {
 describe('GET audit-package', () => {
   it('sends one small package as a single zip, as before', async () => {
     const { controller, res, body, audit } = setup([10, 10], 1000)
-    await controller.auditPackage('u', 'e-1', undefined, res as never)
+    await controller.auditPackage('u', 'e-1', undefined, undefined, res as never)
     expect(Object.keys(unzipSync(new Uint8Array(Buffer.concat(body)))).sort()).toEqual([
       'p/README.txt',
       'p/f0.pdf',
@@ -47,7 +47,7 @@ describe('GET audit-package', () => {
 
   it('lists the parts of a big package, and sends a part on ?part=n', async () => {
     const big = setup([20, 20, 20], 55)
-    await big.controller.auditPackage('u', 'e-1', undefined, big.res as never)
+    await big.controller.auditPackage('u', 'e-1', undefined, undefined, big.res as never)
     expect(big.res.json).toHaveBeenCalledWith({
       parts: [
         expect.objectContaining({ n: 1, fileName: 'Pathway - audit package - part 1 of 2.zip' }),
@@ -55,7 +55,7 @@ describe('GET audit-package', () => {
       ],
     })
     expect(big.audit.logExport).not.toHaveBeenCalled()
-    await big.controller.auditPackage('u', 'e-1', '2', big.res as never)
+    await big.controller.auditPackage('u', 'e-1', '2', undefined, big.res as never)
     expect(Object.keys(unzipSync(new Uint8Array(Buffer.concat(big.body)))).sort()).toEqual([
       'PART.txt',
       'p/f2.pdf',
@@ -68,10 +68,19 @@ describe('GET audit-package', () => {
     })
   })
 
+  it("builds the final report's download, ?final=1, as the auditor's package for any member (#187)", async () => {
+    const { controller, res, audit } = setup([10], 1000)
+    await controller.auditPackage('u', 'e-1', undefined, '1', res as never)
+    expect(audit.plan).toHaveBeenCalledWith({}, 'e-1', { final: true })
+    const plain = setup([10], 1000)
+    await plain.controller.auditPackage('u', 'e-1', undefined, undefined, plain.res as never)
+    expect(plain.audit.plan).toHaveBeenCalledWith({}, 'e-1', { final: false })
+  })
+
   it.each(['0', '3', 'x', '1.5'])('answers 404 for part %s', async (part) => {
     const big = setup([20, 20, 20], 55)
-    await expect(big.controller.auditPackage('u', 'e-1', part, big.res as never)).rejects.toThrow(
-      NotFoundException
-    )
+    await expect(
+      big.controller.auditPackage('u', 'e-1', part, undefined, big.res as never)
+    ).rejects.toThrow(NotFoundException)
   })
 })

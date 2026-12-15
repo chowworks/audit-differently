@@ -434,6 +434,30 @@ describe('AuditPackageService', () => {
     ])
   })
 
+  it("gives any member the auditor's package from the final report (?final=1, #187): submitted months only", async () => {
+    const e = engagement()
+    const september = e.monthlyReports[0]!
+    const withDraft = {
+      ...e,
+      monthlyReports: [september, { ...september, period: '2026-10', status: 'draft' }],
+    }
+    const service = new AuditPackageService(
+      {
+        engagement: { findFirst: jest.fn().mockResolvedValue(withDraft) },
+        budgetModificationLine: { groupBy: jest.fn().mockResolvedValue([]) },
+        budgetModification: { findMany: jest.fn().mockResolvedValue([]) },
+      } as never,
+      { log: jest.fn() } as never,
+      { read: jest.fn() } as never
+    )
+    const plan = await service.plan(caller('owner'), 'e-1', { final: true })
+    const paths = [...Object.keys(plan.text), ...plan.objects.map(([path]) => path)]
+    expect(paths.some((p) => p.includes('October 2026'))).toBe(false)
+    expect(paths.some((p) => p.includes('September 2026'))).toBe(true)
+    // Nor the participant no submitted month pays, as in an auditor's.
+    expect(paths.some((p) => p.includes('Riley'))).toBe(false)
+  })
+
   it('asks only for the caller workspaces, and answers 404 for an engagement of another one', async () => {
     const prisma = {
       engagement: { findFirst: jest.fn().mockResolvedValue(null) },

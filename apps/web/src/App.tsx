@@ -13,6 +13,7 @@ import { WorkspacesPage } from '@/pages/WorkspacesPage'
 import { WorkspacePage } from '@/pages/WorkspacePage'
 import { EngagementPage } from '@/pages/EngagementPage'
 import { ForecastPage } from '@/pages/forecast/ForecastPage'
+import { FinalReportPage } from '@/pages/final-report/FinalReportPage'
 import { NewEngagementPage } from '@/pages/NewEngagementPage'
 import { ReportPage } from '@/pages/ReportPage'
 import { ReportFormPage } from '@/pages/ReportFormPage'
@@ -45,6 +46,7 @@ const APP_ROUTES: { path: string; element: ReactNode }[] = [
   { path: '/engagements/new', element: <NotForAuditors page={<NewEngagementPage />} /> },
   { path: '/engagements/:id', element: <EngagementPage /> },
   { path: '/engagements/:id/forecast', element: <ForecastPage /> },
+  { path: '/engagements/:id/report', element: <FinalReportPage /> },
   { path: '/reports/:id', element: <ReportPage /> },
   { path: '/reports/:id/form', element: <ReportFormPage /> },
   // The platform admin's (Admin tools); anyone else is shown "not found" there.
