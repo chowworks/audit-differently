@@ -1380,7 +1380,7 @@ export interface BudgetLineRow {
  * drafts change. A line's burn rate is what it spent in those months divided by how many there are; the forecast keeps
  * that rate to the end of the award period. Never shown to an auditor, and it never changes a budget.
  */
-export const FORECAST_MIN_MONTHS = 3
+export const FORECAST_MIN_MONTHS = 2
 /** A line projected to leave more than this percent of its approved amount is flagged as underspending. */
 export const UNDERSPEND_PERCENT = 10
 

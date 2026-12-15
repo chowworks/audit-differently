@@ -51,8 +51,10 @@ describe('forecast math', () => {
     })
   })
 
-  it('needs three counted months and the award dates', () => {
-    expect(award([9000, 9000], 96000, 2).notReady).toBe('too-few')
+  it('needs two counted months and the award dates', () => {
+    expect(award([9000], 96000, 1).notReady).toBe('too-few')
+    // Two months are enough for a trend: the forecast starts from the second.
+    expect(award([9000, 9000], 96000, 2)).toMatchObject({ notReady: null, total: { rate: 9000 } })
     const f = awardForecast({
       engagement: {
         id: 'e-1',
@@ -228,7 +230,7 @@ describe('ForecastService', () => {
   it("gives the Overview each engagement's forecast, without a log line", async () => {
     const { svc, log } = setup()
     const [w] = await svc.watch(member('owner'))
-    expect(w).toMatchObject({ engagementId: 'e-1', notReady: 'too-few', counted: 2 })
+    expect(w).toMatchObject({ engagementId: 'e-1', notReady: null, counted: 2 })
     expect(log.entries).toHaveLength(0)
   })
 
