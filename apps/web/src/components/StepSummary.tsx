@@ -22,6 +22,7 @@ export function StepSummary({
   empty,
   action,
   extra,
+  neutral = false,
 }: {
   rows: SummaryRow[]
   /** Singular, e.g. "participant" or "month". */
@@ -30,6 +31,8 @@ export function StepSummary({
   empty: string
   action: { label: string; onClick: () => void }
   extra?: React.ReactNode
+  /** An auditor (#186): how many there are, never how many are complete or what is pending. */
+  neutral?: boolean
 }) {
   const have = rows.filter((r) => r.done).length
   const total = rows.length
@@ -41,6 +44,13 @@ export function StepSummary({
       <div className="min-w-[220px] flex-1">
         {total === 0 ? (
           <p className="text-sm text-soft">{empty}</p>
+        ) : neutral ? (
+          <p className="text-sm">
+            <b>
+              {total} {unit}
+              {total === 1 ? '' : 's'}
+            </b>
+          </p>
         ) : (
           <>
             <div className="mb-1 flex justify-between text-sm">

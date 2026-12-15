@@ -29,6 +29,8 @@ import { useRole } from '@/hooks/useRole'
 import { Mark } from '@/components/Mark'
 import { EngagementStaffingPage } from '@/pages/staffing/EngagementStaffingPage'
 import { WorkspacePayrollPage } from '@/pages/WorkspacePayrollPage'
+import { MembershipsProvider, useMemberships } from '@/auth/memberships'
+import { auditorOnly, auditsIn } from '@/lib/auditor'
 import { Button, Empty, ErrorNote } from '@/components/ui'
 
 /** The app's own addresses: signed in, each renders its page; signed out, each asks for sign-in. */
@@ -39,8 +41,8 @@ const APP_ROUTES: { path: string; element: ReactNode }[] = [
   // Engagement staffing: who works on which engagement (GitHub issue #22).
   { path: '/workspaces/:id/staff', element: <EngagementStaffingPage /> },
   // The workspace payroll match and its reconciliation (GitHub issue #22).
-  { path: '/workspaces/:id/payroll', element: <WorkspacePayrollPage /> },
-  { path: '/engagements/new', element: <NewEngagementPage /> },
+  { path: '/workspaces/:id/payroll', element: <NotForAuditors page={<WorkspacePayrollPage />} /> },
+  { path: '/engagements/new', element: <NotForAuditors page={<NewEngagementPage />} /> },
   { path: '/engagements/:id', element: <EngagementPage /> },
   { path: '/engagements/:id/forecast', element: <ForecastPage /> },
   { path: '/reports/:id', element: <ReportPage /> },
@@ -183,17 +185,30 @@ function SignedIn() {
       </div>
     )
   return (
-    <Shell>
-      <Routes>
-        {APP_ROUTES.map(({ path, element }) => (
-          <Route key={path} path={path} element={element} />
-        ))}
-        <Route path="/sign-in/*" element={<Navigate to="/overview" replace />} />
-        <Route path="/contact" element={<ContactPage />} />
-        <Route path="*" element={<NotFoundPage />} />
-      </Routes>
-    </Shell>
+    <MembershipsProvider value={me.memberships}>
+      <Shell>
+        <Routes>
+          {APP_ROUTES.map(({ path, element }) => (
+            <Route key={path} path={path} element={element} />
+          ))}
+          <Route path="/sign-in/*" element={<Navigate to="/overview" replace />} />
+          <Route path="/contact" element={<ContactPage />} />
+          <Route path="*" element={<NotFoundPage />} />
+        </Routes>
+      </Shell>
+    </MembershipsProvider>
   )
+}
+
+/**
+ * A working page an auditor never sees (#186): Month End Close for a workspace they audit, and New engagement when they
+ * audit every workspace they are in. Not found, without asking the API for its data first.
+ */
+function NotForAuditors({ page }: { page: ReactNode }) {
+  const memberships = useMemberships()
+  const { id } = useParams()
+  const shut = id ? auditsIn(memberships, id) : auditorOnly(memberships)
+  return shut ? <NotFoundPage /> : page
 }
 
 /** A page for the platform admin only. What it shows is decided here; what it may do, by the API. */

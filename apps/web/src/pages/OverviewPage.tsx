@@ -5,7 +5,9 @@ import {
   type EngagementSummary,
   type ForecastWatch,
 } from '@ad/types'
+import { useMemberships } from '@/auth/memberships'
 import { useSession } from '@/auth/session'
+import { auditorOnly, auditsIn } from '@/lib/auditor'
 import { useLoad } from '@/hooks/useApi'
 import { money, periodLabel, shortDate } from '@/lib/format'
 import { daysUntil, nextDue, workflow } from '@/lib/workflow'
@@ -26,13 +28,18 @@ export function OverviewPage() {
   const { data, error, loading } = useLoad<EngagementSummary[]>('/engagements')
   const today = new Date()
   const engagements = data ?? []
+  // An auditor sees the final report, never the work before it (#186): what is due, missing or blocking is the
+  // team's, so it counts only the engagements of workspaces the person works in.
+  const memberships = useMemberships()
+  const onlyAudits = auditorOnly(memberships)
+  const working = engagements.filter((c) => !auditsIn(memberships, c.workspaceId))
   const workspaces = new Set(engagements.map((c) => c.workspaceId)).size
-  const flows = engagements.map((c) => ({ c, w: workflow(c, null, today) }))
+  const flows = working.map((c) => ({ c, w: workflow(c, null, today) }))
   const active = engagements.filter(
     (c) => !c.periodEnd || c.periodEnd >= today.toISOString()
   ).length
 
-  const due = engagements
+  const due = working
     .map((c) => ({ c, d: nextDue(c, today) }))
     .filter((x): x is { c: EngagementSummary; d: NonNullable<ReturnType<typeof nextDue>> } => !!x.d)
     .sort((a, b) => a.d.dueDate.localeCompare(b.d.dueDate))
@@ -82,16 +89,20 @@ export function OverviewPage() {
             {greeting(today)}, {displayName.split(' ')[0]}
           </h1>
           <p className="ad-sub">
-            {toCheck.length === 0
-              ? 'Your records are in good shape. Nothing is waiting on you.'
-              : `${toCheck.length} record${toCheck.length === 1 ? '' : 's'} to look at before the next report.`}
+            {onlyAudits
+              ? 'The months each team has submitted, and the records they cite.'
+              : toCheck.length === 0
+                ? 'Your records are in good shape. Nothing is waiting on you.'
+                : `${toCheck.length} record${toCheck.length === 1 ? '' : 's'} to look at before the next report.`}
           </p>
         </div>
-        <div className="ad-actions">
-          <Link to="/engagements/new" className="ad-btn">
-            + Add Engagement
-          </Link>
-        </div>
+        {!onlyAudits && (
+          <div className="ad-actions">
+            <Link to="/engagements/new" className="ad-btn">
+              + Add Engagement
+            </Link>
+          </div>
+        )}
       </div>
       <ErrorNote message={error} />
       {loading && !data && <Empty>Loading…</Empty>}
@@ -102,29 +113,33 @@ export function OverviewPage() {
           value={active}
           note={workspaces > 1 ? `${workspaces} workspaces` : engagements[0]?.workspaceName}
         />
-        <Tile
-          label="Reports due soon"
-          value={dueSoon.length}
-          note={
-            due[0]
-              ? `${periodLabel(due[0].d.period)} due ${shortDate(due[0].d.dueDate)}`
-              : 'Nothing due'
-          }
-          warn={dueSoon.some((x) => daysUntil(x.d.dueDate, today) < 0)}
-        />
-        <Tile
-          label="Audit readiness"
-          value={`${readiness}%`}
-          progress={readiness}
-          note={
-            active === 1
-              ? 'Records on file over records the audit asks for'
-              : 'Across all active engagements'
-          }
-        />
-        <CheerCard lead="A little progress, a lot less stress.">
-          Keep your records up to date as you go. Future you will thank you.
-        </CheerCard>
+        {!onlyAudits && (
+          <>
+            <Tile
+              label="Reports due soon"
+              value={dueSoon.length}
+              note={
+                due[0]
+                  ? `${periodLabel(due[0].d.period)} due ${shortDate(due[0].d.dueDate)}`
+                  : 'Nothing due'
+              }
+              warn={dueSoon.some((x) => daysUntil(x.d.dueDate, today) < 0)}
+            />
+            <Tile
+              label="Audit readiness"
+              value={`${readiness}%`}
+              progress={readiness}
+              note={
+                active === 1
+                  ? 'Records on file over records the audit asks for'
+                  : 'Across all active engagements'
+              }
+            />
+            <CheerCard lead="A little progress, a lot less stress.">
+              Keep your records up to date as you go. Future you will thank you.
+            </CheerCard>
+          </>
+        )}
       </div>
 
       <div className="grid gap-4 lg:grid-cols-5">
@@ -147,7 +162,12 @@ export function OverviewPage() {
                   </span>
                 </div>
                 {group.map((c) => (
-                  <EngagementCard key={c.id} c={c} showWorkspace />
+                  <EngagementCard
+                    key={c.id}
+                    c={c}
+                    showWorkspace
+                    audit={auditsIn(memberships, c.workspaceId)}
+                  />
                 ))}
               </div>
             )
@@ -165,85 +185,103 @@ export function OverviewPage() {
           <div className="ad-head !mb-0 !items-end invisible hidden lg:flex" aria-hidden="true">
             <h2 className="ad-card-title">Coming up</h2>
           </div>
-          <Card eyebrow="Don't miss a date" title="Coming up">
-            {due.length === 0 && <Empty>Nothing due.</Empty>}
-            <ul className="ad-rows">
-              {due.slice(0, 5).map(({ c, d }) => {
-                const days = daysUntil(d.dueDate, today)
-                const when = new Date(d.dueDate)
-                return (
-                  <li key={`${c.id}:${d.period}`} className="ad-row">
-                    <span className="ad-date">
-                      <b>{when.getUTCDate()}</b>
-                      <span>
-                        {when.toLocaleDateString('en-US', { month: 'short', timeZone: 'UTC' })}
+          {onlyAudits ? (
+            <HandCard lead="What you see here.">
+              <p>
+                Each engagement's submitted months: the report the team sent the funder, its
+                expenses and payroll, and the proof behind them. A month the team reopens to correct
+                shows again once it is submitted.
+              </p>
+            </HandCard>
+          ) : (
+            <>
+              <Card eyebrow="Don't miss a date" title="Coming up">
+                {due.length === 0 && <Empty>Nothing due.</Empty>}
+                <ul className="ad-rows">
+                  {due.slice(0, 5).map(({ c, d }) => {
+                    const days = daysUntil(d.dueDate, today)
+                    const when = new Date(d.dueDate)
+                    return (
+                      <li key={`${c.id}:${d.period}`} className="ad-row">
+                        <span className="ad-date">
+                          <b>{when.getUTCDate()}</b>
+                          <span>
+                            {when.toLocaleDateString('en-US', { month: 'short', timeZone: 'UTC' })}
+                          </span>
+                        </span>
+                        <span className="ad-row-main">
+                          <b>
+                            <Link
+                              to={d.report ? `/reports/${d.report.id}` : `/engagements/${c.id}`}
+                            >
+                              Monthly financial report · {periodLabel(d.period)}
+                            </Link>
+                          </b>
+                          <span>
+                            {c.name} ·{' '}
+                            {days < 0
+                              ? `${-days} days late`
+                              : days === 0
+                                ? 'due today'
+                                : `due in ${days} day${days === 1 ? '' : 's'}`}
+                            {d.report?.status === 'draft' && d.report.openBlockers > 0
+                              ? ` · ${d.report.openBlockers} blocking`
+                              : ''}
+                          </span>
+                        </span>
+                        {days <= 7 && (
+                          <Chip tone={days < 0 ? 'danger' : 'warn'}>
+                            {days < 0 ? 'late' : 'soon'}
+                          </Chip>
+                        )}
+                      </li>
+                    )
+                  })}
+                </ul>
+              </Card>
+
+              <Card
+                eyebrow="Stay audit-ready"
+                title="Records to check"
+                aside={
+                  toCheck.length > 0 && (
+                    <Chip tone={toCheck.some((t) => t.bad) ? 'danger' : 'warn'}>
+                      {toCheck.length}
+                    </Chip>
+                  )
+                }
+              >
+                {toCheck.length === 0 && (
+                  <Empty>Everything the audit asks for so far is on file.</Empty>
+                )}
+                <ul className="ad-rows">
+                  {toCheck.slice(0, 6).map((t) => (
+                    <li key={t.key} className="ad-row">
+                      <span className={`ad-check-dot ${t.bad ? 'bad' : ''}`} aria-hidden="true">
+                        !
                       </span>
-                    </span>
-                    <span className="ad-row-main">
-                      <b>
-                        <Link to={d.report ? `/reports/${d.report.id}` : `/engagements/${c.id}`}>
-                          Monthly financial report · {periodLabel(d.period)}
-                        </Link>
-                      </b>
-                      <span>
-                        {c.name} ·{' '}
-                        {days < 0
-                          ? `${-days} days late`
-                          : days === 0
-                            ? 'due today'
-                            : `due in ${days} day${days === 1 ? '' : 's'}`}
-                        {d.report?.status === 'draft' && d.report.openBlockers > 0
-                          ? ` · ${d.report.openBlockers} blocking`
-                          : ''}
+                      <span className="ad-row-main">
+                        <b>
+                          <Link to={t.href}>{t.label}</Link>
+                        </b>
+                        <span>{t.note}</span>
                       </span>
-                    </span>
-                    {days <= 7 && (
-                      <Chip tone={days < 0 ? 'danger' : 'warn'}>{days < 0 ? 'late' : 'soon'}</Chip>
-                    )}
-                  </li>
-                )
-              })}
-            </ul>
-          </Card>
+                    </li>
+                  ))}
+                </ul>
+              </Card>
 
-          <Card
-            eyebrow="Stay audit-ready"
-            title="Records to check"
-            aside={
-              toCheck.length > 0 && (
-                <Chip tone={toCheck.some((t) => t.bad) ? 'danger' : 'warn'}>{toCheck.length}</Chip>
-              )
-            }
-          >
-            {toCheck.length === 0 && (
-              <Empty>Everything the audit asks for so far is on file.</Empty>
-            )}
-            <ul className="ad-rows">
-              {toCheck.slice(0, 6).map((t) => (
-                <li key={t.key} className="ad-row">
-                  <span className={`ad-check-dot ${t.bad ? 'bad' : ''}`} aria-hidden="true">
-                    !
-                  </span>
-                  <span className="ad-row-main">
-                    <b>
-                      <Link to={t.href}>{t.label}</Link>
-                    </b>
-                    <span>{t.note}</span>
-                  </span>
-                </li>
-              ))}
-            </ul>
-          </Card>
+              <ForecastsToWatch />
 
-          <ForecastsToWatch />
-
-          <HandCard lead="Your records, one step at a time.">
-            <p>
-              Each engagement walks the same eight steps, from the proposal to the final audit. The
-              next step is always marked, and the audit package builds itself from what you save
-              along the way.
-            </p>
-          </HandCard>
+              <HandCard lead="Your records, one step at a time.">
+                <p>
+                  Each engagement walks the same eight steps, from the proposal to the final audit.
+                  The next step is always marked, and the audit package builds itself from what you
+                  save along the way.
+                </p>
+              </HandCard>
+            </>
+          )}
         </div>
       </div>
     </>

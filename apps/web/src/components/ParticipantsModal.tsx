@@ -7,6 +7,8 @@ import { missingItems } from '@/lib/workflow'
 import { Button, Chip, Empty, ErrorNote, Modal, inputClass } from '@/components/ui'
 import { DocumentLink } from '@/components/DocumentLink'
 import { TagChips, TagFilter, TagsModal } from '@/components/Tags'
+import { useMemberships } from '@/auth/memberships'
+import { auditsIn } from '@/lib/auditor'
 
 const ENROLLMENT: Record<string, string> = { new: 'new this year', carryover: 'carried over' }
 
@@ -39,6 +41,8 @@ export function ParticipantsModal({
   const [tagging, setTagging] = useState<ParticipantDto | null>(null)
   const [editing, setEditing] = useState<ParticipantDto | null>(null)
   const api = useApi()
+  // An auditor sees what is on each file, never what is still missing: that is the team's to-do (#186).
+  const audit = auditsIn(useMemberships(), c.workspaceId)
   const files = c.participants.map((p) => {
     const have = new Set(p.documents.map((d) => d.purpose))
     return {
@@ -72,6 +76,7 @@ export function ParticipantsModal({
         {current ? (
           <ParticipantFile
             c={c}
+            audit={audit}
             items={items}
             p={current}
             order={order}
@@ -82,23 +87,27 @@ export function ParticipantsModal({
         ) : (
           <>
             <div className="mb-3 flex flex-wrap items-center gap-3">
-              <Chip tone={files.length > 0 && complete === files.length ? 'ok' : 'warn'}>
-                {complete} of {files.length} complete
-              </Chip>
+              {!audit && (
+                <Chip tone={files.length > 0 && complete === files.length ? 'ok' : 'warn'}>
+                  {complete} of {files.length} complete
+                </Chip>
+              )}
               <input
                 className={`${inputClass} max-w-xs`}
                 placeholder="Search by name or id"
                 value={q}
                 onChange={(e) => setQ(e.target.value)}
               />
-              <label className="inline-flex items-center gap-2 text-sm">
-                <input
-                  type="checkbox"
-                  checked={onlyMissing}
-                  onChange={(e) => setOnlyMissing(e.target.checked)}
-                />
-                only files with something missing
-              </label>
+              {!audit && (
+                <label className="inline-flex items-center gap-2 text-sm">
+                  <input
+                    type="checkbox"
+                    checked={onlyMissing}
+                    onChange={(e) => setOnlyMissing(e.target.checked)}
+                  />
+                  only files with something missing
+                </label>
+              )}
               <TagFilter types={c.tagTypes} target="participant" value={tag} onChange={setTag} />
               <span className="flex-1" />
               {c.canManage && (
@@ -108,8 +117,9 @@ export function ParticipantsModal({
               )}
             </div>
             <p className="mb-3 text-xs text-soft">
-              Open a file to see each item and upload what is missing. Personal records: download
-              only, every read logged.
+              {audit
+                ? 'Open a file to see the records on it. Personal records: every read logged.'
+                : 'Open a file to see each item and upload what is missing. Personal records: download only, every read logged.'}
             </p>
             {files.length === 0 && (
               <Empty>
@@ -131,23 +141,31 @@ export function ParticipantsModal({
                           </span>
                           <TagChips types={c.tagTypes} tags={f.p.tags} />
                         </td>
-                        <td className="w-[32%]">
-                          <div className="mb-1 text-xs text-soft">
-                            {f.onFile} of {items.length} items on file
-                          </div>
-                          <div className="ad-progress ad-progress-sm">
-                            <i
-                              style={{ width: `${(f.onFile / Math.max(1, items.length)) * 100}%` }}
-                            />
-                          </div>
-                          {f.missing.length > 0 && (
-                            <p className="mt-1 text-xs font-semibold text-danger">
-                              Missing: {f.missing.map((i) => i.label.toLowerCase()).join(', ')}
-                            </p>
-                          )}
-                        </td>
+                        {audit ? (
+                          <td className="w-[32%] text-xs text-soft">
+                            {f.onFile} record{f.onFile === 1 ? '' : 's'} on file
+                          </td>
+                        ) : (
+                          <td className="w-[32%]">
+                            <div className="mb-1 text-xs text-soft">
+                              {f.onFile} of {items.length} items on file
+                            </div>
+                            <div className="ad-progress ad-progress-sm">
+                              <i
+                                style={{
+                                  width: `${(f.onFile / Math.max(1, items.length)) * 100}%`,
+                                }}
+                              />
+                            </div>
+                            {f.missing.length > 0 && (
+                              <p className="mt-1 text-xs font-semibold text-danger">
+                                Missing: {f.missing.map((i) => i.label.toLowerCase()).join(', ')}
+                              </p>
+                            )}
+                          </td>
+                        )}
                         <td className="whitespace-nowrap">
-                          {f.missing.length === 0 ? (
+                          {audit ? null : f.missing.length === 0 ? (
                             <Chip tone="ok">complete</Chip>
                           ) : (
                             <Chip tone={f.attested ? 'info' : 'danger'} fill={!f.attested}>
@@ -216,6 +234,7 @@ export function ParticipantsModal({
 /** One participant's checklist: every item, on file or not, with an upload in place for each missing one. */
 function ParticipantFile({
   c,
+  audit,
   items,
   p,
   order,
@@ -224,6 +243,8 @@ function ParticipantFile({
   onChanged,
 }: {
   c: EngagementDetail
+  /** An auditor: only the items on file, no "missing" (#186). */
+  audit: boolean
   items: EligibilityItemDef[]
   p: ParticipantDto
   order: string[]
@@ -274,7 +295,7 @@ function ParticipantFile({
         </Button>
         <span className="ad-mono">{p.participantId}</span>
         <span className="text-soft">{ENROLLMENT[p.enrollmentStatus] ?? p.enrollmentStatus}</span>
-        {missing.length === 0 ? (
+        {audit ? null : missing.length === 0 ? (
           <Chip tone="ok">complete</Chip>
         ) : (
           <Chip tone={have.has('self-attestation') ? 'info' : 'danger'} fill>
@@ -305,8 +326,9 @@ function ParticipantFile({
         )}
       </div>
       <p className="mb-3 text-xs text-soft">
-        Required items are marked *. Each upload saves at once. Personal records: owners and
-        auditors open them, every read logged.
+        {audit
+          ? 'Personal records: every read logged.'
+          : 'Required items are marked *. Each upload saves at once. Personal records: owners and auditors open them, every read logged.'}
       </p>
       <table className="ad-table">
         <thead>
@@ -317,14 +339,14 @@ function ParticipantFile({
           </tr>
         </thead>
         <tbody>
-          {items.map((item) => {
+          {(audit ? items.filter((i) => have.has(i.key)) : items).map((item) => {
             const doc = have.get(item.key)
             return (
               <tr key={item.key}>
                 <td>
                   <span className="font-semibold">
                     {item.label}
-                    {item.required && <span className="text-danger">*</span>}
+                    {item.required && !audit && <span className="text-danger">*</span>}
                   </span>
                 </td>
                 <td>
