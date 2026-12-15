@@ -9,6 +9,7 @@ import {
   parseQuery,
   proofSrc,
   searchCells,
+  searchFigures,
   searchItems,
   allItems,
   yearsOf,
@@ -141,6 +142,14 @@ describe('the final report (#187)', () => {
     expect(searchItems(items, 'northwind-invoice').length).toBe(2)
     expect(searchItems(items, '')).toEqual([])
     expect([...searchCells(r, '300')]).toEqual(['2026-10|staff-salaries'])
+    // A line total no single item equals is listed as a form figure, so the cell it lights is explained.
+    expect(searchFigures(r, '1240.50').map((f) => [f.period, f.line, f.amount])).toEqual([
+      ['2026-09', 'program-costs', 1240.5],
+      ['2026-10', 'program-costs', 1240.5],
+    ])
+    // A line with nothing on it is never a match, and words or dates narrow to items only.
+    expect(searchFigures(r, '0')).toEqual([])
+    expect(searchFigures(r, '1240.50 northwind')).toEqual([])
   })
 
   it('exports the grid as shown, and compares each budget line with what was reported', () => {

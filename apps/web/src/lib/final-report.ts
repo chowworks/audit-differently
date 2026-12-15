@@ -221,18 +221,44 @@ export function searchItems(items: ReportItem[], q: string): ReportItem[] {
   })
 }
 
+/** A month's figure on one line of the form that a search found. */
+export interface FoundFigure {
+  period: string
+  line: ReportLine
+  label: string
+  amount: number
+  items: number
+}
+
+/**
+ * The form figures a search finds: a month's line total within $1 of an amount typed, when only amounts were typed.
+ * A total made of several items matches no single item, so it is listed in its own right.
+ */
+export function searchFigures(r: FinalReport, q: string): FoundFigure[] {
+  if (!q.trim()) return []
+  const query = parseQuery(q)
+  if (!query.amounts.length || query.words.length || query.dates.length) return []
+  const out: FoundFigure[] = []
+  for (const m of r.months)
+    if (inMonth(query, m.period) && inYear(query, m.period))
+      for (const l of m.lines)
+        if (l.billedThisPeriod && query.amounts.some((a) => nearAmount(a.n, l.billedThisPeriod)))
+          out.push({
+            period: m.period,
+            line: l.line,
+            label: l.label,
+            amount: l.billedThisPeriod,
+            items: cellItems(m, l.line).length,
+          })
+  return out
+}
+
 /** The cells a search lands in: an item's, or a form figure within $1 of an amount typed. */
 export function searchCells(r: FinalReport, q: string): Set<string> {
   const cells = new Set<string>()
   if (!q.trim()) return cells
   for (const i of searchItems(allItems(r), q)) cells.add(`${i.period}|${i.line}`)
-  const query = parseQuery(q)
-  if (query.amounts.length && !query.words.length && !query.dates.length)
-    for (const m of r.months)
-      if (inMonth(query, m.period) && inYear(query, m.period))
-        for (const l of m.lines)
-          if (query.amounts.some((a) => nearAmount(a.n, l.billedThisPeriod)))
-            cells.add(`${m.period}|${l.line}`)
+  for (const f of searchFigures(r, q)) cells.add(`${f.period}|${f.line}`)
   return cells
 }
 

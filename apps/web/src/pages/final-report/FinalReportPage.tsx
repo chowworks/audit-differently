@@ -32,6 +32,7 @@ import {
   proofLabel,
   proofSrc,
   searchCells,
+  searchFigures,
   searchItems,
   yearsOf,
   type ReportItem,
@@ -90,6 +91,7 @@ function Report({ r }: { r: FinalReport }) {
   const lines = gridLines(r.months)
   const shown = r.months.filter((m) => m.period.startsWith(year))
   const found = useMemo(() => searchItems(items, q), [items, q])
+  const figures = useMemo(() => searchFigures(r, q), [r, q])
   const lit = useMemo(() => searchCells(r, q), [r, q])
   const hits = (y: string) => [...lit].filter((c) => c.startsWith(y)).length
   const item = sel ? byKey.get(sel) : undefined
@@ -340,10 +342,55 @@ function Report({ r }: { r: FinalReport }) {
               title={`What matches “${q.trim()}”`}
               aside={<span>Click a row to follow it to its proof</span>}
             >
-              {found.length === 0 ? (
+              {found.length === 0 && figures.length === 0 && (
                 <p className="text-sm text-soft">Nothing on the report matches.</p>
-              ) : (
-                <ItemTable items={found.slice(0, 60)} on={sel} onPick={openItem} month />
+              )}
+              {/* A month's line total can match when no single item does: it is listed so the lit cell is explained. */}
+              {figures.length > 0 && (
+                <table className="ad-table">
+                  <thead>
+                    <tr>
+                      <th>On the form</th>
+                      <th>Month</th>
+                      <th className="ad-num">Line total</th>
+                      <th>Made of</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {figures.map((f) => {
+                      const m = r.months.find((x) => x.period === f.period)!
+                      const open = () => {
+                        setYear(f.period.slice(0, 4))
+                        openCell(m, f.line)
+                      }
+                      return (
+                        <tr key={`${f.period}|${f.line}`} className="fr-row" onClick={open}>
+                          <td>
+                            <button
+                              type="button"
+                              className="fr-ref"
+                              onClick={(ev) => {
+                                ev.stopPropagation()
+                                open()
+                              }}
+                              aria-label={`Open ${f.label}, ${periodLabel(f.period)}, ${money(f.amount)}`}
+                            >
+                              {f.label}
+                            </button>
+                          </td>
+                          <td>{periodLabel(f.period)}</td>
+                          <td className="ad-num">{money(f.amount)}</td>
+                          <td>{f.items === 1 ? '1 item' : `${f.items} items`}</td>
+                        </tr>
+                      )
+                    })}
+                  </tbody>
+                </table>
+              )}
+              {found.length > 0 && (
+                <div className={figures.length ? 'mt-3' : ''}>
+                  <ItemTable items={found.slice(0, 60)} on={sel} onPick={openItem} month />
+                </div>
               )}
               {found.length > 60 && (
                 <p className="mt-2 text-sm text-soft">
