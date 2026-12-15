@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { ForecastTransaction } from '@ad/types'
 import {
+  chipMoney,
   forecastCsv,
   matchesTransaction,
   monthTicks,
@@ -90,5 +91,17 @@ describe('the line chart month labels', () => {
     const t = monthTicks('2026-07', 36, 8)
     expect(t.length).toBeLessThanOrEqual(8)
     expect(t[t.length - 1]).toEqual({ k: 36, label: "Jun '29" })
+  })
+})
+
+describe('amounts on a chip', () => {
+  it('keeps whole dollars up to $100,000 and shortens bigger ones so the chip stays on one line', () => {
+    expect(chipMoney(0.4)).toBe('$0.40')
+    expect(chipMoney(5520.4)).toBe('$5,520')
+    expect(chipMoney(59913.8)).toBe('$59,914')
+    expect(chipMoney(99999)).toBe('$99,999')
+    expect(chipMoney(123456)).toBe('$123.5K')
+    expect(chipMoney(1234567)).toBe('$1.2M')
+    expect(chipMoney(12000000)).toBe('$12M')
   })
 })

@@ -1,4 +1,5 @@
 import { addMonths, type ForecastTransaction } from '@ad/types'
+import { money } from '@/lib/format'
 
 /** 'YYYY-MM' as "Nov 2026". */
 export const shortMonth = (period: string) => {
@@ -92,3 +93,22 @@ export const safeFileName = (name: string) =>
     .replace(/[\\/:*?"<>|]+/g, '-')
     .replace(/\s+/g, ' ')
     .trim() || 'transactions'
+
+const COMPACT = new Intl.NumberFormat('en-US', {
+  style: 'currency',
+  currency: 'USD',
+  notation: 'compact',
+  minimumFractionDigits: 0,
+  maximumFractionDigits: 1,
+})
+
+/**
+ * An amount on a chip, short enough to stay on one line: whole dollars ("$59,914"), shortened from $100,000
+ * ("$123.5K", "$1.2M"), and cents only under a dollar. The exact amount is always printed beside the chip.
+ */
+export function chipMoney(n: number): string {
+  const a = Math.abs(n)
+  if (a < 1) return money(n)
+  if (a < 100_000) return money(Math.round(n)).replace(/\.00$/, '')
+  return COMPACT.format(n)
+}
