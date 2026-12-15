@@ -1,5 +1,5 @@
 import { useId, useMemo, useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams } from 'react-router-dom'
 import {
   FORECAST_MIN_MONTHS,
   addMonths,
@@ -814,6 +814,7 @@ function TransactionsModal({
   const all = row.id === 'all'
   const names = new Map(d.lines.map((l) => [l.id, l.name]))
   const list = d.transactions.filter((t) => all || t.budgetLineId === row.id)
+  const navigate = useNavigate()
   const [month, setMonth] = useState('')
   const [q, setQ] = useState('')
   const shown = list.filter((t) => (!month || t.period === month) && matchesTransaction(t, q))
@@ -841,7 +842,7 @@ function TransactionsModal({
         </p>
         <div className="fc-tx-tools">
           <select
-            className="ad-input"
+            className="ad-input ad-select"
             aria-label="Month"
             value={month}
             onChange={(e) => setMonth(e.target.value)}
@@ -886,12 +887,22 @@ function TransactionsModal({
             </thead>
             <tbody>
               {shown.map((t) => (
-                <tr key={t.key}>
+                // The whole row opens its month; the link inside stays for the keyboard and a new tab.
+                <tr
+                  key={t.key}
+                  className="fc-click"
+                  title={`Open ${periodLabel(t.period)}`}
+                  onClick={(e) =>
+                    e.metaKey || e.ctrlKey
+                      ? window.open(`/reports/${t.reportId}`, '_blank', 'noopener')
+                      : navigate(`/reports/${t.reportId}`)
+                  }
+                >
                   <td>
                     <Link
                       className="fc-link"
                       to={`/reports/${t.reportId}`}
-                      title={`Open ${periodLabel(t.period)}`}
+                      onClick={(e) => e.stopPropagation()}
                     >
                       {t.itemNumber ?? periodLabel(t.period)}
                     </Link>{' '}
