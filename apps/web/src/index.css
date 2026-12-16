@@ -1458,6 +1458,23 @@
     gap: 8px 12px;
     margin-top: 22px;
   }
+  /* After a demo request: the full story video, to watch while they wait */
+  .ad-sent-video {
+    width: 100%;
+    margin-top: 28px;
+    padding-top: 24px;
+    border-top: 1px solid var(--line);
+  }
+  .ad-sent-video .ad-sent-text {
+    margin: 0 auto 14px;
+  }
+  .ad-sent-player {
+    display: block;
+    width: 100%;
+    aspect-ratio: 16 / 9;
+    border-radius: 12px;
+    background: var(--navy);
+  }
   .ad-empty {
     padding: 24px 0;
     text-align: center;
