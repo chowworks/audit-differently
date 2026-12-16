@@ -1898,7 +1898,9 @@ function WorkspaceMatch({
             {addingStub && staff && (
               <AddParticipantModal
                 engagementId=""
-                engagements={staff.engagements.filter((e) => e.status !== 'closed')}
+                engagements={staff.engagements.filter(
+                  (e) => e.status !== 'closed' && e.status !== 'lost'
+                )}
                 name={addingStub.named ?? ''}
                 tagTypes={tagTypes}
                 onClose={() => setAddingStub(null)}

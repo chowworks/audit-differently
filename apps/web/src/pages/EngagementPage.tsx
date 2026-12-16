@@ -463,10 +463,16 @@ export function EngagementPage() {
               <p className="mt-3 flex flex-wrap items-center gap-2 text-sm">
                 <Chip
                   tone={
-                    c.status === 'proposed' ? 'warn' : remaining < 0 && !audit ? 'danger' : 'ok'
+                    c.status === 'lost'
+                      ? 'muted'
+                      : c.status === 'proposed'
+                        ? 'warn'
+                        : remaining < 0 && !audit
+                          ? 'danger'
+                          : 'ok'
                   }
                 >
-                  {c.status}
+                  {c.status === 'lost' ? 'lost: not funded' : c.status}
                 </Chip>
                 {due && (
                   <span className="text-soft">
@@ -478,7 +484,69 @@ export function EngagementPage() {
                     Edit details
                   </Button>
                 )}
+                {/* A proposal that was not funded (#89): marked lost by hand, and undone the same way. */}
+                {c.canManage && (c.status === 'proposed' || c.status === 'lost') && (
+                  <Button
+                    kind="ghost"
+                    size="sm"
+                    disabled={!!busy}
+                    onClick={() => {
+                      const lost = c.status !== 'lost'
+                      if (
+                        lost &&
+                        !confirm(
+                          `Mark ${c.name} as lost (not funded)? Its records stay; no month can be started until you undo it.`
+                        )
+                      )
+                        return
+                      void run(
+                        async () =>
+                          setData(
+                            await api.post<EngagementDetail>(`/engagements/${c.id}/lost`, { lost })
+                          ),
+                        lost ? 'Marked lost (not funded).' : 'No longer marked lost.'
+                      )
+                    }}
+                  >
+                    {c.status === 'lost' ? 'Undo lost' : 'Mark as lost (not funded)'}
+                  </Button>
+                )}
               </p>
+              {/* The award's Accountant (#89): an owner names one; a bookkeeper sees who; an auditor sees neither. */}
+              {!audit && (c.accountantOptions || c.accountant) && (
+                <p className="mt-2 flex flex-wrap items-center gap-2 text-sm text-soft">
+                  Accountant:
+                  {c.accountantOptions ? (
+                    <select
+                      className="ad-input ad-select !w-auto min-w-[240px]"
+                      aria-label="Accountant"
+                      value={c.accountant?.id ?? ''}
+                      disabled={!!busy}
+                      onChange={(e) => {
+                        const userId = e.target.value || null
+                        void run(
+                          async () =>
+                            setData(
+                              await api.patch<EngagementDetail>(`/engagements/${c.id}/accountant`, {
+                                userId,
+                              })
+                            ),
+                          'Accountant saved.'
+                        )
+                      }}
+                    >
+                      <option value="">Unassigned</option>
+                      {c.accountantOptions.map((o) => (
+                        <option key={o.id} value={o.id}>
+                          {o.email}
+                        </option>
+                      ))}
+                    </select>
+                  ) : (
+                    <b className="text-navy">{c.accountant?.email}</b>
+                  )}
+                </p>
+              )}
             </div>
             <div className="ad-rule-v ad-figure md:min-w-[260px]">
               {c.awardAmount != null ? (

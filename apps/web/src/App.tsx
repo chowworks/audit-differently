@@ -15,6 +15,7 @@ import { EngagementPage } from '@/pages/EngagementPage'
 import { ForecastPage } from '@/pages/forecast/ForecastPage'
 import { FinalReportPage } from '@/pages/final-report/FinalReportPage'
 import { NewEngagementPage } from '@/pages/NewEngagementPage'
+import { AwardsPage } from '@/pages/AwardsPage'
 import { ReportPage } from '@/pages/ReportPage'
 import { ReportFormPage } from '@/pages/ReportFormPage'
 import { HomePage } from '@/home/HomePage'
@@ -44,6 +45,7 @@ const APP_ROUTES: { path: string; element: ReactNode }[] = [
   // The workspace payroll match and its reconciliation (GitHub issue #22).
   { path: '/workspaces/:id/payroll', element: <NotForAuditors page={<WorkspacePayrollPage />} /> },
   { path: '/engagements/new', element: <NotForAuditors page={<NewEngagementPage />} /> },
+  { path: '/awards', element: <NotForAuditors page={<AwardsPage />} /> },
   { path: '/engagements/:id', element: <EngagementPage /> },
   { path: '/engagements/:id/forecast', element: <ForecastPage /> },
   { path: '/engagements/:id/report', element: <FinalReportPage /> },

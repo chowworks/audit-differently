@@ -610,6 +610,51 @@
   .ad-tile-warn {
     border-top-color: var(--danger);
   }
+  /* A tile that opens the list behind its number (#89). */
+  .ad-tiles-5 {
+    grid-template-columns: repeat(5, 1fr);
+  }
+  .ad-tile-link {
+    color: inherit;
+    text-decoration: none;
+    transition:
+      border-color 0.15s,
+      box-shadow 0.15s,
+      transform 0.15s;
+  }
+  .ad-tile-link:hover {
+    border-color: var(--navy);
+    box-shadow: 0 2px 8px rgb(11 31 46 / 0.12);
+    transform: translateY(-1px);
+  }
+  .ad-tile-link:focus-visible {
+    outline: 2px solid var(--navy);
+    outline-offset: 2px;
+  }
+  .ad-tile-go {
+    float: right;
+    font-weight: 800;
+    color: var(--muted);
+  }
+  .ad-tile-link:hover .ad-tile-go {
+    color: var(--navy);
+  }
+  .ad-filters {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 10px;
+  }
+  .ad-filters label {
+    display: grid;
+    gap: 4px;
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--navy);
+  }
+  .ad-filters select {
+    min-width: 200px;
+  }
   .ad-tile-label {
     font-size: 14px;
     font-weight: 600;
@@ -3015,7 +3060,8 @@
     .ad-tools {
       grid-template-columns: repeat(2, minmax(0, 1fr));
     }
-    .ad-tiles {
+    .ad-tiles,
+    .ad-tiles-5 {
       grid-template-columns: repeat(2, 1fr);
     }
     .ad-wizard {

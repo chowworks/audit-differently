@@ -24,9 +24,11 @@ export function EngagementCard({
     c.funder ? `Funded by ${c.funder}` : 'Funder not named yet',
     c.periodStart && c.periodEnd
       ? awardDatesWords(c)
-      : c.status === 'proposed'
-        ? 'proposal stage'
-        : 'dates not set',
+      : c.status === 'lost'
+        ? 'lost: not funded'
+        : c.status === 'proposed'
+          ? 'proposal stage'
+          : 'dates not set',
     c.awardAmount != null
       ? money(c.awardAmount)
       : c.requestedAmount != null

@@ -47,6 +47,7 @@ import {
 import { changesOf, howMany, monthName, type Fields } from '../core/changes'
 import { documentDto } from '../documents/document.dto'
 import { PrismaService } from '../prisma/prisma.service'
+import { accountantsOf } from './accountants'
 import { countsOnBudget, participantPaySpend, payrollCovers } from '../reports/report-lines'
 import { allTagTypes, cleanTags, tagWords } from '../workspaces/tags'
 import {
@@ -89,6 +90,7 @@ const STATUS_WORDS: Record<EngagementStatus, string> = {
   awarded: 'awarded',
   active: 'active',
   closed: 'closed',
+  lost: 'lost',
 }
 
 /**
@@ -274,6 +276,10 @@ export class EngagementsService {
 
   private readonly summaryInclude = {
     workspace: true,
+    // Its Accountant (#89), and their roles, so someone no longer an owner or bookkeeper there reads as unassigned.
+    accountant: {
+      select: { id: true, email: true, memberships: { select: { workspaceId: true, role: true } } },
+    },
     monthlyReports: {
       include: {
         expenses: { select: { allocatedAmount: true } },
@@ -498,8 +504,10 @@ export class EngagementsService {
     )
     // The net of every saved budget modification per line (#93): the current budget is approved + this.
     const deltas = await savedDeltasByLine(this.prisma, c.id)
+    const owner = workspaceRole(caller, c.workspaceId, ['owner'])
     return {
       ...this.summary(caller, c),
+      accountantOptions: owner ? await accountantsOf(this.prisma, c.workspaceId) : null,
       funderContact: c.funderContact,
       solicitation: c.solicitation,
       proposalSubmittedOn: c.proposalSubmittedOn ? iso(c.proposalSubmittedOn) : null,
@@ -548,6 +556,79 @@ export class EngagementsService {
           ? (c.emailedRead as unknown as EmailedReadValue[])
           : null,
     }
+  }
+
+  /** The award's Accountant (#89): an owner names one of the workspace's owners or bookkeepers, or none. Logged by email. */
+  async setAccountant(
+    caller: Caller,
+    id: string,
+    userId: string | null
+  ): Promise<EngagementDetail> {
+    const c = await this.prisma.engagement.findFirst({
+      where: { id, ...tenantWhere(caller) },
+      select: { id: true, workspaceId: true, name: true, accountantId: true },
+    })
+    if (!c) throw new NotFoundException()
+    allow(
+      workspaceRole(caller, c.workspaceId, ['owner']),
+      "Only an owner sets an award's Accountant"
+    )
+    const people = await accountantsOf(this.prisma, c.workspaceId)
+    const next = userId == null ? null : people.find((p) => p.id === userId)
+    if (next === undefined)
+      throw new BadRequestException(
+        'The Accountant must be an owner or bookkeeper of this workspace'
+      )
+    if ((next?.id ?? null) === c.accountantId) return this.detail(caller, c.id)
+    const before = people.find((p) => p.id === c.accountantId)
+    await this.log.change(
+      caller,
+      (tx) =>
+        tx.engagement.update({ where: { id: c.id }, data: { accountantId: next?.id ?? null } }),
+      () => ({
+        workspaceId: c.workspaceId,
+        resource: 'engagement',
+        subjectId: c.id,
+        action: 'update',
+        description: next
+          ? `Made ${next.email} the Accountant of ${c.name}`
+          : `Left ${c.name} with no Accountant`,
+        changes: [
+          { field: 'Accountant', before: before?.email ?? null, after: next?.email ?? null },
+        ],
+      })
+    )
+    return this.detail(caller, c.id)
+  }
+
+  /**
+   * "Mark as lost (not funded)" on a proposal, and its Undo (#89): owners and bookkeepers. Only a proposal is marked
+   * lost; Undo puts back the status its facts give. Logged.
+   */
+  async setLost(caller: Caller, id: string, lost: boolean): Promise<EngagementDetail> {
+    const c = await this.prisma.engagement.findFirst({ where: { id, ...tenantWhere(caller) } })
+    if (!c) throw new NotFoundException()
+    allow(
+      workspaceRole(caller, c.workspaceId, WRITE_ROLES),
+      'Only an owner or bookkeeper does this'
+    )
+    if (lost ? c.status === 'lost' : c.status !== 'lost') return this.detail(caller, c.id)
+    if (lost && c.status !== 'proposed')
+      throw new BadRequestException('Only a proposal not yet awarded can be marked lost')
+    const status = lost ? 'lost' : this.statusFor(c)
+    await this.log.change(
+      caller,
+      (tx) => tx.engagement.update({ where: { id: c.id }, data: { status } }),
+      () => ({
+        workspaceId: c.workspaceId,
+        resource: 'engagement',
+        subjectId: c.id,
+        action: 'update',
+        description: lost ? `Marked ${c.name} lost (not funded)` : `Undid lost on ${c.name}`,
+        changes: [{ field: 'Status', before: c.status, after: status }],
+      })
+    )
+    return this.detail(caller, c.id)
   }
 
   /**
@@ -926,7 +1007,11 @@ export class EngagementsService {
     const merged = { ...before, ...data }
     const values: Prisma.EngagementUncheckedUpdateInput = {
       ...data,
-      status: before.status === 'closed' ? 'closed' : this.statusFor(merged),
+      // Closed and lost are a person's word, kept whatever the facts say.
+      status:
+        before.status === 'closed' || before.status === 'lost'
+          ? before.status
+          : this.statusFor(merged),
     }
     const customKeys = Object.keys(fields)
       .filter((k) => k.startsWith('custom:'))
@@ -956,6 +1041,10 @@ export class EngagementsService {
     })
     if (!c) throw new NotFoundException()
     allow(workspaceRole(caller, c.workspaceId, WRITE_ROLES))
+    if (c.status === 'lost')
+      throw new BadRequestException(
+        'This proposal was marked lost; undo that before starting a month'
+      )
     if (!/^\d{4}-\d{2}$/.test(period)) throw new BadRequestException('period must be YYYY-MM')
     const w = awardWindow({
       periodStart: c.periodStart?.toISOString() ?? null,
@@ -1058,6 +1147,11 @@ export class EngagementsService {
       })[]
       participants: { documents: { purpose: string }[]; wexPayments: unknown[] }[]
       _count: { budgetLines: number }
+      accountant?: {
+        id: string
+        email: string | null
+        memberships: { workspaceId: string; role: string }[]
+      } | null
     }
   ): EngagementSummary {
     const auditor = isAuditor(caller, c.workspaceId)
@@ -1073,8 +1167,18 @@ export class EngagementsService {
       const have = new Set(p.documents.map((d) => d.purpose))
       return required.every((i) => have.has(i.key))
     }).length
+    const keeper = c.accountant
     return {
       id: c.id,
+      // Its Accountant (#89): an owner or bookkeeper of this workspace; not an auditor's to see (#186).
+      accountant:
+        !auditor &&
+        keeper?.email &&
+        keeper.memberships.some(
+          (m) => m.workspaceId === c.workspaceId && (m.role === 'owner' || m.role === 'bookkeeper')
+        )
+          ? { id: keeper.id, email: keeper.email }
+          : null,
       workspaceId: c.workspaceId,
       workspaceName: c.workspace.name,
       workspaceFeaturedDemo: c.workspace.featuredDemo,
