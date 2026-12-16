@@ -101,7 +101,14 @@ export function ContactForm({
                 playsInline
                 preload="none"
                 className="ad-sent-player"
-              ></video>
+              >
+                <track
+                  kind="captions"
+                  src="/video/audit-differently-full-story-16x9.en.vtt"
+                  srcLang="en"
+                  label="English"
+                />
+              </video>
             </div>
           )}
           <div className="ad-sent-actions">
