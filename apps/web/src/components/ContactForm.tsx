@@ -91,8 +91,8 @@ export function ContactForm({
           {sent.demo && (
             <div className="ad-sent-video">
               <p className="ad-sent-text">
-                <strong>While you wait, watch the full story.</strong> Follow one dollar from the
-                card swipe to the auditor, in about five minutes.
+                <strong>Get a head start on your demo.</strong> See how Audit Differently works in
+                five minutes, before we talk.
               </p>
               <video
                 src="/video/audit-differently-full-story-16x9.mp4"
