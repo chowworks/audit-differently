@@ -11,25 +11,34 @@ import './checks-graphic.css'
 const W = 560
 
 type Record = [string, string, string]
-/** Title, the record on each side (name, a line of it, the value compared), and what the fix did. */
-const FINDINGS: [string, Record, Record, string][] = [
+/**
+ * Title, the record on each side (name, a line of it, the value compared), what the fix did, which side was
+ * wrong (0 or 1) and what that side reads once fixed.
+ */
+const FINDINGS: [string, Record, Record, string, 0 | 1, string][] = [
   [
     'Receipt does not match the ledger',
     ['Receipt.pdf', 'Toolbox Direct · Sep 4', '$612.40'],
     ['Ledger line 7', 'Classroom supplies', '$600.00'],
     'Ledger line 7 now $612.40',
+    1,
+    '$612.40',
   ],
   [
     'Rent split is over the cost',
     ['Allocation sheet', 'Rent, all grants', '110%'],
     ['Rent invoice', 'September rent', '100%'],
     'Split now 100%',
+    0,
+    '100%',
   ],
   [
     'Invoice charged twice',
     ['Ledger line 9', 'Invoice #4471', '$1,240.00'],
     ['Ledger line 12', 'Invoice #4471', '$1,240.00'],
     'Duplicate line 12 removed',
+    1,
+    'Removed',
   ],
 ]
 
@@ -60,7 +69,9 @@ export function ChecksGraphic() {
         onFocus={takeOver}
         onPointerLeave={(e) => {
           // A finger lifting also leaves; keep a touch visitor's card until they tap elsewhere.
-          if (e.pointerType === 'mouse') setManual(null)
+          // Focus still inside (a finding just clicked) keeps it too, so the keyboard goes on working.
+          if (e.pointerType === 'mouse' && !e.currentTarget.contains(document.activeElement))
+            setManual(null)
         }}
         onBlur={(e) => {
           if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setManual(null)
@@ -72,7 +83,7 @@ export function ChecksGraphic() {
             {ready ? '✓ Ready to sign' : `${shownCount ? left - (3 - shownCount) : 0} to fix`}
           </span>
         </div>
-        {FINDINGS.map(([title, a, b, fix], i) => {
+        {FINDINGS.map(([title, a, b, fix, wrong, corrected], i) => {
           const s = state(i)
           return (
             <div
@@ -98,10 +109,8 @@ export function ChecksGraphic() {
                     <div key={name} className="ck-rec">
                       <small>{name}</small>
                       <span>{line}</span>
-                      <b
-                        className={`ck-mono ${s.done ? 'ck-good' : j === 0 ? 'ck-good' : 'ck-bad'}`}
-                      >
-                        {value}
+                      <b className={`ck-mono ${s.done || j !== wrong ? 'ck-good' : 'ck-bad'}`}>
+                        {s.done && j === wrong ? corrected : value}
                       </b>
                     </div>
                   ))}

@@ -28,16 +28,15 @@ export function XrayGraphic() {
       el.style.setProperty('--mx', `${x}px`)
       el.style.setProperty('--my', `${y}px`)
     }
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      set(380, 150)
-      return
-    }
-    set(300, 190)
+    // Reduced motion: the lens rests until the visitor moves it; it never drifts by itself.
+    const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    if (still) set(380, 150)
+    else set(300, 190)
     let a = 0
     let user = false
     let raf = 0
     const drift = () => {
-      if (!user) {
+      if (!user && !still) {
         a += 0.012
         set(240 + 160 * Math.sin(a), 200 + 120 * Math.sin(a * 1.7))
       }
@@ -56,7 +55,7 @@ export function XrayGraphic() {
     el.addEventListener('pointerleave', leave)
     const seen = new IntersectionObserver(([e]) => {
       cancelAnimationFrame(raf)
-      if (e.isIntersecting) raf = requestAnimationFrame(drift)
+      if (e.isIntersecting && !still) raf = requestAnimationFrame(drift)
     })
     seen.observe(el)
     return () => {
