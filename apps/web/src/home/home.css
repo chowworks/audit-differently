@@ -394,3 +394,7 @@
 .adh-clip-x {
   overflow-x: clip;
 }
+.adh-hero-dark :focus-visible {
+  outline: 3px solid var(--on-dark);
+  outline-offset: 3px;
+}
