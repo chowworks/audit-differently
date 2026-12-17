@@ -29,7 +29,7 @@ function controller() {
   }
   const callers = { load: jest.fn().mockResolvedValue({}) }
   return {
-    controller: new ReportsController(reports as never, {} as never, callers as never),
+    controller: new ReportsController(reports as never, {} as never, callers as never, {} as never),
     reports,
   }
 }

@@ -6,12 +6,13 @@ import {
   type AttachedDocument,
   type FinalReport,
   type FinalReportMonth,
+  type FinalReportPackageFile,
   type ReportLine,
 } from '@ad/types'
 
 /**
  * The final report's arithmetic (#187), kept out of the page so it is tested: the form as a grid of months by lines,
- * what makes up each number, the search, the export and budget against actual. Every figure comes from the submitted
+ * what makes up each number, the search, the export, quarters and the transaction view. Every figure comes from the submitted
  * months the API answered, the same lines their own pages and the funder's form show.
  */
 
@@ -264,40 +265,156 @@ export function searchCells(r: FinalReport, q: string): Set<string> {
 
 const csvCell = (c: string) => (/[",\n]/.test(c) ? `"${c.replace(/"/g, '""')}"` : c)
 
-/** The form as the grid shows it, lines down and months across, with each line's total and what was approved. */
+/** A line's figure from the award's start to the month given, as that month's signed report states it (#214). */
+export const awardToDate = (m: FinalReportMonth | undefined, line: ReportLine) =>
+  m?.lines.find((l) => l.line === line)?.cumulative ?? 0
+
+/** The year's months as quarters (#214): calendar quarters, those with a submitted month only, in order. */
+export function quartersOf(
+  months: FinalReportMonth[]
+): { key: string; q: string; months: FinalReportMonth[] }[] {
+  const out: { key: string; q: string; months: FinalReportMonth[] }[] = []
+  for (const m of months) {
+    const q = quarterOf(m.period)
+    // Keyed by year too: with several years shown, 2025's Q3 and 2026's Q3 are two quarters (#214).
+    const key = `${m.period.slice(0, 4)}-${q}`
+    const at = out.find((x) => x.key === key)
+    if (at) at.months.push(m)
+    else out.push({ key, q, months: [m] })
+  }
+  return out
+}
+
+/** The quarter a month falls in: "Q3" for "2026-08". */
+export const quarterOf = (period: string) =>
+  `Q${Math.floor((Number(period.slice(5, 7)) - 1) / 3) + 1}`
+
+/**
+ * The transaction view (#214): every item, newest first, like a bank statement, narrowed by dates (YYYY-MM-DD, either
+ * end open), a line of the form and the search.
+ */
+export function transactions(
+  items: ReportItem[],
+  f: { from?: string; to?: string; line?: ReportLine | ''; q?: string }
+): ReportItem[] {
+  const found = f.q?.trim() ? searchItems(items, f.q) : items
+  return found
+    .filter(
+      (i) =>
+        (!f.from || i.date >= f.from) && (!f.to || i.date <= f.to) && (!f.line || i.line === f.line)
+    )
+    .sort((a, b) => b.date.localeCompare(a.date) || b.ref.localeCompare(a.ref))
+}
+
+/** One file in a month's folder of Engagement Documentation, opening on the first item it proves. */
+export interface MonthFile {
+  document: AttachedDocument['document']
+  item: ReportItem
+  /** Which of the item's documents it is, for the drawer's step. */
+  index: number
+}
+
+/**
+ * A month's files as the audit package files them (#214): proof of program costs, payroll proof, participants' pay.
+ * A file that proves several items (a bank statement) is listed once, opening on the first.
+ */
+export function monthFolders(m: FinalReportMonth) {
+  const out = {
+    programCosts: [] as MonthFile[],
+    payroll: [] as MonthFile[],
+    participantPay: [] as MonthFile[],
+  }
+  const seen = new Set<string>()
+  for (const item of itemsOf(m))
+    item.documents.forEach((d, index) => {
+      if (seen.has(d.document.id)) return
+      seen.add(d.document.id)
+      const to =
+        item.target === 'wex'
+          ? out.participantPay
+          : (PAYROLL_DOCUMENT_KINDS as readonly string[]).includes(d.document.kind)
+            ? out.payroll
+            : out.programCosts
+      to.push({ document: d.document, item, index })
+    })
+  return out
+}
+
+/**
+ * The form as the grid shows it, lines down and months across, with the year to date, the award to date and the
+ * approved budget (#214).
+ */
 export function gridCsv(months: FinalReportMonth[]): string {
   const lines = gridLines(months)
+  const last = months[months.length - 1]
   const f = (n: number) => n.toFixed(2)
   const rows: string[][] = [
-    ['Line', ...months.map((m) => m.period), 'Total', 'Approved'],
+    ['Line', ...months.map((m) => m.period), 'Award-to-Date Total', 'Approved budget'],
     ...lines.map((l) => [
       l.label,
       ...months.map((m) => f(cellTotal(m, l.line))),
-      f(cents(months.reduce((t, m) => t + cellTotal(m, l.line), 0))),
+      f(awardToDate(last, l.line)),
       f(l.approved),
     ]),
     [
       'Month total',
       ...months.map((m) => f(monthTotal(m))),
-      f(cents(months.reduce((t, m) => t + monthTotal(m), 0))),
+      f(cents(lines.reduce((t, l) => t + awardToDate(last, l.line), 0))),
       f(cents(lines.reduce((t, l) => t + l.approved, 0))),
     ],
   ]
   return rows.map((r) => r.map(csvCell).join(',')).join('\n')
 }
 
-/** Each budget line: approved (as of the latest submitted month) and reported across the submitted months. */
-export function budgetVsActual(months: FinalReportMonth[]) {
-  const last = months[months.length - 1]
-  return (last?.budgetLines ?? []).map((b) => ({
-    id: b.id,
-    name: b.name,
-    approved: b.budget,
-    reported: cents(
-      months.reduce(
-        (t, m) => t + (m.budgetLines.find((x) => x.id === b.id)?.billedThisPeriod ?? 0),
-        0
-      )
-    ),
-  }))
+/** The transaction view as shown (#214): one row per transaction, its documents' file names, and the total. */
+export function transactionsCsv(items: ReportItem[], lineLabel: (l: ReportLine) => string): string {
+  const rows: string[][] = [
+    ['Date', 'Paid to', 'Line', 'Month reported', 'Documentation', 'Amount'],
+    ...items.map((i) => [
+      i.date,
+      i.payee,
+      lineLabel(i.line),
+      i.period,
+      i.documents.map((d) => d.document.fileName).join('; '),
+      i.amount.toFixed(2),
+    ]),
+    ['Total', '', '', '', '', cents(items.reduce((t, i) => t + i.amount, 0)).toFixed(2)],
+  ]
+  return rows.map((r) => r.map(csvCell).join(',')).join('\n')
+}
+
+/** One folder or file of the zip as a tree (#214). */
+export interface ZipNode {
+  name: string
+  /** Its whole path inside the zip's top folder: a stable key. */
+  path: string
+  /** A folder's folders then files, each by name; absent on a file. */
+  children?: ZipNode[]
+  /** A file: the record it is, or none for one the package writes itself. */
+  file?: FinalReportPackageFile
+  /** A folder: how many files it holds, at any depth. */
+  count: number
+}
+
+/** The zip's paths as folders and files (#214): folders first, then files, each in name order. */
+export function zipTree(files: FinalReportPackageFile[]): ZipNode[] {
+  const root: ZipNode = { name: '', path: '', children: [], count: 0 }
+  for (const f of files) {
+    const parts = f.path.split('/')
+    let at = root
+    at.count++
+    parts.slice(0, -1).forEach((name, k) => {
+      const path = parts.slice(0, k + 1).join('/')
+      let next = at.children!.find((c) => c.children && c.name === name)
+      if (!next) at.children!.push((next = { name, path, children: [], count: 0 }))
+      next.count++
+      at = next
+    })
+    at.children!.push({ name: parts[parts.length - 1]!, path: f.path, file: f, count: 1 })
+  }
+  const order = (nodes: ZipNode[]): ZipNode[] =>
+    nodes
+      .sort((a, b) => Number(!a.children) - Number(!b.children) || a.name.localeCompare(b.name))
+      .map((n) => (n.children ? { ...n, children: order(n.children) } : n))
+  return order(root.children!)
 }

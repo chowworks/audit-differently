@@ -219,7 +219,7 @@ export class ReportsService {
    * its own page shows, and the engagement's own records. The auditor lands on it; owners and bookkeepers open the same
    * report read only. One read line for the whole report.
    */
-  async finalReport(caller: Caller, engagementId: string): Promise<FinalReport> {
+  async finalReport(caller: Caller, engagementId: string): Promise<Omit<FinalReport, 'package'>> {
     const c = await this.prisma.engagement.findFirst({
       where: { id: engagementId, ...tenantWhere(caller) },
       include: {
@@ -234,9 +234,16 @@ export class ReportsService {
           orderBy: { period: 'asc' },
           select: { id: true },
         },
+        // The participants a submitted month pays, whoever reads: the rest are not in the report (#185, #214).
+        participants: {
+          where: { wexPayments: { some: { monthlyReport: { status: 'submitted' } } } },
+          orderBy: { displayName: 'asc' },
+          include: { documents: { include: { document: true } } },
+        },
       },
     })
     if (!c) throw new NotFoundException()
+    const labels = new Map(eligibilityItemsOf(c).map((i) => [i.key, i.label]))
     // Every member reads the same report: the records an auditor may open, never a file only a draft modification holds.
     const records = c.documents.filter((d) => citedByKind({ ...d, engagementId: c.id }, new Set()))
     const months: FinalReportMonth[] = []
@@ -268,7 +275,7 @@ export class ReportsService {
       resource: 'engagement',
       subjectId: c.id,
       action: 'read',
-      description: `Viewed the final report of ${c.name}: ${howMany(months.length, 'submitted month')}, ${howMany(items, 'item')}, ${howMany(records.length, 'record')}`,
+      description: `Viewed the final report of ${c.name}: ${howMany(months.length, 'submitted month')}, ${howMany(items, 'item')}, ${howMany(records.length, 'record')}, ${howMany(c.participants.length, 'participant')}`,
     })
     return {
       engagement: {
@@ -284,7 +291,17 @@ export class ReportsService {
         awardAmount: c.awardAmount == null ? null : Number(c.awardAmount),
       },
       records: records.map(documentDto),
+      waivers: (c.waivers ?? {}) as FinalReport['waivers'],
       months,
+      participants: c.participants.map((p) => ({
+        id: p.id,
+        participantId: p.participantId,
+        displayName: p.displayName,
+        documents: p.documents.map((d) => ({
+          label: labels.get(d.purpose) ?? d.purpose,
+          document: documentDto(d.document),
+        })),
+      })),
     }
   }
 
