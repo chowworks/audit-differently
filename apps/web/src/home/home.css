@@ -67,7 +67,7 @@
   margin: 0;
   color: var(--navy);
   font-weight: 800;
-  font-size: clamp(40px, 6vw, 68px);
+  font-size: clamp(38px, 4.6vw, 58px);
   line-height: 1.02;
   letter-spacing: -0.04em;
 }
@@ -76,12 +76,9 @@
   color: var(--muted);
   font-weight: 700;
 }
-.adh-underline {
-  white-space: nowrap;
-  background: linear-gradient(
-    transparent 68%,
-    color-mix(in srgb, var(--brand) 45%, transparent) 68%
-  );
+.adh-title-3 {
+  display: block;
+  color: var(--accent);
 }
 .adh-lede {
   max-width: 34em;
@@ -89,6 +86,29 @@
   color: var(--muted);
   font-size: 18px;
   line-height: 1.55;
+}
+.adh-hero.adh-hero-dark {
+  background:
+    radial-gradient(
+      circle at 85% 20%,
+      color-mix(in srgb, var(--brand) 18%, transparent),
+      transparent 45%
+    ),
+    var(--navy);
+}
+.adh-hero-dark .adh-eyebrow,
+.adh-hero-dark .adh-title-3 {
+  color: var(--brand);
+}
+.adh-hero-dark .adh-title,
+.adh-hero-dark .adh-lede {
+  color: var(--on-dark);
+}
+.adh-hero-dark .adh-title-2 {
+  color: color-mix(in srgb, var(--on-dark) 68%, transparent);
+}
+.adh-hero-dark .adh-lede {
+  font-weight: 500;
 }
 .adh-h2 {
   margin: 0;
@@ -102,9 +122,13 @@
 .adh-text {
   max-width: 38em;
   margin: 14px 0 0;
-  color: var(--muted);
+  color: #0a0f14;
   font-size: 17px;
   line-height: 1.6;
+}
+/* A heading or paragraph that spans the section, over a full-width graphic */
+.adh-wide {
+  max-width: none;
 }
 .adh-small {
   font-size: 15px;
@@ -155,10 +179,6 @@
   .adh-flip > :last-child {
     order: -1;
   }
-  .adh-flip .fv-fit {
-    margin-left: 0;
-    margin-right: auto;
-  }
 }
 
 /* Hero */
@@ -184,12 +204,7 @@
 }
 
 /* The film */
-.adh-story {
-  padding: 88px 0 96px;
-  background: var(--navy);
-}
 .adh-player {
-  margin-top: 32px;
   aspect-ratio: 16 / 9;
   border-radius: 18px;
   overflow: hidden;
@@ -198,7 +213,7 @@
 }
 .adh-player-tall {
   aspect-ratio: 9 / 16;
-  max-height: 80vh;
+  width: min(100%, 45vh);
   margin-left: auto;
   margin-right: auto;
 }
@@ -233,77 +248,13 @@
       color-mix(in srgb, var(--navy) 70%, black)
     );
 }
-/* The cover's teaser: the film's opening, replayed under the play button */
-.adh-teaser {
+/* The cover: the film's poster, under the play button */
+.adh-poster {
   position: absolute;
-  inset: 0 0 80px;
-  display: grid;
-  place-items: center;
-  align-content: center;
-  gap: 18px;
-  opacity: 0.85;
-}
-.adh-clock {
-  color: var(--on-dark);
-  font-family: 'IBM Plex Mono', ui-monospace, monospace;
-  font-size: clamp(28px, 6vw, 64px);
-  font-weight: 600;
-  letter-spacing: 0.02em;
-  transition: color 300ms ease;
-}
-.adh-clock-hit {
-  color: var(--brand);
-}
-.adh-mail {
-  position: relative;
-  display: grid;
-  gap: 4px;
-  max-width: min(520px, 86%);
-  padding: 14px 18px;
-  border: 1px solid color-mix(in srgb, var(--on-dark) 40%, transparent);
-  border-radius: 12px;
-  background: color-mix(in srgb, var(--navy) 80%, black);
-  color: var(--on-dark);
-  text-align: left;
-  opacity: 0;
-  translate: 0 16px;
-  transition:
-    opacity 400ms ease,
-    translate 400ms ease;
-}
-.adh-mail.adh-in {
-  opacity: 1;
-  translate: 0 0;
-}
-.adh-mail small {
-  color: color-mix(in srgb, var(--on-dark) 70%, transparent);
-  font-size: 12px;
-}
-.adh-mail b {
-  font-size: 16px;
-}
-.adh-stamp {
-  position: absolute;
-  right: -10px;
-  top: -18px;
-  padding: 4px 12px;
-  border: 3px solid #e5484d;
-  border-radius: 6px;
-  color: #e5484d;
-  font-weight: 800;
-  font-size: 18px;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  rotate: 10deg;
-  opacity: 0;
-  scale: 1.8;
-  transition:
-    opacity 200ms ease,
-    scale 250ms cubic-bezier(0.3, 1.6, 0.5, 1);
-}
-.adh-stamp.adh-in {
-  opacity: 1;
-  scale: 1;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
 }
 .adh-cover-cta {
   position: absolute;
@@ -415,7 +366,6 @@
 
 @media (max-width: 640px) {
   .adh-section,
-  .adh-story,
   .adh-closing {
     padding: 56px 0;
   }
@@ -436,4 +386,15 @@
     padding: 6px 14px;
     white-space: nowrap;
   }
+}
+.adh-hero-dark .adh-player {
+  border: 1px solid color-mix(in srgb, var(--on-dark) 14%, transparent);
+}
+/* The x-ray lens may pass the card's edge; it must never widen the page. */
+.adh-clip-x {
+  overflow-x: clip;
+}
+.adh-hero-dark :focus-visible {
+  outline: 3px solid var(--on-dark);
+  outline-offset: 3px;
 }
