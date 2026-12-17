@@ -480,6 +480,10 @@ export function EngagementPage() {
                     Edit details
                   </Button>
                 )}
+                {/* The final report at the top too (#214): what the auditor sees, a preview for the team. */}
+                <Link to={`/engagements/${c.id}/report`} className="ad-btn ad-btn-navy ad-btn-sm">
+                  Final report →
+                </Link>
               </p>
             </div>
             <div className="ad-rule-v ad-figure md:min-w-[260px]">
