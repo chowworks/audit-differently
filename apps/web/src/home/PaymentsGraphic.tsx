@@ -21,7 +21,6 @@ export function PaymentsGraphic() {
   const { ref, step } = useCycle(9, 600, 4200)
   const fit = useFit(W)
   const signed = step >= 5
-  const compared = step >= 6
   return (
     <div className="pg-fit" ref={fit.ref}>
       <div className="pg-wrap" ref={ref} aria-hidden="true" style={{ width: W, zoom: fit.scale }}>
@@ -64,27 +63,33 @@ export function PaymentsGraphic() {
           </div>
           <span className={`pg-by ${signed ? 'pg-in' : ''}`}>Filled in by Audit Differently</span>
         </div>
-        <div className={`pg-time ${compared ? 'pg-in' : ''}`}>
-          <div className="pg-track pg-usual">
-            <span className="pg-tag">Before</span>
-            <b>Weeks or months</b>
-            <ol>
-              {USUAL.map((s) => (
-                <li key={s}>{s}</li>
-              ))}
-            </ol>
-          </div>
-          <div className={`pg-track pg-ours ${step >= 7 ? 'pg-in' : ''}`}>
-            <span className="pg-tag">After</span>
-            <b>Days</b>
-            <ol>
-              {OURS.map((s) => (
-                <li key={s}>{s}</li>
-              ))}
-            </ol>
-            <small>No back and forth</small>
-          </div>
-        </div>
+      </div>
+    </div>
+  )
+}
+
+/** Before and after, side by side, under the section's words (kept out of the graphic so the columns match). */
+export function PaymentsBeforeAfter() {
+  return (
+    <div className="pg-time pg-in">
+      <div className="pg-track pg-usual">
+        <span className="pg-tag">Before</span>
+        <b>Weeks or months</b>
+        <ol>
+          {USUAL.map((s) => (
+            <li key={s}>{s}</li>
+          ))}
+        </ol>
+      </div>
+      <div className="pg-track pg-ours pg-in">
+        <span className="pg-tag">After</span>
+        <b>Days</b>
+        <ol>
+          {OURS.map((s) => (
+            <li key={s}>{s}</li>
+          ))}
+        </ol>
+        <small>No back and forth</small>
       </div>
     </div>
   )

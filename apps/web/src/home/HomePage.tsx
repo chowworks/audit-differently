@@ -9,7 +9,7 @@ import { AuditDayGraphic } from '@/home/AuditDayGraphic'
 import { ChecksGraphic } from '@/home/ChecksGraphic'
 import { ForecastGraphic } from '@/home/ForecastGraphic'
 import { XrayGraphic } from '@/home/XrayGraphic'
-import { PaymentsGraphic } from '@/home/PaymentsGraphic'
+import { PaymentsBeforeAfter, PaymentsGraphic } from '@/home/PaymentsGraphic'
 import { SecurityGraphic } from '@/home/SecurityGraphic'
 
 /**
@@ -307,6 +307,7 @@ function Payments() {
             nothing to send back, so it can be approved on first look.
           </p>
           <p className="adh-text">The money goes back into your next program.</p>
+          <PaymentsBeforeAfter />
         </div>
         <PaymentsGraphic />
       </div>
