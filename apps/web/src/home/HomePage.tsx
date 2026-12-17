@@ -98,7 +98,7 @@ function Hero() {
         <div>
           <p className="adh-eyebrow">For grant-funded organizations</p>
           <h1 className="adh-title">
-            Every dollar, <span className="adh-underline">accounted for.</span>
+            Every dollar, accounted for.
             <span className="adh-title-2">Every grant, on track.</span>
             <span className="adh-title-3">Always audit-ready.</span>
           </h1>

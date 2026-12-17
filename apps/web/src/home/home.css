@@ -80,13 +80,6 @@
   display: block;
   color: var(--accent);
 }
-.adh-underline {
-  white-space: nowrap;
-  background: linear-gradient(
-    transparent 68%,
-    color-mix(in srgb, var(--brand) 45%, transparent) 68%
-  );
-}
 .adh-lede {
   max-width: 34em;
   margin: 22px 0 0;
