@@ -261,7 +261,7 @@ function Forecast() {
       <div className="ad-wrap adh-two adh-flip">
         <div>
           <p className="adh-eyebrow">Forecasting</p>
-          <h2 className="adh-h2">Trouble seen with seven months left to act.</h2>
+          <h2 className="adh-h2">Budget trouble detected with seven months left to act.</h2>
           <p className="adh-text">
             See the percentage of each budget line spent, and whether you’re on track or heading
             over, while there’s still time to ask the grantor for a modification.
@@ -275,7 +275,7 @@ function Forecast() {
 
 function Xray() {
   return (
-    <section className="adh-section adh-alt">
+    <section className="adh-section adh-alt adh-clip-x">
       <div className="ad-wrap adh-two">
         <div>
           <p className="adh-eyebrow">Audit ready, line by line</p>

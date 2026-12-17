@@ -397,3 +397,7 @@
 .adh-hero-dark .adh-player {
   border: 1px solid color-mix(in srgb, var(--on-dark) 14%, transparent);
 }
+/* The x-ray lens may pass the card's edge; it must never widen the page. */
+.adh-clip-x {
+  overflow-x: clip;
+}

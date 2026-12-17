@@ -24,11 +24,9 @@ export function XrayGraphic() {
   useEffect(() => {
     const el = stage.current
     if (!el) return
-    // Keep the ring and its handle inside the stage, so the lens never widens the page.
-    const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v))
     const set = (x: number, y: number) => {
-      el.style.setProperty('--mx', `${clamp(x, 78, 402)}px`)
-      el.style.setProperty('--my', `${clamp(y, 78, 322)}px`)
+      el.style.setProperty('--mx', `${x}px`)
+      el.style.setProperty('--my', `${y}px`)
     }
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
       set(380, 150)
