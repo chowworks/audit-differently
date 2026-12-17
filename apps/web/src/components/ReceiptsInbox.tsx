@@ -201,7 +201,7 @@ export function ReceiptsAddress({
         <form onSubmit={save} className="flex flex-wrap items-center gap-2">
           <input
             className={`${inputClass} ad-mono max-w-xs`}
-            aria-label="Receipts address, the part before the @"
+            aria-label="Documents address, the part before the @"
             placeholder="your-team"
             value={local}
             maxLength={40}
@@ -210,7 +210,7 @@ export function ReceiptsAddress({
               setTaken(null)
             }}
           />
-          <span className="ad-mono text-sm text-soft">@{domain ?? 'your receipts domain'}</span>
+          <span className="ad-mono text-sm text-soft">@{domain ?? 'your documents domain'}</span>
           <Button type="submit" kind="navy" disabled={busy || !clean || !valid}>
             Save address
           </Button>
@@ -322,7 +322,7 @@ function ChangeReceiptsAddress({
     }
   }
   return (
-    <Modal title="Change the receipts address" onClose={onClose}>
+    <Modal title="Change the documents address" onClose={onClose}>
       <form onSubmit={save} className="ad-change-address">
         <ErrorNote message={error} />
         <div className="ad-change-address-lead">
@@ -351,7 +351,7 @@ function ChangeReceiptsAddress({
                 setTaken(null)
               }}
             />
-            <span className="ad-mono text-sm text-soft">@{domain ?? 'your receipts domain'}</span>
+            <span className="ad-mono text-sm text-soft">@{domain ?? 'your documents domain'}</span>
           </div>
         </Field>
         <div className="ad-change-address-foot">
@@ -418,8 +418,8 @@ export function ReceiptsInbox({
     <Card title="Emailed documents">
       {!data.configured ? (
         <Notice tone="info">
-          Email in receipts is not set up on this server yet: it needs the email provider connected
-          first. Receipts that came in elsewhere still show below.
+          Emailing documents in is not set up on this server yet: it needs the email provider
+          connected first. Documents that came in elsewhere still show below.
         </Notice>
       ) : address ? (
         // One card for both kinds of email (#197): the address once, then each question with its subject, an example
@@ -485,7 +485,7 @@ export function ReceiptsInbox({
         )
       ) : (
         <Notice tone="info">
-          Not set up yet: an owner sets the receipts address under Workspace Settings.
+          Not set up yet: an owner sets the documents address under Workspace Settings.
         </Notice>
       )}
       <ErrorNote message={actionError} />

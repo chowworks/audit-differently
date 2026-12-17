@@ -83,13 +83,13 @@ export interface Confirmation {
 
 /**
  * The confirmation's settings: Resend's sending key (the contact form's RESEND_API_KEY), the address it is sent from
- * (RECEIPTS_REPLY_FROM, on a domain Resend may send from) and the web app's address for the link (the first exact https
+ * (DOCS_REPLY_FROM, on a domain Resend may send from) and the web app's address for the link (the first exact https
  * address of FRONTEND_URL, else its first exact one: a laptop's http://localhost). With any missing, nothing is sent
  * and everything else works as before.
  */
 export function confirmationConfig(env: NodeJS.ProcessEnv = process.env) {
   const key = env.RESEND_API_KEY?.trim()
-  const from = env.RECEIPTS_REPLY_FROM?.trim()
+  const from = env.DOCS_REPLY_FROM?.trim()
   const exact = (env.FRONTEND_URL ?? '')
     .split(',')
     .map((u) => u.trim().replace(/\/+$/, ''))

@@ -8,7 +8,7 @@ const key = Buffer.from('a fictional signing key for the tests')
 const body = Buffer.from(
   JSON.stringify({
     type: 'email.received',
-    data: { email_id: 'em-1', from: 'a@b.example.org', to: ['x@receipts.example.org'] },
+    data: { email_id: 'em-1', from: 'a@b.example.org', to: ['x@docs.example.org'] },
   })
 )
 const signed = (raw: Buffer, ts = Math.floor(Date.now() / 1000)) => ({
@@ -29,7 +29,7 @@ describe('POST /api/inbound/resend', () => {
     inbound.enqueue.mockClear()
     process.env.RESEND_RECEIVING_API_KEY = 're_test_fictional'
     process.env.RESEND_WEBHOOK_SECRET = `whsec_${key.toString('base64')}`
-    process.env.RECEIPTS_DOMAIN = 'receipts.example.org'
+    process.env.DOCS_DOMAIN = 'docs.example.org'
   })
   afterEach(() => {
     process.env = { ...env }

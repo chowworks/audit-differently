@@ -56,15 +56,15 @@ describe('SenderCheck', () => {
 
   it('passes a message signed by the From domain, and names the signed recipients', async () => {
     const raw = await sign(
-      message(['To: bright-path@receipts.example.org', 'Cc: lee@example.org', 'Subject: CP26'])
+      message(['To: bright-path@docs.example.org', 'Cc: lee@example.org', 'Subject: CP26'])
     )
-    const v = await check.verify(raw, 'receipts.example.org', resolver)
+    const v = await check.verify(raw, 'docs.example.org', resolver)
     expect(v).toEqual({
       dmarcPass: true,
       headerFrom: [`bookkeeper@${DOMAIN}`],
       toHeaders: 1,
       subjectHeaders: 1,
-      signedRecipients: ['bright-path@receipts.example.org', 'lee@example.org'],
+      signedRecipients: ['bright-path@docs.example.org', 'lee@example.org'],
       autoSubmitted: [],
       messageId: '<fictional-1@bright-path.example.org>',
       references: [],
@@ -74,21 +74,21 @@ describe('SenderCheck', () => {
   it("reads an Auto-Submitted header's value, so a machine's reply is known", async () => {
     const raw = await sign(
       message([
-        'To: bright-path@receipts.example.org',
+        'To: bright-path@docs.example.org',
         'Subject: Automatic reply: CP26',
         'Auto-Submitted: Auto-Replied',
       ])
     )
-    const v = await check.verify(raw, 'receipts.example.org', resolver)
+    const v = await check.verify(raw, 'docs.example.org', resolver)
     expect(v.autoSubmitted).toEqual(['auto-replied'])
   })
 
   it('names no recipient a signature does not cover', async () => {
     const raw = await sign(
-      message(['To: bright-path@receipts.example.org', 'Subject: CP26']),
+      message(['To: bright-path@docs.example.org', 'Subject: CP26']),
       'From:Subject:Date'
     )
-    const v = await check.verify(raw, 'receipts.example.org', resolver)
+    const v = await check.verify(raw, 'docs.example.org', resolver)
     expect(v.dmarcPass).toBe(true)
     expect(v.signedRecipients).toEqual([])
   })
@@ -96,18 +96,18 @@ describe('SenderCheck', () => {
   it('counts a To or Subject header added after signing', async () => {
     const signed = await sign(message(['To: someone@elsewhere.example.org', 'Subject: Lunch']))
     const replayed = Buffer.concat([
-      Buffer.from('To: bright-path@receipts.example.org\r\nSubject: CP26\r\n'),
+      Buffer.from('To: bright-path@docs.example.org\r\nSubject: CP26\r\n'),
       signed,
     ])
-    const v = await check.verify(replayed, 'receipts.example.org', resolver)
+    const v = await check.verify(replayed, 'docs.example.org', resolver)
     expect([v.toHeaders, v.subjectHeaders]).toEqual([2, 2])
-    expect(v.signedRecipients).not.toContain('bright-path@receipts.example.org')
+    expect(v.signedRecipients).not.toContain('bright-path@docs.example.org')
   })
 
   it('does not pass a message whose signature does not hold', async () => {
-    const raw = await sign(message(['To: bright-path@receipts.example.org', 'Subject: CP26']))
+    const raw = await sign(message(['To: bright-path@docs.example.org', 'Subject: CP26']))
     const changed = Buffer.from(raw.toString().replace('A fictional receipt.', 'Another body.'))
-    const v = await check.verify(changed, 'receipts.example.org', resolver)
+    const v = await check.verify(changed, 'docs.example.org', resolver)
     expect(v.dmarcPass).toBe(false)
     expect(v.signedRecipients).toEqual([])
   })

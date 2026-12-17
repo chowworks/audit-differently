@@ -74,7 +74,7 @@ export class AdminReceiptsAddressesService {
     const row = await this.prisma.receiptsAddress.findFirst({ where: { id } })
     if (!row) throw new NotFoundException()
     if (!row.removedAt)
-      throw new ConflictException("A workspace's current receipts address is never released")
+      throw new ConflictException("A workspace's current documents address is never released")
     if (row.releasedAt) throw new ConflictException('It was released already; reload')
     await this.prisma.$transaction(async (tx) => {
       const [now] = await tx.$queryRaw<Since[]>(sinceRemovalSql(id))

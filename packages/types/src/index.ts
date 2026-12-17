@@ -2506,7 +2506,7 @@ export type MatchFeature = (typeof MATCH_FEATURES)[number]
 export const MATCH_FEATURE_LABELS: Record<MatchFeature, string> = {
   payroll: 'Payroll match',
   receipts: 'Receipt upload',
-  'emailed-receipts': 'Emailed receipts',
+  'emailed-receipts': 'Emailed documents',
 }
 /** How a run ended: a payroll match is saved, discarded or expired; a receipt run is done or failed. */
 export type MatchOutcome = 'saved' | 'discarded' | 'expired' | 'done' | 'failed'
