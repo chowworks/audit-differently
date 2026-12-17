@@ -245,7 +245,7 @@ function Fits() {
         </p>
         <FilingGraphic />
         <div className="fl-foot">
-          <b>Alongside your books, not instead of them.</b>
+          <b>Works alongside your books, not instead of them.</b>
           <span>
             Keep your ledger and the tools you use today. You share proof, never your books.
           </span>
