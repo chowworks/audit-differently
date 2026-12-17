@@ -43,7 +43,7 @@ jest.mock('../receipts/read-receipt', () => ({
  */
 const W = 'ws-1'
 const OTHER = 'ws-2'
-const DOMAIN = 'receipts.example.org'
+const DOMAIN = 'docs.example.org'
 
 const pdf = (date?: string) =>
   Buffer.from(`%PDF-1.4 fictional receipt ${date ? `date=${date}` : ''}`)
@@ -763,7 +763,7 @@ const VERDICT = {
   headerFrom: ['bookkeeper@bright-path.example.org'],
   toHeaders: 1,
   subjectHeaders: 1,
-  signedRecipients: ['bright-path@receipts.example.org'],
+  signedRecipients: ['bright-path@docs.example.org'],
   autoSubmitted: [] as string[],
   messageId: '<m-1@bright-path.example.org>' as string | null,
   references: [] as string[],
@@ -779,7 +779,7 @@ describe('emailed receipts', () => {
   beforeEach(() => {
     process.env.RESEND_RECEIVING_API_KEY = 're_test_fictional'
     process.env.RESEND_WEBHOOK_SECRET = 'whsec_ZmljdGlvbmFs'
-    process.env.RECEIPTS_DOMAIN = DOMAIN
+    process.env.DOCS_DOMAIN = DOMAIN
   })
   afterEach(() => {
     process.env = { ...env }
@@ -845,7 +845,7 @@ describe('emailed receipts', () => {
     })
 
     it('is off, a 404, until the email provider is set up', async () => {
-      delete process.env.RECEIPTS_DOMAIN
+      delete process.env.DOCS_DOMAIN
       const t = setup()
       await expect(
         t.s.enqueue({ type: 'email.received', data: { email_id: 'x' } })

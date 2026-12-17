@@ -93,7 +93,7 @@ suite('Emails refused at a previously used address', () => {
     insert(db, 'InboundReceipt', {
       id,
       emailId: `email-${id}`,
-      toAddress: `${to}@receipts.example.org`,
+      toAddress: `${to}@docs.example.org`,
       fromAddress: from,
       receivedAt,
       status: 'rejected',
@@ -127,7 +127,7 @@ suite('Emails refused at a previously used address', () => {
     await insert(db, 'InboundReceipt', {
       id: 'IR-f-unknown',
       emailId: 'email-f',
-      toAddress: 'who@receipts.example.org',
+      toAddress: 'who@docs.example.org',
       receivedAt: ago(60),
       status: 'rejected',
       rejectReason: REJECT.noAddress,

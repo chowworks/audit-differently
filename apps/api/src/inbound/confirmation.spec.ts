@@ -159,7 +159,7 @@ describe('InboundConfirmation.send', () => {
 
   it('marks the email Auto-Submitted, so no automatic reply comes back', async () => {
     process.env.RESEND_API_KEY = 're_test_fictional'
-    process.env.RECEIPTS_REPLY_FROM = 'Audit <no-reply@x.example.org>'
+    process.env.DOCS_REPLY_FROM = 'Audit <no-reply@x.example.org>'
     process.env.FRONTEND_URL = APP
     const fetch = jest.spyOn(global, 'fetch').mockResolvedValue(new Response('{}', { status: 200 }))
     await new InboundConfirmation().send(base)
@@ -173,7 +173,7 @@ describe('InboundConfirmation.send', () => {
 
   it('answers as a reply: Re: their subject, threaded under their email, with what happened first', async () => {
     process.env.RESEND_API_KEY = 're_test_fictional'
-    process.env.RECEIPTS_REPLY_FROM = 'Audit <no-reply@mail.example.org>'
+    process.env.DOCS_REPLY_FROM = 'Audit <no-reply@mail.example.org>'
     process.env.FRONTEND_URL = APP
     const fetch = jest.spyOn(global, 'fetch').mockResolvedValue(new Response('{}', { status: 200 }))
     await new InboundConfirmation().send({
@@ -200,7 +200,7 @@ describe('InboundConfirmation.send', () => {
 
   it('keeps "Re:" once, and with no subject sends the status line as the subject, unthreaded', async () => {
     process.env.RESEND_API_KEY = 're_test_fictional'
-    process.env.RECEIPTS_REPLY_FROM = 'no-reply@mail.example.org'
+    process.env.DOCS_REPLY_FROM = 'no-reply@mail.example.org'
     process.env.FRONTEND_URL = APP
     const fetch = jest.spyOn(global, 'fetch').mockResolvedValue(new Response('{}', { status: 200 }))
     await new InboundConfirmation().send({ ...base, subject: 'RE: paystubs' })
@@ -216,7 +216,7 @@ describe('InboundConfirmation.send', () => {
 
 describe('confirmationConfig', () => {
   it('is off unless the key, the from address and an exact app address are all set', () => {
-    const env = { RESEND_API_KEY: 'k', RECEIPTS_REPLY_FROM: 'Audit <no-reply@x.example.org>' }
+    const env = { RESEND_API_KEY: 'k', DOCS_REPLY_FROM: 'Audit <no-reply@x.example.org>' }
     expect(confirmationConfig(env)).toBeNull()
     expect(
       confirmationConfig({
@@ -228,7 +228,7 @@ describe('confirmationConfig', () => {
   })
 
   it('takes the first https address over a laptop one, else the first exact one', () => {
-    const env = { RESEND_API_KEY: 'k', RECEIPTS_REPLY_FROM: 'no-reply@x.example.org' }
+    const env = { RESEND_API_KEY: 'k', DOCS_REPLY_FROM: 'no-reply@x.example.org' }
     expect(
       confirmationConfig({
         ...env,
@@ -258,7 +258,7 @@ describe('the award replies', () => {
         funder: 'Lakeshore Community Foundation',
       },
     ],
-    address: 'riverbend@receipts.example.org',
+    address: 'riverbend@docs.example.org',
     sameNames: [],
   }
   const reply = (outcome: Confirmation['outcome'], over: Partial<AwardFacts> = {}, owner = true) =>
@@ -353,14 +353,14 @@ describe('the award replies', () => {
   it('gives the exact subject a receipt takes, with each engagement code', () => {
     const { text } = reply('award-none')
     expect(text).toContain(
-      'If this was a receipt, send it again to riverbend@receipts.example.org with this subject: Receipt HC-YOUTH. Use the code of the engagement it belongs to:'
+      'If this was a receipt, send it again to riverbend@docs.example.org with this subject: Receipt HC-YOUTH. Use the code of the engagement it belongs to:'
     )
     expect(text).toContain(
       '- LCF-DIGITAL: Digital Skills for Adults (Lakeshore Community Foundation)'
     )
     expect(text).toContain('If this was an award, check that the award letter')
     expect(reply('award-none', { codes: [] }).text).toContain(
-      'If this was a receipt, send it again to riverbend@receipts.example.org with the subject: Receipt'
+      'If this was a receipt, send it again to riverbend@docs.example.org with the subject: Receipt'
     )
   })
 
@@ -370,7 +370,7 @@ describe('the award replies', () => {
     expect(text).toContain('more than one file with the same name')
     expect(text).toContain('- scan.pdf')
     expect(text).toContain(
-      'Rename them so each file has its own name (for example scan-2.pdf), then send it again to riverbend@receipts.example.org with "award" in the subject.'
+      'Rename them so each file has its own name (for example scan-2.pdf), then send it again to riverbend@docs.example.org with "award" in the subject.'
     )
   })
 

@@ -62,7 +62,7 @@ function setup(
 
 describe('AdminReceiptsAddressesService', () => {
   const env = { ...process.env }
-  beforeEach(() => (process.env.RECEIPTS_DOMAIN = 'receipts.example.org'))
+  beforeEach(() => (process.env.DOCS_DOMAIN = 'docs.example.org'))
   afterEach(() => (process.env = { ...env }))
 
   it('refuses anyone but the platform admin', async () => {
@@ -102,7 +102,7 @@ describe('AdminReceiptsAddressesService', () => {
     expect(out.items[0]).toEqual({
       id: 'RA-1',
       address: 'riverbend-old',
-      email: 'riverbend-old@receipts.example.org',
+      email: 'riverbend-old@docs.example.org',
       workspaceId: 'W1',
       workspaceName: 'Riverbend Youth',
       firstUsedAt: '2026-08-01T12:00:00.000Z',

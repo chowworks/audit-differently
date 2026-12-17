@@ -57,14 +57,14 @@ export default defineRailway((ctx) => {
     CONTACT_TO_EMAIL: preserve(),
     // Optional Claude reads (import column guess, receipt amounts; src/imports, src/receipts); unset, the plain rules run.
     ANTHROPIC_API_KEY: preserve(),
-    // Emailed receipts (src/inbound): all three or none; the API refuses to start with only some. The receiving key is
+    // Emailed documents (src/inbound): all three or none; the API refuses to start with only some. The receiving key is
     // its own Full access key, so the contact form keeps its sending-only RESEND_API_KEY.
     RESEND_RECEIVING_API_KEY: preserve(),
     RESEND_WEBHOOK_SECRET: preserve(),
-    RECEIPTS_DOMAIN: preserve(),
+    DOCS_DOMAIN: preserve(),
     // The confirmation sent back to a verified sender of emailed documents (src/inbound/confirmation.ts), through
     // RESEND_API_KEY, from an address on a domain Resend may send from; unset, no confirmation is sent.
-    RECEIPTS_REPLY_FROM: preserve(),
+    DOCS_REPLY_FROM: preserve(),
   }
 
   // `dev`: the shared development environment (fictional seed only). Its database has no public address: laptops

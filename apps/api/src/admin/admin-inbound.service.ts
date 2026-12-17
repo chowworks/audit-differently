@@ -118,7 +118,7 @@ export class AdminInboundService {
           resource: 'document',
           subjectId: id,
           action: 'update',
-          description: 'Ran an emailed receipt again (by a platform admin)',
+          description: 'Ran an emailed document again (by a platform admin)',
           changes: changesOf(row, data, STATUS_FIELDS),
         },
         // The database admits a workspace's row back in the queue only once this line is written.

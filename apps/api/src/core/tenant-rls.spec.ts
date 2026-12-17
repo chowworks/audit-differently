@@ -127,7 +127,7 @@ suite('tenant isolation', () => {
         emailId: `email-${w}`,
         workspaceId: w,
         fromAddress: `book@${w}.example.org`,
-        toAddress: `${w.toLowerCase()}@receipts.example.org`,
+        toAddress: `${w.toLowerCase()}@docs.example.org`,
         receivedAt: '2026-09-15T12:00:00Z',
       })
       // So that "sees no row" of these means something: each workspace has a deletion record and its owner an
@@ -158,7 +158,7 @@ suite('tenant isolation', () => {
     await insert(db, 'InboundReceipt', {
       id: 'IR-none',
       emailId: 'email-none',
-      toAddress: 'nobody-here@receipts.example.org',
+      toAddress: 'nobody-here@docs.example.org',
       receivedAt: '2026-09-15T12:00:00Z',
     })
   })
@@ -788,7 +788,7 @@ suite('tenant isolation', () => {
 
   describe('emailed receipts (migration 20261015001000)', () => {
     const queued = (id: string, ws = 'NULL') =>
-      `INSERT INTO "InboundReceipt" ("id","emailId","workspaceId","toAddress","receivedAt") VALUES ('${id}','email-${id}',${ws},'${id.toLowerCase()}@receipts.example.org',now()) RETURNING id`
+      `INSERT INTO "InboundReceipt" ("id","emailId","workspaceId","toAddress","receivedAt") VALUES ('${id}','email-${id}',${ws},'${id.toLowerCase()}@docs.example.org',now()) RETURNING id`
 
     it('keeps a row with no workspace to trusted work: members never see, write or claim it', async () => {
       for (const ctx of [
@@ -849,7 +849,7 @@ suite('tenant isolation', () => {
         // The worker's claim: parameterized, SKIP LOCKED, counts the attempt and leases the row.
         const claimed = await db.query<{ id: string; status: string; attempts: number }>(
           CLAIM_SQL,
-          [10, MAX_ATTEMPTS, 'receipts.example.org']
+          [10, MAX_ATTEMPTS, 'docs.example.org']
         )
         expect(claimed.rows.map((r) => r.id).sort()).toEqual([
           'IR-W1',
@@ -860,7 +860,7 @@ suite('tenant isolation', () => {
         expect(claimed.rows.every((r) => r.status === 'processing' && r.attempts === 1)).toBe(true)
         // Leased: nothing more is due.
         expect(
-          (await db.query(CLAIM_SQL, [10, MAX_ATTEMPTS, 'receipts.example.org'])).rows
+          (await db.query(CLAIM_SQL, [10, MAX_ATTEMPTS, 'docs.example.org'])).rows
         ).toHaveLength(0)
         // Only a row with no workspace, or one refused or failed for good, may be removed.
         expect((await attempt(`DELETE FROM "InboundReceipt" WHERE id = 'IR-W1'`)).rows).toBe(0)
@@ -918,7 +918,7 @@ suite('tenant isolation', () => {
         )
         await db.query(`UPDATE "InboundReceipt" SET status = 'filed' WHERE id = 'IR-none'`)
         expect(
-          (await db.query(CLAIM_SQL, [10, MAX_ATTEMPTS, 'receipts.example.org'])).rows
+          (await db.query(CLAIM_SQL, [10, MAX_ATTEMPTS, 'docs.example.org'])).rows
         ).toHaveLength(0)
         await db.query(EXPIRE_SQL, [MAX_ATTEMPTS, 'stopped', 'no address'])
         expect(await one(`SELECT status, error FROM "InboundReceipt" WHERE id = 'IR-W1'`)).toEqual({
@@ -937,7 +937,7 @@ suite('tenant isolation', () => {
           status: 'unmatched',
         })
         expect(
-          (await db.query(CLAIM_SQL, [10, MAX_ATTEMPTS, 'receipts.example.org'])).rows
+          (await db.query(CLAIM_SQL, [10, MAX_ATTEMPTS, 'docs.example.org'])).rows
         ).toHaveLength(0)
       })
     })
@@ -3026,7 +3026,7 @@ suite('tenant isolation', () => {
     const refused = (id: string, to: string, from: string | null = null) =>
       asDbOwner(
         `INSERT INTO "InboundReceipt" ("id","emailId","toAddress","fromAddress","receivedAt","status","rejectReason")
-         VALUES ('${id}','email-${id}','${to}@receipts.example.org',${from ? `'${from}'` : 'NULL'},now(),'rejected','this address is no longer in use')`
+         VALUES ('${id}','email-${id}','${to}@docs.example.org',${from ? `'${from}'` : 'NULL'},now(),'rejected','this address is no longer in use')`
       )
 
     it("keeps every address a workspace's owner set, and refuses any of them again, to any workspace", async () => {

@@ -57,7 +57,7 @@ const CUSTOM_FIELD_FIELDS: Fields = { customFields: { label: 'Custom fields', sh
 const NAME_FIELDS: Fields = { name: { label: 'Workspace name', show: 'text' } }
 /** The local part of the receipts address: the owners' own words for the team, never personal. */
 const RECEIPTS_ADDRESS_FIELDS: Fields = {
-  receiptsAddress: { label: 'Receipts address', show: 'text' },
+  receiptsAddress: { label: 'Documents address', show: 'text' },
 }
 /**
  * A receipts address in use, or used before and not released, by any workspace: one answer for both, from the check
@@ -419,17 +419,17 @@ export class WorkspacesService {
     const w = await this.load(caller, id)
     allow(
       !caller.admin && workspaceRole(caller, id, ['owner']),
-      'Only an owner sets the receipts address'
+      'Only an owner sets the documents address'
     )
     if (given !== null && typeof given !== 'string')
-      throw new BadRequestException('The receipts address must be text')
+      throw new BadRequestException('The documents address must be text')
     const local = (given ?? '').trim().toLowerCase() || null
     if (local && !RECEIPTS_ADDRESS_PATTERN.test(local))
       throw new BadRequestException(
         'Use 3 to 40 lowercase letters, digits and hyphens, starting and ending with a letter or digit'
       )
     if (local === w.receiptsAddress) return
-    if (!local) throw new BadRequestException('The receipts address is changed, never cleared')
+    if (!local) throw new BadRequestException('The documents address is changed, never cleared')
     if (await this.receiptsAddressTaken(local)) throw new ConflictException(ADDRESS_TAKEN)
     try {
       await this.log.change(
@@ -451,8 +451,8 @@ export class WorkspacesService {
           subjectId: id,
           action: 'update',
           description: before.receiptsAddress
-            ? `Changed the receipts address from ${before.receiptsAddress} to ${local}`
-            : 'Set the receipts address',
+            ? `Changed the documents address from ${before.receiptsAddress} to ${local}`
+            : 'Set the documents address',
           changes: changesOf(before, { receiptsAddress: local }, RECEIPTS_ADDRESS_FIELDS),
         })
       )

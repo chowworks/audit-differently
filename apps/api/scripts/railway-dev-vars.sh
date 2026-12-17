@@ -16,7 +16,7 @@
 #   CLERK_SECRET_KEY     the dev instance's sk_test_ key from your .env (a live key stops the script)
 #   R2_*                 the dev document bucket from your .env (required: a deployed API refuses local-disk storage)
 #   ANTHROPIC_API_KEY    optional, from your .env when set (Claude reads for imports and receipts)
-#   RESEND_RECEIVING_API_KEY, RESEND_WEBHOOK_SECRET, RECEIPTS_DOMAIN  optional emailed receipts: all three from your
+#   RESEND_RECEIVING_API_KEY, RESEND_WEBHOOK_SECRET, DOCS_DOMAIN  optional emailed documents: all three from your
 #                        .env, or none (the API refuses to start with only some)
 set -euo pipefail
 cd "$(dirname "$0")/../../.."
@@ -65,18 +65,18 @@ optional=()
 value="$(get ANTHROPIC_API_KEY apps/api/.env || true)"
 if [ -n "$value" ]; then set_var ANTHROPIC_API_KEY "$value"; else optional+=(ANTHROPIC_API_KEY); fi
 
-# Optional: emailed receipts, all three together or not at all (the API refuses to start with only some of them).
+# Optional: emailed documents, all three together or not at all (the API refuses to start with only some of them).
 rkey="$(get RESEND_RECEIVING_API_KEY apps/api/.env || true)"
 secret="$(get RESEND_WEBHOOK_SECRET apps/api/.env || true)"
-domain="$(get RECEIPTS_DOMAIN apps/api/.env || true)"
+domain="$(get DOCS_DOMAIN apps/api/.env || true)"
 if [ -n "$rkey" ] && [ -n "$secret" ] && [ -n "$domain" ]; then
   set_var RESEND_RECEIVING_API_KEY "$rkey"
   set_var RESEND_WEBHOOK_SECRET "$secret"
-  set_var RECEIPTS_DOMAIN "$domain"
+  set_var DOCS_DOMAIN "$domain"
 elif [ -n "$rkey$secret$domain" ]; then
-  echo "  skipped the emailed-receipts settings: your .env has only some of RESEND_RECEIVING_API_KEY, RESEND_WEBHOOK_SECRET and RECEIPTS_DOMAIN, and the API needs all three or none"
+  echo "  skipped the emailed-documents settings: your .env has only some of RESEND_RECEIVING_API_KEY, RESEND_WEBHOOK_SECRET and DOCS_DOMAIN, and the API needs all three or none"
 else
-  optional+=(RESEND_RECEIVING_API_KEY RESEND_WEBHOOK_SECRET RECEIPTS_DOMAIN)
+  optional+=(RESEND_RECEIVING_API_KEY RESEND_WEBHOOK_SECRET DOCS_DOMAIN)
 fi
 
 # Database: the restricted role from DATABASE_URL in your local .env, on the private host, over TLS; the owner by reference.
