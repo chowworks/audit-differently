@@ -1,0 +1,235 @@
+/* Faster funder payments on the homepage (PaymentsGraphic.tsx). */
+
+.pg-fit {
+  width: 100%;
+  max-width: 560px;
+  min-width: 0;
+  margin: 0 auto;
+}
+.pg-wrap {
+  display: grid;
+  gap: 14px;
+  color: var(--navy);
+}
+.pg-mono {
+  font-family: 'IBM Plex Mono', ui-monospace, monospace;
+}
+/* The grantor's form: an old government form, typed, not the app's own cards. */
+.pg-form {
+  position: relative;
+  padding: 18px 20px 16px;
+  border: 1.5px solid #3b4650;
+  border-radius: 4px;
+  background: #fbfaf5;
+  box-shadow: 0 24px 50px -32px rgb(11 31 46 / 0.45);
+  font-family: 'IBM Plex Mono', ui-monospace, monospace;
+  font-size: 12px;
+  color: #2b3238;
+}
+.pg-form-head {
+  display: flex;
+  justify-content: space-between;
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.pg-form-title {
+  display: block;
+  margin: 8px 0 10px;
+  padding-bottom: 8px;
+  border-bottom: 1.5px solid #3b4650;
+  font-size: 13px;
+  text-transform: uppercase;
+}
+.pg-fields {
+  display: grid;
+  grid-template-columns: 1.6fr 1fr 1fr;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.pg-fields span {
+  display: grid;
+  gap: 2px;
+  padding: 4px 6px;
+  border: 1px solid #b9bfc4;
+  font-weight: 600;
+}
+.pg-fields small {
+  font-size: 9.5px;
+  text-transform: uppercase;
+  color: #6b7378;
+}
+.pg-lines {
+  display: grid;
+  border-top: 1px solid #b9bfc4;
+}
+.pg-line {
+  display: grid;
+  grid-template-columns: 28px 1fr 96px 70px;
+  align-items: center;
+  gap: 8px;
+  min-height: 30px;
+  border-bottom: 1px solid #d6dadd;
+  text-transform: uppercase;
+}
+.pg-line > span:nth-child(3) {
+  text-align: right;
+  font-weight: 600;
+  color: #1d2a33;
+}
+.pg-proof {
+  justify-self: end;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--ok-tint);
+  color: var(--ok);
+  font:
+    800 11px Manrope,
+    sans-serif;
+  text-transform: none;
+  opacity: 0;
+  transition: opacity 250ms ease;
+}
+.pg-line.pg-in .pg-proof {
+  opacity: 1;
+}
+.pg-line.pg-in {
+  background: color-mix(in srgb, var(--brand) 8%, transparent);
+  transition: background 400ms ease;
+}
+.pg-total {
+  border-bottom: 0;
+  font-weight: 800;
+}
+.pg-total.pg-in {
+  background: none;
+}
+.pg-sign {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 12px;
+  margin-top: 10px;
+  font-size: 10.5px;
+  text-transform: uppercase;
+}
+.pg-sign i {
+  min-width: 120px;
+  padding: 0 6px 2px;
+  border-bottom: 1px solid #3b4650;
+  font-family: cursive;
+  font-style: normal;
+  font-size: 20px;
+  color: var(--accent);
+  text-transform: none;
+  opacity: 0;
+  transition: opacity 300ms ease;
+}
+.pg-by {
+  position: absolute;
+  right: 14px;
+  top: -12px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: #fff;
+  font:
+    800 11px Manrope,
+    sans-serif;
+  opacity: 0;
+  transition: opacity 300ms ease;
+}
+.pg-in.pg-by,
+.pg-sign .pg-in {
+  opacity: 1;
+}
+/* The two ways to get paid, before and after, side by side */
+.pg-time {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  opacity: 0;
+  translate: 0 8px;
+  transition:
+    opacity 300ms ease,
+    translate 300ms ease;
+}
+.pg-time.pg-in {
+  opacity: 1;
+  translate: 0 0;
+}
+.pg-track {
+  display: grid;
+  align-content: start;
+  gap: 4px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+}
+.pg-tag {
+  justify-self: start;
+  padding: 2px 10px;
+  border-radius: 999px;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.pg-track > b {
+  font-size: 18px;
+}
+.pg-track ol {
+  display: grid;
+  gap: 4px;
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 12.5px;
+  font-weight: 700;
+}
+.pg-track li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.pg-track li::before {
+  content: '';
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.5;
+}
+.pg-track > small {
+  margin-top: 4px;
+  font-size: 12px;
+  font-weight: 800;
+}
+.pg-usual .pg-tag {
+  background: var(--danger);
+}
+.pg-usual > b {
+  color: var(--danger);
+}
+.pg-usual li {
+  color: var(--muted);
+}
+.pg-ours {
+  border-color: color-mix(in srgb, var(--brand) 50%, transparent);
+  background: var(--ok-tint);
+  opacity: 0.35;
+  transition: opacity 300ms ease;
+}
+.pg-ours.pg-in {
+  opacity: 1;
+}
+.pg-ours .pg-tag {
+  background: var(--ok);
+}
+.pg-ours > b,
+.pg-ours > small,
+.pg-ours li {
+  color: var(--ok);
+}

@@ -39,14 +39,16 @@ export function useCycle(steps: number, stepMs: number, holdMs: number) {
 export function useFit(designWidth: number) {
   const ref = useRef<HTMLDivElement>(null)
   const [scale, setScale] = useState(1)
+  const [width, setWidth] = useState(0)
   useEffect(() => {
     const el = ref.current
     if (!el) return
-    const fit = new ResizeObserver(([e]) =>
+    const fit = new ResizeObserver(([e]) => {
       setScale(Math.min(1, e.contentRect.width / designWidth))
-    )
+      setWidth(e.contentRect.width)
+    })
     fit.observe(el)
     return () => fit.disconnect()
   }, [designWidth])
-  return { ref, scale }
+  return { ref, scale, width }
 }

@@ -1,0 +1,180 @@
+/* Forecasting on the homepage (ForecastGraphic.tsx). */
+
+.fc2-fit {
+  width: 100%;
+  max-width: 560px;
+  min-width: 0;
+  margin: 0 auto;
+}
+.fc2-card {
+  display: grid;
+  gap: 14px;
+  padding: 18px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--surface);
+  box-shadow: 0 24px 50px -32px rgb(11 31 46 / 0.45);
+  color: var(--navy);
+}
+.fc2-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--line);
+}
+.fc2-head span {
+  color: var(--muted);
+  font-size: 13px;
+}
+.fc2-tiles {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+}
+.fc2-tiles > div {
+  display: grid;
+  gap: 2px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  transition: background 300ms ease;
+}
+.fc2-tiles small,
+.fc2-watch > small {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 700;
+}
+.fc2-tiles b {
+  font-size: 22px;
+  font-variant-numeric: tabular-nums;
+}
+.fc2-tiles span {
+  min-height: 1.3em;
+  color: var(--muted);
+  font-size: 12px;
+}
+.fc2-tiles .fc2-warn {
+  background: var(--danger-tint);
+  border-color: color-mix(in srgb, var(--danger) 35%, transparent);
+}
+.fc2-tiles .fc2-warn b,
+.fc2-tiles .fc2-warn span {
+  color: var(--danger);
+}
+.fc2-chart {
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+.fc2-budget {
+  stroke: var(--navy);
+  stroke-width: 2;
+}
+.fc2-axis {
+  stroke: var(--line);
+  stroke-width: 1.5;
+}
+.fc2-label,
+.fc2-month {
+  fill: var(--muted);
+  font:
+    600 11px Manrope,
+    sans-serif;
+}
+.fc2-label {
+  fill: var(--navy);
+}
+.fc2-actual {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.fc2-pt {
+  fill: var(--surface);
+  stroke: var(--accent);
+  stroke-width: 2;
+}
+.fc2-dot {
+  fill: var(--accent);
+}
+.fc2-proj {
+  stroke: var(--danger);
+  stroke-width: 3;
+  stroke-dasharray: 8 6;
+  opacity: 0;
+  clip-path: inset(0 100% 0 0);
+  transition:
+    clip-path 900ms ease,
+    opacity 200ms ease;
+}
+.fc2-proj.fc2-in {
+  opacity: 1;
+  clip-path: inset(0 0 0 0);
+}
+.fc2-cross {
+  opacity: 0;
+  transition: opacity 300ms ease;
+}
+.fc2-cross.fc2-in {
+  opacity: 1;
+}
+.fc2-cross circle {
+  fill: var(--surface);
+  stroke: var(--danger);
+  stroke-width: 3;
+}
+.fc2-cross text {
+  fill: var(--danger);
+  font:
+    800 12px Manrope,
+    sans-serif;
+}
+.fc2-watch {
+  display: grid;
+  gap: 6px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+.fc2-line {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  align-items: center;
+  gap: 12px;
+  font-size: 14px;
+  opacity: 0;
+  translate: 0 6px;
+  transition:
+    opacity 300ms ease,
+    translate 300ms ease;
+}
+.fc2-line.fc2-in {
+  opacity: 1;
+  translate: 0 0;
+}
+.fc2-line > span:first-of-type {
+  color: var(--muted);
+  font-size: 13px;
+}
+.fc2-chip {
+  padding: 2px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 800;
+}
+.fc2-danger {
+  background: var(--danger-tint);
+  color: var(--danger);
+}
+.fc2-ok {
+  background: var(--ok-tint);
+  color: var(--ok);
+}
+.fc2-warn {
+  background: var(--warn-tint);
+  color: var(--warn);
+}

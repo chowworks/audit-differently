@@ -4,16 +4,17 @@ import { Mark } from '@/components/Mark'
 import { SiteFooter } from '@/components/SiteFooter'
 import { useSession } from '@/auth/session'
 import './home.css'
-import { HeroApp } from '@/home/HeroApp'
-import { BooksGraphic } from '@/home/BooksGraphic'
+import { FilingGraphic } from '@/home/FilingGraphic'
 import { AuditDayGraphic } from '@/home/AuditDayGraphic'
 import { ChecksGraphic } from '@/home/ChecksGraphic'
+import { ForecastGraphic } from '@/home/ForecastGraphic'
+import { XrayGraphic } from '@/home/XrayGraphic'
+import { PaymentsGraphic } from '@/home/PaymentsGraphic'
 import { SecurityGraphic } from '@/home/SecurityGraphic'
-import { useCycle } from '@/home/motion'
 
 /**
  * The public homepage, for anyone not signed in. Same tokens, header and components as the app, so the
- * page is the product's own voice. The film is the story; the sections after it are what the product does.
+ * page is the product's own voice. The film sits in the hero; the sections after it are what the product does.
  * Motion is CSS only and stops for people who ask for reduced motion.
  */
 
@@ -75,9 +76,11 @@ export function HomePage() {
 
       <main id="top">
         <Hero />
-        <Story />
         <Fits />
         <Checks />
+        <Xray />
+        <Forecast />
+        <Payments />
         <AuditDay />
         <Security />
         <Closing />
@@ -88,16 +91,18 @@ export function HomePage() {
 }
 
 function Hero() {
+  const [playing, setPlaying] = useState(false)
   return (
     <section className="adh-hero">
       <div className="ad-wrap adh-hero-grid">
         <div>
           <p className="adh-eyebrow">For grant-funded organizations</p>
           <h1 className="adh-title">
-            Always <span className="adh-underline">audit ready</span>.{' '}
-            <span className="adh-title-2">Skip the scramble.</span>
+            Every dollar, <span className="adh-underline">accounted for.</span>
+            <span className="adh-title-2">Every grant, on track.</span>
+            <span className="adh-title-3">Always audit-ready.</span>
           </h1>
-          <p className="adh-lede">
+          <p className="adh-lede adh-lede-ink">
             Audit Differently gives every grant and contract one consistent process, with its
             records, proof and participant files in one secure place. Proof is attached as the money
             is spent. Everything is checked and cross-checked automatically every month, and
@@ -105,7 +110,15 @@ function Hero() {
             as you go.
           </p>
           <div className="adh-ctas">
-            <a href="#story" className="ad-btn adh-btn-lg">
+            <a
+              href="#story"
+              className="ad-btn adh-btn-lg"
+              onClick={(e) => {
+                e.preventDefault()
+                setPlaying(true)
+                document.getElementById('story')?.scrollIntoView({ block: 'nearest' })
+              }}
+            >
               ▶ Watch the story
             </a>
             <Link to="/contact?topic=demo" className="ad-btn-secondary adh-btn-lg">
@@ -113,33 +126,14 @@ function Hero() {
             </Link>
           </div>
         </div>
-        <HeroApp />
+        <Story playing={playing} onPlay={() => setPlaying(true)} />
       </div>
     </section>
   )
 }
 
-/** The film's opening, replayed on the cover: the clock ticks to five, the email lands, the stamp. Loops. */
-function VideoTeaser() {
-  const { ref, step } = useCycle(9, 700, 2600)
-  const seconds = Math.min(55 + step, 60)
-  const time = seconds >= 60 ? '5:00:00 PM' : `4:59:${String(seconds).padStart(2, '0')} PM`
-  return (
-    <span className="adh-teaser" ref={ref} aria-hidden="true">
-      <span className={`adh-clock ${seconds >= 60 ? 'adh-clock-hit' : ''}`}>{time}</span>
-      <span className={`adh-mail ${step >= 6 ? 'adh-in' : ''}`}>
-        <small>✉ Grant compliance office · 5:00 PM</small>
-        <b>Federal monitoring review. Tomorrow, 9:00 AM.</b>
-        <small>Bring all program and financial records for the award period.</small>
-        <span className={`adh-stamp ${step >= 7 ? 'adh-in' : ''}`}>Surprise</span>
-      </span>
-    </span>
-  )
-}
-
-/** The film: a cover until it is asked for, then the version that fits the screen. */
-function Story() {
-  const [playing, setPlaying] = useState(false)
+/** The film: its poster until it is asked for, then the version that fits the screen. */
+function Story({ playing, onPlay }: { playing: boolean; onPlay: () => void }) {
   const [portrait, setPortrait] = useState(false)
   const video = useRef<HTMLVideoElement>(null)
   useEffect(() => {
@@ -154,47 +148,44 @@ function Story() {
   useEffect(() => {
     if (playing) void video.current?.play().catch(() => undefined)
   }, [playing, portrait])
-  const src = portrait ? '/video/audit-differently-9x16.mp4' : '/video/audit-differently-16x9.mp4'
+  const shape = portrait ? '9x16' : '16x9'
+  const src = `/video/audit-differently-${shape}.mp4`
+  const poster = `/video/audit-differently-poster-${shape}.jpg`
   return (
-    <section id="story" className="adh-story">
-      <div className="ad-wrap">
-        <p className="adh-eyebrow adh-on-dark">The story</p>
-        <h2 className="adh-h2 adh-on-dark">Surprise grant funding audit. Tomorrow, 9 a.m.</h2>
-        <div className={`adh-player ${portrait ? 'adh-player-tall' : ''}`}>
-          {playing ? (
-            <video
-              key={src}
-              ref={video}
-              src={src}
-              controls
-              playsInline
-              preload="auto"
-              className="adh-video"
-            ></video>
-          ) : (
-            <button type="button" className="adh-cover" onClick={() => setPlaying(true)}>
-              <VideoTeaser />
-              <span className="adh-cover-cta">
-                <span className="adh-play" aria-hidden="true">
-                  ▶
-                </span>
-                <span>
-                  <span className="adh-cover-title">Watch the story</span>
-                  <span className="adh-cover-sub">1:37 · sound on</span>
-                </span>
-              </span>
-            </button>
-          )}
-        </div>
-      </div>
-    </section>
+    <div id="story" className={`adh-player ${portrait ? 'adh-player-tall' : ''}`}>
+      {playing ? (
+        <video
+          key={src}
+          ref={video}
+          src={src}
+          poster={poster}
+          controls
+          playsInline
+          preload="auto"
+          className="adh-video"
+        ></video>
+      ) : (
+        <button type="button" className="adh-cover" onClick={onPlay}>
+          <img className="adh-poster" src={poster} alt="" />
+          <span className="adh-cover-cta">
+            <span className="adh-play" aria-hidden="true">
+              ▶
+            </span>
+            <span>
+              <span className="adh-cover-title">Watch the story</span>
+              <span className="adh-cover-sub">1:37 · sound on</span>
+            </span>
+          </span>
+        </button>
+      )}
+    </div>
   )
 }
 
 function Checks() {
   return (
     <section className="adh-section">
-      <div className="ad-wrap adh-two">
+      <div className="ad-wrap adh-two adh-flip">
         <div>
           <p className="adh-eyebrow">Automated Verification Checks as you go</p>
           <h2 className="adh-h2">Caught before an auditor ever sees them.</h2>
@@ -238,25 +229,86 @@ function Security() {
   )
 }
 
-/** How it works, as one picture: bring it in, tracked, verified, shared when ready. */
+/** How it works, as one picture: a dozen systems, filed one by one into the audit package. */
 function Fits() {
   return (
     <section id="how-it-works" className="adh-section adh-alt">
+      <div className="ad-wrap">
+        <p className="adh-eyebrow">Fits how you work</p>
+        <h2 className="adh-h2 adh-wide">
+          From documents scattered across a dozen systems to a package that’s always audit ready.
+        </h2>
+        <p className="adh-text adh-wide">
+          Audit Differently tracks what each grant needs, alerts you to what’s missing and verifies
+          the numbers against the proof. When you’re ready, invite your auditor: read-only, with
+          every data access or modification logged.
+        </p>
+        <FilingGraphic />
+        <div className="fl-foot">
+          <b>Alongside your books, not instead of them.</b>
+          <span>
+            Keep your ledger and the tools you use today. You share proof, never your books.
+          </span>
+        </div>
+      </div>
+    </section>
+  )
+}
+
+function Forecast() {
+  return (
+    <section className="adh-section">
       <div className="ad-wrap adh-two adh-flip">
         <div>
-          <p className="adh-eyebrow">Fits how you work</p>
-          <h2 className="adh-h2">Alongside your books, not instead of them.</h2>
+          <p className="adh-eyebrow">Forecasting</p>
+          <h2 className="adh-h2">Trouble seen with seven months left to act.</h2>
           <p className="adh-text">
-            Keep your ledger where it lives. Bring a month in from your existing business records,
-            attach the proof, and include what's relevant. You share proof, never your books.
-          </p>
-          <p className="adh-text">
-            Audit Differently tracks what each grant needs, alerts you to what's missing and
-            verifies the numbers against the proof. When you're ready, invite your auditor:
-            read-only, with every data access or modification logged.
+            See the percentage of each budget line spent, and whether you’re on track or heading
+            over, while there’s still time to ask the grantor for a modification.
           </p>
         </div>
-        <BooksGraphic />
+        <ForecastGraphic />
+      </div>
+    </section>
+  )
+}
+
+function Xray() {
+  return (
+    <section className="adh-section adh-alt">
+      <div className="ad-wrap adh-two">
+        <div>
+          <p className="adh-eyebrow">Audit ready, line by line</p>
+          <h2 className="adh-h2">
+            Look under any number.
+            <span className="adh-title-2">The proof is right there.</span>
+          </h2>
+          <p className="adh-text">
+            Move the lens over the report. Under each total sits what proves it: the receipts, the
+            timesheets, the bank line, already matched.
+          </p>
+        </div>
+        <XrayGraphic />
+      </div>
+    </section>
+  )
+}
+
+function Payments() {
+  return (
+    <section className="adh-section adh-alt">
+      <div className="ad-wrap adh-two">
+        <div>
+          <p className="adh-eyebrow">Faster funder payments</p>
+          <h2 className="adh-h2">The grantor’s own form, filled in. Paid in days.</h2>
+          <p className="adh-text">
+            Each month’s request goes out laid out exactly the way the grantor’s form asks for it,
+            line by line, and every charge opens to its proof. The reviewer has nothing to chase and
+            nothing to send back, so it can be approved on first look.
+          </p>
+          <p className="adh-text">The money goes back into your next program.</p>
+        </div>
+        <PaymentsGraphic />
       </div>
     </section>
   )

@@ -1,31 +1,53 @@
+import { useState } from 'react'
 import { useCycle, useFit } from './motion'
 import './checks-graphic.css'
 
 /**
- * The checks graphic: a month's findings land, each naming the two records it compared, then each is fixed
- * and the count runs down to ready to sign. Same template as the books graphic (useCycle, useFit).
+ * The checks graphic: a month's findings land; each opens to the two records it compared, side by side, and
+ * is fixed, and the count runs down to ready to sign. A visitor can take over: pointing at the card holds the
+ * loop, and clicking a finding opens its two records and lets them fix it. Same template as the other
+ * homepage graphics (useCycle, useFit).
  */
 const W = 560
 
+type Record = [string, string, string]
+/** Title, the record on each side (name, a line of it, the value compared), and what the fix did. */
+const FINDINGS: [string, Record, Record, string][] = [
+  [
+    'Receipt does not match the ledger',
+    ['Receipt.pdf', 'Toolbox Direct · Sep 4', '$612.40'],
+    ['Ledger line 7', 'Classroom supplies', '$600.00'],
+    'Ledger line 7 now $612.40',
+  ],
+  [
+    'Rent split is over the cost',
+    ['Allocation sheet', 'Rent, all grants', '110%'],
+    ['Rent invoice', 'September rent', '100%'],
+    'Split now 100%',
+  ],
+  [
+    'Invoice charged twice',
+    ['Ledger line 9', 'Invoice #4471', '$1,240.00'],
+    ['Ledger line 12', 'Invoice #4471', '$1,240.00'],
+    'Duplicate line 12 removed',
+  ],
+]
+
 export function ChecksGraphic() {
-  const { ref, step } = useCycle(7, 700, 3800)
+  const { ref, step } = useCycle(9, 1000, 3800)
   const fit = useFit(W)
-  const findings: [string, string, string, string][] = [
-    [
-      'Receipt does not match the ledger',
-      'Receipt.pdf $612.40',
-      'Ledger line 7 $600.00',
-      'Ledger line 7 now $612.40',
-    ],
-    ['Rent split is over the cost', 'Allocation sheet 110%', 'Rent invoice 100%', 'Split now 100%'],
-    [
-      'Invoice charged twice',
-      'Ledger line 9 #4471',
-      'Ledger line 12 #4471',
-      'Duplicate line 12 removed',
-    ],
-  ]
-  const open = Math.min(step, 3) - Math.max(0, step - 3)
+  /** Set while the visitor has the card: which finding is open, and which they fixed. */
+  const [manual, setManual] = useState<{ open: number | null; fixed: boolean[] } | null>(null)
+  const auto = (i: number) => ({
+    shown: step > i,
+    open: step === 3 + i * 2,
+    done: step > 4 + i * 2,
+  })
+  const state = (i: number) =>
+    manual ? { shown: true, open: manual.open === i, done: manual.fixed[i] } : auto(i)
+  const left = FINDINGS.filter((_, i) => !state(i).done).length
+  const shownCount = FINDINGS.filter((_, i) => state(i).shown).length
+  const ready = left === 0 && shownCount === 3
   return (
     <div className="ck-fit" ref={fit.ref}>
       <div
@@ -33,25 +55,73 @@ export function ChecksGraphic() {
         ref={ref}
         aria-hidden="true"
         style={{ width: W, zoom: fit.scale }}
+        onPointerEnter={() =>
+          setManual({ open: null, fixed: FINDINGS.map((_, i) => auto(i).done) })
+        }
+        onPointerLeave={() => setManual(null)}
       >
         <div className="ck-head">
           <b>September 2026</b>
-          <span className={`ck-count ${step >= 6 ? 'ck-ok' : ''}`}>
-            {step >= 6 ? '✓ Ready to sign' : `${Math.max(open, 0)} to fix`}
+          <span className={`ck-count ${ready ? 'ck-ok' : ''}`}>
+            {ready ? '✓ Ready to sign' : `${shownCount ? left - (3 - shownCount) : 0} to fix`}
           </span>
         </div>
-        {findings.map(([title, a, b, fix], i) => {
-          const shown = step > i
-          const done = step > 3 + i
+        {FINDINGS.map(([title, a, b, fix], i) => {
+          const s = state(i)
           return (
-            <div key={title} className={`ck-find ${shown ? 'ck-in' : ''} ${done ? 'ck-done' : ''}`}>
-              <b>{done ? `✓ Fixed · ${fix}` : title}</b>
-              <span className="ck-mono">
-                {a} <i>↔</i> {b}
-              </span>
+            <div
+              key={title}
+              className={`ck-find ${s.shown ? 'ck-in' : ''} ${s.done ? 'ck-done' : ''} ${s.open ? 'ck-open' : ''}`}
+            >
+              <button
+                type="button"
+                className="ck-find-head"
+                tabIndex={-1}
+                onClick={() =>
+                  manual && setManual({ ...manual, open: manual.open === i ? null : i })
+                }
+              >
+                <b>{s.done ? `✓ Fixed · ${fix}` : title}</b>
+                <span className="ck-mono">
+                  {a[0]} {a[2]} <i>↔</i> {b[0]} {b[2]}
+                </span>
+              </button>
+              {s.open && (
+                <div className="ck-compare">
+                  {[a, b].map(([name, line, value], j) => (
+                    <div key={name} className="ck-rec">
+                      <small>{name}</small>
+                      <span>{line}</span>
+                      <b
+                        className={`ck-mono ${s.done ? 'ck-good' : j === 0 ? 'ck-good' : 'ck-bad'}`}
+                      >
+                        {value}
+                      </b>
+                    </div>
+                  ))}
+                  {manual && !s.done && (
+                    <button
+                      type="button"
+                      className="ck-fix"
+                      tabIndex={-1}
+                      onClick={() =>
+                        setManual({
+                          open: null,
+                          fixed: manual.fixed.map((f, k) => f || k === i),
+                        })
+                      }
+                    >
+                      Fix it
+                    </button>
+                  )}
+                </div>
+              )}
             </div>
           )
         })}
+        <p className="ck-hint">
+          {manual ? 'Click a finding to see the two records it compared.' : ' '}
+        </p>
       </div>
     </div>
   )
