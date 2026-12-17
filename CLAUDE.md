@@ -14,6 +14,7 @@ proposing to merge them.
 - Open a new issue for any non-trivial new work or follow-up. One issue per coherent feature; use a checklist inside for sub-tasks.
 - Every GitHub issue being worked must have an assignee. Before starting, check with `gh issue view <N> --json assignees`; if empty, assign it (`gh issue edit <N> --add-assignee <login>`, the person doing or owning the work) and say so.
 - Reference the issue in commit messages with `Closes #N` (or `Refs #N` for partial work) so the issue auto-closes when the commit lands on `main`.
+- Every commit must show GitHub's "Verified" badge (branch protection blocks unverified ones). Set only the author (`git commit --author="Name <email>"`); never override the committer (`-c user.name`, `-c user.email`, `GIT_COMMITTER_*`), which breaks the signature.
 - No sprawling `TASKS.md`: drift across edits is the failure mode that moved Interview Differently to issues.
 
 ## Issue titles
