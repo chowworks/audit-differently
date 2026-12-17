@@ -43,6 +43,8 @@ export function ChecksGraphic() {
     open: step === 3 + i * 2,
     done: step > 4 + i * 2,
   })
+  const takeOver = () =>
+    setManual((m) => m ?? { open: null, fixed: FINDINGS.map((_, i) => auto(i).done) })
   const state = (i: number) =>
     manual ? { shown: true, open: manual.open === i, done: manual.fixed[i] } : auto(i)
   const left = FINDINGS.filter((_, i) => !state(i).done).length
@@ -53,12 +55,16 @@ export function ChecksGraphic() {
       <div
         className="ck-card ck-inbox"
         ref={ref}
-        aria-hidden="true"
         style={{ width: W, zoom: fit.scale }}
-        onPointerEnter={() =>
-          setManual({ open: null, fixed: FINDINGS.map((_, i) => auto(i).done) })
-        }
-        onPointerLeave={() => setManual(null)}
+        onPointerEnter={takeOver}
+        onFocus={takeOver}
+        onPointerLeave={(e) => {
+          // A finger lifting also leaves; keep a touch visitor's card until they tap elsewhere.
+          if (e.pointerType === 'mouse') setManual(null)
+        }}
+        onBlur={(e) => {
+          if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setManual(null)
+        }}
       >
         <div className="ck-head">
           <b>September 2026</b>
@@ -76,7 +82,7 @@ export function ChecksGraphic() {
               <button
                 type="button"
                 className="ck-find-head"
-                tabIndex={-1}
+                aria-expanded={s.open}
                 onClick={() =>
                   manual && setManual({ ...manual, open: manual.open === i ? null : i })
                 }
@@ -103,7 +109,6 @@ export function ChecksGraphic() {
                     <button
                       type="button"
                       className="ck-fix"
-                      tabIndex={-1}
                       onClick={() =>
                         setManual({
                           open: null,
