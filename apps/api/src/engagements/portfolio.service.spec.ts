@@ -90,6 +90,20 @@ describe('PortfolioService', () => {
     } as never)
     await svc.saveView(me, 'Mine', { tab: 'all' })
     expect(await svc.views(me)).toEqual([{ id: 'v-2', name: 'Mine', settings: { tab: 'all' } }])
+    // A tile's view keeps the rows it started from: the tile, and the award and Accountant picked.
+    const tiled = await svc.saveView(me, 'Due', {
+      tab: 'tile',
+      tile: 'due',
+      award: 'WB-26',
+      accountant: 'u-kim',
+    })
+    expect(tiled.settings).toEqual({
+      tab: 'tile',
+      tile: 'due',
+      award: 'WB-26',
+      accountant: 'u-kim',
+    })
+    await svc.removeView(me, tiled.id)
     await expect(svc.saveView(me, '  ', {})).rejects.toBeInstanceOf(BadRequestException)
     await expect(svc.removeView(member('bookkeeper'), 'v-2')).rejects.toBeInstanceOf(
       NotFoundException
@@ -104,7 +118,18 @@ describe('PortfolioService', () => {
     const book = new ExcelJS.Workbook()
     await book.xlsx.load(file as never)
     const rows = book.getWorksheet('Awards')!.getSheetValues().slice(1) as unknown[][]
-    expect(rows[0]!.slice(1, 4)).toEqual(['ID', 'Status', 'Title'])
+    // The list's own columns, nothing it doesn't show.
+    expect(rows[0]!.slice(1)).toEqual([
+      'ID',
+      'Status',
+      'Title',
+      'Class',
+      'Funder',
+      'Accountant',
+      'Start',
+      'End',
+      'Amount',
+    ])
     expect(rows[1]!.slice(1, 10)).toEqual([
       '',
       'Lost',
@@ -127,6 +152,22 @@ describe('PortfolioService', () => {
     ])
     // Only the workspaces the person owns or keeps the books of.
     expect(prisma.engagement.findMany.mock.calls[0][0].where.workspaceId).toEqual({ in: [W] })
+  })
+
+  it('adds the Missing column the list shows, with its counts in the order shown', async () => {
+    const { svc } = setup()
+    const file = await svc.export(member('bookkeeper'), ['e-2', 'e-1'], '2026-12-16', [3, 0])
+    const book = new ExcelJS.Workbook()
+    await book.xlsx.load(file as never)
+    const rows = book.getWorksheet('Awards')!.getSheetValues().slice(1) as unknown[][]
+    expect(rows[0]![10]).toBe('Missing')
+    expect([rows[1]![10], rows[2]![10]]).toEqual([3, 0])
+    await expect(
+      svc.export(member('bookkeeper'), ['e-2', 'e-1'], '2026-12-16', [3])
+    ).rejects.toBeInstanceOf(BadRequestException)
+    await expect(
+      svc.export(member('bookkeeper'), ['e-1'], '2026-12-16', [Number.NaN])
+    ).rejects.toBeInstanceOf(BadRequestException)
   })
 
   it('exports nothing for an auditor', async () => {

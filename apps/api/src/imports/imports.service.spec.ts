@@ -550,6 +550,18 @@ describe('ImportsService', () => {
     }
   )
 
+  it('starts no month on a lost proposal, as Start month refuses one (#89 review)', async () => {
+    const { s, prisma, writes } = service([SEP_DRAFT])
+    ;(prisma as Record<string, unknown>).engagement = scoped({
+      ...engagement([SEP_DRAFT]),
+      status: 'lost',
+    })
+    await expect(s.import(member('owner'), 'e-1', SAMPLE, request())).rejects.toThrow(
+      'This proposal was marked lost; undo that before starting a month'
+    )
+    for (const w of writes) expect(w).not.toHaveBeenCalled()
+  })
+
   it('answers with the month page it was started from', async () => {
     const { s, reports } = service()
     const result = await s.import(member('owner'), 'e-1', SAMPLE, request({ reportId: 'r-sep' }))

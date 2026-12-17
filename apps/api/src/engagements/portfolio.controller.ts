@@ -40,6 +40,7 @@ export class PortfolioController {
     @UserId() userId: string,
     @Query('ids') ids: string | undefined,
     @Query('today') today: string | undefined,
+    @Query('missing') missing: string | undefined,
     @Res() res: Response
   ): Promise<void> {
     const day = /^\d{4}-\d{2}-\d{2}$/.test(today ?? '')
@@ -48,7 +49,8 @@ export class PortfolioController {
     const file = await this.portfolio.export(
       await this.callers.load(userId),
       (ids ?? '').split(',').filter(Boolean),
-      day
+      day,
+      missing === undefined ? undefined : missing.split(',').map(Number)
     )
     res.setHeader(
       'Content-Type',

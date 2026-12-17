@@ -744,7 +744,12 @@ export interface SavedAwardView {
 
 /** The award list's settings a view keeps: the tab it starts from, the search, column filters and sort. */
 export interface AwardListSettings {
+  /** The rows a view starts from, as the tab it was saved on: every award, the active ones, or a tile's (#89). */
   tab?: string
+  /** A tile's view: the tile, and the award and Accountant the Overview's filters had picked. */
+  tile?: string
+  award?: string
+  accountant?: string
   search?: string
   /** Column key to the values kept, as the list shows them, e.g. { state: ['Active'], accountant: ['Unassigned'] }. */
   filters?: Record<string, string[]>

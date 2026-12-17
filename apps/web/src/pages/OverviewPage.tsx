@@ -69,8 +69,10 @@ export function OverviewPage() {
       working.flatMap((c) => (c.accountant ? [[c.accountant.id, c.accountant]] : []))
     ).values(),
   ].sort((a, b) => a.email.localeCompare(b.email))
-  const readiness = flows.length
-    ? Math.round(flows.reduce((t, f) => t + f.w.readiness.pct, 0) / flows.length)
+  // Audit readiness of the awards the filters pick, as the tiles beside it count them.
+  const pickedFlows = flows.filter((f) => picked.includes(f.c))
+  const readiness = pickedFlows.length
+    ? Math.round(pickedFlows.reduce((t, f) => t + f.w.readiness.pct, 0) / pickedFlows.length)
     : 0
 
   // Records to check: the first missing records of each engagement's current step, and months that block.

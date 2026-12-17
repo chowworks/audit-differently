@@ -277,6 +277,11 @@ export class ImportsService {
     const withAi = req.aiSuggested === true && aiConfigured() ? ', columns suggested with AI' : ''
     const total = ready.reduce((t, r) => t + r.amount, 0)
     const started = preview.months.filter((m) => m.isNew).map((m) => m.period)
+    // A lost proposal starts no month, here as on Start month (#89).
+    if (started.length && c.status === 'lost')
+      throw new BadRequestException(
+        'This proposal was marked lost; undo that before starting a month'
+      )
     let touched: string[]
     try {
       touched = await this.log.change(

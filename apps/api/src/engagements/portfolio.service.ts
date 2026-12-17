@@ -73,10 +73,20 @@ export class PortfolioService {
     if (!r.count) throw new NotFoundException()
   }
 
-  /** The awards shown, as an Excel file, in the list's order: one export line in each workspace they come from. */
-  async export(caller: Caller, ids: string[], today: string): Promise<Buffer> {
+  /**
+   * The awards shown, as an Excel file, in the list's order and with the list's columns: one export line in each
+   * workspace they come from. `missing`, when the list shows its Missing column, is each award's count as the list
+   * worked it out, in the order of `ids` (the server does not walk the workflow the screen does).
+   */
+  async export(caller: Caller, ids: string[], today: string, missing?: number[]): Promise<Buffer> {
     if (!ids.length || ids.length > MAX_EXPORT)
       throw new BadRequestException(`Export 1 to ${MAX_EXPORT} awards`)
+    if (
+      missing &&
+      (missing.length !== ids.length || missing.some((n) => !Number.isInteger(n) || n < 0))
+    )
+      throw new BadRequestException('Give one missing count, a whole number, for each award')
+    const missingOf = new Map(ids.map((id, i) => [id, missing?.[i]]))
     const writable = caller.memberships
       .filter((m) => workspaceRole(caller, m.workspaceId, WRITE_ROLES))
       .map((m) => m.workspaceId)
@@ -84,7 +94,6 @@ export class PortfolioService {
     const rows = await this.prisma.engagement.findMany({
       where: { id: { in: ids }, workspaceId: { in: writable } },
       include: {
-        workspace: { select: { name: true } },
         accountant: {
           select: { email: true, memberships: { select: { workspaceId: true, role: true } } },
         },
@@ -105,7 +114,7 @@ export class PortfolioService {
       { header: 'Start', key: 'start', width: 12 },
       { header: 'End', key: 'end', width: 12 },
       { header: 'Amount', key: 'amount', width: 16, style: { numFmt: '$#,##0.00' } },
-      { header: 'Workspace', key: 'workspace', width: 26 },
+      ...(missing ? [{ header: 'Missing', key: 'missing', width: 10 }] : []),
     ]
     sheet.getRow(1).font = { bold: true }
     for (const c of rows) {
@@ -135,7 +144,7 @@ export class PortfolioService {
         start: c.periodStart ? c.periodStart.toISOString().slice(0, 10) : '',
         end: c.periodEnd ? c.periodEnd.toISOString().slice(0, 10) : '',
         amount: amount == null ? null : Number(amount),
-        workspace: text(c.workspace.name),
+        ...(missing && { missing: missingOf.get(c.id) }),
       })
     }
     const byWorkspace = new Map<string, number>()
@@ -161,6 +170,9 @@ function cleanSettings(s: AwardListSettings | null | undefined): AwardListSettin
   const out: AwardListSettings = {}
   if (!s || typeof s !== 'object') return out
   if (str(s.tab, 40)) out.tab = str(s.tab, 40)
+  if (str(s.tile, 40)) out.tile = str(s.tile, 40)
+  if (str(s.award)) out.award = str(s.award)
+  if (str(s.accountant, 60)) out.accountant = str(s.accountant, 60)
   if (str(s.search)) out.search = str(s.search)
   if (s.filters && typeof s.filters === 'object') {
     const f: Record<string, string[]> = {}

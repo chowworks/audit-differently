@@ -89,6 +89,13 @@ describe('the Overview tiles', () => {
 })
 
 describe('the filters', () => {
+  it('never counts a lost proposal as a report due, even with dates (#89 review)', () => {
+    const ctx = { today, me: kim.email, accountant: '' }
+    const dated = { status: 'proposed' as const, awardAmount: null }
+    expect(onTile('due', award(dated), ctx)).toBe(true)
+    expect(onTile('due', award({ ...dated, status: 'lost' }), ctx)).toBe(false)
+  })
+
   it('narrow to one award or one Accountant, or the unassigned ones', () => {
     expect(ids(filterPortfolio(list, { award: 'b', accountant: '' }))).toEqual(['b'])
     expect(ids(filterPortfolio(list, { award: '', accountant: kim.id }))).toEqual(['a', 'd'])

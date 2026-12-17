@@ -29,6 +29,18 @@ import {
 } from '@/lib/portfolio'
 import { Button, Card, Empty, ErrorNote, Modal } from '@/components/ui'
 
+/** A saved view's starting rows (#89): its tab, and a tile's tile, award and Accountant; a tile no longer known is every award. */
+function baseOf(s: AwardListSettings): {
+  tab: 'all' | 'active' | 'tile'
+  tile: TileKey | null
+  award: string
+  accountant: string
+} {
+  const tile = (TILES as readonly string[]).includes(s.tile ?? '') ? (s.tile as TileKey) : null
+  const tab = s.tab === 'active' ? 'active' : s.tab === 'tile' && tile ? 'tile' : 'all'
+  return { tab, tile, award: s.award ?? '', accountant: s.accountant ?? '' }
+}
+
 /**
  * The award list (#89, D-03): every award of the team's workspaces, with tabs (all, active, the tile it was opened
  * from, the person's saved views), a search, a sort and a filter on every column, and an Excel export of what shows.
@@ -53,15 +65,27 @@ export function AwardsPage() {
   const [problem, setProblem] = useState<string | null>(null)
 
   const working = (data ?? []).filter((c) => !auditsIn(memberships, c.workspaceId))
-  const ctx = { today, me: email, accountant: fromTile.accountant }
+  const current = views.data?.find((v) => v.id === tab)
+  // The rows the list starts from: a saved view's own, kept with it, else the tab's (#89).
+  const sel = current
+    ? baseOf(current.settings)
+    : tab === 'tile' && tile
+      ? { tab: 'tile' as const, tile, ...fromTile }
+      : {
+          tab: tab === 'active' ? ('active' as const) : ('all' as const),
+          tile: null,
+          award: '',
+          accountant: '',
+        }
+  const ctx = { today, me: email, accountant: sel.accountant }
   const base =
-    tab === 'tile' && tile
-      ? filterPortfolio(working, fromTile).filter((c) => onTile(tile, c, ctx))
-      : tab === 'active'
+    sel.tab === 'tile' && sel.tile
+      ? filterPortfolio(working, sel).filter((c) => onTile(sel.tile!, c, ctx))
+      : sel.tab === 'active'
         ? working.filter((c) => stateOf(c, today) === 'active')
         : working
   const rows = applyList(base, settings, today)
-  const showMissing = tab === 'tile' && tile === 'missing'
+  const showMissing = sel.tab === 'tile' && sel.tile === 'missing'
   const activeCount = working.filter((c) => stateOf(c, today) === 'active').length
 
   const pick = (t: string) => {
@@ -86,7 +110,17 @@ export function AwardsPage() {
   const save = async () => {
     setProblem(null)
     try {
-      const v = await api.post<SavedAwardView>('/award-views', { name: naming, settings })
+      // The view keeps where its rows come from, so it opens on the same awards.
+      const v = await api.post<SavedAwardView>('/award-views', {
+        name: naming,
+        settings: {
+          ...settings,
+          tab: sel.tab,
+          ...(sel.tab === 'tile' && sel.tile
+            ? { tile: sel.tile, award: sel.award, accountant: sel.accountant }
+            : { tile: undefined, award: undefined, accountant: undefined }),
+        },
+      })
       views.setData((list) => [...(list ?? []).filter((x) => x.name !== v.name), v])
       setNaming(null)
       setTab(v.id)
@@ -101,11 +135,15 @@ export function AwardsPage() {
   }
   const exportRows = () =>
     api.download(
-      `/award-list/export?${new URLSearchParams({ ids: rows.map((c) => c.id).join(','), today: today.toISOString().slice(0, 10) })}`,
+      `/award-list/export?${new URLSearchParams({
+        ids: rows.map((c) => c.id).join(','),
+        today: today.toISOString().slice(0, 10),
+        // The Missing column the list shows, with its counts: the export is the list as shown.
+        ...(showMissing && { missing: rows.map((c) => missingOf(c, today)).join(',') }),
+      })}`,
       `Awards ${today.toISOString().slice(0, 10)}.xlsx`
     )
 
-  const current = views.data?.find((v) => v.id === tab)
   const filtersOn = Object.entries(settings.filters ?? {}).filter(([, v]) => v.length)
 
   return (
@@ -209,7 +247,7 @@ export function AwardsPage() {
         {loading && !data ? (
           <Empty>Loading…</Empty>
         ) : (
-          <div className="ad-table-wrap">
+          <div className="ad-tablewrap">
             <table className="ad-table aw-table">
               <thead>
                 <tr>
