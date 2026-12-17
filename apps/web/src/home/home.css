@@ -94,8 +94,27 @@
   font-size: 18px;
   line-height: 1.55;
 }
-.adh-lede-ink {
-  color: #0a0f14;
+.adh-hero.adh-hero-dark {
+  background:
+    radial-gradient(
+      circle at 85% 20%,
+      color-mix(in srgb, var(--brand) 18%, transparent),
+      transparent 45%
+    ),
+    var(--navy);
+}
+.adh-hero-dark .adh-eyebrow,
+.adh-hero-dark .adh-title-3 {
+  color: var(--brand);
+}
+.adh-hero-dark .adh-title,
+.adh-hero-dark .adh-lede {
+  color: var(--on-dark);
+}
+.adh-hero-dark .adh-title-2 {
+  color: color-mix(in srgb, var(--on-dark) 68%, transparent);
+}
+.adh-hero-dark .adh-lede {
   font-weight: 500;
 }
 .adh-h2 {
@@ -374,4 +393,7 @@
     padding: 6px 14px;
     white-space: nowrap;
   }
+}
+.adh-hero-dark .adh-player {
+  border: 1px solid color-mix(in srgb, var(--on-dark) 14%, transparent);
 }

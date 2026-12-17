@@ -93,7 +93,7 @@ export function HomePage() {
 function Hero() {
   const [playing, setPlaying] = useState(false)
   return (
-    <section className="adh-hero">
+    <section className="adh-hero adh-hero-dark">
       <div className="ad-wrap adh-hero-grid">
         <div>
           <p className="adh-eyebrow">For grant-funded organizations</p>
@@ -102,7 +102,7 @@ function Hero() {
             <span className="adh-title-2">Every grant, on track.</span>
             <span className="adh-title-3">Always audit-ready.</span>
           </h1>
-          <p className="adh-lede adh-lede-ink">
+          <p className="adh-lede">
             Audit Differently gives every grant and contract one consistent process, with its
             records, proof and participant files in one secure place. Proof is attached as the money
             is spent. Everything is checked and cross-checked automatically every month, and
@@ -121,7 +121,7 @@ function Hero() {
             >
               ▶ Watch the story
             </a>
-            <Link to="/contact?topic=demo" className="ad-btn-secondary adh-btn-lg">
+            <Link to="/contact?topic=demo" className="adh-btn-light adh-btn-lg">
               Book a demo
             </Link>
           </div>
