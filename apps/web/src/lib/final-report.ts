@@ -341,7 +341,8 @@ export function monthFolders(m: FinalReportMonth) {
             : out.programCosts
       to.push({ document: d.document, item, index })
     })
-  for (const d of m.payrollDocuments)
+  // Absent from an API that predates it (the web app and the API deploy apart).
+  for (const d of m.payrollDocuments ?? [])
     if (!seen.has(d.id)) {
       seen.add(d.id)
       out.payrollUnlinked.push(d)
