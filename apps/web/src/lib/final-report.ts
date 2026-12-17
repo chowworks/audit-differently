@@ -264,6 +264,8 @@ export function searchCells(r: FinalReport, q: string): Set<string> {
 }
 
 const csvCell = (c: string) => (/[",\n]/.test(c) ? `"${c.replace(/"/g, '""')}"` : c)
+/** A text cell a spreadsheet would run as a formula (=, +, -, @, tab, return) starts with ' so it stays text. */
+const textCell = (c: string) => csvCell(/^[=+\-@\t\r]/.test(c) ? `'${c}` : c)
 
 /** A line's figure from the award's start to the month given, as that month's signed report states it (#214). */
 export const awardToDate = (m: FinalReportMonth | undefined, line: ReportLine) =>
@@ -316,13 +318,15 @@ export interface MonthFile {
 
 /**
  * A month's files as the audit package files them (#214): proof of program costs, payroll proof, participants' pay.
- * A file that proves several items (a bank statement) is listed once, opening on the first.
+ * A file that proves several items (a bank statement) is listed once, opening on the first. A payroll file of the
+ * month that no counted item cites is listed with the payroll too, opening on its own (`payrollUnlinked`).
  */
 export function monthFolders(m: FinalReportMonth) {
   const out = {
     programCosts: [] as MonthFile[],
     payroll: [] as MonthFile[],
     participantPay: [] as MonthFile[],
+    payrollUnlinked: [] as AttachedDocument['document'][],
   }
   const seen = new Set<string>()
   for (const item of itemsOf(m))
@@ -337,6 +341,11 @@ export function monthFolders(m: FinalReportMonth) {
             : out.programCosts
       to.push({ document: d.document, item, index })
     })
+  for (const d of m.payrollDocuments)
+    if (!seen.has(d.id)) {
+      seen.add(d.id)
+      out.payrollUnlinked.push(d)
+    }
   return out
 }
 
@@ -380,7 +389,10 @@ export function transactionsCsv(items: ReportItem[], lineLabel: (l: ReportLine) 
     ]),
     ['Total', '', '', '', '', cents(items.reduce((t, i) => t + i.amount, 0)).toFixed(2)],
   ]
-  return rows.map((r) => r.map(csvCell).join(',')).join('\n')
+  // The amount is a number, never guarded: a refund's minus sign is its value.
+  return rows
+    .map((r) => r.map((c, k) => (k === r.length - 1 ? csvCell(c) : textCell(c))).join(','))
+    .join('\n')
 }
 
 /** One folder or file of the zip as a tree (#214). */

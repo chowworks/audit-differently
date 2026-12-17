@@ -2031,6 +2031,8 @@ export interface FinalReportMonth {
   participantPayLine: ReportLine | null
   signedCopy: DocumentDto | null
   reopenings: ReportReopeningDto[]
+  /** The month's payroll files, as its own page lists them: one no counted item cites still shows (#214). */
+  payrollDocuments: DocumentDto[]
 }
 
 /**

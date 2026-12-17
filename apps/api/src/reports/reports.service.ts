@@ -267,6 +267,7 @@ export class ReportsService {
           (participantPaySpend(r.engagement.budgetLines, 1)[0]?.reportLine as ReportLine) ?? null,
         signedCopy: d.signedCopy,
         reopenings: d.reopenings,
+        payrollDocuments: d.payrollDocuments,
       })
     }
     const items = months.reduce((t, m) => t + m.expenses.length + m.wexPayments.length, 0)

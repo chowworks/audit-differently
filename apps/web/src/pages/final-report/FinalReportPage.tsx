@@ -977,6 +977,7 @@ function DocTree({
             earlier.length +
             f.programCosts.length +
             f.payroll.length +
+            f.payrollUnlinked.length +
             f.participantPay.length
           return (
             <Folder key={m.id} name={periodLabel(m.period)} count={filesWord(n)}>
@@ -991,9 +992,13 @@ function DocTree({
                   {f.programCosts.map(proof)}
                 </Folder>
               )}
-              {f.payroll.length > 0 && (
-                <Folder name="Payroll" count={filesWord(f.payroll.length)}>
+              {f.payroll.length + f.payrollUnlinked.length > 0 && (
+                <Folder
+                  name="Payroll"
+                  count={filesWord(f.payroll.length + f.payrollUnlinked.length)}
+                >
                   {f.payroll.map(proof)}
+                  {f.payrollUnlinked.map((d) => record(d, DOCUMENT_KIND_LABELS[d.kind]))}
                 </Folder>
               )}
               {f.participantPay.length > 0 && (

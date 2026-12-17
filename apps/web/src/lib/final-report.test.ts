@@ -72,6 +72,7 @@ const month = (period: string, over: Partial<FinalReportMonth> = {}): FinalRepor
     participantPayLine: null,
     signedCopy: null,
     reopenings: [],
+    payrollDocuments: [],
     ...over,
   }) as FinalReportMonth
 
@@ -211,8 +212,14 @@ describe('the final report (#187)', () => {
       ],
       participantPayLine: 'staff-salaries',
       wexPayments: oct.wexPayments,
+      // The month's payroll files: one an item cites, and a timesheet none does.
+      payrollDocuments: [
+        { id: 'd-reg', kind: 'payroll-register', fileName: 'r.pdf' } as never,
+        { id: 'd-time', kind: 'timesheet', fileName: 't.pdf' } as never,
+      ],
     })
     const f = monthFolders(m)
+    expect(f.payrollUnlinked.map((d) => d.id)).toEqual(['d-time'])
     expect(f.programCosts.map((x) => x.document.id)).toEqual(['d-inv'])
     expect(f.payroll.map((x) => x.document.id)).toEqual(['d-reg', 'd-bank'])
     expect(f.participantPay.map((x) => x.document.id)).toEqual(['d-stub'])
@@ -251,5 +258,11 @@ describe('the final report (#187)', () => {
     expect(csv[0]).toBe('Date,Paid to,Line,Month reported,Documentation,Amount')
     expect(csv[1]).toBe('2026-10-15,A. Rivera,L:staff-salaries,2026-10,rivera-stub.pdf,300.00')
     expect(csv[csv.length - 1]).toBe('Total,,,,,1540.50')
+  })
+
+  it('keeps a payee a spreadsheet would run as a formula as text, and a refund a number (#214)', () => {
+    const [i] = allItems(report([sep]))
+    const csv = transactionsCsv([{ ...i, payee: '=1+1', amount: -20 }], (l) => l).split('\n')
+    expect(csv[1]).toBe("2026-09-12,'=1+1,program-costs,2026-09,northwind-invoice.pdf,-20.00")
   })
 })
