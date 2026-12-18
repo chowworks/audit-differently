@@ -36,7 +36,7 @@ export function EngagementCard({
         : null,
   ].filter(Boolean)
   return (
-    <section className="ad-card">
+    <section className={`ad-card ${audit ? 'ad-card-link' : ''}`}>
       <div className="ad-card-body ad-grant-card">
         <div className="ad-head !mb-0">
           <div>
@@ -51,7 +51,11 @@ export function EngagementCard({
               </p>
             )}
             <h2 className="ad-card-title">
-              <Link to={`/engagements/${c.id}`} className="text-navy no-underline hover:underline">
+              {/* An auditor's whole card opens the final report (#214): no page in between. */}
+              <Link
+                to={audit ? `/engagements/${c.id}/report` : `/engagements/${c.id}`}
+                className={`text-navy no-underline hover:underline ${audit ? 'ad-card-link-target' : ''}`}
+              >
                 {c.name}
               </Link>
             </h2>
@@ -103,13 +107,11 @@ export function EngagementCard({
               )}
             </span>
           )}
-          {/* An auditor lands on the final report (#187). */}
-          <Link
-            to={audit ? `/engagements/${c.id}/report` : `/engagements/${c.id}`}
-            className="font-bold"
-          >
-            {audit ? 'Open final report →' : 'Open engagement →'}
-          </Link>
+          {!audit && (
+            <Link to={`/engagements/${c.id}`} className="font-bold">
+              Open engagement →
+            </Link>
+          )}
         </div>
       </div>
     </section>

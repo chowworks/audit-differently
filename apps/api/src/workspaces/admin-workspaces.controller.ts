@@ -61,7 +61,7 @@ export class AdminWorkspacesController {
     const admin = await this.callers.loadAdmin(userId)
     // The receipts address is the owners' alone (WorkspacesService.setReceiptsAddress): refused before any list saves.
     if (body.receiptsAddress !== undefined)
-      throw new ForbiddenException("Only the workspace's owners set its receipts address")
+      throw new ForbiddenException("Only the workspace's owners set its documents address")
     // So is reading emailed documents with AI: the yes for the workspace's own records is its owners' to give.
     if (body.readEmailedReceiptsWithAi !== undefined)
       throw new ForbiddenException(

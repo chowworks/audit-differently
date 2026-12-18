@@ -183,7 +183,7 @@ export const CLAIM_SQL = `UPDATE "InboundReceipt"
 RETURNING *`
 
 /** Why a row queued with no receipts address was given up, in the inbox's words. */
-export const NO_ADDRESS = 'It was not sent to a receipts address'
+export const NO_ADDRESS = 'It was not sent to a documents address'
 
 /**
  * Gives up what a stopped process left behind, once its lease ran out: a row still "processing" after its last attempt
@@ -2019,7 +2019,7 @@ export class InboundService {
     if (!row?.workspaceId) throw new NotFoundException()
     allow(
       workspaceRole(caller, row.workspaceId, WRITE_ROLES),
-      'Only an owner or bookkeeper files emailed receipts'
+      'Only an owner or bookkeeper files emailed documents'
     )
     return row
   }

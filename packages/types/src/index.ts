@@ -2084,6 +2084,8 @@ export interface FinalReportMonth {
   participantPayLine: ReportLine | null
   signedCopy: DocumentDto | null
   reopenings: ReportReopeningDto[]
+  /** The month's payroll files, as its own page lists them: one no counted item cites still shows (#214). */
+  payrollDocuments: DocumentDto[]
 }
 
 /**
@@ -2105,7 +2107,39 @@ export interface FinalReport {
   }
   /** The engagement's own records with no month (proposal, award letter, contract, saved modifications' approvals). */
   records: DocumentDto[]
+  /** Records the funder never issued, each with the team's reason: a documented absence (#214). */
+  waivers: Partial<Record<DocumentKind, string>>
   months: FinalReportMonth[]
+  /**
+   * The participants a submitted month pays, each with their records on file under the checklist's words (#214): the
+   * auditor's engagement page listed them, and the report is now the auditor's one page.
+   */
+  participants: FinalReportParticipant[]
+  /** What "Download all artifacts" holds, path by path (#214): the zip's own layout, every file opening as it is there. */
+  package: FinalReportPackage
+}
+
+export interface FinalReportPackage {
+  /** The zip's file name. */
+  fileName: string
+  /** Every file, sorted by path. */
+  files: FinalReportPackageFile[]
+}
+
+export interface FinalReportPackageFile {
+  /** Its path inside the zip's top folder, as "Months/August 2026 - $1,240.50/Ledger.csv". */
+  path: string
+  /** The record it is; null for a file the package writes itself (README, Index, the CSVs). */
+  document: DocumentDto | null
+  /** The item whose own highlighted copy it is: it opens as that copy, as the zip has it. */
+  proofOf: { target: 'expense' | 'wex'; id: string } | null
+}
+
+export interface FinalReportParticipant {
+  id: string
+  participantId: string
+  displayName: string
+  documents: { label: string; document: DocumentDto }[]
 }
 
 export interface ReportDetail {
@@ -2559,7 +2593,7 @@ export type MatchFeature = (typeof MATCH_FEATURES)[number]
 export const MATCH_FEATURE_LABELS: Record<MatchFeature, string> = {
   payroll: 'Payroll match',
   receipts: 'Receipt upload',
-  'emailed-receipts': 'Emailed receipts',
+  'emailed-receipts': 'Emailed documents',
 }
 /** How a run ended: a payroll match is saved, discarded or expired; a receipt run is done or failed. */
 export type MatchOutcome = 'saved' | 'discarded' | 'expired' | 'done' | 'failed'

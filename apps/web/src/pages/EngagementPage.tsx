@@ -1,5 +1,5 @@
 import { Fragment, useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Link, Navigate, useNavigate, useParams } from 'react-router-dom'
 import {
   ENGAGEMENT_KIND_LABELS,
   tagValueLabel,
@@ -122,6 +122,8 @@ export function EngagementPage() {
   // An auditor sees the engagement's records and its submitted months, never the team's work on it (#186): no workflow,
   // next step, this month, readiness or budget management.
   const audit = auditsIn(memberships, c.workspaceId)
+  // An auditor's one page is the final report (#214): this address opens it.
+  if (audit) return <Navigate to={`/engagements/${c.id}/report`} replace />
   const today = new Date()
   const items = c.eligibilityItems
   const w = workflow(c, c.participants, today, items)
@@ -511,6 +513,10 @@ export function EngagementPage() {
                     {c.status === 'lost' ? 'Undo lost' : 'Mark as lost (not funded)'}
                   </Button>
                 )}
+                {/* The final report at the top too (#214): what the auditor sees, a preview for the team. */}
+                <Link to={`/engagements/${c.id}/report`} className="ad-btn ad-btn-navy ad-btn-sm">
+                  Final report →
+                </Link>
               </p>
               {/* The award's Accountant (#89): an owner names one; a bookkeeper sees who; an auditor sees neither. */}
               {!audit && (c.accountantOptions || c.accountant) && (

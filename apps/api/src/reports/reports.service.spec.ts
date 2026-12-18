@@ -535,6 +535,16 @@ describe('ReportsService', () => {
       workspace: { name: 'Riverbend Youth Services' },
       documents: [contract, draftOnly],
       monthlyReports: [{ id: 'r-1' }],
+      waivers: { 'budget-narrative': 'The funder asked for none' },
+      eligibilityItems: null,
+      participants: [
+        {
+          id: 'p-1',
+          participantId: 'A-104',
+          displayName: 'Jordan Demo',
+          documents: [{ purpose: 'proof-of-age', document: document('d-age', W, 'eligibility') }],
+        },
+      ],
     }
     const withEngagement = () => {
       const s = service('submitted', {
@@ -574,8 +584,23 @@ describe('ReportsService', () => {
           action: 'read',
         })
         expect(s.log.entries[0].description).toBe(
-          'Viewed the final report of Coding Pathway: 1 submitted month, 1 item, 1 record'
+          'Viewed the final report of Coding Pathway: 1 submitted month, 1 item, 1 record, 1 participant'
         )
+        // The auditor's engagement page is retired for the report (#214): what it listed comes with it.
+        expect(seen.waivers).toEqual({ 'budget-narrative': 'The funder asked for none' })
+        expect(seen.participants).toEqual([
+          {
+            id: 'p-1',
+            participantId: 'A-104',
+            displayName: 'Jordan Demo',
+            documents: [
+              {
+                label: 'Proof of age (birth certificate or state ID)',
+                document: expect.objectContaining({ id: 'd-age' }),
+              },
+            ],
+          },
+        ])
       }
     })
 

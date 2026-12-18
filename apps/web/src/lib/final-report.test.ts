@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import type { FinalReport, FinalReportMonth, LineRow } from '@ad/types'
 import {
-  budgetVsActual,
+  awardToDate,
   cellItems,
   gridCsv,
   gridLines,
+  monthFolders,
   monthTotal,
   parseQuery,
   proofSrc,
@@ -12,7 +13,12 @@ import {
   searchFigures,
   searchItems,
   allItems,
+  quarterOf,
+  quartersOf,
+  transactions,
+  transactionsCsv,
   yearsOf,
+  zipTree,
 } from './final-report'
 
 /** Fictional months only (#187): two submitted months of one engagement. */
@@ -66,6 +72,7 @@ const month = (period: string, over: Partial<FinalReportMonth> = {}): FinalRepor
     participantPayLine: null,
     signedCopy: null,
     reopenings: [],
+    payrollDocuments: [],
     ...over,
   }) as FinalReportMonth
 
@@ -152,12 +159,110 @@ describe('the final report (#187)', () => {
     expect(searchFigures(r, '1240.50 northwind')).toEqual([])
   })
 
-  it('exports the grid as shown, and compares each budget line with what was reported', () => {
+  it('exports the grid as shown, with the award to date and the approved budget', () => {
     const csv = gridCsv([sep, oct]).split('\n')
-    expect(csv[0]).toBe('Line,2026-09,2026-10,Total,Approved')
-    expect(csv).toContain('program-costs,1240.50,1240.50,2481.00,9000.00')
-    expect(budgetVsActual([sep, oct])).toEqual([
-      { id: 'bl-1', name: 'Supplies', approved: 9000, reported: 2481 },
+    expect(csv[0]).toBe('Line,2026-09,2026-10,Award-to-Date Total,Approved budget')
+    // The award to date is the last month's cumulative figure, as its signed report states it.
+    expect(csv).toContain('program-costs,1240.50,1240.50,1240.50,9000.00')
+    expect(awardToDate(oct, 'program-costs')).toBe(1240.5)
+    expect(awardToDate(undefined, 'program-costs')).toBe(0)
+  })
+
+  it('groups a year into the quarters that have a submitted month (#214)', () => {
+    const jan = month('2026-01')
+    expect(quartersOf([jan, sep, oct]).map((q) => [q.q, q.months.map((m) => m.period)])).toEqual([
+      ['Q1', ['2026-01']],
+      ['Q3', ['2026-09']],
+      ['Q4', ['2026-10']],
     ])
+    expect(quarterOf('2026-08')).toBe('Q3')
+    // Two years shown: each year's Q3 is its own quarter.
+    expect(quartersOf([month('2025-09'), sep]).map((q) => q.key)).toEqual(['2025-Q3', '2026-Q3'])
+  })
+
+  it('lists every item newest first, narrowed by dates, line and search (#214)', () => {
+    const items = allItems(report([sep, oct]))
+    expect(transactions(items, {}).map((i) => i.key)).toEqual([
+      'wex:w-1',
+      'expense:x-2026-10',
+      'expense:x-2026-09',
+    ])
+    expect(transactions(items, { from: '2026-10-01' }).map((i) => i.key)).toEqual([
+      'wex:w-1',
+      'expense:x-2026-10',
+    ])
+    expect(transactions(items, { to: '2026-09-30' }).map((i) => i.key)).toEqual([
+      'expense:x-2026-09',
+    ])
+    expect(transactions(items, { line: 'staff-salaries' }).map((i) => i.key)).toEqual(['wex:w-1'])
+    expect(transactions(items, { q: 'northwind' })).toHaveLength(2)
+  })
+
+  it('files a month’s proof as the package does, each file once (#214)', () => {
+    const shared = doc('d-bank', 'bank-statement', 'bank.pdf')
+    const m = month('2026-11', {
+      expenses: [
+        { ...sep.expenses[0], id: 'x-a', documents: [doc('d-inv', 'invoice', 'a.pdf')] },
+        {
+          ...sep.expenses[0],
+          id: 'x-b',
+          documents: [doc('d-reg', 'payroll-register', 'r.pdf'), shared],
+        },
+        { ...sep.expenses[0], id: 'x-c', documents: [shared] },
+      ],
+      participantPayLine: 'staff-salaries',
+      wexPayments: oct.wexPayments,
+      // The month's payroll files: one an item cites, and a timesheet none does.
+      payrollDocuments: [
+        { id: 'd-reg', kind: 'payroll-register', fileName: 'r.pdf' } as never,
+        { id: 'd-time', kind: 'timesheet', fileName: 't.pdf' } as never,
+      ],
+    })
+    const f = monthFolders(m)
+    expect(f.payrollUnlinked.map((d) => d.id)).toEqual(['d-time'])
+    expect(f.programCosts.map((x) => x.document.id)).toEqual(['d-inv'])
+    expect(f.payroll.map((x) => x.document.id)).toEqual(['d-reg', 'd-bank'])
+    expect(f.participantPay.map((x) => x.document.id)).toEqual(['d-stub'])
+    // A shared file opens on the first item it proves, at its place among that item's files.
+    expect(f.payroll[1]).toMatchObject({ item: { id: 'x-b' }, index: 1 })
+  })
+
+  it('lays the zip’s paths out as folders, then files, each counted (#214)', () => {
+    const f = (path: string, id: string | null = null) => ({
+      path,
+      document: id ? ({ id } as never) : null,
+      proofOf: null,
+    })
+    const tree = zipTree([
+      f('Engagement records/04 Contract - contract.pdf', 'd-1'),
+      f('Index.csv'),
+      f('Months/August 2026 - $1,240.50/Ledger.csv'),
+      f('Months/August 2026 - $1,240.50/Program Costs/1001 - Northwind.pdf', 'd-2'),
+      f('README.txt'),
+    ])
+    expect(tree.map((n) => [n.name, n.count, !!n.children])).toEqual([
+      ['Engagement records', 1, true],
+      ['Months', 2, true],
+      ['Index.csv', 1, false],
+      ['README.txt', 1, false],
+    ])
+    const aug = tree[1]!.children![0]!
+    expect(aug.path).toBe('Months/August 2026 - $1,240.50')
+    expect(aug.children!.map((n) => n.name)).toEqual(['Program Costs', 'Ledger.csv'])
+    expect(aug.children![0]!.children![0]!.file?.document).toEqual({ id: 'd-2' })
+  })
+
+  it('exports the transaction view as shown, with its total (#214)', () => {
+    const items = transactions(allItems(report([sep, oct])), { from: '2026-10-01' })
+    const csv = transactionsCsv(items, (l) => `L:${l}`).split('\n')
+    expect(csv[0]).toBe('Date,Paid to,Line,Month reported,Documentation,Amount')
+    expect(csv[1]).toBe('2026-10-15,A. Rivera,L:staff-salaries,2026-10,rivera-stub.pdf,300.00')
+    expect(csv[csv.length - 1]).toBe('Total,,,,,1540.50')
+  })
+
+  it('keeps a payee a spreadsheet would run as a formula as text, and a refund a number (#214)', () => {
+    const [i] = allItems(report([sep]))
+    const csv = transactionsCsv([{ ...i, payee: '=1+1', amount: -20 }], (l) => l).split('\n')
+    expect(csv[1]).toBe("2026-09-12,'=1+1,program-costs,2026-09,northwind-invoice.pdf,-20.00")
   })
 })

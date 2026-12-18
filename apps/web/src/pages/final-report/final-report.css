@@ -21,6 +21,16 @@
   border-color: var(--navy);
   color: var(--on-dark);
 }
+/* Years are ticked on and off, one or more (#214). */
+.fr-years button.on::before {
+  content: '✓ ';
+}
+.fr-years-hint {
+  align-self: center;
+  margin-left: 4px;
+  font-size: 12px;
+  color: var(--muted);
+}
 .fr-pill {
   margin-left: 6px;
   border-radius: 999px;
@@ -175,23 +185,38 @@
 .fr-row.on td {
   background: var(--tint);
 }
-/* The evidence, pinned under the form while a number is open. */
+/* The evidence: a drawer with rounded top corners under the form while a number is open (#214). */
 .fr-pin {
   position: fixed;
-  left: 0;
-  right: 0;
+  left: 50%;
   bottom: 0;
-  height: 52vh;
+  transform: translateX(-50%);
+  width: min(1240px, calc(100% - 24px));
+  height: 56vh;
   z-index: 30;
   background: var(--surface);
-  border-top: 3px solid var(--rule);
-  box-shadow: 0 -10px 30px rgb(11 31 46 / 0.16);
+  border: 1px solid var(--line);
+  border-bottom: 0;
+  border-radius: 18px 18px 0 0;
+  box-shadow: 0 -10px 40px rgb(11 31 46 / 0.18);
+  animation: fr-up 0.2s ease-out;
+}
+@keyframes fr-up {
+  from {
+    transform: translate(-50%, 40px);
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .fr-pin {
+    animation: none;
+  }
 }
 .fr-pin-wrap {
   max-width: 1180px;
   margin: 0 auto;
   height: 100%;
-  padding: 12px 20px;
+  padding: 14px 20px 12px;
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -213,45 +238,158 @@
   cursor: pointer;
   color: var(--muted);
 }
-.fr-trail {
+/* The drawer's documents as tabs, the signed report first in green, with Previous and Next under them (#214). */
+.fr-tabs {
+  display: flex;
+  gap: 2px;
+  overflow-x: auto;
+  border-bottom: 2px solid var(--line);
+}
+.fr-tabs button {
+  flex: none;
+  min-height: 40px;
+  margin-bottom: -2px;
+  padding: 8px 14px;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  background: transparent;
+  font-weight: 700;
+  font-size: 14px;
+  color: var(--muted);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.fr-tabs button:hover {
+  color: var(--navy);
+}
+.fr-tabs button.on {
+  color: var(--navy);
+  border-bottom-color: var(--navy);
+}
+.fr-tabs button.fr-tab-report {
+  color: var(--accent);
+}
+.fr-tabs button.fr-tab-report.on {
+  border-bottom-color: var(--accent);
+}
+.fr-tabs button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.fr-tabs-bar {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
+}
+.fr-tabs-count {
   font-size: 13px;
-}
-.fr-trail i {
+  font-weight: 700;
   color: var(--muted);
-  font-style: normal;
 }
-.fr-trail button {
-  border: 1px solid var(--line);
-  background: var(--surface);
-  border-radius: 999px;
-  padding: 3px 12px;
-  cursor: pointer;
-  font-weight: 600;
-}
-.fr-trail button.on {
-  background: var(--navy);
-  border-color: var(--navy);
-  color: var(--on-dark);
+.fr-tabs-file {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+  color: var(--muted);
 }
 .fr-split {
   flex: 1;
   min-height: 0;
   display: grid;
   grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  /* The row is the drawer's height, never the document's. */
+  grid-template-rows: minmax(0, 1fr);
   gap: 16px;
 }
 .fr-split-list {
   overflow: auto;
 }
+/*
+ * The tabs and Previous / Next stay put; only the document under them scrolls, inside the drawer's height. The PDF
+ * viewer's own pane is capped at 72vh elsewhere, taller than this drawer, so here it fills what is left instead.
+ */
 .fr-split-view {
-  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+  overflow: hidden;
   border: 1px solid var(--line);
-  border-radius: 8px;
-  padding: 8px;
+  border-radius: 12px;
+  padding: 10px;
+}
+.fr-split-view > .fr-tabs,
+.fr-split-view > .fr-tabs-bar {
+  flex: none;
+}
+.fr-viewer {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: auto;
+}
+/*
+ * Full screen: an icon in the viewer's own row, to the right of its Download. Every viewer draws that row as
+ * .ad-statement-bar, so the row keeps room for it on the right.
+ */
+.fr-viewer {
+  position: relative;
+}
+.fr-viewer .ad-statement-bar {
+  min-height: 34px;
+  padding-right: 42px;
+}
+.fr-full {
+  position: absolute;
+  top: 0;
+  right: 0;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--navy);
+  color: var(--on-dark);
+  cursor: pointer;
+}
+.fr-full:hover {
+  filter: brightness(1.2);
+}
+.fr-full:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+/* The document full screen: the dialog as tall as the screen, the document filling it. */
+.ad-modal.fr-doc-modal {
+  height: 100%;
+}
+.fr-doc-modal .ad-modal-body {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.fr-doc-modal .ad-statement,
+.fr-viewer .ad-statement {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.fr-doc-modal .ad-statement-bar,
+.fr-viewer .ad-statement-bar {
+  flex: none;
+}
+.fr-doc-modal .ad-statement-pane,
+.fr-viewer .ad-statement-pane {
+  flex: 1;
+  min-height: 0;
+  max-height: none;
 }
 .fr-tie {
   font-size: 12.5px;
@@ -270,5 +408,246 @@
 @media (max-width: 760px) {
   .fr-split {
     grid-template-columns: 1fr;
+    grid-template-rows: minmax(0, 1fr) minmax(0, 2fr);
   }
+}
+
+/* Download all artifacts (#214): the card's words beside the zip's own folders, the button on what it downloads. */
+.fr-dl {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
+  background: var(--navy);
+  border-radius: 14px;
+  overflow: hidden;
+}
+.fr-dl > .ad-hand {
+  border-radius: 0;
+  margin: 0;
+}
+/* What the zip holds, as small tiles on the navy card. */
+.fr-dl-stats {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin: 14px 0 4px;
+  padding: 0;
+  list-style: none;
+}
+.fr-dl-stats li {
+  display: flex;
+  flex-direction: column;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: rgb(255 255 255 / 0.08);
+  color: var(--on-dark);
+  font-size: 13px;
+  opacity: 0.92;
+}
+.fr-dl-stats b {
+  font-size: 24px;
+  line-height: 1.1;
+  color: var(--brand);
+}
+.fr-dl-files {
+  background: var(--surface);
+  margin: 10px;
+  border-radius: 10px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.fr-dl-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 2px 4px 10px;
+  border-bottom: 1px solid var(--line);
+}
+.fr-dl-head b {
+  font-size: 13px;
+  color: var(--navy);
+  overflow-wrap: anywhere;
+}
+.fr-parts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  border-top: 1px solid var(--line);
+  padding-top: 8px;
+}
+@media (max-width: 760px) {
+  .fr-dl {
+    grid-template-columns: 1fr;
+  }
+}
+/*
+ * Both trees use File Management's own classes (wpc-*, Month End Close). A folder inside a folder sits on the same
+ * guide line its files do.
+ */
+.wpc-leaves > .wpc-folder {
+  position: relative;
+  padding-left: 14px;
+}
+.wpc-leaves > .wpc-folder::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 19px;
+  width: 12px;
+  border-top: 1px solid var(--line);
+}
+.fr-dl-files .wpc-tree {
+  border: 0;
+  padding: 2px 0;
+}
+.fr-tlink {
+  border: 0;
+  background: transparent;
+  padding: 0;
+  font: inherit;
+  color: var(--accent);
+  cursor: pointer;
+  text-align: left;
+}
+.fr-tlink:hover {
+  text-decoration: underline;
+}
+.fr-tkind {
+  font-size: 11px;
+  border-radius: 999px;
+  padding: 0 8px;
+  background: var(--surface-alt);
+  color: var(--muted);
+  white-space: nowrap;
+}
+/* Budget view and Transaction view (#214). */
+.fr-views {
+  display: inline-flex;
+  border: 2px solid var(--line);
+  border-radius: 999px;
+  padding: 4px;
+  background: var(--surface-alt);
+}
+.fr-views button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  border: 0;
+  background: transparent;
+  border-radius: 999px;
+  padding: 8px 18px;
+  font-size: 15px;
+  font-weight: 800;
+  color: var(--navy);
+  cursor: pointer;
+}
+.fr-views button:not(.on):hover {
+  background: color-mix(in srgb, var(--line) 45%, transparent);
+}
+.fr-views button.on {
+  background: var(--navy);
+  color: var(--on-dark);
+}
+/* The year as quarters, each opened to its months beside it (#214). */
+.fr-q {
+  display: block;
+  margin-left: auto;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  font: inherit;
+  font-weight: 800;
+  color: var(--accent);
+  cursor: pointer;
+}
+.fr-qsub {
+  display: block;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.fr-grid .fr-qm {
+  background: color-mix(in srgb, var(--brand) 6%, var(--surface));
+}
+.fr-grid .fr-qfirst {
+  border-left: 2px solid var(--brand);
+}
+.fr-tx-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+.fr-tx-search {
+  flex: 1 1 260px;
+}
+/* Every control of the row the same height, on one line: the app's inputs are full width by default. */
+.fr-tx-tools .ad-input {
+  height: 40px;
+}
+.fr-tx-tools .ad-input:not(.fr-tx-search) {
+  width: auto;
+}
+.fr-tx-date {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.fr-tx {
+  max-height: 560px;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.fr-tx tfoot th,
+.fr-tx tfoot td {
+  font-weight: 700;
+}
+/*
+ * Room in every cell, the first and last too: the app's tables start flush with their edge (`.ad-table
+ * td:first-child`, loaded after this file), and this one sits in a box, so this outranks it.
+ */
+.fr-tx table.ad-table tr > th,
+.fr-tx table.ad-table tr > td {
+  padding: 12px 14px;
+  vertical-align: middle;
+}
+/* The app's "How to …?" line (.ss-help), under a search box rather than above a list. */
+.ss-help.fr-search-help {
+  margin: 8px 0 4px;
+}
+/* An item's documents, each a link that opens the drawer at that document (#214). */
+.fr-docs {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.fr-doc {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent);
+  background: color-mix(in srgb, var(--accent) 8%, var(--surface));
+  color: var(--accent);
+  border-radius: 999px;
+  padding: 2px 10px;
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.fr-doc:hover {
+  text-decoration: underline;
+}
+.fr-doc:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }

@@ -31,7 +31,7 @@ model Workspace {
   // The owners' custom fields for engagements ({ key, label, type, kinds, required, options }[], CustomField in
   // packages/types; GitHub issue #95). Keys never change, so a rename keeps every engagement's value.
   customFields               Json                     @default("[]")
-  // The local part of the workspace's receipts address (`<receiptsAddress>@<RECEIPTS_DOMAIN>`), unique; null until set.
+  // The local part of the workspace's receipts address (`<receiptsAddress>@<DOCS_DOMAIN>`), unique; null until set.
   // Its owners change it, never clear it (migration 20261017000400); every address it used is kept in ReceiptsAddress.
   receiptsAddress            String?                  @unique
   // The owners' setting: an emailed receipt (no person present to say yes) is read with AI when its text does not

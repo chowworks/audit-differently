@@ -14,6 +14,7 @@ proposing to merge them.
 - Open a new issue for any non-trivial new work or follow-up. One issue per coherent feature; use a checklist inside for sub-tasks.
 - Every GitHub issue being worked must have an assignee. Before starting, check with `gh issue view <N> --json assignees`; if empty, assign it (`gh issue edit <N> --add-assignee <login>`, the person doing or owning the work) and say so.
 - Reference the issue in commit messages with `Closes #N` (or `Refs #N` for partial work) so the issue auto-closes when the commit lands on `main`.
+- Every commit must show GitHub's "Verified" badge (branch protection blocks unverified ones). Set only the author (`git commit --author="Name <email>"`); never override the committer (`-c user.name`, `-c user.email`, `GIT_COMMITTER_*`), which breaks the signature.
 - No sprawling `TASKS.md`: drift across edits is the failure mode that moved Interview Differently to issues.
 
 ## Issue titles
@@ -55,7 +56,7 @@ Decided 2026-10-11 with the owner: one mental model, named from the bookkeeper's
   interactive final report and the records it cites, never the work product before it** (owner's rule, restated
   2026-11-27): no working screens (month end, imports, unmapped or unallowable rows). Today the role still reads
   most records, personal ones included; a new screen or route follows the rule, not that. Owners keep the workspace's tags (`Workspace.tagTypes`) under Configuration Data on the
-  workspace's page, and set its receipts address (`receiptsAddress`); an owner may change it but never clear it, and admins don't set it.
+  workspace's page, and set its documents address (`receiptsAddress`); an owner may change it but never clear it, and admins don't set it.
   Every address used is kept in `ReceiptsAddress` (migration `20261017000400`); one in use or used before and not
   released is never chosen again, and the owner is told only "That address isn't available; choose another". Mail to a
   previously used address is refused and kept with no sender or subject, so its count is worked out, never stored.
@@ -136,7 +137,7 @@ Decided 2026-10-11 with the owner: one mental model, named from the bookkeeper's
   agreement, other) and `status` (proposed, awarded, active, closed). It may start at the proposal, so the
   award and contract facts are optional columns. An optional **grace period** (#92, owner's decisions, 2026-12-10:
   `graceBefore`, `graceAfter`, whole days, 0 to 90, `MAX_GRACE_DAYS`) only widens the dates a transaction may carry
-  (`awardWindow`'s `allowedStart`/`allowedEnd`, `packages/types`): import transactions, Month End Close, emailed receipts
+  (`awardWindow`'s `allowedStart`/`allowedEnd`, `packages/types`): import transactions, Month End Close, emailed documents
   and the `date-outside-contract` check accept them, and one dated in the grace period is filed in the contract's first
   or last month (`filingPeriod`). It never adds a month or moves the contract's dates: months that can be started, next
   due, the workspace payroll match's months and the funder's form keep the contract's own. Each walks the same eight steps
@@ -150,8 +151,8 @@ Decided 2026-10-11 with the owner: one mental model, named from the bookkeeper's
   with its first owner named by email (`POST /workspaces`, the only way a workspace is made), renames any
   workspace and manages its people and lists, reads its suggestions (`/admin/workspaces/...`), and makes or unmakes
   other admins (`/admin/users`, `/admin/admins`; never their own role; at most 20, `MAX_PLATFORM_ADMINS`; every
-  attempt that reaches Clerk is an append-only `PlatformRoleChange` row, shown as "Admin changes"). Platform admins also see and rerun the emailed receipts that went nowhere or were refused or failed, metadata
-  only, never attachments (owner's decision, 2026-10-16; Admin tools → Email administration). Email administration also lists every receipts address used, with the
+  attempt that reaches Clerk is an append-only `PlatformRoleChange` row, shown as "Admin changes"). Platform admins also see and rerun the emailed documents that went nowhere or were refused or failed, metadata
+  only, never attachments (owner's decision, 2026-10-16; Admin tools → Email administration). Email administration also lists every documents address used, with the
   emails received since removal and when the last arrived (worked out from the refused emails), and an admin releases a
   previously used one (never a current one; no quiet period). The row keeps who released it and when (set by the
   database, `ReceiptsAddress_4_release`), its kept refused emails go, so its count starts again, and nothing is written
@@ -358,7 +359,7 @@ of two.
   placeholder User row of an owner's invitation, and handing that placeholder's memberships to the real account
   on first sign-in, `GET /me`; and the emailed-receipts queue before a sender is known,
   `apps/api/src/inbound/inbound.service.ts`, whose filing then runs as the sending member, and which also refuses mail
-  to a previously used receipts address, keeps it with no sender until the address is released, and refuses an email
+  to a previously used documents address, keeps it with no sender until the address is released, and refuses an email
   that arrived before its workspace took the address (`ReceiptsAddress`, platform-level, read only under `app.admin`
   and `app.system`); the payroll-match sweeper, `payroll-match.sweeper.ts`, which removes expired runs; and the job that reads a
   payroll match's files, `apps/api/src/payroll/payroll-match.worker.ts`, which the database lets change only what
@@ -397,10 +398,10 @@ of two.
   (the file behind a signed, expiring token that the gated `/documents/:id/url` issued; local disk only, which
   a deployed API refuses) and `POST /api/contact` (the public contact form: validated, throttled, honeypot,
   sent through Resend, nothing stored or logged) and `POST /api/inbound/resend` (the email provider's webhook
-  for emailed receipts: its credential is Resend's Svix signature over the raw body, checked in constant time
+  for emailed documents: its credential is Resend's Svix signature over the raw body, checked in constant time
   within five minutes; it only queues `email.received` once per provider id; 404 until `RESEND_RECEIVING_API_KEY`
   (its own Full access key; the contact form keeps its sending-only `RESEND_API_KEY`), `RESEND_WEBHOOK_SECRET` and
-  `RECEIPTS_DOMAIN` are all set; filed only from a member's verified address with
+  `DOCS_DOMAIN` are all set; filed only from a member's verified address with
   DMARC passing); `apps/api/src/auth/route-gates.spec.ts` lists every
   route and fails on a new one without the guard. Inside the line, a row of another workspace is a 404 from
   the tenant-scoped query (`tenantWhere`), never the row and never a different error; a change needs

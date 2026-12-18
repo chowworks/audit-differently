@@ -6,7 +6,7 @@ import { PDFDocument } from 'pdf-lib'
 import type { Role } from '@ad/types'
 import type { Caller } from '../core/caller'
 import { encryptedPdf } from '../payroll/testing'
-import { AuditPackageService, csv } from './audit-package.service'
+import { AuditPackageService, csv, packageListing } from './audit-package.service'
 
 /**
  * The zip is laid out the way the funder's own package is (see the README it writes). These cases pin that
@@ -541,6 +541,62 @@ describe('AuditPackageService: payroll lines marked on a bank statement', () => 
     const readme = strFromU8(entries['Coding Pathway (DEMO-1)/README.txt']!)
     expect(readme).toContain('highlighted (the stored files are unchanged)')
     expect(readme).not.toContain('NOT DRAWN')
+  })
+
+  it("lists what the zip holds, each file with its record and an item's copy with its item, reading no file (#214)", async () => {
+    const e = engagement()
+    const month = e.monthlyReports[0]!
+    const rys13 = month.expenses.find((x) => x.itemNumber === 'RYS-13')!
+    const marked = {
+      ...e,
+      monthlyReports: [
+        {
+          ...month,
+          status: 'submitted',
+          expenses: month.expenses.map((x) =>
+            x === rys13
+              ? {
+                  ...x,
+                  id: 'x-13',
+                  documents: [...x.documents, { purpose: 'payment', document: statement, mark }],
+                }
+              : x
+          ),
+        },
+      ],
+    }
+    const prisma = {
+      engagement: { findFirst: jest.fn().mockResolvedValue(marked) },
+      budgetModificationLine: { groupBy: jest.fn().mockResolvedValue([]) },
+      budgetModification: { findMany: jest.fn().mockResolvedValue([]) },
+    }
+    const storage = { read: jest.fn() }
+    const service = new AuditPackageService(
+      prisma as never,
+      { log: jest.fn() } as never,
+      storage as never
+    )
+    const listing = packageListing(
+      await service.plan(caller('owner'), 'e-1', { final: true, listOnly: true })
+    )
+    expect(storage.read).not.toHaveBeenCalled()
+    expect(listing.fileName).toBe('Coding Pathway (DEMO-1) - audit package.zip')
+    const at = (path: string) => listing.files.find((f) => f.path === path)
+    // The statement as stored, once in its month, and this line's own highlighted copy, which opens as that copy.
+    expect(
+      at(`${MONTH}/Proof of Purchase - Bank Statements/2026-09 Bank Statement.pdf`)
+    ).toMatchObject({ document: { id: statement.id }, proofOf: null })
+    const copy = listing.files.find((f) => /\/Payroll\/RYS-13 - /.test(f.path))!
+    expect(copy).toMatchObject({
+      document: { id: statement.id },
+      proofOf: { target: 'expense', id: 'x-13' },
+    })
+    // The files the package writes itself have no record behind them.
+    expect(at('README.txt')).toEqual({ path: 'README.txt', document: null, proofOf: null })
+    expect(at(`${MONTH}/Ledger.csv`)?.document).toBeNull()
+    // Sorted by path, as a tree reads them.
+    const paths = listing.files.map((f) => f.path)
+    expect(paths).toEqual([...paths].sort((x, y) => x.localeCompare(y)))
   })
 
   it('puts an encrypted statement in as stored and says in the README which marks are not drawn', async () => {

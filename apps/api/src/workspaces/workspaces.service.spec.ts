@@ -777,25 +777,25 @@ describe('WorkspacesService', () => {
       })
       expect(log.entries).toEqual([
         expect.objectContaining({
-          description: 'Set the receipts address',
-          changes: [{ field: 'Receipts address', before: null, after: 'riverbend-youth' }],
+          description: 'Set the documents address',
+          changes: [{ field: 'Documents address', before: null, after: 'riverbend-youth' }],
         }),
       ])
-      const before = process.env.RECEIPTS_DOMAIN
+      const before = process.env.DOCS_DOMAIN
       prisma.workspace.findFirst.mockResolvedValueOnce({
         ...workspace(),
         receiptsAddress: 'riverbend-youth',
       })
-      process.env.RECEIPTS_DOMAIN = 'receipts.example.org'
+      process.env.DOCS_DOMAIN = 'docs.example.org'
       try {
         const w = await s.get(member('auditor'), W)
         expect([w.receiptsAddress, w.receiptsEmail]).toEqual([
           'riverbend-youth',
-          'riverbend-youth@receipts.example.org',
+          'riverbend-youth@docs.example.org',
         ])
       } finally {
-        if (before === undefined) delete process.env.RECEIPTS_DOMAIN
-        else process.env.RECEIPTS_DOMAIN = before
+        if (before === undefined) delete process.env.DOCS_DOMAIN
+        else process.env.DOCS_DOMAIN = before
       }
     })
 
@@ -813,9 +813,9 @@ describe('WorkspacesService', () => {
       })
       expect(log.entries).toEqual([
         expect.objectContaining({
-          description: 'Changed the receipts address from riverbend-youth to riverbend-two',
+          description: 'Changed the documents address from riverbend-youth to riverbend-two',
           changes: [
-            { field: 'Receipts address', before: 'riverbend-youth', after: 'riverbend-two' },
+            { field: 'Documents address', before: 'riverbend-youth', after: 'riverbend-two' },
           ],
         }),
       ])
@@ -843,8 +843,10 @@ describe('WorkspacesService', () => {
       )
       expect(log.entries).toEqual([
         expect.objectContaining({
-          description: 'Changed the receipts address from riverbend-mid to riverbend-two',
-          changes: [{ field: 'Receipts address', before: 'riverbend-mid', after: 'riverbend-two' }],
+          description: 'Changed the documents address from riverbend-mid to riverbend-two',
+          changes: [
+            { field: 'Documents address', before: 'riverbend-mid', after: 'riverbend-two' },
+          ],
         }),
       ])
     })

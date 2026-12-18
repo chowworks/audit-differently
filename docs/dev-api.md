@@ -179,7 +179,7 @@ Postgres volume's settings before the first real row. CI applies the file and de
 `RAILWAY_PROJECT_READY` is `true` and the secret `RAILWAY_TOKEN` is set. The production secrets (`preserve()`
 values) are set once in Railway by an owner and never written down.
 
-Emailed receipts in production use the main Resend account: the receipts subdomain with its MX record pointing at
+Emailed documents in production use the main Resend account: the `docs.` subdomain with its MX record pointing at
 Resend, a webhook for `email.received` to `https://<production API domain>/api/inbound/resend`, and a Full access key
 made for production alone. All three variables are set on the production service only, never in a local `.env`.
 
@@ -194,7 +194,7 @@ the same story as dev (July, August, September above) and nothing of Harbor Tech
   plainly the demo (its name, and only `DEMO-` engagements), is removed with its records and files first, so a demo
   seeded by an older version comes back whole; it empties no table and writes nothing in another workspace. Anyone
   seated in the demo seats themself again;
-- it refuses, changing nothing, when two workspaces match, when the match has another name or receipts address, or
+- it refuses, changing nothing, when two workspaces match, when the match has another name or documents address, or
   when it holds an engagement whose number does not start with `DEMO-` (a real customer by that name stays untouched);
 - the dev seed (`db:seed`) and `demo:reset` refuse to run in production; only this script does;
 - it adopts an existing workspace only when it is already marked as the demo (`featuredDemo`); one an admin made for

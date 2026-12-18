@@ -454,7 +454,12 @@ describe('MonthBundleService', () => {
     const { service, prisma, storage, log } = await setup(null)
     const bundles = { make: service.make.bind(service), logDownload: jest.fn(), stream: jest.fn() }
     const callers = { load: jest.fn().mockResolvedValue(caller('owner')) }
-    const controller = new ReportsController({} as never, bundles as never, callers as never)
+    const controller = new ReportsController(
+      {} as never,
+      bundles as never,
+      callers as never,
+      {} as never
+    )
     await expect(controller.bundle('u-owner', 'r-other', {} as never)).rejects.toThrow(
       NotFoundException
     )

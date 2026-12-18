@@ -1,0 +1,308 @@
+/* Fits how you work on the homepage (FilingGraphic.tsx). Every moving part reads --t, set on .fl-stage. */
+
+.fl-fit {
+  width: 100%;
+  min-width: 0;
+  margin-top: 40px;
+}
+.fl-view {
+  position: relative;
+  margin: 0 auto;
+  overflow: hidden;
+}
+.fl-stage {
+  --t: 0;
+  position: absolute;
+  top: 0;
+  color: var(--navy);
+  font-size: 11px;
+  line-height: 1.25;
+}
+.fl-stage svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 1;
+}
+.fl-stage svg g {
+  opacity: calc(1 - var(--p) * 3);
+}
+.fl-brk {
+  stroke: var(--danger);
+  stroke-width: 1.5;
+  stroke-dasharray: 4 5;
+  fill: none;
+}
+.fl-brkx {
+  fill: var(--surface);
+  stroke: var(--danger);
+  stroke-width: 1.5;
+}
+.fl-brkx + text {
+  fill: var(--danger);
+  font:
+    900 11px Manrope,
+    sans-serif;
+}
+
+/* A system: starts on its side, arcs into its tab, and is gone once filed. */
+.fl-sys {
+  --p: clamp(0, calc((var(--t) - var(--s)) / var(--d)), 1);
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 5;
+  width: 136px;
+  padding: 8px 10px 9px;
+  border-radius: 10px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  box-shadow: 0 10px 20px -12px rgb(11 31 46 / 0.45);
+  transform: translate(
+      calc(var(--sx) + (var(--ex) - var(--sx)) * var(--p)),
+      calc(var(--sy) + (var(--ey) - var(--sy)) * var(--p) - 40px * var(--p) * (1 - var(--p)) * 4)
+    )
+    scale(calc(1 + var(--p) * 0.08 - var(--p) * var(--p) * 0.6));
+  opacity: clamp(0, calc((1 - var(--p)) * 6), 1);
+  transform-origin: 50% 50%;
+}
+.fl-sys.fl-live {
+  box-shadow:
+    0 0 0 3px var(--brand),
+    0 18px 30px -12px rgb(11 31 46 / 0.5);
+}
+.fl-w {
+  display: flex;
+  gap: 3px;
+  margin-bottom: 5px;
+}
+.fl-w i {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--line);
+}
+.fl-sys b {
+  display: block;
+  font-size: 12.5px;
+}
+.fl-sys small {
+  color: var(--muted);
+  font-size: 10.5px;
+}
+.fl-q {
+  position: absolute;
+  right: -7px;
+  top: -8px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--danger);
+  color: #fff;
+  font-weight: 900;
+  font-size: 12px;
+  display: grid;
+  place-items: center;
+}
+.fl-ask {
+  position: absolute;
+  z-index: 3;
+  padding: 5px 10px;
+  border-radius: 8px;
+  background: var(--danger-tint);
+  color: var(--danger);
+  font-weight: 800;
+  font-size: 12px;
+  white-space: nowrap;
+  opacity: calc(1 - var(--t) * 3);
+}
+
+/* The package */
+.fl-cover {
+  position: absolute;
+  left: 330px;
+  top: 16px;
+  z-index: 2;
+  width: 330px;
+  height: 568px;
+  padding: 24px 22px 18px 32px;
+  border-radius: 6px 4px 4px 6px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  box-shadow:
+    -10px 0 0 -2px var(--navy),
+    0 30px 60px -28px rgb(11 31 46 / 0.6);
+}
+.fl-cover::before {
+  content: '';
+  position: absolute;
+  left: 10px;
+  top: 40px;
+  bottom: 40px;
+  width: 6px;
+  background: radial-gradient(circle, var(--line) 3px, transparent 3.5px) 0 0 / 6px 46px;
+}
+.fl-kick {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  color: var(--accent);
+}
+.fl-chip {
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0;
+  white-space: nowrap;
+}
+.fl-ok {
+  background: var(--ok-tint);
+  color: var(--ok);
+}
+.fl-warn {
+  background: var(--warn-tint);
+  color: var(--warn);
+}
+.fl-cover h5 {
+  margin: 4px 0 2px;
+  font-size: 22px;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+}
+.fl-meta {
+  font-size: 11.5px;
+  color: var(--muted);
+  line-height: 1.45;
+}
+.fl-toc {
+  margin-top: 12px;
+  border-top: 2px solid var(--navy);
+}
+.fl-row {
+  --q: clamp(0, calc((var(--t) - var(--e)) / 0.03), 1);
+  position: relative;
+  min-height: 58px;
+  padding: 9px 0 9px 26px;
+  border-bottom: 1px solid var(--line);
+}
+.fl-n {
+  position: absolute;
+  left: 0;
+  top: 10px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 10px;
+  font-weight: 900;
+  color: #fff;
+  background: color-mix(in srgb, var(--brand) calc(var(--q) * 100%), #b9c3cc);
+}
+.fl-row b {
+  display: block;
+  font-size: 13px;
+}
+.fl-a,
+.fl-z {
+  position: absolute;
+  left: 26px;
+  top: 29px;
+  font-size: 11px;
+}
+.fl-a {
+  color: var(--muted);
+  opacity: calc(1 - var(--q));
+}
+.fl-z {
+  color: var(--ok);
+  font-weight: 700;
+  opacity: var(--q);
+}
+.fl-cert {
+  --q: clamp(0, calc((var(--t) - 0.97) / 0.03), 1);
+  position: absolute;
+  left: 32px;
+  right: 22px;
+  bottom: 16px;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  font-size: 10.5px;
+  color: var(--muted);
+  opacity: calc(0.25 + var(--q) * 0.75);
+}
+.fl-cert i {
+  display: block;
+  font-family: cursive;
+  font-style: normal;
+  font-size: 20px;
+  color: var(--accent);
+  line-height: 1.1;
+}
+
+/* The tabs: a question until its systems are filed, then what it proves. */
+.fl-tab {
+  --q: clamp(0, calc((var(--t) - var(--e)) / 0.03), 1);
+  position: absolute;
+  left: 656px;
+  z-index: 1;
+  width: 140px;
+  height: 62px;
+  border-radius: 0 10px 10px 0;
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 1.2;
+  background: color-mix(in srgb, var(--c) calc(var(--q) * 100%), #e3e8ec);
+  color: color-mix(in srgb, #fff calc(var(--q) * 100%), #8a99a6);
+  box-shadow: 0 6px 12px -8px rgb(11 31 46 / 0.6);
+  transform: translateX(calc(var(--q) * 6px));
+}
+.fl-tab > span {
+  position: absolute;
+  left: 16px;
+  right: 8px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: flex;
+  flex-direction: column;
+}
+.fl-pend {
+  opacity: calc(1 - var(--q));
+}
+.fl-done {
+  opacity: var(--q);
+}
+.fl-tab small {
+  font-weight: 600;
+  font-size: 10.5px;
+  opacity: 0.85;
+}
+
+/* The section's closing line, under the drawing */
+.fl-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px 32px;
+  margin-top: 40px;
+  padding-top: 22px;
+  border-top: 2px solid var(--navy);
+}
+.fl-foot b {
+  color: var(--navy);
+  font-size: clamp(20px, 2.4vw, 26px);
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+.fl-foot span {
+  max-width: 34em;
+  color: var(--muted);
+  font-size: 16px;
+}
