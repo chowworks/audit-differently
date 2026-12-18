@@ -14,6 +14,8 @@ export type IconName =
   | 'check'
   | 'chart'
   | 'info'
+  | 'clipboard'
+  | 'search'
 
 const PATHS: Record<IconName, React.ReactNode> = {
   briefcase: (
@@ -91,6 +93,18 @@ const PATHS: Record<IconName, React.ReactNode> = {
     </>
   ),
   info: <path d="M12 10.5v7M12 6.5v.01" />,
+  clipboard: (
+    <>
+      <rect x="5" y="3" width="14" height="18" rx="2" />
+      <path d="M9 3h6v3H9zM9 11h6M9 15h6" />
+    </>
+  ),
+  search: (
+    <>
+      <circle cx="11" cy="11" r="6.5" />
+      <path d="M16 16l5 5" />
+    </>
+  ),
 }
 
 export function Icon({

@@ -2388,6 +2388,19 @@
     display: grid;
     gap: 10px;
   }
+  /* An auditor's engagement card (#214): the whole card opens the final report, through its title's link. */
+  .ad-card-link {
+    position: relative;
+    transition: box-shadow 0.15s;
+  }
+  .ad-card-link:hover {
+    box-shadow: 0 4px 18px color-mix(in srgb, var(--navy) 14%, transparent);
+  }
+  .ad-card-link-target::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+  }
   /* Sections of a long page */
   .ad-section {
     margin-top: 8px;

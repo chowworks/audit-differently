@@ -14,6 +14,8 @@ import {
   type CustomField,
   type DocumentPurpose,
   type EngagementKind,
+  type FinalReportPackage,
+  type FinalReportPackageFile,
   type ReportLine,
   type Role,
   type BooksSplitDto,
@@ -22,6 +24,7 @@ import {
 } from '@ad/types'
 import { AccessLogService } from '../core/access-log.service'
 import { keyInWorkspace } from '../documents/documents.service'
+import { documentDto } from '../documents/document.dto'
 import { eligibilityItemsOf } from './eligibility'
 import { currentAmount, savedDeltasByLine } from './budget-current'
 import { customFieldsOf, customValuesOf } from '../workspaces/custom-fields'
@@ -168,6 +171,11 @@ export class AuditPackageService {
        * they cite only, so an owner or bookkeeper previewing the report downloads what the auditor would.
        */
       final?: boolean
+      /**
+       * The final report's list of what the zip holds (#214): every path and the record behind it, without reading any
+       * stored file. Never for a download: the highlights it skips checking are what a download draws.
+       */
+      listOnly?: boolean
     } = {}
   ): Promise<PackagePlan> {
     const found = await this.prisma.engagement.findFirst({
@@ -254,6 +262,8 @@ export class AuditPackageService {
     const notes = new Map<string, PayrollSplitDto>()
     // A books line's own copy of its accounting export opens with how the books charge its shared cost, by its path.
     const booksNotes = new Map<string, BooksSplitDto>()
+    // The record behind each stored file, and the item whose own copy it is, by its path (#214).
+    const sources = new Map<string, PackageSource>()
     const reopened: string[] = []
     /** Whether the caller may open this record: a pay stub opens to every member, other personal records to fewer. */
     const mayOpen = (d: Doc) =>
@@ -278,6 +288,8 @@ export class AuditPackageService {
         who?: string
         purpose?: string
         amount?: number
+        /** The item this file is the own copy of: the final report opens it as that copy (#214). */
+        copyOf?: { target: 'expense' | 'wex'; id: string }
       },
       /** This item's highlights: the file goes in as its own copy, drawn with them alone. */
       itemMarks?: StatementMark[],
@@ -292,6 +304,7 @@ export class AuditPackageService {
       seen.add(path)
       if (!keyInWorkspace(doc)) throw new NotFoundException()
       objects.push([path, doc.storageKey, doc.size ?? 0])
+      sources.set(path, { doc, copyOf: meta.copyOf ?? null })
       if (itemMarks?.length) marks.set(path, itemMarks)
       if (note) notes.set(path, note)
       if (booksNote) booksNotes.set(path, booksNote)
@@ -430,7 +443,7 @@ export class AuditPackageService {
               await add(
                 `${folder}/${e.booksKey ? 'Books' : 'Payroll'}/${safe(`${e.itemNumber} - ${e.vendor}`)}/${purposeLabel(ed.purpose)} - ${safe(d.fileName)}`,
                 d,
-                meta,
+                { ...meta, copyOf: { target: 'expense', id: e.id } },
                 mine,
                 note,
                 booksNote
@@ -485,7 +498,7 @@ export class AuditPackageService {
             const mine = marksOf(wd)
             if (mine.length && PAYROLL_KINDS.has(d.kind)) {
               if (MONTH_SHARED[d.kind]) await file(d, own, meta)
-              paths.push(await add(own, d, meta, mine))
+              paths.push(await add(own, d, { ...meta, copyOf: { target: 'wex', id: w.id } }, mine))
             } else paths.push(await file(d, own, meta))
           }
           payroll.push([
@@ -678,7 +691,7 @@ export class AuditPackageService {
     // with highlights is read once here, and again when its copies are written. The deletion export keeps the
     // originals, so it reads none here.
     const notDrawn = new Map<string, StatementMark[]>()
-    if (!options.complete) {
+    if (!options.complete && !options.listOnly) {
       const keyOf = new Map(objects.map((o) => [o[0], o[1]]))
       const byKey = new Map<string, [string, StatementMark[]][]>()
       for (const [path, ms] of marks) {
@@ -774,6 +787,8 @@ export class AuditPackageService {
 
     return {
       name: `${root} - audit package.zip`,
+      root,
+      sources,
       subject: c.name,
       workspaceId: c.workspaceId,
       engagementId: c.id,
@@ -879,8 +894,40 @@ const exportWords = (subject: string, files: number, personal: boolean, part?: s
   `Downloaded the audit package of ${subject}${part ? ` (${part})` : ''}: ${howMany(files, 'file')}${personal ? ', personal records included' : ''}`
 
 /** What `plan` works out: the text files made, and the stored objects to fetch, each at its path in the zip. */
+/** The record behind one stored file of the package, and the item whose own copy it is. */
+export interface PackageSource {
+  doc: Doc
+  copyOf: { target: 'expense' | 'wex'; id: string } | null
+}
+
+/**
+ * What the zip holds, path by path inside its top folder, each stored file with its record (#214): the final report
+ * shows it as a tree, every file opening as the zip has it.
+ */
+export function packageListing(plan: PackagePlan): FinalReportPackage {
+  const inside = (path: string) => path.slice(plan.root!.length + 1)
+  const files: FinalReportPackageFile[] = [
+    ...Object.keys(plan.text).map((path) => ({
+      path: inside(path),
+      document: null,
+      proofOf: null,
+    })),
+    ...plan.objects.map(([path]) => {
+      const s = plan.sources!.get(path)!
+      // Every file the package files is a document's whole row; `Doc` names only what the package reads.
+      const doc = s.doc as unknown as Parameters<typeof documentDto>[0]
+      return { path: inside(path), document: documentDto(doc), proofOf: s.copyOf }
+    }),
+  ]
+  return { fileName: plan.name, files: files.sort((a, b) => a.path.localeCompare(b.path)) }
+}
+
 export interface PackagePlan {
   name: string
+  /** The zip's top folder, which every path starts with. */
+  root?: string
+  /** The record behind each stored file, by path (#214). */
+  sources?: Map<string, PackageSource>
   subject: string
   workspaceId: string
   engagementId: string

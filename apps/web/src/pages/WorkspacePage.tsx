@@ -369,8 +369,9 @@ export function WorkspacePage() {
                       return (
                         <tr key={c.id}>
                           <td>
+                            {/* An auditor's row opens the final report (#214). */}
                             <Link
-                              to={`/engagements/${c.id}`}
+                              to={audit ? `/engagements/${c.id}/report` : `/engagements/${c.id}`}
                               className="font-bold text-navy no-underline hover:underline"
                             >
                               {c.name}
@@ -395,13 +396,6 @@ export function WorkspacePage() {
                                     <div className="text-xs text-soft">
                                       submitted {shortDate(r.submittedAt)}
                                     </div>
-                                    {/* The auditor lands on the final report (#187). */}
-                                    <Link
-                                      to={`/engagements/${c.id}/report`}
-                                      className="text-xs font-semibold"
-                                    >
-                                      Open final report →
-                                    </Link>
                                   </>
                                 ) : (
                                   <span className="text-soft">None yet</span>
