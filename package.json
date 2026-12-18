@@ -15,7 +15,10 @@
     "format:check": "prettier --check \"**/*.{ts,tsx,js,json,md}\"",
     "test:scripts": "node --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --disable-warning=ExperimentalWarning --test scripts/*.test.ts",
     "betterstack:sync": "node --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --disable-warning=ExperimentalWarning scripts/betterstack-sync.ts",
-    "pentest:proxy": "node --env-file-if-exists=pentest/.env pentest/scan-auth-proxy.mjs"
+    "pentest:proxy": "node --env-file-if-exists=pentest/.env pentest/scan-auth-proxy.mjs",
+    "pentest:snapshot": "node --env-file-if-exists=pentest/.env pentest/cleanup-scratch.mjs --snapshot",
+    "pentest:cleanup": "node --env-file-if-exists=pentest/.env pentest/cleanup-scratch.mjs",
+    "pentest:zap": "bash pentest/run-zap-local.sh"
   },
   "devDependencies": {
     "prettier": "^3.2.0",
