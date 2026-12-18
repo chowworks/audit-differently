@@ -1378,7 +1378,7 @@ export class WorkspacePayrollService {
     const missing = await this.prisma.engagement.findMany({
       where: {
         workspaceId,
-        status: { not: 'closed' },
+        status: { notIn: ['closed', 'lost'] },
         periodStart: { not: null },
         periodEnd: { not: null },
         monthlyReports: { none: { period } },

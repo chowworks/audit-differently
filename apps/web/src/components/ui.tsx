@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useRef, useState } from 'react'
 import { REPORT_STATUS_LABELS, type CheckSeverity, type ReportStatus } from '@ad/types'
+import { Link } from 'react-router-dom'
 
 export type Tone = 'ok' | 'warn' | 'danger' | 'info' | 'muted' | 'accent'
 
@@ -195,6 +196,7 @@ export function Tile({
   note,
   warn,
   progress,
+  to,
 }: {
   label: string
   value: React.ReactNode
@@ -202,10 +204,19 @@ export function Tile({
   warn?: boolean
   /** 0 to 100: a bar under the value. */
   progress?: number
+  /** Where the tile opens: the list behind its number. */
+  to?: string
 }) {
-  return (
-    <div className={`ad-tile ${warn ? 'ad-tile-warn' : ''}`}>
-      <span className="ad-tile-label">{label}</span>
+  const body = (
+    <>
+      <span className="ad-tile-label">
+        {label}
+        {to && (
+          <span className="ad-tile-go" aria-hidden="true">
+            ›
+          </span>
+        )}
+      </span>
       <span className="ad-tile-value">{value}</span>
       {progress != null && (
         <span className="ad-progress my-1">
@@ -213,7 +224,15 @@ export function Tile({
         </span>
       )}
       {note && <span className="ad-tile-note">{note}</span>}
-    </div>
+    </>
+  )
+  const cls = `ad-tile ${warn ? 'ad-tile-warn' : ''}`
+  return to ? (
+    <Link to={to} className={`${cls} ad-tile-link`}>
+      {body}
+    </Link>
+  ) : (
+    <div className={cls}>{body}</div>
   )
 }
 

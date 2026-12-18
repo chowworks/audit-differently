@@ -63,7 +63,7 @@ export class ForecastService {
       .map((m) => m.workspaceId)
     if (!writable.length) return []
     const rows = await this.prisma.engagement.findMany({
-      where: { workspaceId: { in: writable }, status: { not: 'closed' } },
+      where: { workspaceId: { in: writable }, status: { notIn: ['closed', 'lost'] } },
       include: { workspace: { select: { name: true } }, budgetLines: true },
       orderBy: { name: 'asc' },
     })

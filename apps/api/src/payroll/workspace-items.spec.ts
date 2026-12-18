@@ -50,4 +50,12 @@ describe("the workspace match's payroll items", () => {
     const open = await workspaceItems(setup(false) as never, null, 'w-1', '2026-09')
     expect(open.items.map((i) => i.id)).toEqual(['x-books'])
   })
+
+  it('asks for no month of a lost proposal: it is matched and saved to by neither screen (#89 review)', async () => {
+    const prisma = setup()
+    await workspaceItems(prisma as never, null, 'w-1', '2026-09')
+    expect(prisma.monthlyReport.findMany.mock.calls[0][0].where).toMatchObject({
+      engagement: { status: { not: 'lost' } },
+    })
+  })
 })

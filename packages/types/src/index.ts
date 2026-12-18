@@ -703,9 +703,58 @@ export interface EngagementInUse {
 export const inUseWords = (e: EngagementInUse) =>
   `${e.name}${e.funder ? ` (${e.funder})` : ''} already uses this contract number`
 
-/** Where an engagement is in its life: proposed (nothing awarded yet), awarded, active (contract signed, months running), closed. */
-export const ENGAGEMENT_STATUSES = ['proposed', 'awarded', 'active', 'closed'] as const
+/**
+ * Where an engagement is in its life: proposed (nothing awarded yet), awarded, active (contract signed, months running),
+ * closed, or lost (a proposal not funded, marked by a person, #89). The rest follow the award's facts.
+ */
+export const ENGAGEMENT_STATUSES = ['proposed', 'awarded', 'active', 'closed', 'lost'] as const
 export type EngagementStatus = (typeof ENGAGEMENT_STATUSES)[number]
+
+/**
+ * The portfolio's states (#89, owner's decisions, 2026-12-16): in application (proposed), awarded, active, expired
+ * (its end date has passed, or closed) and lost. Expired is never chosen: it follows the end date.
+ */
+export const AWARD_STATES = ['application', 'awarded', 'active', 'expired', 'lost'] as const
+export type AwardState = (typeof AWARD_STATES)[number]
+export const AWARD_STATE_LABELS: Record<AwardState, string> = {
+  application: 'In application',
+  awarded: 'Awarded',
+  active: 'Active',
+  expired: 'Expired',
+  lost: 'Lost',
+}
+
+/** An award's state on the portfolio, on `today` ('YYYY-MM-DD'). */
+export function awardState(
+  c: { status: EngagementStatus; periodEnd: string | null },
+  today: string
+): AwardState {
+  if (c.status === 'lost') return 'lost'
+  if (c.status === 'closed' || (c.periodEnd && c.periodEnd.slice(0, 10) < today)) return 'expired'
+  if (c.status === 'proposed') return 'application'
+  return c.status
+}
+
+/** A person's own saved view of the award list (#89): its name and the list's settings. */
+export interface SavedAwardView {
+  id: string
+  name: string
+  settings: AwardListSettings
+}
+
+/** The award list's settings a view keeps: the tab it starts from, the search, column filters and sort. */
+export interface AwardListSettings {
+  /** The rows a view starts from, as the tab it was saved on: every award, the active ones, or a tile's (#89). */
+  tab?: string
+  /** A tile's view: the tile, and the award and Accountant the Overview's filters had picked. */
+  tile?: string
+  award?: string
+  accountant?: string
+  search?: string
+  /** Column key to the values kept, as the list shows them, e.g. { state: ['Active'], accountant: ['Unassigned'] }. */
+  filters?: Record<string, string[]>
+  sort?: { key: string; desc: boolean }
+}
 
 /**
  * An award's optional grace period (#92): days before its start date and after its end date, 0 to MAX_GRACE_DAYS each
@@ -1607,6 +1656,8 @@ export interface ReportSummary {
 
 export interface EngagementSummary {
   id: string
+  /** The owner or bookkeeper who keeps its books (#89), by email; null when unassigned. */
+  accountant: { id: string; email: string } | null
   workspaceId: string
   workspaceName: string
   /** Its workspace is the full demo: marked "Full demo". */
@@ -1645,6 +1696,8 @@ export interface EngagementSummary {
 }
 
 export interface EngagementDetail extends EngagementSummary {
+  /** Who an owner may name as its Accountant: the workspace's owners and bookkeepers. Null for anyone else. */
+  accountantOptions: { id: string; email: string }[] | null
   funderContact: string | null
   solicitation: string | null
   proposalSubmittedOn: string | null

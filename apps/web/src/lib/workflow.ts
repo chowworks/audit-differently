@@ -482,6 +482,8 @@ export function nextDue(
   c: EngagementSummary,
   today = new Date()
 ): { period: string; dueDate: string; report: ReportSummary | null } | null {
+  // A lost proposal owes no report: its months cannot be started (#89).
+  if (c.status === 'lost') return null
   if (!c.periodStart || !c.periodEnd) return null
   const periods = expectedPeriods(c, today)
   for (const p of periods) {

@@ -2893,6 +2893,25 @@ suite('tenant isolation', () => {
       })
   })
 
+  describe("a person's saved award views (#89)", () => {
+    const view = (id: string, user: string) =>
+      `INSERT INTO "SavedAwardView" ("id","userId","name") VALUES ('${id}','${user}','${id}')`
+
+    it('lets a person save, read and remove only their own', async () => {
+      await as({ user: 'owner-W1', workspaces: ['W1'] }, async () => {
+        expect((await attempt(view('V-mine', 'owner-W1'))).rows).toBe(1)
+        expect((await attempt(view('V-theirs', 'book-W1'))).error).toMatch(/row-level security/)
+        await db.exec('RESET ROLE')
+        await db.exec(view('V-other', 'book-W1'))
+        await db.exec('SET LOCAL ROLE ad_app')
+        expect(await ids('SavedAwardView')).toEqual(['V-mine'])
+        expect((await attempt(`DELETE FROM "SavedAwardView" WHERE id = 'V-other'`)).rows).toBe(0)
+        expect((await attempt(`UPDATE "SavedAwardView" SET name = 'x'`)).rows).toBe(0)
+        expect((await attempt(`DELETE FROM "SavedAwardView" WHERE id = 'V-mine'`)).rows).toBe(1)
+      })
+    })
+  })
+
   describe('terms acceptance', () => {
     const accept = (user: string, version = 'v1') =>
       `INSERT INTO "TermsAcceptance" ("id","userId","fingerprint") VALUES ('${user}-${version}','${user}','${version}')`

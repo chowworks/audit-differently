@@ -1,0 +1,155 @@
+/* The award list (#89). */
+.aw-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 20px;
+  margin: 0 0 16px;
+  border-bottom: 1px solid var(--line);
+}
+.aw-tabs button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 2px;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  margin-bottom: -1px;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.aw-tabs button:hover {
+  color: var(--navy);
+}
+.aw-tabs button[aria-selected='true'] {
+  color: var(--navy);
+  border-bottom-color: var(--brand);
+}
+.aw-tabs .aw-save {
+  margin-left: auto;
+  color: var(--navy);
+}
+.aw-count {
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--surface-alt);
+  color: var(--muted);
+  font-size: 12px;
+}
+.aw-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 16px 20px;
+}
+.aw-tools input[type='search'] {
+  flex: 0 1 340px;
+}
+.aw-shown {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 14px;
+}
+.aw-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 4px 3px 10px;
+  border-radius: 999px;
+  background: #e6eef5;
+  color: var(--navy);
+  font-size: 13px;
+  font-weight: 700;
+}
+.aw-chip button {
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+}
+.aw-table th {
+  position: relative;
+  white-space: nowrap;
+}
+.aw-th {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+.aw-sort,
+.aw-filter {
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+.aw-filter {
+  padding: 0 4px;
+  border-radius: 4px;
+  color: var(--muted);
+}
+.aw-filter.on,
+.aw-filter:hover {
+  background: #e6eef5;
+  color: var(--navy);
+}
+.aw-menu {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  z-index: 10;
+  display: grid;
+  gap: 6px;
+  min-width: 220px;
+  max-height: 320px;
+  overflow-y: auto;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+  box-shadow: 0 6px 20px rgb(11 31 46 / 0.15);
+  font-weight: 400;
+  text-align: left;
+}
+.aw-menu label {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  white-space: normal;
+}
+.aw-done {
+  justify-self: end;
+  border: 0;
+  background: none;
+  color: var(--navy);
+  font-weight: 700;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.aw-none {
+  margin: 0;
+  color: var(--muted);
+}
+.aw-id,
+.aw-title {
+  color: var(--navy);
+  font-weight: 700;
+}
+.aw-id {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.aw-title {
+  text-decoration: none;
+}
+.aw-title:hover {
+  text-decoration: underline;
+}

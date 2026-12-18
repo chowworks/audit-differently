@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
   ENGAGEMENT_KINDS,
@@ -11,6 +12,15 @@ import { auditorOnly, auditsIn } from '@/lib/auditor'
 import { useLoad } from '@/hooks/useApi'
 import { money, periodLabel, shortDate } from '@/lib/format'
 import { daysUntil, nextDue, workflow } from '@/lib/workflow'
+import {
+  DUE_DAYS,
+  TILE_LABELS,
+  filterPortfolio,
+  missingOf,
+  onTile,
+  type PortfolioFilter,
+  type TileKey,
+} from '@/lib/portfolio'
 import { Card, Chip, Empty, ErrorNote, Tile } from '@/components/ui'
 import { EngagementCard } from '@/components/EngagementCard'
 import { CheerCard, HandCard } from '@/components/HandCard'
@@ -24,8 +34,9 @@ const greeting = (d: Date) => {
 
 /** Across every engagement: what is due, what is missing, and where each one stands in its eight steps. */
 export function OverviewPage() {
-  const { displayName } = useSession()
-  const { data, error, loading } = useLoad<EngagementSummary[]>('/engagements')
+  const { displayName, email } = useSession()
+  const { data, error, loading, reload } = useLoad<EngagementSummary[]>('/engagements')
+  const [filter, setFilter] = useState<PortfolioFilter>({ award: '', accountant: '' })
   const today = new Date()
   const engagements = data ?? []
   // An auditor sees the final report, never the work before it (#186): what is due, missing or blocking is the
@@ -43,9 +54,25 @@ export function OverviewPage() {
     .map((c) => ({ c, d: nextDue(c, today) }))
     .filter((x): x is { c: EngagementSummary; d: NonNullable<ReturnType<typeof nextDue>> } => !!x.d)
     .sort((a, b) => a.d.dueDate.localeCompare(b.d.dueDate))
-  const dueSoon = due.filter((x) => daysUntil(x.d.dueDate, today) <= 14)
-  const readiness = flows.length
-    ? Math.round(flows.reduce((t, f) => t + f.w.readiness.pct, 0) / flows.length)
+  // The portfolio tiles (#89): the team's awards, narrowed by the filters; each tile opens its list.
+  const picked = filterPortfolio(working, filter)
+  const ctx = { today, me: email, accountant: filter.accountant }
+  const count = (k: TileKey) => picked.filter((c) => onTile(k, c, ctx)).length
+  const tileTo = (k: TileKey) =>
+    `/awards?${new URLSearchParams({ tile: k, ...(filter.award && { award: filter.award }), ...(filter.accountant && { accountant: filter.accountant }) })}`
+  const pickedDue = due.filter(
+    (x) => picked.includes(x.c) && daysUntil(x.d.dueDate, today) <= DUE_DAYS
+  )
+  const missing = picked.reduce((t, c) => t + missingOf(c, today), 0)
+  const accountants = [
+    ...new Map(
+      working.flatMap((c) => (c.accountant ? [[c.accountant.id, c.accountant]] : []))
+    ).values(),
+  ].sort((a, b) => a.email.localeCompare(b.email))
+  // Audit readiness of the awards the filters pick, as the tiles beside it count them.
+  const pickedFlows = flows.filter((f) => picked.includes(f.c))
+  const readiness = pickedFlows.length
+    ? Math.round(pickedFlows.reduce((t, f) => t + f.w.readiness.pct, 0) / pickedFlows.length)
     : 0
 
   // Records to check: the first missing records of each engagement's current step, and months that block.
@@ -97,7 +124,49 @@ export function OverviewPage() {
           </p>
         </div>
         {!onlyAudits && (
-          <div className="ad-actions">
+          <div className="ad-actions ad-filters">
+            <label>
+              Award ID
+              <select
+                className="ad-input ad-select"
+                value={filter.award}
+                onChange={(e) => setFilter({ ...filter, award: e.target.value })}
+              >
+                <option value="">Every award</option>
+                {working.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.number ?? '(no ID)'} · {c.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Accountant
+              <select
+                className="ad-input ad-select"
+                value={filter.accountant}
+                onChange={(e) => setFilter({ ...filter, accountant: e.target.value })}
+              >
+                <option value="">Every Accountant</option>
+                <option value="none">Unassigned</option>
+                {accountants.map((a) => (
+                  <option key={a.id} value={a.id}>
+                    {a.email}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <button
+              type="button"
+              className="ad-btn-quiet"
+              onClick={reload}
+              title="Count every tile again"
+            >
+              ↻ Refresh
+            </button>
+            <Link to="/awards" className="ad-btn ad-btn-navy">
+              Award list
+            </Link>
             <Link to="/engagements/new" className="ad-btn">
               + Add Engagement
             </Link>
@@ -107,40 +176,92 @@ export function OverviewPage() {
       <ErrorNote message={error} />
       {loading && !data && <Empty>Loading…</Empty>}
 
-      <div className="ad-tiles">
-        <Tile
-          label="Active engagements"
-          value={active}
-          note={workspaces > 1 ? `${workspaces} workspaces` : engagements[0]?.workspaceName}
-        />
-        {!onlyAudits && (
-          <>
+      {onlyAudits ? (
+        <div className="ad-tiles">
+          <Tile
+            label="Active engagements"
+            value={active}
+            note={workspaces > 1 ? `${workspaces} workspaces` : engagements[0]?.workspaceName}
+          />
+        </div>
+      ) : (
+        <>
+          <p className="ad-eyebrow">Awards by state</p>
+          <div className="ad-tiles ad-tiles-5">
             <Tile
-              label="Reports due soon"
-              value={dueSoon.length}
+              label={TILE_LABELS.application}
+              value={count('application')}
+              note="Proposals sent"
+              to={tileTo('application')}
+            />
+            <Tile
+              label={TILE_LABELS.active}
+              value={count('active')}
+              note="Open for spending"
+              to={tileTo('active')}
+            />
+            <Tile
+              label={TILE_LABELS.expired}
+              value={count('expired')}
+              note="Past their end date"
+              to={tileTo('expired')}
+            />
+            <Tile
+              label={TILE_LABELS.lost}
+              value={count('lost')}
+              note="Not funded"
+              to={tileTo('lost')}
+            />
+            <Tile
+              label={TILE_LABELS.budgets}
+              value={count('budgets')}
+              note="Awarded, no approved budget yet"
+              to={tileTo('budgets')}
+            />
+          </div>
+          <p className="ad-eyebrow">Your work</p>
+          <div className="ad-tiles ad-tiles-5">
+            <Tile
+              label={TILE_LABELS.managed}
+              value={count('managed')}
               note={
-                due[0]
-                  ? `${periodLabel(due[0].d.period)} due ${shortDate(due[0].d.dueDate)}`
-                  : 'Nothing due'
+                filter.accountant === 'none'
+                  ? 'Unassigned'
+                  : filter.accountant
+                    ? accountants.find((a) => a.id === filter.accountant)?.email
+                    : 'Yours, and unassigned ones'
               }
-              warn={dueSoon.some((x) => daysUntil(x.d.dueDate, today) < 0)}
+              to={tileTo('managed')}
+            />
+            <Tile
+              label={TILE_LABELS.due}
+              value={pickedDue.length}
+              note={
+                pickedDue[0]
+                  ? `${periodLabel(pickedDue[0].d.period)} due ${shortDate(pickedDue[0].d.dueDate)}`
+                  : `Nothing due in the next ${DUE_DAYS} days`
+              }
+              warn={pickedDue.some((x) => daysUntil(x.d.dueDate, today) < 0)}
+              to={tileTo('due')}
+            />
+            <Tile
+              label={TILE_LABELS.missing}
+              value={count('missing')}
+              note={`${missing} record${missing === 1 ? '' : 's'} not on file yet`}
+              to={tileTo('missing')}
             />
             <Tile
               label="Audit readiness"
               value={`${readiness}%`}
               progress={readiness}
-              note={
-                active === 1
-                  ? 'Records on file over records the audit asks for'
-                  : 'Across all active engagements'
-              }
+              note="Records on file over records the audit asks for"
             />
             <CheerCard lead="A little progress, a lot less stress.">
               Keep your records up to date as you go. Future you will thank you.
             </CheerCard>
-          </>
-        )}
-      </div>
+          </div>
+        </>
+      )}
 
       <div className="grid gap-4 lg:grid-cols-5">
         <div className="grid content-start gap-4 lg:col-span-3">
