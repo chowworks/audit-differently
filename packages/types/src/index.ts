@@ -1489,6 +1489,20 @@ export interface ForecastResult {
   status: ForecastStatus
 }
 
+/**
+ * An award on the Funds and budgets page (#90): its approved budget and what each counted month spent on it, counted
+ * as the burn rate counts them (closed and submitted months, every budget line added up).
+ */
+export interface AwardFunds {
+  engagementId: string
+  /** The approved budget, saved modifications included. */
+  budget: number
+  /** The closed and submitted months, 'YYYY-MM', oldest first. */
+  counted: string[]
+  /** What each counted month spent, in the order of `counted`. */
+  spent: number[]
+}
+
 /** An engagement on the Overview's "Forecasts to watch": its whole award, and the line that runs out first. */
 export interface ForecastWatch {
   engagementId: string

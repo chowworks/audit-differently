@@ -13,6 +13,7 @@ import { WorkspacesPage } from '@/pages/WorkspacesPage'
 import { WorkspacePage } from '@/pages/WorkspacePage'
 import { EngagementPage } from '@/pages/EngagementPage'
 import { ForecastPage } from '@/pages/forecast/ForecastPage'
+import { FundsPage } from '@/pages/funds/FundsPage'
 import { FinalReportPage } from '@/pages/final-report/FinalReportPage'
 import { NewEngagementPage } from '@/pages/NewEngagementPage'
 import { AwardsPage } from '@/pages/AwardsPage'
@@ -46,6 +47,8 @@ const APP_ROUTES: { path: string; element: ReactNode }[] = [
   { path: '/workspaces/:id/payroll', element: <NotForAuditors page={<WorkspacePayrollPage />} /> },
   { path: '/engagements/new', element: <NotForAuditors page={<NewEngagementPage />} /> },
   { path: '/awards', element: <NotForAuditors page={<AwardsPage />} /> },
+  // Funds and budgets (#90): charts across the awards, owners and bookkeepers only.
+  { path: '/funds', element: <NotForAuditors page={<FundsPage />} /> },
   { path: '/engagements/:id', element: <EngagementPage /> },
   { path: '/engagements/:id/forecast', element: <ForecastPage /> },
   { path: '/engagements/:id/report', element: <FinalReportPage /> },

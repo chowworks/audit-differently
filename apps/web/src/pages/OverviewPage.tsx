@@ -167,6 +167,13 @@ export function OverviewPage() {
             <Link to="/awards" className="ad-btn ad-btn-navy">
               Award list
             </Link>
+            {/* The charts across awards (#90), opened with the filters picked here. */}
+            <Link
+              to={`/funds?${new URLSearchParams({ ...(filter.award && { award: filter.award }), ...(filter.accountant && { accountant: filter.accountant }) })}`}
+              className="ad-btn ad-btn-navy"
+            >
+              Funds and budgets
+            </Link>
             <Link to="/engagements/new" className="ad-btn">
               + Add Engagement
             </Link>

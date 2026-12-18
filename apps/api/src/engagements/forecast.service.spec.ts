@@ -237,6 +237,17 @@ describe('ForecastService', () => {
     expect(log.entries).toHaveLength(0)
   })
 
+  it("gives the Funds and budgets page each award's budget and spending by month, without a log line (#90)", async () => {
+    const { svc, log } = setup()
+    const list = await svc.funds(member('bookkeeper'))
+    // Every line added up: July's supplies and participants' pay, August's supplies; the covered books row never counts.
+    expect(list).toEqual([
+      { engagementId: 'e-1', budget: 80000, counted: ['2026-07', '2026-08'], spent: [1250, 300] },
+    ])
+    expect(log.entries).toHaveLength(0)
+    expect(await svc.funds(member('auditor'))).toEqual([])
+  })
+
   it('reads every engagement of the Overview in one query per table', async () => {
     const { svc, prisma } = setup()
     const other = {

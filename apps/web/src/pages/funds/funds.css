@@ -1,0 +1,267 @@
+/* Funds and budgets (#90). Chart colours are the validated series pair (blue, orange) and the critical red, never the
+   app's navy, which fails as a series colour; text stays in the app's inks. The tooltip is the burn rate's .fc-tip. */
+.fd-page {
+  --fd-spent: #257de0;
+  --fd-share: #f47230;
+  --fd-over: #dc3c3d;
+  display: grid;
+  gap: 16px;
+}
+.fd-page .ad-card {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 20px 22px;
+}
+.fd-note {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+.fd-bars {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.fd-bar-row {
+  display: grid;
+  grid-template-columns: minmax(0, 240px) minmax(0, 1fr) 104px;
+  gap: 12px;
+  align-items: center;
+}
+.fd-name {
+  display: grid;
+  min-width: 0;
+}
+.fd-name a,
+.fd-name b {
+  overflow: hidden;
+  font-weight: 700;
+  color: var(--navy);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.fd-name small,
+.fd-sub {
+  display: block;
+  font-size: 12px;
+  color: var(--muted);
+}
+.fd-track {
+  position: relative;
+  height: 22px;
+  border-radius: 4px;
+  background: #f3f6f8;
+}
+.fd-bar {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-radius: 0 4px 4px 0;
+  background: var(--fd-spent);
+}
+.fd-bar.over {
+  border-radius: 4px 0 0 4px;
+  background: var(--fd-over);
+}
+.fd-bar-row:hover .fd-bar {
+  filter: brightness(0.9);
+}
+.fd-zero {
+  position: absolute;
+  top: -4px;
+  bottom: -4px;
+  width: 1px;
+  background: var(--muted);
+}
+.fd-amount {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  justify-content: flex-end;
+  font-variant-numeric: tabular-nums;
+}
+.fd-amount.over,
+.fd-over {
+  color: var(--danger);
+}
+.fd-warn path {
+  fill: var(--fd-over);
+}
+.fd-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+.fd-legend span {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+}
+.fd-key {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  background: var(--fd-spent);
+}
+.fd-key.share {
+  background: var(--fd-share);
+}
+.fd-key.line,
+.fd-key.dash {
+  width: 16px;
+  height: 0;
+  border-radius: 0;
+  background: none;
+  border-top: 2px solid var(--fd-spent);
+}
+.fd-key.dash {
+  border-top: 2px dashed var(--fd-share);
+}
+.fd-table summary {
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.fd-table table {
+  margin-top: 8px;
+}
+.fd-views {
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.fd-views button {
+  min-height: 36px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--navy);
+  cursor: pointer;
+}
+.fd-views button[aria-pressed='true'] {
+  background: var(--navy);
+  color: #fff;
+}
+.fd-views button:focus-visible {
+  outline: 3px solid var(--navy);
+  outline-offset: 2px;
+}
+/* The two charts over time: a y axis, the plot, the months under it. */
+.fd-plot {
+  display: grid;
+  grid-template-columns: 56px minmax(0, 1fr);
+  gap: 8px;
+}
+.fd-y {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  height: 220px;
+  font-size: 12px;
+  color: var(--muted);
+  text-align: right;
+}
+.fd-cols,
+.fd-line-plot {
+  position: relative;
+  height: 220px;
+  border-bottom: 1px solid var(--muted);
+  background: linear-gradient(var(--surface-alt) 1px, transparent 1px) 0 0 / 100% 50%;
+}
+.fd-cols {
+  display: flex;
+  gap: 6px;
+  align-items: flex-end;
+}
+.fd-col {
+  position: relative;
+  display: flex;
+  flex: 1;
+  gap: 2px;
+  align-items: flex-end;
+  justify-content: center;
+  height: 100%;
+}
+.fd-vbar {
+  width: 42%;
+  max-width: 18px;
+  border-radius: 4px 4px 0 0;
+  background: var(--fd-spent);
+}
+.fd-vbar.share {
+  background: var(--fd-share);
+}
+.fd-vbar.over {
+  background: var(--fd-over);
+}
+.fd-col:hover .fd-vbar {
+  filter: brightness(0.9);
+}
+.fd-x {
+  display: flex;
+  gap: 6px;
+  margin-top: 6px;
+}
+.fd-x span {
+  flex: 1;
+  font-size: 12px;
+  color: var(--muted);
+  text-align: center;
+}
+.fd-line-plot svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.fd-line-plot polyline {
+  fill: none;
+  stroke-width: 2;
+  vector-effect: non-scaling-stroke;
+}
+.fd-actual {
+  stroke: var(--fd-spent);
+}
+.fd-pace {
+  stroke: var(--fd-share);
+  stroke-dasharray: 6 4;
+}
+.fd-hits {
+  position: absolute;
+  inset: 0;
+  display: flex;
+}
+.fd-hits span {
+  flex: 1;
+}
+.fd-cross {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: var(--muted);
+  pointer-events: none;
+}
+@media (max-width: 720px) {
+  .fd-bar-row {
+    grid-template-columns: minmax(0, 1fr) 96px;
+  }
+  .fd-bar-row .fd-track {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+}

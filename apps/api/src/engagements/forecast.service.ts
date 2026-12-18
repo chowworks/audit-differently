@@ -3,6 +3,7 @@ import {
   WRITE_ROLES,
   awardForecast,
   cents,
+  type AwardFunds,
   type ForecastData,
   type ForecastTransaction,
   type ForecastWatch,
@@ -58,17 +59,8 @@ export class ForecastService {
    * only, no transaction, so it writes no line.
    */
   async watch(caller: Caller): Promise<ForecastWatch[]> {
-    const writable = caller.memberships
-      .filter((m) => (WRITE_ROLES as readonly string[]).includes(m.role))
-      .map((m) => m.workspaceId)
-    if (!writable.length) return []
-    const rows = await this.prisma.engagement.findMany({
-      where: { workspaceId: { in: writable }, status: { notIn: ['closed', 'lost'] } },
-      include: { workspace: { select: { name: true } }, budgetLines: true },
-      orderBy: { name: 'asc' },
-    })
+    const withLines = await this.writable(caller)
     // Totals only, every engagement at once: four queries in all, however many engagements there are.
-    const withLines = rows.filter((c) => c.budgetLines.length)
     const all = await this.data(withLines, false)
     return withLines.map((c, i) => {
       const d = all[i]
@@ -94,6 +86,35 @@ export class ForecastService {
         firstUnder,
       }
     })
+  }
+
+  /**
+   * The Funds and budgets page (#90): each award's approved budget and what each counted month spent, the lines added
+   * up. Totals only, no transaction, so it writes no line, as the Overview's list does.
+   */
+  async funds(caller: Caller): Promise<AwardFunds[]> {
+    const rows = await this.writable(caller)
+    const all = await this.data(rows, false)
+    return all.map((d) => ({
+      engagementId: d.engagement.id,
+      budget: cents(d.lines.reduce((t, l) => t + l.budget, 0)),
+      counted: d.counted,
+      spent: d.counted.map((_, i) => cents(d.lines.reduce((t, l) => t + l.byMonth[i], 0))),
+    }))
+  }
+
+  /** The engagements with a budget that the caller owns or keeps the books of, not closed or lost. */
+  private async writable(caller: Caller): Promise<EngagementRow[]> {
+    const writable = caller.memberships
+      .filter((m) => (WRITE_ROLES as readonly string[]).includes(m.role))
+      .map((m) => m.workspaceId)
+    if (!writable.length) return []
+    const rows = await this.prisma.engagement.findMany({
+      where: { workspaceId: { in: writable }, status: { notIn: ['closed', 'lost'] } },
+      include: { workspace: { select: { name: true } }, budgetLines: true },
+      orderBy: { name: 'asc' },
+    })
+    return rows.filter((c) => c.budgetLines.length)
   }
 
   /**
