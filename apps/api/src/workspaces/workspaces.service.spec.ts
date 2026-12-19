@@ -627,6 +627,26 @@ describe('WorkspacesService', () => {
     expect(prisma.engagement.count).not.toHaveBeenCalled()
   })
 
+  it("shows the workspace's suggestions to its owners and bookkeepers, never an auditor (#185)", async () => {
+    const { service: s, prisma } = service()
+    prisma.workspace.findFirst.mockResolvedValue({
+      ...workspace(),
+      suggestions: [
+        {
+          id: 's-1',
+          text: 'A column for mileage',
+          userId: 'u-bookkeeper-ws-1',
+          createdAt: new Date('2026-10-05T00:00:00Z'),
+        },
+      ],
+    } as never)
+    for (const role of ['owner', 'bookkeeper'] as const)
+      expect((await s.get(member(role), W)).suggestions.map((x) => x.text)).toEqual([
+        'A column for mileage',
+      ])
+    expect((await s.get(member('auditor'), W)).suggestions).toEqual([])
+  })
+
   it('gives the admin flag nothing of the access log or suggestions, and a non-admin no admin view', async () => {
     const { service: s, prisma } = service()
     await expect(s.activity(admin(), W)).rejects.toThrow(ForbiddenException)
@@ -757,25 +777,25 @@ describe('WorkspacesService', () => {
       })
       expect(log.entries).toEqual([
         expect.objectContaining({
-          description: 'Set the receipts address',
-          changes: [{ field: 'Receipts address', before: null, after: 'riverbend-youth' }],
+          description: 'Set the documents address',
+          changes: [{ field: 'Documents address', before: null, after: 'riverbend-youth' }],
         }),
       ])
-      const before = process.env.RECEIPTS_DOMAIN
+      const before = process.env.DOCS_DOMAIN
       prisma.workspace.findFirst.mockResolvedValueOnce({
         ...workspace(),
         receiptsAddress: 'riverbend-youth',
       })
-      process.env.RECEIPTS_DOMAIN = 'receipts.example.org'
+      process.env.DOCS_DOMAIN = 'docs.example.org'
       try {
         const w = await s.get(member('auditor'), W)
         expect([w.receiptsAddress, w.receiptsEmail]).toEqual([
           'riverbend-youth',
-          'riverbend-youth@receipts.example.org',
+          'riverbend-youth@docs.example.org',
         ])
       } finally {
-        if (before === undefined) delete process.env.RECEIPTS_DOMAIN
-        else process.env.RECEIPTS_DOMAIN = before
+        if (before === undefined) delete process.env.DOCS_DOMAIN
+        else process.env.DOCS_DOMAIN = before
       }
     })
 
@@ -793,9 +813,9 @@ describe('WorkspacesService', () => {
       })
       expect(log.entries).toEqual([
         expect.objectContaining({
-          description: 'Changed the receipts address from riverbend-youth to riverbend-two',
+          description: 'Changed the documents address from riverbend-youth to riverbend-two',
           changes: [
-            { field: 'Receipts address', before: 'riverbend-youth', after: 'riverbend-two' },
+            { field: 'Documents address', before: 'riverbend-youth', after: 'riverbend-two' },
           ],
         }),
       ])
@@ -823,8 +843,10 @@ describe('WorkspacesService', () => {
       )
       expect(log.entries).toEqual([
         expect.objectContaining({
-          description: 'Changed the receipts address from riverbend-mid to riverbend-two',
-          changes: [{ field: 'Receipts address', before: 'riverbend-mid', after: 'riverbend-two' }],
+          description: 'Changed the documents address from riverbend-mid to riverbend-two',
+          changes: [
+            { field: 'Documents address', before: 'riverbend-mid', after: 'riverbend-two' },
+          ],
         }),
       ])
     })

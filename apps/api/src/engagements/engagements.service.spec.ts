@@ -29,6 +29,8 @@ const engagement = () => ({
   tracks: ['proposal', 'award-letter', 'contract'],
   periodStart: new Date('2026-07-01T00:00:00Z'),
   periodEnd: new Date('2027-06-30T00:00:00Z'),
+  graceBefore: 0,
+  graceAfter: 0,
   proposalSubmittedOn: null,
   awardedOn: null,
   requestedAmount: null,
@@ -56,6 +58,18 @@ const engagement = () => ({
       enrollmentStatus: 'new',
       currentStatus: 'active',
       documents: [],
+      // A submitted month pays them, so an auditor sees them (#185).
+      wexPayments: [{ id: 'wx-1' }],
+    },
+    {
+      id: 'p-3',
+      participantId: '900003',
+      displayName: 'Riley Example',
+      enrollmentStatus: 'new',
+      currentStatus: 'active',
+      documents: [],
+      // No submitted month pays them yet: not an auditor's.
+      wexPayments: [],
     },
   ],
   _count: { budgetLines: 0 },
@@ -76,9 +90,19 @@ function service() {
       create: jest.fn().mockResolvedValue({ id: 'e-1' }),
       update: jest.fn(),
     },
+    // The workspace's owners and bookkeepers, who may be an award's Accountant (#89).
+    membership: {
+      findMany: jest
+        .fn()
+        .mockResolvedValue([
+          { user: { id: 'u-kim', email: 'kim@example.org' } },
+          { user: { id: 'u-avery', email: 'avery@example.org' } },
+        ]),
+    },
     // The custom fields' lock a save of an engagement takes (pg_advisory_xact_lock).
     $queryRaw: jest.fn().mockResolvedValue([{ locked: 1 }]),
     monthlyReport: {
+      findMany: jest.fn().mockResolvedValue([{ id: 'r-7' }, { id: 'r-8' }]),
       create: jest.fn(async ({ data }: { data: object }) => ({
         id: 'r-1',
         status: 'draft',
@@ -132,6 +156,84 @@ describe('EngagementsService', () => {
     expect(log.entries).toEqual([])
   })
 
+  it('gives an auditor its submitted months only: their totals, no open checks, and their files (#185)', async () => {
+    const { service: s, prisma } = service()
+    const month = (id: string, period: string, status: string, billed: number) => ({
+      id,
+      period,
+      status,
+      dueDate: new Date(`${period}-12T00:00:00Z`),
+      submittedAt: status === 'submitted' ? new Date(`${period}-10T00:00:00Z`) : null,
+      expenses: [{ allocatedAmount: billed }],
+      checks: [{ severity: 'blocker' }, { severity: 'attention' }],
+      reopenings: [],
+    })
+    const file = (id: string, period: string | null, kind = period ? 'receipt' : 'contract') => ({
+      id,
+      workspaceId: W,
+      engagementId: 'e-1',
+      kind,
+      sensitivity: 'financial',
+      fileName: `${id}.pdf`,
+      contentType: 'application/pdf',
+      size: 1,
+      period,
+      uploadedAt: new Date('2026-10-01T00:00:00Z'),
+    })
+    const withMonths = {
+      ...engagement(),
+      monthlyReports: [
+        month('r-7', '2026-07', 'submitted', 100),
+        month('r-8', '2026-08', 'closed', 200),
+        month('r-9', '2026-09', 'draft', 400),
+      ],
+      documents: [
+        file('d-contract', null),
+        file('d-jul', '2026-07'),
+        file('d-jul-signed', '2026-07', 'signed-report'),
+        file('d-sep', '2026-09'),
+        file('d-sep-signed', '2026-09', 'signed-report'),
+        {
+          ...file('d-mod-draft', null, 'contract-modification'),
+          budgetModifications: [{ status: 'draft' }],
+        },
+      ],
+    }
+    // The fake's rows are typed as the plain engagement's: this one carries months and files.
+    prisma.engagement.findFirst.mockResolvedValue(withMonths as never)
+    prisma.engagement.findMany.mockResolvedValue([withMonths] as never)
+
+    for (const seen of [
+      (await s.list(member('auditor')))[0]!,
+      await s.get(member('auditor'), 'e-1'),
+    ]) {
+      expect(seen.reports.map((r) => r.period)).toEqual(['2026-07'])
+      expect(seen.cumulativeBilled).toBe(100)
+      expect(seen.reports[0]).toMatchObject({ openBlockers: 0, openAttention: 0 })
+      // The engagement's records and July's signed copy; July's receipts are cited on July's page, not here, and a
+      // contract modification only a draft budget modification holds is work in progress.
+      expect(seen.documents.map((d) => d.id).sort()).toEqual(['d-contract', 'd-jul-signed'])
+      // Only the participants a submitted month pays are counted.
+      expect(seen.participantCount).toBe(1)
+    }
+    // Its spending on each budget line counts the submitted months only.
+    expect(prisma.expense.findMany).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({ monthlyReport: { status: 'submitted' } }),
+      })
+    )
+
+    const owner = await s.get(member('owner'), 'e-1')
+    expect(owner.reports.map((r) => r.status)).toEqual(['submitted', 'closed', 'draft'])
+    expect(owner.cumulativeBilled).toBe(700)
+    expect(owner.reports[2]).toMatchObject({ openBlockers: 1, openAttention: 1 })
+    expect(owner.documents).toHaveLength(6)
+    expect(owner.participantCount).toBe(2)
+    expect(prisma.expense.findMany).toHaveBeenLastCalledWith(
+      expect.objectContaining({ where: expect.objectContaining({ monthlyReport: {} }) })
+    )
+  })
+
   it('scopes the list to the caller workspaces', async () => {
     const { service: s, prisma } = service()
     await s.list(stranger())
@@ -145,7 +247,8 @@ describe('EngagementsService', () => {
     const who = member('auditor')
     const detail = await s.get(who, 'e-1')
     expect(detail.canManage).toBe(false)
-    expect(detail.participants).toHaveLength(1)
+    // Only the participants a submitted month pays (#185).
+    expect(detail.participants.map((p) => p.id)).toEqual(['p-1'])
     // Opening it writes one line, with the participant rows it lists counted.
     expect(log.entries).toEqual([
       {
@@ -161,6 +264,63 @@ describe('EngagementsService', () => {
     await expect(s.createReport(who, 'e-1', '2026-09')).rejects.toThrow(ForbiddenException)
     await expect(s.createParticipant(who, 'e-1', newcomer)).rejects.toThrow(ForbiddenException)
     for (const w of writes) expect(w).not.toHaveBeenCalled()
+  })
+
+  it("lets an owner name an award's Accountant, logs it by email, and refuses anyone else (#89)", async () => {
+    const { service: s, prisma, log } = service()
+    const owner = member('owner')
+    const detail = await s.get(owner, 'e-1')
+    expect(detail.accountant).toBeNull()
+    expect(detail.accountantOptions?.map((p) => p.email)).toEqual([
+      'avery@example.org',
+      'kim@example.org',
+    ])
+    log.entries.length = 0
+    await s.setAccountant(owner, 'e-1', 'u-kim')
+    expect(prisma.engagement.update).toHaveBeenCalledWith({
+      where: { id: 'e-1' },
+      data: { accountantId: 'u-kim' },
+    })
+    expect(log.entries[0]).toMatchObject({
+      action: 'update',
+      description: 'Made kim@example.org the Accountant of Coding Pathway',
+      changes: [{ field: 'Accountant', before: null, after: 'kim@example.org' }],
+    })
+    prisma.engagement.update.mockClear()
+    await expect(s.setAccountant(owner, 'e-1', 'u-auditor')).rejects.toThrow(BadRequestException)
+    await expect(s.setAccountant(member('bookkeeper'), 'e-1', 'u-kim')).rejects.toThrow(
+      ForbiddenException
+    )
+    await expect(s.setAccountant(stranger(), 'e-1', 'u-kim')).rejects.toThrow(NotFoundException)
+    expect(prisma.engagement.update).not.toHaveBeenCalled()
+    // A bookkeeper sees who it is, but gets no choices.
+    expect((await s.get(member('bookkeeper'), 'e-1')).accountantOptions).toBeNull()
+  })
+
+  it('marks only a proposal lost, logs it, undoes it, and starts no month on a lost one (#89)', async () => {
+    const { service: s, prisma, log } = service()
+    const owner = member('bookkeeper')
+    // An active award is not a proposal.
+    await expect(s.setLost(owner, 'e-1', true)).rejects.toThrow(BadRequestException)
+    const proposal = { ...engagement(), status: 'proposed', awardAmount: null as unknown as number }
+    prisma.engagement.findFirst.mockResolvedValue(proposal)
+    log.entries.length = 0
+    await s.setLost(owner, 'e-1', true)
+    expect(prisma.engagement.update).toHaveBeenCalledWith({
+      where: { id: 'e-1' },
+      data: { status: 'lost' },
+    })
+    expect(log.entries[0]).toMatchObject({ description: 'Marked Coding Pathway lost (not funded)' })
+    prisma.engagement.findFirst.mockResolvedValue({ ...proposal, status: 'lost' })
+    await expect(s.createReport(owner, 'e-1', '2026-09')).rejects.toThrow(BadRequestException)
+    prisma.engagement.update.mockClear()
+    await s.setLost(owner, 'e-1', false)
+    // Undo gives back the status its facts give: no award amount, a proposal.
+    expect(prisma.engagement.update).toHaveBeenCalledWith({
+      where: { id: 'e-1' },
+      data: { status: 'proposed' },
+    })
+    await expect(s.setLost(member('auditor'), 'e-1', true)).rejects.toThrow(ForbiddenException)
   })
 
   it('creates one without a checklist, so the defaults apply (the setup flow sends none)', async () => {
@@ -219,6 +379,37 @@ describe('EngagementsService', () => {
     await expect(s.update(who, 'e-1', { code: 'YB' })).rejects.toThrow(
       'Another engagement in this workspace uses the code YB'
     )
+  })
+
+  it('names the engagement that already uses a contract number (#196)', async () => {
+    const { service: s, prisma } = service()
+    const who = member('bookkeeper')
+    const other = { id: 'e-9', name: 'Youth Jobs 2025', funder: 'Riverbend Workforce Board' }
+    // Asked from the page: a blank number asks nothing, an auditor is answered 404.
+    expect(await s.numberInUse(who, W, '  ')).toBeNull()
+    await expect(s.numberInUse(member('auditor'), W, 'C-1')).rejects.toThrow(NotFoundException)
+    prisma.engagement.findFirst.mockResolvedValueOnce(other as never)
+    expect(await s.numberInUse(who, W, ' C-1 ')).toEqual(other)
+    expect(prisma.engagement.findFirst.mock.calls.at(-1)![0]).toMatchObject({
+      where: { workspaceId: W, number: 'C-1' },
+      select: { id: true, name: true, funder: true },
+    })
+    // Create refused for the same number carries it, with the words the page shows.
+    prisma.engagement.create.mockRejectedValueOnce(
+      new Prisma.PrismaClientKnownRequestError('taken', {
+        code: 'P2002',
+        clientVersion: 'x',
+        meta: { target: ['workspaceId', 'number'] },
+      })
+    )
+    prisma.engagement.findFirst.mockResolvedValueOnce(other as never)
+    const refused = await s.create(who, { ...input, number: 'C-1' }).catch((e: unknown) => e)
+    expect(refused).toBeInstanceOf(BadRequestException)
+    expect((refused as BadRequestException).getResponse()).toEqual({
+      statusCode: 400,
+      message: 'Youth Jobs 2025 (Riverbend Workforce Board) already uses this contract number',
+      inUse: other,
+    })
   })
 
   it.each(['owner', 'bookkeeper'] as Role[])('lets a %s create and change one', async (role) => {
@@ -312,7 +503,7 @@ describe('EngagementsService', () => {
     const { service: s, log } = service()
     const who = member('bookkeeper')
     const saved = await s.update(who, 'e-1', { waivers: { proposal: 'invited directly' } })
-    expect(saved).toMatchObject({ id: 'e-1', participantCount: 1, canManage: true })
+    expect(saved).toMatchObject({ id: 'e-1', participantCount: 2, canManage: true })
     const added = await s.createParticipant(who, 'e-1', newcomer)
     expect(added).toEqual({
       id: 'p-2',
@@ -328,6 +519,47 @@ describe('EngagementsService', () => {
       ['engagement', 'update'],
       ['participant', 'create'],
     ])
+  })
+
+  it("starts only the contract's own months: a grace period adds none (#92)", async () => {
+    const { service: s, prisma } = service()
+    const who = member('bookkeeper')
+    prisma.engagement.findFirst.mockResolvedValue({
+      ...engagement(),
+      graceBefore: 30,
+      graceAfter: 90,
+    })
+    for (const p of ['2026-06', '2027-07'])
+      await expect(s.createReport(who, 'e-1', p)).rejects.toThrow(
+        'period must be within the contract (2026-07 to 2027-06)'
+      )
+    await s.createReport(who, 'e-1', '2027-06')
+  })
+
+  it('saves a grace period of 0 to 90 days, and an end on or after the start', async () => {
+    const { service: s, prisma } = service()
+    const who = member('owner')
+    await s.update(who, 'e-1', { graceBefore: 30, graceAfter: 90 })
+    const [{ data }] = prisma.engagement.update.mock.calls[0] as [{ data: Record<string, unknown> }]
+    expect(data).toMatchObject({ graceBefore: 30, graceAfter: 90 })
+    for (const bad of [-1, 1.5, 91])
+      await expect(s.update(who, 'e-1', { graceAfter: bad })).rejects.toThrow(
+        'A grace period is a whole number of days from 0 to 90'
+      )
+    await expect(s.update(who, 'e-1', { periodEnd: '2026-06-30' })).rejects.toThrow(
+      'The end date must be on or after the start date'
+    )
+    await s.update(who, 'e-1', { periodEnd: '2026-07-01' })
+  })
+
+  it('checks every month again when the dates or the grace period change, and not otherwise', async () => {
+    const prisma = service().prisma
+    const checks = { refresh: jest.fn().mockResolvedValue([]) }
+    const s = new EngagementsService(prisma as never, checks as never, fakeLog(prisma) as never)
+    await s.update(member('owner'), 'e-1', { name: 'Coding Pathway 2' })
+    expect(checks.refresh).not.toHaveBeenCalled()
+    await s.update(member('owner'), 'e-1', { graceAfter: 2 })
+    expect(checks.refresh.mock.calls).toEqual([['r-7'], ['r-8']])
   })
 
   it('returns the new month with the checks its first run opened', async () => {

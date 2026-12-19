@@ -31,7 +31,7 @@ model Workspace {
   // The owners' custom fields for engagements ({ key, label, type, kinds, required, options }[], CustomField in
   // packages/types; GitHub issue #95). Keys never change, so a rename keeps every engagement's value.
   customFields               Json                     @default("[]")
-  // The local part of the workspace's receipts address (`<receiptsAddress>@<RECEIPTS_DOMAIN>`), unique; null until set.
+  // The local part of the workspace's receipts address (`<receiptsAddress>@<DOCS_DOMAIN>`), unique; null until set.
   // Its owners change it, never clear it (migration 20261017000400); every address it used is kept in ReceiptsAddress.
   receiptsAddress            String?                  @unique
   // The owners' setting: an emailed receipt (no person present to say yes) is read with AI when its text does not
@@ -130,12 +130,14 @@ model InboundReceipt {
 }
 
 model User {
-  id          String       @id // Clerk userId, or `pending-<uuid>` for someone invited who has not signed in
-  email       String?      @unique
-  displayName String?
-  createdAt   DateTime     @default(now())
-  updatedAt   DateTime     @updatedAt
-  memberships Membership[]
+  id           String       @id // Clerk userId, or `pending-<uuid>` for someone invited who has not signed in
+  email        String?      @unique
+  displayName  String?
+  createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @updatedAt
+  memberships  Membership[]
+  // The awards this person keeps the books of (#89).
+  accountantOf Engagement[] @relation("EngagementAccountant")
 }
 
 // Who works in a workspace and as what. Roles: ROLES in packages/types (owner, bookkeeper, auditor). One
@@ -175,6 +177,10 @@ model Engagement {
   code                   String?
   periodStart            DateTime?
   periodEnd              DateTime?
+  // The grace period (#92): days before the start and after the end a transaction may be dated and still be the
+  // award's, 0 to 90 each (MAX_GRACE_DAYS). 0 is none. It adds no month.
+  graceBefore            Int                  @default(0)
+  graceAfter             Int                  @default(0)
   tags                   String[]             @default([]) // `<type key>:<value key>`, of the types that apply to engagements
   customValues           Json                 @default("{}") // the workspace's custom fields' values, by field key (#95)
   // Day of the following month the monthly report is due (the form says the 12th); a month can override it.
@@ -205,6 +211,9 @@ model Engagement {
   setupReview            Json?
   // What the AI read from those documents (#156): each value, its source, unsure or not used; kept after review.
   emailedRead            Json?
+  // The owner or bookkeeper who keeps this award's books (#89): an owner sets it on the award's page; null is unassigned.
+  accountantId           String?
+  accountant             User?                @relation("EngagementAccountant", fields: [accountantId], references: [id], onDelete: SetNull)
   createdAt              DateTime             @default(now())
   updatedAt              DateTime             @updatedAt
   workspace              Workspace            @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
@@ -223,6 +232,7 @@ model Engagement {
   @@unique([workspaceId, number])
   @@unique([workspaceId, code])
   @@index([workspaceId])
+  @@index([accountantId])
 }
 
 // One line of an engagement's approved budget: its name, the line of the funder's monthly report it is on, its
@@ -1034,4 +1044,15 @@ model ExpenseMatchingSetting {
   changedAt      DateTime @default(now())
 
   @@index([changedAt])
+}
+
+/// A person's own saved view of the award list (#89): its name and the list's settings. Never shared; no workspace.
+model SavedAwardView {
+  id        String   @id @default(uuid())
+  userId    String
+  name      String
+  settings  Json     @default("{}")
+  createdAt DateTime @default(now())
+
+  @@unique([userId, name])
 }

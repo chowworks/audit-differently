@@ -191,6 +191,39 @@ describe("where each books line goes (owner's decision, 2026-11-09)", () => {
     ).toBe(true)
   })
 
+  it("saves a line dated in the grace period on the contract's first month (#92)", () => {
+    // The contract starts in October; 30 grace days before it let September's lines in, saved on October.
+    const graced = plan({
+      engagements: [
+        {
+          ...youth,
+          periodStart: '2026-08-31',
+          startPeriod: '2026-10',
+          endPeriod: '2027-06',
+          months: [{ period: '2026-10', status: 'draft' }],
+        },
+      ],
+    }).filter((l) => l.engagementId === 'e-ycp')
+    expect(graced.filter((l) => l.status === 'billed').map((l) => l.period)).toEqual([
+      '2026-10',
+      '2026-10',
+      '2026-10',
+    ])
+    // October closed: those lines wait, as the month's own would.
+    const closed = plan({
+      engagements: [
+        {
+          ...youth,
+          periodStart: '2026-08-31',
+          startPeriod: '2026-10',
+          endPeriod: '2027-06',
+          months: [{ period: '2026-10', status: 'closed' }],
+        },
+      ],
+    }).filter((l) => l.engagementId === 'e-ycp')
+    expect(closed.some((l) => l.status === 'month-closed')).toBe(true)
+  })
+
   it('knows a line saved before (unchanged or changed) and one entered on the month by hand', () => {
     const first = plan().filter((l) => l.status === 'billed')
     const saved = (l: (typeof first)[number], amount = l.amount) => ({

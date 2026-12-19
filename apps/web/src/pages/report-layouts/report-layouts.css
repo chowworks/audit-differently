@@ -310,6 +310,10 @@
   gap: 16px;
   margin-bottom: 20px;
 }
+/* An auditor's month (#186): the Due tile beside the budget, no checks tiles. */
+.rl-c-tiles.rl-c-tiles-audit {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 3fr);
+}
 .rl-c .ad-tile {
   min-width: 0;
   background: var(--surface);
@@ -826,6 +830,21 @@
   grid-row: 2;
   align-self: start;
   margin: 0;
+}
+/* An auditor's month (#186): no stepper, so the budget tile sits beside Due in the second column, one row high. */
+.rl-c-tiles.rl-c-tiles-audit > .ad-tile.rl-c-lines {
+  grid-column: 2;
+  grid-row: 1;
+}
+@media (max-width: 900px) {
+  /* Narrow: Due, then the budget under it, each the full width. */
+  .rl-c-tiles.rl-c-tiles-audit {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .rl-c-tiles.rl-c-tiles-audit > .ad-tile.rl-c-lines {
+    grid-column: 1;
+    grid-row: auto;
+  }
 }
 @media (max-width: 900px) {
   .rl-c-tiles > .ad-tile.rl-c-lines,

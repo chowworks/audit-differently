@@ -372,7 +372,8 @@ export function WorkspacePayrollPage() {
       ? {
           workspaceId: w.id,
           period,
-          list: shownExpenses.receipts,
+          // A receipt filed on another month for its grace-period date (#92) is that month's file.
+          list: shownExpenses.receipts.filter((r) => !r.filedOn),
           busy: receiptBusy,
           onAdd: owner ? (list: File[]) => void addReceipts(list) : undefined,
           onRemove: owner ? removeReceipt : undefined,
@@ -1897,7 +1898,9 @@ function WorkspaceMatch({
             {addingStub && staff && (
               <AddParticipantModal
                 engagementId=""
-                engagements={staff.engagements.filter((e) => e.status !== 'closed')}
+                engagements={staff.engagements.filter(
+                  (e) => e.status !== 'closed' && e.status !== 'lost'
+                )}
                 name={addingStub.named ?? ''}
                 tagTypes={tagTypes}
                 onClose={() => setAddingStub(null)}

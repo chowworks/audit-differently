@@ -31,9 +31,28 @@ trap 'rm -rf "$TMP"' EXIT
 # folders, build output), plus .git itself and this editor's session files.
 rsync -a --filter=':- .gitignore' --exclude '.git/' --exclude '/.claude/' ./ "$TMP/repo/"
 
+# Stamp what is going up, so the web app's footer can say what dev runs (GET /api/health/deploy). It is read from
+# the checkout being uploaded: changed and untracked files that go up with it are counted (.claude/ never goes up),
+# and the commit is "not pushed" when no remote branch this machine knows of holds it. Only this script writes the
+# file; it is not in git, and a deploy made any other way shows as unstamped.
+CHANGED="$(git status --porcelain --untracked-files=all -- . ':(exclude).claude' | wc -l | tr -d ' ')"
+PUSHED=false
+[[ -n "$(git branch -r --contains HEAD 2>/dev/null)" ]] && PUSHED=true
+BRANCH="$(git symbolic-ref --quiet --short HEAD || echo detached)" \
+COMMIT="$(git rev-parse HEAD)" \
+DEPLOYED_BY="$(git config user.name || whoami)" \
+CHANGED="$CHANGED" PUSHED="$PUSHED" \
+  node -e 'const e = process.env; require("fs").writeFileSync(process.argv[1], JSON.stringify({
+    branch: e.BRANCH, commit: e.COMMIT, changedFiles: Number(e.CHANGED), pushed: e.PUSHED === "true",
+    deployedAt: new Date().toISOString(), deployedBy: e.DEPLOYED_BY }, null, 2) + "\n")' \
+  "$TMP/repo/apps/api/deploy-info.json"
+echo "Stamp:"; sed 's/^/  /' "$TMP/repo/apps/api/deploy-info.json"
+
 echo "Uploading $(du -sh "$TMP/repo" | cut -f1) to api-dev (dev); top level:"
 ls -1 "$TMP/repo" | sed 's/^/  /'
 if find "$TMP/repo" \( -name '.env' -o -name '.env.*' \) -not -name '.env.example' | grep -q .; then
   echo "An .env file is in the upload set. Stopping." >&2; exit 1
 fi
-railway up "$TMP/repo" --path-as-root -e dev -s api-dev -c
+# The copy is already filtered by .gitignore above, and the stamp is gitignored on purpose, so the CLI must not
+# filter it again (today it doesn't, as the copy has no .git; the flag keeps the stamp in if that ever changes).
+railway up "$TMP/repo" --path-as-root --no-gitignore -e dev -s api-dev -c

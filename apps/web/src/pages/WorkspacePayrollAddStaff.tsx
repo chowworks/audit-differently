@@ -34,7 +34,7 @@ export function AddStaffFoundModal({
   const [roleError, setRoleError] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
-  const engagements = list.engagements.filter((e) => e.status !== 'closed')
+  const engagements = list.engagements.filter((e) => e.status !== 'closed' && e.status !== 'lost')
   const showProblems = (problems: { field: 'name' | 'role'; message: string }[]) => {
     const of = (f: 'name' | 'role') => problems.find((p) => p.field === f)
     setNameError(of('name') ? besideField({ row: 1, ...of('name')! }) : null)

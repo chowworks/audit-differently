@@ -14,6 +14,8 @@ import {
   type CustomField,
   type DocumentPurpose,
   type EngagementKind,
+  type FinalReportPackage,
+  type FinalReportPackageFile,
   type ReportLine,
   type Role,
   type BooksSplitDto,
@@ -22,17 +24,28 @@ import {
 } from '@ad/types'
 import { AccessLogService } from '../core/access-log.service'
 import { keyInWorkspace } from '../documents/documents.service'
+import { documentDto } from '../documents/document.dto'
 import { eligibilityItemsOf } from './eligibility'
 import { currentAmount, savedDeltasByLine } from './budget-current'
 import { customFieldsOf, customValuesOf } from '../workspaces/custom-fields'
 import { zipEntries, type ZipSource } from './zip-stream'
 import { splitParts, streamPart, type ExportObject, type PartLayout } from './export-parts'
-import { staffName, tenantWhere, workspaceRole, type Caller } from '../core/caller'
+import { citedByKind } from '../core/auditor-documents'
+import {
+  isAuditor,
+  seesMonth,
+  staffName,
+  tenantWhere,
+  workspaceRole,
+  type Caller,
+} from '../core/caller'
 import { countsOnBudget, participantPaySpend, payrollCovers } from '../reports/report-lines'
 import { howMany } from '../core/changes'
 import { splitMarks } from '../expenses/books-note'
 import { itemCopy, markPlace, NOT_DRAWN } from '../payroll/mark-pdf'
 import { PrismaService } from '../prisma/prisma.service'
+import { graceWords } from '@ad/types'
+import { windowOf, type AwardRow } from './award-window'
 import {
   currentSignedCopy,
   earlierSignedName,
@@ -41,6 +54,15 @@ import {
   type Reopening,
 } from '../reports/reopenings'
 import { DOCUMENT_STORAGE, type DocumentStorage } from '../storage/document-storage.interface'
+
+/** The README's grace-period line (#92): the dates activity is allowed in, when the award has a grace period. */
+function graceLine(c: AwardRow): string[] {
+  const w = windowOf(c)
+  if (!w || (!w.graceBefore && !w.graceAfter)) return []
+  return [
+    `Grace period: ${graceWords(w.graceBefore)} before, ${graceWords(w.graceAfter)} after; transactions dated ${w.allowedStart} to ${w.allowedEnd} count`,
+  ]
+}
 
 /** Where each engagement-level record kind files, in the order the auditor reads them. */
 const STEP_FOLDER: Record<string, string> = {
@@ -142,13 +164,29 @@ export class AuditPackageService {
   async plan(
     caller: Caller,
     engagementId: string,
-    options: { complete?: boolean } = {}
+    options: {
+      complete?: boolean
+      /**
+       * The final report's download (#187): the auditor's package whoever asks, the submitted months and the records
+       * they cite only, so an owner or bookkeeper previewing the report downloads what the auditor would.
+       */
+      final?: boolean
+      /**
+       * The final report's list of what the zip holds (#214): every path and the record behind it, without reading any
+       * stored file. Never for a download: the highlights it skips checking are what a download draws.
+       */
+      listOnly?: boolean
+    } = {}
   ): Promise<PackagePlan> {
-    const c = await this.prisma.engagement.findFirst({
+    const found = await this.prisma.engagement.findFirst({
       where: { id: engagementId, ...tenantWhere(caller) },
       include: {
         workspace: true,
-        documents: { orderBy: { uploadedAt: 'asc' } },
+        documents: {
+          orderBy: { uploadedAt: 'asc' },
+          // The budget modifications holding each file: one only a draft holds is not an auditor's (#185).
+          include: { budgetModifications: { select: { status: true } } },
+        },
         budgetLines: { orderBy: { sortOrder: 'asc' } },
         monthlyReports: {
           orderBy: { period: 'asc' },
@@ -171,7 +209,32 @@ export class AuditPackageService {
         },
       },
     })
-    if (!c) throw new NotFoundException()
+    if (!found) throw new NotFoundException()
+    // An auditor's package holds the submitted months only (#185): the rest is work in progress. Everyone else's, and
+    // the deletion export, every month.
+    const auditor = options.final || isAuditor(caller, found.workspaceId)
+    const monthlyReports = found.monthlyReports.filter((r) =>
+      options.final ? r.status === 'submitted' : seesMonth(caller, found.workspaceId, r.status)
+    )
+    // Their participants, those the submitted months pay: the rest are not in the final report.
+    const paid = new Set(monthlyReports.flatMap((r) => r.wexPayments.map((w) => w.participantId)))
+    const c = {
+      ...found,
+      monthlyReports,
+      participants: auditor ? found.participants.filter((p) => paid.has(p.id)) : found.participants,
+    }
+    // An auditor's engagement records: its own records and saved budget modifications' approvals, as they open them
+    // in the app (core/auditor-documents.ts); no other file kept with no month.
+    const savedApprovals = auditor
+      ? new Set(
+          (
+            await this.prisma.budgetModification.findMany({
+              where: { engagementId: c.id, status: 'saved', documentId: { not: null } },
+              select: { documentId: true },
+            })
+          ).map((m) => m.documentId)
+        )
+      : null
     const personal = workspaceRole(caller, c.workspaceId, [...PERSONAL_DOCUMENT_ROLES] as Role[])
     const root = safe(`${c.name}${c.number ? ` (${c.number})` : ''}`)
     const lineNames = new Map(c.budgetLines.map((b) => [b.id, b.name]))
@@ -199,6 +262,8 @@ export class AuditPackageService {
     const notes = new Map<string, PayrollSplitDto>()
     // A books line's own copy of its accounting export opens with how the books charge its shared cost, by its path.
     const booksNotes = new Map<string, BooksSplitDto>()
+    // The record behind each stored file, and the item whose own copy it is, by its path (#214).
+    const sources = new Map<string, PackageSource>()
     const reopened: string[] = []
     /** Whether the caller may open this record: a pay stub opens to every member, other personal records to fewer. */
     const mayOpen = (d: Doc) =>
@@ -223,6 +288,8 @@ export class AuditPackageService {
         who?: string
         purpose?: string
         amount?: number
+        /** The item this file is the own copy of: the final report opens it as that copy (#214). */
+        copyOf?: { target: 'expense' | 'wex'; id: string }
       },
       /** This item's highlights: the file goes in as its own copy, drawn with them alone. */
       itemMarks?: StatementMark[],
@@ -237,6 +304,7 @@ export class AuditPackageService {
       seen.add(path)
       if (!keyInWorkspace(doc)) throw new NotFoundException()
       objects.push([path, doc.storageKey, doc.size ?? 0])
+      sources.set(path, { doc, copyOf: meta.copyOf ?? null })
       if (itemMarks?.length) marks.set(path, itemMarks)
       if (note) notes.set(path, note)
       if (booksNote) booksNotes.set(path, booksNote)
@@ -264,6 +332,7 @@ export class AuditPackageService {
     for (const d of c.documents) {
       if (d.period) continue
       if (d.sensitivity === 'personal') continue
+      if (savedApprovals && !citedByKind(d, new Set()) && !savedApprovals.has(d.id)) continue
       if (d.kind === 'audit-letter') {
         await add(`Letter to the auditors - ${safe(d.fileName)}`, d, {
           step: '08 Letter to the auditors',
@@ -374,7 +443,7 @@ export class AuditPackageService {
               await add(
                 `${folder}/${e.booksKey ? 'Books' : 'Payroll'}/${safe(`${e.itemNumber} - ${e.vendor}`)}/${purposeLabel(ed.purpose)} - ${safe(d.fileName)}`,
                 d,
-                meta,
+                { ...meta, copyOf: { target: 'expense', id: e.id } },
                 mine,
                 note,
                 booksNote
@@ -429,7 +498,7 @@ export class AuditPackageService {
             const mine = marksOf(wd)
             if (mine.length && PAYROLL_KINDS.has(d.kind)) {
               if (MONTH_SHARED[d.kind]) await file(d, own, meta)
-              paths.push(await add(own, d, meta, mine))
+              paths.push(await add(own, d, { ...meta, copyOf: { target: 'wex', id: w.id } }, mine))
             } else paths.push(await file(d, own, meta))
           }
           payroll.push([
@@ -622,7 +691,7 @@ export class AuditPackageService {
     // with highlights is read once here, and again when its copies are written. The deletion export keeps the
     // originals, so it reads none here.
     const notDrawn = new Map<string, StatementMark[]>()
-    if (!options.complete) {
+    if (!options.complete && !options.listOnly) {
       const keyOf = new Map(objects.map((o) => [o[0], o[1]]))
       const byKey = new Map<string, [string, StatementMark[]][]>()
       for (const [path, ms] of marks) {
@@ -643,6 +712,7 @@ export class AuditPackageService {
       `Workspace: ${c.workspace.name}`,
       `Funder: ${c.funder ?? 'not named'}`,
       `Period: ${c.periodStart ? day(c.periodStart) : '?'} to ${c.periodEnd ? day(c.periodEnd) : '?'}`,
+      ...graceLine(c),
       `Award: ${c.awardAmount == null ? 'not received' : money(Number(c.awardAmount))}`,
       `Prepared by: ${c.preparerName ?? '?'}${c.preparerOrganization ? `, ${c.preparerOrganization}` : ''}`,
       `Authorized by: ${c.authorizerName ?? '?'}${c.authorizerOrganization ? `, ${c.authorizerOrganization}` : ''}`,
@@ -717,6 +787,8 @@ export class AuditPackageService {
 
     return {
       name: `${root} - audit package.zip`,
+      root,
+      sources,
       subject: c.name,
       workspaceId: c.workspaceId,
       engagementId: c.id,
@@ -822,8 +894,40 @@ const exportWords = (subject: string, files: number, personal: boolean, part?: s
   `Downloaded the audit package of ${subject}${part ? ` (${part})` : ''}: ${howMany(files, 'file')}${personal ? ', personal records included' : ''}`
 
 /** What `plan` works out: the text files made, and the stored objects to fetch, each at its path in the zip. */
+/** The record behind one stored file of the package, and the item whose own copy it is. */
+export interface PackageSource {
+  doc: Doc
+  copyOf: { target: 'expense' | 'wex'; id: string } | null
+}
+
+/**
+ * What the zip holds, path by path inside its top folder, each stored file with its record (#214): the final report
+ * shows it as a tree, every file opening as the zip has it.
+ */
+export function packageListing(plan: PackagePlan): FinalReportPackage {
+  const inside = (path: string) => path.slice(plan.root!.length + 1)
+  const files: FinalReportPackageFile[] = [
+    ...Object.keys(plan.text).map((path) => ({
+      path: inside(path),
+      document: null,
+      proofOf: null,
+    })),
+    ...plan.objects.map(([path]) => {
+      const s = plan.sources!.get(path)!
+      // Every file the package files is a document's whole row; `Doc` names only what the package reads.
+      const doc = s.doc as unknown as Parameters<typeof documentDto>[0]
+      return { path: inside(path), document: documentDto(doc), proofOf: s.copyOf }
+    }),
+  ]
+  return { fileName: plan.name, files: files.sort((a, b) => a.path.localeCompare(b.path)) }
+}
+
 export interface PackagePlan {
   name: string
+  /** The zip's top folder, which every path starts with. */
+  root?: string
+  /** The record behind each stored file, by path (#214). */
+  sources?: Map<string, PackageSource>
   subject: string
   workspaceId: string
   engagementId: string

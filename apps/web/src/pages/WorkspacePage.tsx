@@ -33,6 +33,7 @@ import {
   type FilterToken,
 } from '@/pages/report-layouts/FilterBar'
 import '@/pages/report-layouts/report-layouts.css'
+import { lastSubmitted } from '@/lib/auditor'
 import { money, periodLabel, shortDate } from '@/lib/format'
 import { nextDue, workflow } from '@/lib/workflow'
 import {
@@ -179,6 +180,7 @@ export function WorkspacePage() {
   )
   const narrowed = !!q || live.length > 0
   const mayAdd = w.canManage || w.myRole === 'bookkeeper'
+  const audit = w.myRole === 'auditor'
   const flows = engagements.map((c) => workflow(c, null, today))
   const readiness = flows.length
     ? Math.round(flows.reduce((t, f) => t + f.readiness.pct, 0) / flows.length)
@@ -202,7 +204,10 @@ export function WorkspacePage() {
       value: String(w.tagTypes.length),
       label: `tag type${w.tagTypes.length === 1 ? '' : 's'} in the list`,
     },
-  ]
+  ].filter(
+    // An auditor sees the submitted work, not how ready the team is or the lists it keeps (#186).
+    (f) => !audit || (f.icon !== 'shield' && f.icon !== 'sliders')
+  ) as { icon: IconName; value: string; label: string }[]
   // While an owner's setup card shows, it says what a workspace is; this card returns once setup is done.
   const settingUp = w.myRole === 'owner' && w.setup.some((s) => !s.done)
   const hand = settingUp ? null : (
@@ -292,6 +297,12 @@ export function WorkspacePage() {
                     Tag Staff
                   </Link>
                 )}
+                {/* An auditor keeps the staff list (#134, 2026-12-09), read only. */}
+                {w.myRole === 'auditor' && (
+                  <Link to={`/workspaces/${w.id}/staff`} className="ad-btn ad-btn-navy ad-btn-sm">
+                    See staff
+                  </Link>
+                )}
                 {mayAdd && (
                   <Link to={`/engagements/new?workspace=${w.id}`} className="ad-btn ad-btn-sm">
                     + Add Engagement
@@ -335,8 +346,14 @@ export function WorkspacePage() {
                   <thead>
                     <tr>
                       <th className={columns.length ? 'min-w-[200px]' : undefined}>Engagement</th>
-                      <th>Progress</th>
-                      <th>Next report</th>
+                      {audit ? (
+                        <th>Last submitted</th>
+                      ) : (
+                        <>
+                          <th>Progress</th>
+                          <th>Next report</th>
+                        </>
+                      )}
                       {columns.map((f) => (
                         <th key={f.key} className={f.type === 'number' ? 'ad-num' : undefined}>
                           {f.label}
@@ -352,8 +369,9 @@ export function WorkspacePage() {
                       return (
                         <tr key={c.id}>
                           <td>
+                            {/* An auditor's row opens the final report (#214). */}
                             <Link
-                              to={`/engagements/${c.id}`}
+                              to={audit ? `/engagements/${c.id}/report` : `/engagements/${c.id}`}
                               className="font-bold text-navy no-underline hover:underline"
                             >
                               {c.name}
@@ -368,25 +386,45 @@ export function WorkspacePage() {
                               )}
                             </span>
                           </td>
-                          <td className="min-w-[150px]">
-                            <div className="ad-progress ad-progress-sm">
-                              <i style={{ width: `${(f.doneCount / f.total) * 100}%` }} />
-                            </div>
-                            <span className="ad-table-sub">
-                              step {f.current.n} of {f.steps.length} · {f.readiness.pct}% audit
-                              ready
-                            </span>
-                          </td>
-                          <td className="whitespace-nowrap">
-                            {d ? (
-                              <>
-                                {periodLabel(d.period)}
-                                <span className="ad-table-sub">due {shortDate(d.dueDate)}</span>
-                              </>
-                            ) : (
-                              <span className="text-soft">—</span>
-                            )}
-                          </td>
+                          {audit ? (
+                            <td>
+                              {(() => {
+                                const r = lastSubmitted(c.reports)
+                                return r ? (
+                                  <>
+                                    {periodLabel(r.period)}
+                                    <div className="text-xs text-soft">
+                                      submitted {shortDate(r.submittedAt)}
+                                    </div>
+                                  </>
+                                ) : (
+                                  <span className="text-soft">None yet</span>
+                                )
+                              })()}
+                            </td>
+                          ) : (
+                            <>
+                              <td className="min-w-[150px]">
+                                <div className="ad-progress ad-progress-sm">
+                                  <i style={{ width: `${(f.doneCount / f.total) * 100}%` }} />
+                                </div>
+                                <span className="ad-table-sub">
+                                  step {f.current.n} of {f.steps.length} · {f.readiness.pct}% audit
+                                  ready
+                                </span>
+                              </td>
+                              <td className="whitespace-nowrap">
+                                {d ? (
+                                  <>
+                                    {periodLabel(d.period)}
+                                    <span className="ad-table-sub">due {shortDate(d.dueDate)}</span>
+                                  </>
+                                ) : (
+                                  <span className="text-soft">—</span>
+                                )}
+                              </td>
+                            </>
+                          )}
                           {columns.map((f) => {
                             const text = f.kinds.includes(c.kind)
                               ? fieldText(f, c.customValues[f.key])
@@ -492,71 +530,75 @@ export function WorkspacePage() {
         </div>
       </div>
 
-      {/* Row 3: emailed documents */}
-      <div className="mt-6 grid gap-4 lg:grid-cols-3">
-        {/* min-w-0: a grid item is otherwise as wide as its table, and the page scrolls sideways. */}
-        <section id="receipts" className="ad-section min-w-0 lg:col-span-3">
-          <SectionHead icon="mail" title="Reconcile emailed documents" />
-          <ReceiptsInbox
-            workspaceId={w.id}
-            address={w.receiptsEmail}
-            engagements={engagements}
-            onChange={() => setActionsVersion((v) => v + 1)}
-          />
-        </section>
-      </div>
+      {/* Row 3: emailed documents. Not an auditor's: the documents still being sorted (#185). */}
+      {w.myRole !== 'auditor' && (
+        <div className="mt-6 grid gap-4 lg:grid-cols-3">
+          {/* min-w-0: a grid item is otherwise as wide as its table, and the page scrolls sideways. */}
+          <section id="receipts" className="ad-section min-w-0 lg:col-span-3">
+            <SectionHead icon="mail" title="Reconcile emailed documents" />
+            <ReceiptsInbox
+              workspaceId={w.id}
+              address={w.receiptsEmail}
+              engagements={engagements}
+              onChange={() => setActionsVersion((v) => v + 1)}
+            />
+          </section>
+        </div>
+      )}
 
-      {/* Row 4: the workspace's own settings */}
-      <div className="mt-6 grid gap-4">
-        <section className="ad-section">
-          <SectionHead icon="sliders" title="Workspace Settings" />
-          <div className="grid gap-4">
-            {w.canManage && <Rename w={w} onChange={reload} />}
-            <div id="receipts-address">
-              <ReceiptsAddress w={w} onChange={setData} />
-            </div>
-            {/* Month end is the owner's working page: auditors don't see it (owner's decision, 2026-11-14). */}
-            {w.myRole === 'owner' && <MonthEnd w={w} onChange={reload} />}
+      {/* Rows 4 and 5, the settings and the lists records are kept against, are the team's: not an auditor's (#186). */}
+      {w.myRole !== 'auditor' && (
+        <>
+          {/* Row 4: the workspace's own settings */}
+          <div className="mt-6 grid gap-4">
+            <section className="ad-section">
+              <SectionHead icon="sliders" title="Workspace Settings" />
+              <div className="grid gap-4">
+                {w.canManage && <Rename w={w} onChange={reload} />}
+                <div id="receipts-address">
+                  <ReceiptsAddress w={w} onChange={setData} />
+                </div>
+                {/* Month end is the owner's working page: auditors don't see it (owner's decision, 2026-11-14). */}
+                {w.myRole === 'owner' && <MonthEnd w={w} onChange={reload} />}
+              </div>
+            </section>
           </div>
-        </section>
-      </div>
 
-      {/* Row 5: the lists records are kept against */}
-      <div className="mt-6 grid gap-4">
-        <section className="ad-section min-w-0">
-          <SectionHead icon="sliders" title="Configuration Data" />
-          <div className="grid gap-4">
-            <div id="tags">
-              <Tags w={w} onChange={reload} />
-            </div>
-            <div id="custom-fields" className="min-w-0">
-              {/* Its own state per workspace: a dialog open on one workspace never saves into the next. */}
-              <CustomFieldsCard
-                key={w.id}
-                workspaceId={w.id}
-                fields={fields}
-                engagements={all ? engagements : null}
-                canManage={w.myRole === 'owner'}
-                onChange={reload}
-              />
-            </div>
-            {(w.myRole === 'owner' || w.myRole === 'auditor') && (
-              <ProgramNamesCard
-                workspaceId={w.id}
-                canManage={w.myRole === 'owner'}
-                onChanged={reload}
-              />
-            )}
-            {(w.myRole === 'owner' || w.myRole === 'bookkeeper') && (
-              <PayrollRollupCard workspaceId={w.id} onChanged={reload} />
-            )}
-            {(w.myRole === 'owner' || w.myRole === 'bookkeeper') && (
-              <QuickBooksNamesCard workspaceId={w.id} onChanged={reload} />
-            )}
-            <MoreLists w={w} onChange={reload} />
+          {/* Row 5: the lists records are kept against */}
+          <div className="mt-6 grid gap-4">
+            <section className="ad-section min-w-0">
+              <SectionHead icon="sliders" title="Configuration Data" />
+              <div className="grid gap-4">
+                <div id="tags">
+                  <Tags w={w} onChange={reload} />
+                </div>
+                <div id="custom-fields" className="min-w-0">
+                  {/* Its own state per workspace: a dialog open on one workspace never saves into the next. */}
+                  <CustomFieldsCard
+                    key={w.id}
+                    workspaceId={w.id}
+                    fields={fields}
+                    engagements={all ? engagements : null}
+                    canManage={w.myRole === 'owner'}
+                    onChange={reload}
+                  />
+                </div>
+                {/* Owners only: an auditor keeps the staff list, not the program names (#185, 2026-12-09). */}
+                {w.myRole === 'owner' && (
+                  <ProgramNamesCard workspaceId={w.id} canManage onChanged={reload} />
+                )}
+                {(w.myRole === 'owner' || w.myRole === 'bookkeeper') && (
+                  <PayrollRollupCard workspaceId={w.id} onChanged={reload} />
+                )}
+                {(w.myRole === 'owner' || w.myRole === 'bookkeeper') && (
+                  <QuickBooksNamesCard workspaceId={w.id} onChanged={reload} />
+                )}
+                <MoreLists w={w} onChange={reload} />
+              </div>
+            </section>
           </div>
-        </section>
-      </div>
+        </>
+      )}
     </>
   )
 }

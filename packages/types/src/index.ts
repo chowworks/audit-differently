@@ -689,9 +689,151 @@ export interface BudgetModificationDto {
   total: number
 }
 
-/** Where an engagement is in its life: proposed (nothing awarded yet), awarded, active (contract signed, months running), closed. */
-export const ENGAGEMENT_STATUSES = ['proposed', 'awarded', 'active', 'closed'] as const
+/**
+ * The engagement that already uses a contract number in its workspace (#196): the New engagement page says so beside
+ * the field, and Create's refusal carries it as `inUse`.
+ */
+export interface EngagementInUse {
+  id: string
+  name: string
+  funder: string | null
+}
+
+/** "Youth Jobs 2025 (Riverbend Workforce Board) already uses this contract number" (#196): the page and the API alike. */
+export const inUseWords = (e: EngagementInUse) =>
+  `${e.name}${e.funder ? ` (${e.funder})` : ''} already uses this contract number`
+
+/**
+ * Where an engagement is in its life: proposed (nothing awarded yet), awarded, active (contract signed, months running),
+ * closed, or lost (a proposal not funded, marked by a person, #89). The rest follow the award's facts.
+ */
+export const ENGAGEMENT_STATUSES = ['proposed', 'awarded', 'active', 'closed', 'lost'] as const
 export type EngagementStatus = (typeof ENGAGEMENT_STATUSES)[number]
+
+/**
+ * The portfolio's states (#89, owner's decisions, 2026-12-16): in application (proposed), awarded, active, expired
+ * (its end date has passed, or closed) and lost. Expired is never chosen: it follows the end date.
+ */
+export const AWARD_STATES = ['application', 'awarded', 'active', 'expired', 'lost'] as const
+export type AwardState = (typeof AWARD_STATES)[number]
+export const AWARD_STATE_LABELS: Record<AwardState, string> = {
+  application: 'In application',
+  awarded: 'Awarded',
+  active: 'Active',
+  expired: 'Expired',
+  lost: 'Lost',
+}
+
+/** An award's state on the portfolio, on `today` ('YYYY-MM-DD'). */
+export function awardState(
+  c: { status: EngagementStatus; periodEnd: string | null },
+  today: string
+): AwardState {
+  if (c.status === 'lost') return 'lost'
+  if (c.status === 'closed' || (c.periodEnd && c.periodEnd.slice(0, 10) < today)) return 'expired'
+  if (c.status === 'proposed') return 'application'
+  return c.status
+}
+
+/** A person's own saved view of the award list (#89): its name and the list's settings. */
+export interface SavedAwardView {
+  id: string
+  name: string
+  settings: AwardListSettings
+}
+
+/** The award list's settings a view keeps: the tab it starts from, the search, column filters and sort. */
+export interface AwardListSettings {
+  /** The rows a view starts from, as the tab it was saved on: every award, the active ones, or a tile's (#89). */
+  tab?: string
+  /** A tile's view: the tile, and the award and Accountant the Overview's filters had picked. */
+  tile?: string
+  award?: string
+  accountant?: string
+  search?: string
+  /** Column key to the values kept, as the list shows them, e.g. { state: ['Active'], accountant: ['Unassigned'] }. */
+  filters?: Record<string, string[]>
+  sort?: { key: string; desc: boolean }
+}
+
+/**
+ * An award's optional grace period (#92): days before its start date and after its end date, 0 to MAX_GRACE_DAYS each
+ * (owner's decisions, 2026-12-10). It only widens the dates a transaction, receipt or proof may carry and still be
+ * the award's; it never adds a month or moves the contract's dates (months, reports, due dates and the funder's form
+ * keep the contract's own).
+ */
+export const MAX_GRACE_DAYS = 90
+
+/** The award's dates as an engagement holds them: YYYY-MM-DD (or a full ISO time), and its grace period in days. */
+export interface AwardDates {
+  periodStart?: string | null
+  periodEnd?: string | null
+  graceBefore?: number | null
+  graceAfter?: number | null
+}
+
+/** "1 day", "90 days". */
+export const graceWords = (n: number) => `${n} day${n === 1 ? '' : 's'}`
+
+/** The day `n` days from `day` (YYYY-MM-DD). */
+export function shiftDays(day: string, n: number): string {
+  const [y, m, d] = day.slice(0, 10).split('-').map(Number)
+  return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10)
+}
+
+/** Months from `from` to `to` (YYYY-MM), both counted. */
+export const monthsBetween = (from: string, to: string) =>
+  (Number(to.slice(0, 4)) - Number(from.slice(0, 4))) * 12 +
+  Number(to.slice(5, 7)) -
+  Number(from.slice(5, 7)) +
+  1
+
+/** What an award's dates give: its start and end periods and month count, and the dates its grace period allows (#92). */
+export interface AwardWindow {
+  /** The award's own dates and months, YYYY-MM-DD and YYYY-MM: the only months it has. */
+  start: string
+  end: string
+  startPeriod: string
+  endPeriod: string
+  months: number
+  graceBefore: number
+  graceAfter: number
+  /** The dates a transaction may carry: the award's dates widened by the grace period (the same when it has none). */
+  allowedStart: string
+  allowedEnd: string
+}
+
+/** The award's window, or null until both dates are set. */
+export function awardWindow(e: AwardDates): AwardWindow | null {
+  if (!e.periodStart || !e.periodEnd) return null
+  const start = e.periodStart.slice(0, 10)
+  const end = e.periodEnd.slice(0, 10)
+  const before = e.graceBefore ?? 0
+  const after = e.graceAfter ?? 0
+  return {
+    start,
+    end,
+    startPeriod: start.slice(0, 7),
+    endPeriod: end.slice(0, 7),
+    months: monthsBetween(start.slice(0, 7), end.slice(0, 7)),
+    graceBefore: before,
+    graceAfter: after,
+    allowedStart: before ? shiftDays(start, -before) : start,
+    allowedEnd: after ? shiftDays(end, after) : end,
+  }
+}
+
+/**
+ * The month a transaction dated `day` (YYYY-MM-DD) is filed in (#92): its own month, or the contract's first or last
+ * month when it falls in the grace period before the start or after the end (owner's decision, 2026-12-10). Null when
+ * the date is outside the award's dates and its grace period.
+ */
+export function filingPeriod(w: AwardWindow, day: string): string | null {
+  const d = day.slice(0, 10)
+  if (d < w.allowedStart || d > w.allowedEnd) return null
+  const p = d.slice(0, 7)
+  return p < w.startPeriod ? w.startPeriod : p > w.endPeriod ? w.endPeriod : p
+}
 
 /**
  * The records an engagement keeps besides its financials, which every engagement keeps (the budget narrative,
@@ -746,7 +888,8 @@ export const ROLE_HELP: Record<Role, string> = {
   owner: 'Runs the workspace: people, lists, every engagement. Signs the monthly report.',
   bookkeeper:
     'Records spending, attaches proof, records the month-end closing and submits the monthly report.',
-  auditor: 'Reads everything, personal records included, and changes nothing.',
+  auditor:
+    'Reads the submitted months and the records they cite, personal records included, and changes nothing.',
 }
 /** Roles that may change records. An auditor reads. */
 export const WRITE_ROLES: Role[] = ['owner', 'bookkeeper']
@@ -1133,6 +1276,27 @@ export interface Health {
   environment: string
 }
 
+/**
+ * What apps/api/scripts/deploy-dev.sh deployed to a test system (GET /api/health/deploy), read from the git checkout
+ * it uploaded. `changedFiles` counts uncommitted and untracked files that went up with it (0: exactly `commit`);
+ * `pushed` is false when no remote branch the deployer's machine knows of holds `commit`. Never set in production.
+ */
+export interface DeployStamp {
+  /** Branch name, or "detached" when HEAD was not on a branch. */
+  branch: string
+  commit: string
+  changedFiles: number
+  pushed: boolean
+  deployedAt: string
+  /** The deployer's git user.name. */
+  deployedBy: string
+}
+
+export interface DeployInfo {
+  environment: string
+  stamp: DeployStamp | null
+}
+
 // ── API shapes: what the API returns and the web app renders ────────────────
 
 export interface DocumentDto {
@@ -1260,6 +1424,177 @@ export interface BudgetLineRow {
   remaining: number
 }
 
+/**
+ * Burn rate and forecast (#97; owner's decisions, 2026-12-14). Counts only the months that are closed or submitted;
+ * drafts change. A line's burn rate is what it spent in those months divided by how many there are; the forecast keeps
+ * that rate to the end of the award period. Never shown to an auditor, and it never changes a budget.
+ */
+export const FORECAST_MIN_MONTHS = 2
+
+/** One transaction behind a budget line's spending in a counted month: an expense, or a month's participants' pay. */
+export interface ForecastTransaction {
+  key: string
+  kind: 'expense' | 'participant-pay'
+  reportId: string
+  period: string
+  itemNumber: string | null
+  date: string
+  vendor: string
+  description: string
+  budgetLineId: string | null
+  amount: number
+  /** How many files prove it. */
+  files: number
+}
+
+export interface ForecastLineData {
+  id: string
+  name: string
+  reportLine: ReportLine
+  /** The approved amount, saved modifications included. */
+  budget: number
+  /** Spent in each counted month, in the order of `counted`. */
+  byMonth: number[]
+}
+
+/** What the forecast page reads: the counted months, each line's spending in them, and the transactions behind it. */
+export interface ForecastData {
+  engagement: {
+    id: string
+    name: string
+    workspaceId: string
+    workspaceName: string
+    periodStart: string | null
+    periodEnd: string | null
+  }
+  /** The closed and submitted months, 'YYYY-MM', oldest first. */
+  counted: string[]
+  lines: ForecastLineData[]
+  transactions: ForecastTransaction[]
+}
+
+/** over: projected past its approved amount; under: projected to leave money; ok: spends it all (owner's rule, 2026-12-15: no percent). */
+export type ForecastStatus = 'over' | 'under' | 'ok' | 'none'
+
+export interface ForecastResult {
+  budget: number
+  spent: number
+  /** Spent a month; null when nothing was spent. */
+  rate: number | null
+  projected: number | null
+  /** Approved less projected: negative when it runs out. */
+  left: number | null
+  /** The month the money runs out, 'YYYY-MM': already, when it is spent past its budget now. */
+  runsOut: string | null
+  status: ForecastStatus
+}
+
+/** An engagement on the Overview's "Forecasts to watch": its whole award, and the line that runs out first. */
+export interface ForecastWatch {
+  engagementId: string
+  name: string
+  workspaceId: string
+  notReady: 'no-dates' | 'too-few' | null
+  counted: number
+  total: ForecastResult
+  firstOut: { name: string; runsOut: string } | null
+  /** The line that would leave the largest share unspent, when one underspends: the award may not, as a whole. */
+  firstUnder: { name: string; left: number } | null
+}
+
+/**
+ * An amount to the cent: money added up in floating point is off by a hair (6,076.64 − 6,076.64 = −0.0000000001), and
+ * a line spent to the cent must read as nothing left, not as over its budget.
+ */
+export function cents(n: number): number {
+  return Math.round(n * 100) / 100 + 0
+}
+
+/** The month `n` months after a 'YYYY-MM' month. */
+export function addMonths(period: string, n: number): string {
+  const [y, m] = period.split('-').map(Number)
+  const i = y * 12 + (m - 1) + n
+  return `${Math.floor(i / 12)}-${String((i % 12) + 1).padStart(2, '0')}`
+}
+
+/** One budget line's (or the whole award's) forecast: `counted` months of spending, `monthsLeft` to go. */
+export function forecastOf(
+  budget: number,
+  spent: number,
+  counted: number,
+  monthsLeft: number,
+  lastCounted: string
+): ForecastResult {
+  if (spent <= 0 || counted <= 0)
+    return {
+      budget,
+      spent: cents(spent),
+      rate: null,
+      projected: null,
+      left: null,
+      runsOut: null,
+      status: 'none',
+    }
+  const rate = spent / counted
+  const projected = spent + rate * Math.max(0, monthsLeft)
+  // Rounded to the cent before its sign is read: a line spent to the cent has nothing left, never a hair over.
+  const left = cents(budget - projected)
+  const runsOut =
+    left >= 0
+      ? null
+      : cents(spent) >= budget
+        ? lastCounted
+        : addMonths(lastCounted, Math.ceil((budget - spent) / rate))
+  // Over is over and under is under, to the cent: no percent and no threshold.
+  const status: ForecastStatus = left < 0 ? 'over' : left > 0 ? 'under' : 'ok'
+  return {
+    budget,
+    spent: cents(spent),
+    rate: cents(rate),
+    projected: cents(projected),
+    left,
+    runsOut,
+    status,
+  }
+}
+
+export interface AwardForecast {
+  /** Why there is no forecast: the award has no dates (or ends before it starts), or fewer than three counted months. */
+  notReady: 'no-dates' | 'too-few' | null
+  monthsTotal: number
+  monthsLeft: number
+  lines: (ForecastLineData & ForecastResult)[]
+  total: ForecastResult
+}
+
+/** The whole award's forecast and each line's, from what the forecast page reads. */
+export function awardForecast(
+  d: Pick<ForecastData, 'engagement' | 'counted' | 'lines'>
+): AwardForecast {
+  const start = d.engagement.periodStart?.slice(0, 7)
+  const end = d.engagement.periodEnd?.slice(0, 7)
+  const n = d.counted.length
+  const last = d.counted[n - 1] ?? start ?? ''
+  // An award that ends before it starts has no period to forecast over: treated as having no dates.
+  // monthsBetween counts both ends: the months after the last counted one are one fewer.
+  const monthsTotal = start && end ? Math.max(0, monthsBetween(start, end)) : 0
+  const monthsLeft = end && last ? Math.max(0, monthsBetween(last, end) - 1) : 0
+  const notReady = !monthsTotal ? 'no-dates' : n < FORECAST_MIN_MONTHS ? 'too-few' : null
+  const sum = (a: number[]) => a.reduce((t, v) => t + v, 0)
+  const lines = d.lines.map((l) => ({
+    ...l,
+    ...forecastOf(l.budget, sum(l.byMonth), n, monthsLeft, last),
+  }))
+  const total = forecastOf(
+    sum(d.lines.map((l) => l.budget)),
+    sum(d.lines.map((l) => sum(l.byMonth))),
+    n,
+    monthsLeft,
+    last
+  )
+  return { notReady, monthsTotal, monthsLeft, lines, total }
+}
+
 export interface LineRow {
   line: ReportLine
   label: string
@@ -1321,6 +1656,8 @@ export interface ReportSummary {
 
 export interface EngagementSummary {
   id: string
+  /** The owner or bookkeeper who keeps its books (#89), by email; null when unassigned. */
+  accountant: { id: string; email: string } | null
   workspaceId: string
   workspaceName: string
   /** Its workspace is the full demo: marked "Full demo". */
@@ -1337,6 +1674,9 @@ export interface EngagementSummary {
   tracks: EngagementTrack[]
   periodStart: string | null
   periodEnd: string | null
+  /** The grace period (#92): how long before the start and after the end, each in its unit in which activity still counts; 0 for none. */
+  graceBefore: number
+  graceAfter: number
   requestedAmount: number | null
   awardAmount: number | null
   cumulativeBilled: number
@@ -1356,6 +1696,8 @@ export interface EngagementSummary {
 }
 
 export interface EngagementDetail extends EngagementSummary {
+  /** Who an owner may name as its Accountant: the workspace's owners and bookkeepers. Null for anyone else. */
+  accountantOptions: { id: string; email: string }[] | null
   funderContact: string | null
   solicitation: string | null
   proposalSubmittedOn: string | null
@@ -1465,6 +1807,9 @@ export interface EngagementInput {
   code?: string | null
   periodStart?: string | null
   periodEnd?: string | null
+  /** The grace period (#92): days before the start and after the end, 0 to MAX_GRACE_DAYS each. */
+  graceBefore?: number
+  graceAfter?: number
   /** Tags of the types that apply to engagements, from the workspace's list. */
   tags?: string[]
   reportDueDay?: number
@@ -1719,6 +2064,84 @@ export interface ReportReopeningDto {
   signedDocument: DocumentDto | null
 }
 
+/**
+ * One submitted month of an engagement's final report (#187): the form's lines and the engagement's budget lines that
+ * month, every expense and participant payment counted on them with its proof, the signed copy that counts, and what
+ * each reopening undid (shown only inside the month).
+ */
+export interface FinalReportMonth {
+  id: string
+  period: string
+  submittedAt: string | null
+  authorizedByName: string | null
+  authorizedAt: string | null
+  lines: LineRow[]
+  budgetLines: BudgetLineRow[]
+  /** The month's expenses that count on the budget (a books' payroll row the match covered does not). */
+  expenses: ExpenseDto[]
+  wexPayments: WexPaymentDto[]
+  /** The form line the participants' pay counts on, or null when no budget line holds it. */
+  participantPayLine: ReportLine | null
+  signedCopy: DocumentDto | null
+  reopenings: ReportReopeningDto[]
+  /** The month's payroll files, as its own page lists them: one no counted item cites still shows (#214). */
+  payrollDocuments: DocumentDto[]
+}
+
+/**
+ * An engagement's final report (#187): what the auditor lands on, built from its submitted months only. Owners and
+ * bookkeepers open the same report read only, as a preview of what the auditor sees.
+ */
+export interface FinalReport {
+  engagement: {
+    id: string
+    workspaceId: string
+    workspaceName: string
+    kind: EngagementKind
+    name: string
+    number: string | null
+    funder: string | null
+    periodStart: string | null
+    periodEnd: string | null
+    awardAmount: number | null
+  }
+  /** The engagement's own records with no month (proposal, award letter, contract, saved modifications' approvals). */
+  records: DocumentDto[]
+  /** Records the funder never issued, each with the team's reason: a documented absence (#214). */
+  waivers: Partial<Record<DocumentKind, string>>
+  months: FinalReportMonth[]
+  /**
+   * The participants a submitted month pays, each with their records on file under the checklist's words (#214): the
+   * auditor's engagement page listed them, and the report is now the auditor's one page.
+   */
+  participants: FinalReportParticipant[]
+  /** What "Download all artifacts" holds, path by path (#214): the zip's own layout, every file opening as it is there. */
+  package: FinalReportPackage
+}
+
+export interface FinalReportPackage {
+  /** The zip's file name. */
+  fileName: string
+  /** Every file, sorted by path. */
+  files: FinalReportPackageFile[]
+}
+
+export interface FinalReportPackageFile {
+  /** Its path inside the zip's top folder, as "Months/August 2026 - $1,240.50/Ledger.csv". */
+  path: string
+  /** The record it is; null for a file the package writes itself (README, Index, the CSVs). */
+  document: DocumentDto | null
+  /** The item whose own highlighted copy it is: it opens as that copy, as the zip has it. */
+  proofOf: { target: 'expense' | 'wex'; id: string } | null
+}
+
+export interface FinalReportParticipant {
+  id: string
+  participantId: string
+  displayName: string
+  documents: { label: string; document: DocumentDto }[]
+}
+
 export interface ReportDetail {
   id: string
   period: string
@@ -1761,6 +2184,8 @@ export interface ReportDetail {
     funder: string | null
     periodStart: string | null
     periodEnd: string | null
+    graceBefore: number
+    graceAfter: number
     /** The engagement's tags: the printed form's "Source of funds" shows their labels. */
     tags: string[]
     reportDueDay: number
@@ -2168,7 +2593,7 @@ export type MatchFeature = (typeof MATCH_FEATURES)[number]
 export const MATCH_FEATURE_LABELS: Record<MatchFeature, string> = {
   payroll: 'Payroll match',
   receipts: 'Receipt upload',
-  'emailed-receipts': 'Emailed receipts',
+  'emailed-receipts': 'Emailed documents',
 }
 /** How a run ended: a payroll match is saved, discarded or expired; a receipt run is done or failed. */
 export type MatchOutcome = 'saved' | 'discarded' | 'expired' | 'done' | 'failed'
@@ -2887,7 +3312,7 @@ export interface ReleaseReceiptsAddressBody {
 // ── Workspace payroll match (GitHub issue #22) ─────────────────────────────
 // One payroll zip for the whole workspace and a month, matched against the payroll items of every engagement with a
 // month for that period; each proof is filed once as a workspace document and linked from each item it proves. The
-// reconciliation accounts for every person-pay found in the files. Owners run it; auditors read the reconciliation.
+// reconciliation accounts for every person-pay found in the files. Owners run it and read the reconciliation.
 
 /** The files whose lines are person-pays: a register's rows, a bank statement's transactions, a pay stub. */
 export const PAY_LINE_KINDS = ['payroll-register', 'paystub', 'bank-statement'] as const
@@ -3829,6 +4254,11 @@ export interface BooksBillSaved {
 export interface BooksReceiptDto {
   documentId: string
   fileName: string
+  /**
+   * The month it is filed on, when that is not this month: a receipt dated in a grace period is filed on the contract's
+   * first or last month (#92). It matches this month's bills, but File Management lists it on its own month.
+   */
+  filedOn?: string
   /** Why it cannot be moved to a payroll folder (a locked month, a participant's record, payroll proof); null: it can. */
   cannotMove: string | null
   /** Why it cannot be renamed (its own month is closed, or an unsaved upload holds it); null: it can. */
@@ -3845,6 +4275,11 @@ export interface BooksLineDto {
   key: string
   transactionId: string
   date: string
+  /**
+   * The month it is saved on (YYYY-MM): its date's, or its engagement's first or last month when dated in the award's
+   * grace period (#92).
+   */
+  period: string
   type: string
   vendor: string
   description: string

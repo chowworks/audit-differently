@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common'
 import type { Prisma, PrismaClient } from '@prisma/client'
 import {
+  awardWindow,
   DEFAULT_HIGHLIGHTS,
   PAYROLL_BUDGET_KINDS,
   PAYROLL_BUDGET_KIND_LABELS,
@@ -24,6 +25,31 @@ import { booksBillsOf, runRules, type Finding, type RuleMonth, type RuleProof } 
 import { currentAmount, savedDeltasByLine } from '../engagements/budget-current'
 
 const isoDate = (d: Date) => d.toISOString().slice(0, 10)
+
+/** The dates a month's expenses may carry: the award's, extended by its grace period (#92). */
+function allowedDates(
+  e: {
+    periodStart: Date | null
+    periodEnd: Date | null
+    graceBefore: number
+    graceAfter: number
+  },
+  fallback: Date
+): Pick<RuleMonth, 'contractStart' | 'contractEnd' | 'grace' | 'awardStart' | 'awardEnd'> {
+  const w = awardWindow({
+    periodStart: isoDate(e.periodStart ?? fallback),
+    periodEnd: isoDate(e.periodEnd ?? fallback),
+    graceBefore: e.graceBefore,
+    graceAfter: e.graceAfter,
+  })!
+  return {
+    contractStart: w.allowedStart,
+    contractEnd: w.allowedEnd,
+    grace: w.graceBefore > 0 || w.graceAfter > 0,
+    awardStart: w.start,
+    awardEnd: w.end,
+  }
+}
 
 /** A proof link as the rules read it: its purpose, its file's kind and the words highlighted on it. */
 const proofOf = (d: {
@@ -326,9 +352,9 @@ async function findingsOf(prisma: PrismaClient, reportId: string): Promise<Findi
         (previouslyBilled[e.reportLine as ReportLine] ?? 0) + Number(e.allocatedAmount)
     const month: RuleMonth = {
       period: report.period,
-      // A month exists only once the contract period is set (engagements.service), so these are present.
-      contractStart: isoDate(report.engagement.periodStart ?? report.dueDate),
-      contractEnd: isoDate(report.engagement.periodEnd ?? report.dueDate),
+      // A month exists only once the contract period is set (engagements.service), so these are present. Its grace
+      // period extends them (#92).
+      ...allowedDates(report.engagement, report.dueDate),
       dueDay: report.engagement.reportDueDay,
       budget,
       previouslyBilled,

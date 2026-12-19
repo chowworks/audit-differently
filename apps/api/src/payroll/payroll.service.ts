@@ -22,7 +22,8 @@ import {
 } from '@ad/types'
 import { ChecksService } from '../checks/checks.service'
 import { AccessLogService } from '../core/access-log.service'
-import { tenantWhere, workspaceRole, type Caller } from '../core/caller'
+import { citedForAuditor } from '../core/auditor-documents'
+import { isAuditor, seesMonth, tenantWhere, workspaceRole, type Caller } from '../core/caller'
 import { changesOf, howMany, monthName, type Fields } from '../core/changes'
 import { documentDto } from '../documents/document.dto'
 import { DocumentsService, keyInWorkspace, type Uploaded } from '../documents/documents.service'
@@ -275,6 +276,9 @@ export class PayrollService {
       throw new BadRequestException('Only a bank statement opens here')
     if (doc.contentType !== 'application/pdf')
       throw new BadRequestException('Only a PDF statement opens here')
+    // An auditor opens only a statement the final report cites (#185).
+    if (isAuditor(caller, doc.workspaceId) && !(await citedForAuditor(this.prisma, doc)))
+      throw new NotFoundException()
     const bytes = await this.statementBytes(doc)
     await this.log.log(caller, {
       workspaceId: doc.workspaceId,
@@ -301,14 +305,24 @@ export class PayrollService {
       target === 'expense'
         ? await this.prisma.expenseDocument.findFirst({
             where: { expenseId: id, documentId, ...tenantWhere(caller) },
-            include: { document: true, expense: true },
+            include: {
+              document: true,
+              expense: { include: { monthlyReport: { select: { status: true } } } },
+            },
           })
         : await this.prisma.wexPaymentDocument.findFirst({
             where: { wexPaymentId: id, documentId, ...tenantWhere(caller) },
-            include: { document: true },
+            include: {
+              document: true,
+              wexPayment: { select: { monthlyReport: { select: { status: true } } } },
+            },
           })
     if (!link) throw new NotFoundException()
     const doc = link.document
+    // An auditor opens an item's proof only on a submitted month (#185).
+    const status =
+      'expense' in link ? link.expense.monthlyReport.status : link.wexPayment.monthlyReport.status
+    if (!seesMonth(caller, doc.workspaceId, status)) throw new NotFoundException()
     if (!(PAYROLL_DOCUMENT_KINDS as readonly string[]).includes(doc.kind))
       throw new BadRequestException('Only a payroll proof opens here')
     if (

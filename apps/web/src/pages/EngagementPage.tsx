@@ -1,5 +1,5 @@
 import { Fragment, useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Link, Navigate, useNavigate, useParams } from 'react-router-dom'
 import {
   ENGAGEMENT_KIND_LABELS,
   tagValueLabel,
@@ -14,6 +14,7 @@ import {
   type WorkspaceDto,
 } from '@ad/types'
 import { useApi, useLoad } from '@/hooks/useApi'
+import { awardDatesWords } from '@/components/AwardWindowNote'
 import { money, nextPeriod, periodLabel, shortDate } from '@/lib/format'
 import {
   daysUntil,
@@ -53,6 +54,8 @@ import { ParticipantsModal } from '@/components/ParticipantsModal'
 import { StepSummary, type SummaryRow } from '@/components/StepSummary'
 import { RecordModal } from '@/components/RecordModal'
 import { CustomFieldPills } from '@/components/CustomFields'
+import { useMemberships } from '@/auth/memberships'
+import { auditsIn, onFile } from '@/lib/auditor'
 
 type Upload = { kind: DocumentKind; period: string | null; title: string }
 type Focus = 'proposal' | 'award-letter' | 'contract' | 'waivers'
@@ -81,6 +84,7 @@ export function EngagementPage() {
   // Opening the page is the one read the access log records. After an action here, the page shows what that action
   // returned (setData) and never fetches the engagement again: a re-fetch would log a read nobody made.
   const { data: c, error, setData } = useLoad<EngagementDetail>(id ? `/engagements/${id}` : null)
+  const memberships = useMemberships()
   const [busy, setBusy] = useState<string | null>(null)
   const [notice, setNotice] = useState<{
     tone: 'ok' | 'danger'
@@ -115,6 +119,11 @@ export function EngagementPage() {
   if (error) return <ErrorNote message={error} />
   if (!c) return <Empty>Loading…</Empty>
 
+  // An auditor sees the engagement's records and its submitted months, never the team's work on it (#186): no workflow,
+  // next step, this month, readiness or budget management.
+  const audit = auditsIn(memberships, c.workspaceId)
+  // An auditor's one page is the final report (#214): this address opens it.
+  if (audit) return <Navigate to={`/engagements/${c.id}/report`} replace />
   const today = new Date()
   const items = c.eligibilityItems
   const w = workflow(c, c.participants, today, items)
@@ -195,9 +204,7 @@ export function EngagementPage() {
   const facts = [
     c.funder ? `Funded by ${c.funder}` : 'Funder not named yet',
     c.tags.length ? c.tags.map((t) => tagValueLabel(c.tagTypes, t)).join(', ') : null,
-    c.periodStart && c.periodEnd
-      ? `${shortDate(c.periodStart)} to ${shortDate(c.periodEnd)}`
-      : null,
+    awardDatesWords(c),
   ].filter(Boolean)
   const others = c.documents.filter(
     (d) => !d.period && !STEP_KINDS.includes(d.kind) && d.sensitivity !== 'personal'
@@ -205,10 +212,13 @@ export function EngagementPage() {
   const readinessTone = w.readiness.pct >= 90 ? 'ok' : w.readiness.pct >= 60 ? 'warn' : 'danger'
 
   // The stepper, and the two side cards that stay in view while it scrolls.
-  const stepRows = w.steps.map((s) => (
+  // An auditor sees only what is on file in each step, never what is still missing (#186).
+  const steps = audit ? w.steps.map((s) => ({ ...s, records: s.records.filter(onFile) })) : w.steps
+  const stepRows = steps.map((s) => (
     <Fragment key={s.key}>
       <StepRow
         step={s}
+        audit={audit}
         canManage={c.canManage}
         onRecord={(kind, title) => setRecord({ kind, title })}
         onFact={(r) =>
@@ -229,19 +239,36 @@ export function EngagementPage() {
           </p>
         )}
         {s.key === 'contract' && (
-          <BudgetSummary lines={c.budgetLines} onManage={() => setManaging(true)} />
+          <BudgetSummary
+            lines={c.budgetLines}
+            onManage={audit ? undefined : () => setManaging(true)}
+            quiet={audit}
+          />
         )}
         {s.key === 'participants' && (
           <StepSummary
             rows={
               c.participants.length === 0
                 ? []
-                : summaryRows(s.records, (r) =>
-                    setParticipantsOpen({ fileFor: r.key.split(':')[1] })
-                  )
+                : audit
+                  ? // An auditor's: the participants the submitted months pay, counted, never judged (#186).
+                    c.participants.map((p) => ({
+                      key: p.id,
+                      label: p.displayName,
+                      done: true,
+                      onClick: () => setParticipantsOpen({ fileFor: p.id }),
+                    }))
+                  : summaryRows(s.records, (r) =>
+                      setParticipantsOpen({ fileFor: r.key.split(':')[1] })
+                    )
             }
+            neutral={audit}
             unit="participant"
-            empty="No participants yet. Add each person the program serves the day they enroll."
+            empty={
+              audit
+                ? 'No participant is paid in a submitted month.'
+                : 'No participants yet. Add each person the program serves the day they enroll.'
+            }
             action={{ label: 'Participants', onClick: () => setParticipantsOpen({}) }}
             extra={
               c.canManage && (
@@ -254,12 +281,23 @@ export function EngagementPage() {
         )}
         {(s.key === 'ledger' || s.key === 'submission') && (
           <StepSummary
-            rows={summaryRows(s.records, (r) =>
-              r.href?.startsWith('/reports/')
-                ? navigate(r.href)
-                : setMonthsOpen(s.key as 'ledger' | 'submission')
-            )}
-            unit="month"
+            rows={
+              audit
+                ? // An auditor's: every submitted month, whatever it holds (#186).
+                  c.reports.map((m) => ({
+                    key: m.id,
+                    label: periodLabel(m.period),
+                    done: true,
+                    onClick: () => navigate(`/reports/${m.id}`),
+                  }))
+                : summaryRows(s.records, (r) =>
+                    r.href?.startsWith('/reports/')
+                      ? navigate(r.href)
+                      : setMonthsOpen(s.key as 'ledger' | 'submission')
+                  )
+            }
+            neutral={audit}
+            unit={audit ? 'submitted month' : 'month'}
             empty={
               c.periodStart
                 ? 'No month has ended yet.'
@@ -289,44 +327,55 @@ export function EngagementPage() {
         )}
         {s.key === 'audit' && (
           <div id="audit" className="mt-3 grid gap-4">
-            <div>
-              <div className="mb-1 flex justify-between text-sm">
-                <span className="text-soft">Audit ready</span>
-                <b>
-                  {w.readiness.pct}% · {w.readiness.have} of {w.readiness.need} records
-                </b>
-              </div>
-              <div className="ad-progress">
-                <i style={{ width: `${w.readiness.pct}%` }} />
-              </div>
-            </div>
-            <div>
-              <p className="ad-group-title">What the auditor will ask for</p>
-              <ul className="ad-checklist">
-                {w.steps
-                  .filter((s2) => s2.key !== 'audit' && s2.state !== 'skipped')
-                  .map((s2) => {
-                    const have = s2.records.filter((r) => r.done).length
-                    const all = s2.records.length > 0 && have === s2.records.length
-                    return (
-                      <li key={s2.key}>
-                        <span className={`ad-check-dot ${all ? 'on' : ''}`} aria-hidden="true">
-                          {all ? '✓' : s2.n}
-                        </span>
-                        <span>
-                          <a href={`#${s2.key}`} className="text-ink no-underline hover:underline">
-                            {s2.title}
-                          </a>
-                        </span>
-                        <span className="whitespace-nowrap text-xs text-soft">
-                          {have} of {s2.records.length}
-                        </span>
-                      </li>
-                    )
-                  })}
-              </ul>
-            </div>
+            {!audit && (
+              <>
+                <div>
+                  <div className="mb-1 flex justify-between text-sm">
+                    <span className="text-soft">Audit ready</span>
+                    <b>
+                      {w.readiness.pct}% · {w.readiness.have} of {w.readiness.need} records
+                    </b>
+                  </div>
+                  <div className="ad-progress">
+                    <i style={{ width: `${w.readiness.pct}%` }} />
+                  </div>
+                </div>
+                <div>
+                  <p className="ad-group-title">What the auditor will ask for</p>
+                  <ul className="ad-checklist">
+                    {w.steps
+                      .filter((s2) => s2.key !== 'audit' && s2.state !== 'skipped')
+                      .map((s2) => {
+                        const have = s2.records.filter((r) => r.done).length
+                        const all = s2.records.length > 0 && have === s2.records.length
+                        return (
+                          <li key={s2.key}>
+                            <span className={`ad-check-dot ${all ? 'on' : ''}`} aria-hidden="true">
+                              {all ? '✓' : s2.n}
+                            </span>
+                            <span>
+                              <a
+                                href={`#${s2.key}`}
+                                className="text-ink no-underline hover:underline"
+                              >
+                                {s2.title}
+                              </a>
+                            </span>
+                            <span className="whitespace-nowrap text-xs text-soft">
+                              {have} of {s2.records.length}
+                            </span>
+                          </li>
+                        )
+                      })}
+                  </ul>
+                </div>
+              </>
+            )}
             <div className="flex flex-wrap items-center gap-3">
+              {/* The final report (#187): the auditor's page, and the team's preview of it. */}
+              <Link to={`/engagements/${c.id}/report`} className="ad-btn ad-btn-navy ad-btn-sm">
+                {audit ? 'Open the final report' : "Preview the auditor's report"}
+              </Link>
               <Button kind="primary" size="sm" onClick={downloadPackage} disabled={!!busy}>
                 Download the audit package
               </Button>
@@ -414,8 +463,18 @@ export function EngagementPage() {
               <p className="ad-sub">{facts.join(' · ')}</p>
               <CustomFieldPills fields={c.customFields} kind={c.kind} values={c.customValues} />
               <p className="mt-3 flex flex-wrap items-center gap-2 text-sm">
-                <Chip tone={c.status === 'proposed' ? 'warn' : remaining < 0 ? 'danger' : 'ok'}>
-                  {c.status}
+                <Chip
+                  tone={
+                    c.status === 'lost'
+                      ? 'muted'
+                      : c.status === 'proposed'
+                        ? 'warn'
+                        : remaining < 0 && !audit
+                          ? 'danger'
+                          : 'ok'
+                  }
+                >
+                  {c.status === 'lost' ? 'lost: not funded' : c.status}
                 </Chip>
                 {due && (
                   <span className="text-soft">
@@ -427,7 +486,73 @@ export function EngagementPage() {
                     Edit details
                   </Button>
                 )}
+                {/* A proposal that was not funded (#89): marked lost by hand, and undone the same way. */}
+                {c.canManage && (c.status === 'proposed' || c.status === 'lost') && (
+                  <Button
+                    kind="ghost"
+                    size="sm"
+                    disabled={!!busy}
+                    onClick={() => {
+                      const lost = c.status !== 'lost'
+                      if (
+                        lost &&
+                        !confirm(
+                          `Mark ${c.name} as lost (not funded)? Its records stay; no month can be started until you undo it.`
+                        )
+                      )
+                        return
+                      void run(
+                        async () =>
+                          setData(
+                            await api.post<EngagementDetail>(`/engagements/${c.id}/lost`, { lost })
+                          ),
+                        lost ? 'Marked lost (not funded).' : 'No longer marked lost.'
+                      )
+                    }}
+                  >
+                    {c.status === 'lost' ? 'Undo lost' : 'Mark as lost (not funded)'}
+                  </Button>
+                )}
+                {/* The final report at the top too (#214): what the auditor sees, a preview for the team. */}
+                <Link to={`/engagements/${c.id}/report`} className="ad-btn ad-btn-navy ad-btn-sm">
+                  Final report →
+                </Link>
               </p>
+              {/* The award's Accountant (#89): an owner names one; a bookkeeper sees who; an auditor sees neither. */}
+              {!audit && (c.accountantOptions || c.accountant) && (
+                <p className="mt-2 flex flex-wrap items-center gap-2 text-sm text-soft">
+                  Accountant:
+                  {c.accountantOptions ? (
+                    <select
+                      className="ad-input ad-select !w-auto min-w-[240px]"
+                      aria-label="Accountant"
+                      value={c.accountant?.id ?? ''}
+                      disabled={!!busy}
+                      onChange={(e) => {
+                        const userId = e.target.value || null
+                        void run(
+                          async () =>
+                            setData(
+                              await api.patch<EngagementDetail>(`/engagements/${c.id}/accountant`, {
+                                userId,
+                              })
+                            ),
+                          'Accountant saved.'
+                        )
+                      }}
+                    >
+                      <option value="">Unassigned</option>
+                      {c.accountantOptions.map((o) => (
+                        <option key={o.id} value={o.id}>
+                          {o.email}
+                        </option>
+                      ))}
+                    </select>
+                  ) : (
+                    <b className="text-navy">{c.accountant?.email}</b>
+                  )}
+                </p>
+              )}
             </div>
             <div className="ad-rule-v ad-figure md:min-w-[260px]">
               {c.awardAmount != null ? (
@@ -441,7 +566,10 @@ export function EngagementPage() {
                     <dt>Billed</dt>
                     <dd>{money(c.cumulativeBilled)}</dd>
                     <dt>Remaining</dt>
-                    <dd className={remaining < 0 ? 'text-danger' : ''}>{money(remaining)}</dd>
+                    {/* An auditor sees the figure, not a flag that it is over (#186). */}
+                    <dd className={remaining < 0 && !audit ? 'text-danger' : ''}>
+                      {money(remaining)}
+                    </dd>
                   </dl>
                 </>
               ) : (
@@ -497,31 +625,33 @@ export function EngagementPage() {
         </section>
       )}
 
-      <section className="ad-card mb-4">
-        <div className="ad-card-body flex flex-wrap items-center gap-x-6 gap-y-3 !py-4">
-          <div>
-            <p className="ad-eyebrow !mb-0">Your workflow</p>
-            <p className="text-lg font-extrabold text-navy">
-              {w.doneCount}{' '}
-              <span className="text-sm font-semibold text-soft">of {w.total} steps complete</span>
-            </p>
-          </div>
-          <div className="min-w-[200px] flex-1">
-            <div className="ad-progress">
-              <i style={{ width: `${(w.doneCount / w.total) * 100}%` }} />
+      {!audit && (
+        <section className="ad-card mb-4">
+          <div className="ad-card-body flex flex-wrap items-center gap-x-6 gap-y-3 !py-4">
+            <div>
+              <p className="ad-eyebrow !mb-0">Your workflow</p>
+              <p className="text-lg font-extrabold text-navy">
+                {w.doneCount}{' '}
+                <span className="text-sm font-semibold text-soft">of {w.total} steps complete</span>
+              </p>
             </div>
+            <div className="min-w-[200px] flex-1">
+              <div className="ad-progress">
+                <i style={{ width: `${(w.doneCount / w.total) * 100}%` }} />
+              </div>
+            </div>
+            <Chip tone={readinessTone}>{w.readiness.pct}% audit ready</Chip>
+            {w.nextUp && (
+              <span className="text-sm">
+                <span className="ad-eyebrow mr-2 inline">Next up</span>
+                <Link to={w.nextUp.href} className="font-semibold">
+                  {w.nextUp.label}
+                </Link>
+              </span>
+            )}
           </div>
-          <Chip tone={readinessTone}>{w.readiness.pct}% audit ready</Chip>
-          {w.nextUp && (
-            <span className="text-sm">
-              <span className="ad-eyebrow mr-2 inline">Next up</span>
-              <Link to={w.nextUp.href} className="font-semibold">
-                {w.nextUp.label}
-              </Link>
-            </span>
-          )}
-        </div>
-      </section>
+        </section>
+      )}
 
       <div className="grid gap-4 lg:grid-cols-3">
         <div className="lg:col-span-2">
@@ -534,8 +664,19 @@ export function EngagementPage() {
           </Card>
         </div>
         <div className="grid content-start gap-4 lg:sticky lg:top-4 lg:col-span-1 lg:self-start">
-          {hand}
-          {thisMonth}
+          {audit ? (
+            <HandCard lead="What you see here.">
+              <p>
+                The engagement's own records, and each month the team has submitted to the funder
+                with its expenses, payroll and proof. The audit package holds the same.
+              </p>
+            </HandCard>
+          ) : (
+            <>
+              {hand}
+              {thisMonth}
+            </>
+          )}
         </div>
       </div>
 
@@ -757,7 +898,8 @@ export function EngagementPage() {
         >
           <MonthsTable
             c={c}
-            records={w.steps.find((s) => s.key === monthsOpen)!.records}
+            audit={audit}
+            records={steps.find((s) => s.key === monthsOpen)!.records}
             kind={monthsOpen}
             onUpload={c.canManage ? setUpload : undefined}
             onOpen={(d, period) => openMenu(d, 'signed-report', period)}
@@ -894,6 +1036,7 @@ function summaryRows(records: RecordItem[], go: (r: RecordItem) => void): Summar
 
 function StepRow({
   step,
+  audit,
   canManage,
   onRecord,
   onFact,
@@ -902,6 +1045,8 @@ function StepRow({
   children,
 }: {
   step: Step
+  /** An auditor: no "you are here" or "to do", which are the team's progress (#186). */
+  audit: boolean
   canManage: boolean
   onRecord: (kind: DocumentKind, title: string) => void
   onFact: (r: RecordItem) => void
@@ -931,20 +1076,22 @@ function StepRow({
     )
   // These steps draw their own records below the blurb.
   const custom = step.key === 'ledger' || step.key === 'submission' || step.key === 'participants'
-  const stateChip =
-    step.state === 'done' ? (
-      <Chip tone="ok">complete</Chip>
-    ) : step.state === 'current' ? (
-      <Chip tone="accent" fill>
-        you are here
-      </Chip>
-    ) : step.state === 'later' ? (
-      <Chip tone="muted">later</Chip>
-    ) : (
-      <Chip tone="warn">to do</Chip>
-    )
+  const stateChip = audit ? null : step.state === 'done' ? (
+    <Chip tone="ok">complete</Chip>
+  ) : step.state === 'current' ? (
+    <Chip tone="accent" fill>
+      you are here
+    </Chip>
+  ) : step.state === 'later' ? (
+    <Chip tone="muted">later</Chip>
+  ) : (
+    <Chip tone="warn">to do</Chip>
+  )
   return (
-    <li id={step.key} className={`ad-step ad-step-${step.state}`}>
+    <li
+      id={step.key}
+      className={`ad-step ad-step-${audit && step.state !== 'done' ? 'later' : step.state}`}
+    >
       <span className="ad-step-dot" aria-hidden="true">
         {step.state === 'done' ? '✓' : step.n}
       </span>
@@ -1046,6 +1193,7 @@ function RecordChip({
 /** The months of a recurring step: one row each, with where it stands and what to do. */
 function MonthsTable({
   c,
+  audit = false,
   records,
   kind,
   onUpload,
@@ -1053,6 +1201,8 @@ function MonthsTable({
   footer,
 }: {
   c: EngagementDetail
+  /** An auditor: every month listed is submitted, so none reads as still in progress (#186). */
+  audit?: boolean
   records: RecordItem[]
   kind: 'ledger' | 'submission'
   onUpload?: (u: Upload) => void
@@ -1137,7 +1287,11 @@ function MonthsTable({
                 <td>
                   <StatusChip status={r.status} />
                 </td>
-                <td className="text-soft">in progress · due {shortDate(r.dueDate)}</td>
+                <td className="text-soft">
+                  {audit
+                    ? `submitted ${shortDate(r.submittedAt)}`
+                    : `in progress · due ${shortDate(r.dueDate)}`}
+                </td>
                 <td></td>
               </tr>
             ))}

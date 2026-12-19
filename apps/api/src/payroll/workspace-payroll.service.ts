@@ -60,6 +60,7 @@ import {
   type ReportDetail,
 } from '@ad/types'
 import { Prisma, type Document } from '@prisma/client'
+import { windowOf } from '../engagements/award-window'
 import { ChecksService, REMATCH_PENDING } from '../checks/checks.service'
 import { withCurrentAmounts } from '../engagements/budget-current'
 import { lockPayrollMapping, payrollTicksOf } from '../engagements/payroll-mapping-lock'
@@ -1377,18 +1378,26 @@ export class WorkspacePayrollService {
     const missing = await this.prisma.engagement.findMany({
       where: {
         workspaceId,
-        status: { not: 'closed' },
+        status: { notIn: ['closed', 'lost'] },
         periodStart: { not: null },
         periodEnd: { not: null },
         monthlyReports: { none: { period } },
       },
       orderBy: { name: 'asc' },
-      select: { id: true, name: true, periodStart: true, periodEnd: true, reportDueDay: true },
+      select: {
+        id: true,
+        name: true,
+        periodStart: true,
+        periodEnd: true,
+        graceBefore: true,
+        graceAfter: true,
+        reportDueDay: true,
+      },
     })
     for (const e of missing) {
-      const from = e.periodStart!.toISOString().slice(0, 7)
-      const to = e.periodEnd!.toISOString().slice(0, 7)
-      if (period < from || period > to) continue
+      // The contract's own months: a grace period adds none (#92).
+      const w = windowOf(e)!
+      if (period < w.startPeriod || period > w.endPeriod) continue
       const due = dueDate(period, e.reportDueDay)
       const made = await this.log
         .change(
@@ -3852,7 +3861,7 @@ export class WorkspacePayrollService {
     return data
   }
 
-  /** The workspace's program names (owners and auditors read them), with its engagements to link them to. */
+  /** The workspace's program names (owners alone: not an auditor's, #185), with its engagements to link them to. */
   async programNames(caller: Caller, workspaceId: string): Promise<ProgramNamesDto> {
     const { programs, engagements } = await this.readProgramNames(caller, workspaceId)
     return { programs, engagements }
@@ -3862,8 +3871,8 @@ export class WorkspacePayrollService {
   private async readProgramNames(caller: Caller, workspaceId: string) {
     if (!caller.workspaceIds.includes(workspaceId)) throw new NotFoundException()
     allow(
-      workspaceRole(caller, workspaceId, ['owner', 'auditor']),
-      "Only an owner or auditor reads the workspace's program names"
+      workspaceRole(caller, workspaceId, ['owner']),
+      "Only an owner reads the workspace's program names"
     )
     const [w, engagements] = await Promise.all([
       this.prisma.workspace.findFirst({

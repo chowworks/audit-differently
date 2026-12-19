@@ -45,6 +45,7 @@ const line = (over: Partial<BooksLineDto>): BooksLineDto => ({
   bills: [],
   saved: null,
   ...over,
+  period: over.period ?? (over.date ?? '2026-09-02').slice(0, 7),
 })
 
 describe("the month's expenses from the books, on screen", () => {

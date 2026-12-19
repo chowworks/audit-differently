@@ -15,6 +15,8 @@ rules").
 - **`api-dev`**, an API beside it on the private network, with a public domain: the one way in from a laptop.
   Nothing deploys it automatically (no GitHub source). You deploy the working tree you are on, uncommitted changes
   included: `apps/api/scripts/deploy-dev.sh`. It is shared, so the last deploy wins.
+  The script stamps what it uploads (branch, commit, uncommitted files, whether the commit is pushed, when and by
+  whom), and the web app's orange "Test system" tag shows the branch, when and by whom (`GET /api/health/deploy`).
 - **Dev keys only**: the dev Clerk instance (`sk_test_`) and a dev R2 bucket. Never a live key and never the
   production bucket.
 
@@ -177,7 +179,7 @@ Postgres volume's settings before the first real row. CI applies the file and de
 `RAILWAY_PROJECT_READY` is `true` and the secret `RAILWAY_TOKEN` is set. The production secrets (`preserve()`
 values) are set once in Railway by an owner and never written down.
 
-Emailed receipts in production use the main Resend account: the receipts subdomain with its MX record pointing at
+Emailed documents in production use the main Resend account: the `docs.` subdomain with its MX record pointing at
 Resend, a webhook for `email.received` to `https://<production API domain>/api/inbound/resend`, and a Full access key
 made for production alone. All three variables are set on the production service only, never in a local `.env`.
 
@@ -192,7 +194,7 @@ the same story as dev (July, August, September above) and nothing of Harbor Tech
   plainly the demo (its name, and only `DEMO-` engagements), is removed with its records and files first, so a demo
   seeded by an older version comes back whole; it empties no table and writes nothing in another workspace. Anyone
   seated in the demo seats themself again;
-- it refuses, changing nothing, when two workspaces match, when the match has another name or receipts address, or
+- it refuses, changing nothing, when two workspaces match, when the match has another name or documents address, or
   when it holds an engagement whose number does not start with `DEMO-` (a real customer by that name stays untouched);
 - the dev seed (`db:seed`) and `demo:reset` refuse to run in production; only this script does;
 - it adopts an existing workspace only when it is already marked as the demo (`featuredDemo`); one an admin made for

@@ -3,9 +3,10 @@ import { Throttle } from '@nestjs/throttler'
 import { Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import type { Response } from 'express'
-import type { ReportDetail } from '@ad/types'
+import type { FinalReport, ReportDetail } from '@ad/types'
 import { AuthenticatedGuard } from '../auth/authenticated.guard'
 import { CallerService, UserId } from '../core/caller'
+import { AuditPackageService, packageListing } from '../engagements/audit-package.service'
 import { MonthBundleService } from './month-bundle.service'
 import {
   parseAttachBody,
@@ -23,8 +24,20 @@ export class ReportsController {
   constructor(
     private readonly reports: ReportsService,
     private readonly bundles: MonthBundleService,
-    private readonly callers: CallerService
+    private readonly callers: CallerService,
+    private readonly audit: AuditPackageService
   ) {}
+
+  /** The engagement's final report (#187): its submitted months and the records they cite, for every member to read. */
+  @Get('engagements/:id/final-report')
+  async finalReport(@UserId() userId: string, @Param('id') id: string): Promise<FinalReport> {
+    const caller = await this.callers.load(userId)
+    const report = await this.reports.finalReport(caller, id)
+    // What "Download all artifacts" holds, from the package's own plan (#214): the same paths and records the zip has.
+    // The report's read line covers it; the plan writes none.
+    const plan = await this.audit.plan(caller, id, { final: true, listOnly: true })
+    return { ...report, package: packageListing(plan) }
+  }
 
   @Get('reports/:id')
   async get(@UserId() userId: string, @Param('id') id: string): Promise<ReportDetail> {

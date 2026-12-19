@@ -325,7 +325,7 @@ describe('ReportsService', () => {
 
   it('logs the open of a month as one line naming what it lists', async () => {
     const { service: s, log } = service()
-    const who = member('auditor')
+    const who = member('owner')
     const detail = await s.get(who, 'r-1')
     expect(detail.documents).toHaveLength(1)
     expect(detail.participants).toHaveLength(1)
@@ -364,10 +364,32 @@ describe('ReportsService', () => {
     )
   })
 
-  it('lets an auditor read the month and refuses every change, logging nothing for the refusals', async () => {
+  it("gives an auditor the month's own participants, and only the submitted months in its totals (#185)", async () => {
+    const { service: s, prisma } = service('submitted')
+    // This month pays no one: no participant for the auditor, the enrolled one for the team.
+    expect((await s.get(member('auditor'), 'r-1')).participants).toEqual([])
+    const submittedOnly = expect.objectContaining({ status: 'submitted' })
+    expect(prisma.expense.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({ monthlyReport: submittedOnly }),
+      })
+    )
+    expect(prisma.wexPayment.groupBy).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { monthlyReport: submittedOnly } })
+    )
+    const team = service('submitted')
+    expect((await team.service.get(member('owner'), 'r-1')).participants).toHaveLength(1)
+    expect(team.prisma.expense.findMany).not.toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({ monthlyReport: submittedOnly }),
+      })
+    )
+  })
+
+  it('lets an auditor read a submitted month and refuses every change, logging nothing for the refusals', async () => {
     const { service: s, log, writes } = service()
     const who = member('auditor')
-    expect((await s.get(who, 'r-1')).can).toEqual({
+    expect((await service('submitted').service.get(who, 'r-1')).can).toEqual({
       edit: false,
       close: false,
       sendBack: false,
@@ -398,6 +420,204 @@ describe('ReportsService', () => {
     expect(log.entries).toEqual([])
   })
 
+  describe('an auditor (#185): the final month, never the work on it', () => {
+    const invoice = { ...document('d-inv', W), engagementId: 'e-1', period: '2026-09' }
+    const worked = {
+      comments: 'Rent looks high',
+      closingNote: 'CEO approved by phone',
+      sentBackReason: 'Fix the rent',
+      sentBackAt: new Date('2026-10-02T00:00:00Z'),
+      sentBackByEmail: 'owner@ws-1.example.org',
+      editsRequestedAt: new Date('2026-10-03T00:00:00Z'),
+      editsRequestedByEmail: 'owner@ws-1.example.org',
+      editsRequestComment: 'Check 1001',
+      expenses: [{ ...stored, documents: [{ purpose: 'invoice', document: invoice }] }],
+      checks: [
+        {
+          id: 'k-1',
+          code: 'missing-proof',
+          severity: 'attention',
+          source: 'rule',
+          message: 'Expense 1001 has no receipt',
+          status: 'open',
+          expenseId: 'x-1',
+          participantId: null,
+          wexPaymentId: null,
+        },
+      ],
+    }
+
+    it('finds no draft or closed month, as if it did not exist', async () => {
+      for (const status of ['draft', 'closed']) {
+        const s = service(status, worked)
+        await expect(s.service.get(member('auditor'), 'r-1')).rejects.toThrow(NotFoundException)
+        expect(s.log.entries).toEqual([])
+        // The team opens it as before.
+        expect((await s.service.get(member('owner'), 'r-1')).status).toBe(status)
+      }
+    })
+
+    it('gets a submitted month without its checks, receipt matching or internal notes, and only the files it cites', async () => {
+      const s = service('submitted', worked)
+      signedOnFile(s.prisma, [signedCopy('d-signed', '2026-10-07T00:00:00Z')])
+      const seen = await s.service.get(member('auditor'), 'r-1')
+      expect(seen.checks).toEqual([])
+      expect(seen.matching).toEqual({
+        receipts: [],
+        suggestions: [],
+        aiAvailable: false,
+        receiptsEmail: null,
+      })
+      expect(seen).toMatchObject({
+        comments: null,
+        closingNote: null,
+        sentBackReason: null,
+        sentBackAt: null,
+        sentBackBy: null,
+        editsRequestedAt: null,
+        editsRequestedBy: null,
+        editsRequestComment: null,
+      })
+      // The expense's invoice and the signed copy: never the workspace's other files.
+      expect(seen.documents.map((d) => d.id).sort()).toEqual(['d-inv', 'd-signed'])
+      // The month itself is all there.
+      expect(seen.expenses.map((e) => e.id)).toEqual(['x-1'])
+      expect(seen.signedCopy?.id).toBe('d-signed')
+
+      const owner = await s.service.get(member('owner'), 'r-1')
+      expect(owner.checks.map((k) => k.id)).toEqual(['k-1'])
+      expect(owner.comments).toBe('Rent looks high')
+      expect(owner.editsRequestComment).toBe('Check 1001')
+      expect(owner.documents.map((d) => d.id)).toEqual(['d-1'])
+    })
+
+    it('loses a submitted month while it is reopened, and gets it back once it is submitted again', async () => {
+      const reopened = {
+        reopenings: [
+          {
+            id: 'ro-1',
+            reopenedAt: new Date('2026-10-09T00:00:00Z'),
+            reopenedByEmail: 'owner@ws-1.example.org',
+            reason: 'Rent typo',
+            submittedAt: new Date('2026-10-08T00:00:00Z'),
+            approvedByName: null,
+            approvedAt: null,
+            signedDocumentId: null,
+          },
+        ],
+      }
+      await expect(
+        service('draft', reopened).service.get(member('auditor'), 'r-1')
+      ).rejects.toThrow(NotFoundException)
+      const again = await service('submitted', reopened).service.get(member('auditor'), 'r-1')
+      expect(again.status).toBe('submitted')
+    })
+  })
+
+  describe('the final report (#187): the submitted months and the records they cite', () => {
+    const contract = { ...document('d-contract', W, 'contract'), engagementId: 'e-1', period: null }
+    const draftOnly = {
+      ...document('d-draft-mod', W, 'contract-modification'),
+      engagementId: 'e-1',
+      period: null,
+      budgetModifications: [{ status: 'draft' }],
+    }
+    const engagement = {
+      id: 'e-1',
+      workspaceId: W,
+      kind: 'grant',
+      name: 'Coding Pathway',
+      number: 'DEMO-1',
+      funder: 'Demo Workforce Board',
+      periodStart: new Date('2026-07-01T00:00:00Z'),
+      periodEnd: new Date('2027-06-30T00:00:00Z'),
+      awardAmount: 125000,
+      workspace: { name: 'Riverbend Youth Services' },
+      documents: [contract, draftOnly],
+      monthlyReports: [{ id: 'r-1' }],
+      waivers: { 'budget-narrative': 'The funder asked for none' },
+      eligibilityItems: null,
+      participants: [
+        {
+          id: 'p-1',
+          participantId: 'A-104',
+          displayName: 'Jordan Demo',
+          documents: [{ purpose: 'proof-of-age', document: document('d-age', W, 'eligibility') }],
+        },
+      ],
+    }
+    const withEngagement = () => {
+      const s = service('submitted', {
+        submittedAt: new Date('2026-10-08T00:00:00Z'),
+        expenses: [{ ...stored, documents: [] }],
+      })
+      ;(s.prisma as Record<string, unknown>).engagement = scoped(engagement)
+      return s
+    }
+
+    it('gives every member the same report: its months, their items and lines, and the records an auditor may open', async () => {
+      for (const role of ['auditor', 'bookkeeper', 'owner'] as const) {
+        const s = withEngagement()
+        const seen = await s.service.finalReport(member(role), 'e-1')
+        expect(seen.engagement).toMatchObject({
+          id: 'e-1',
+          name: 'Coding Pathway',
+          awardAmount: 125000,
+        })
+        expect(seen.months.map((m) => m.period)).toEqual(['2026-09'])
+        expect(seen.months[0].expenses.map((e) => e.id)).toEqual(['x-1'])
+        expect(seen.months[0].lines.length).toBeGreaterThan(0)
+        // Earlier months count only once submitted, whoever reads it, so the team's preview has the auditor's numbers.
+        expect(s.prisma.expense.findMany).toHaveBeenCalledWith(
+          expect.objectContaining({
+            where: expect.objectContaining({
+              monthlyReport: expect.objectContaining({ status: 'submitted' }),
+            }),
+          })
+        )
+        // A file only a draft budget modification holds is work in progress, in no one's report.
+        expect(seen.records.map((d) => d.id)).toEqual(['d-contract'])
+        expect(s.log.entries).toHaveLength(1)
+        expect(s.log.entries[0]).toMatchObject({
+          resource: 'engagement',
+          subjectId: 'e-1',
+          action: 'read',
+        })
+        expect(s.log.entries[0].description).toBe(
+          'Viewed the final report of Coding Pathway: 1 submitted month, 1 item, 1 record, 1 participant'
+        )
+        // The auditor's engagement page is retired for the report (#214): what it listed comes with it.
+        expect(seen.waivers).toEqual({ 'budget-narrative': 'The funder asked for none' })
+        expect(seen.participants).toEqual([
+          {
+            id: 'p-1',
+            participantId: 'A-104',
+            displayName: 'Jordan Demo',
+            documents: [
+              {
+                label: 'Proof of age (birth certificate or state ID)',
+                document: expect.objectContaining({ id: 'd-age' }),
+              },
+            ],
+          },
+        ])
+      }
+    })
+
+    it('leaves out a month reopened while the report was being built', async () => {
+      const s = service('draft')
+      ;(s.prisma as Record<string, unknown>).engagement = scoped(engagement)
+      const seen = await s.service.finalReport(member('owner'), 'e-1')
+      expect(seen.months).toEqual([])
+    })
+
+    it('answers a member of another workspace with 404 and logs nothing', async () => {
+      const s = withEngagement()
+      await expect(s.service.finalReport(stranger(), 'e-1')).rejects.toThrow(NotFoundException)
+      expect(s.log.entries).toEqual([])
+    })
+  })
+
   it("lets an owner or bookkeeper run a draft's checks again, changing nothing in it", async () => {
     const { service: s, checks, writes } = service()
     await s.recheck(member('bookkeeper'), 'r-1')
@@ -411,7 +631,9 @@ describe('ReportsService', () => {
       ForbiddenException
     )
     const closed = service('closed')
-    expect((await closed.service.get(member('auditor'), 'r-1')).can).toEqual({
+    // A closed month is not there for an auditor (#185); an owner's view of it offers them nothing either way.
+    await expect(closed.service.get(member('auditor'), 'r-1')).rejects.toThrow(NotFoundException)
+    expect((await service('submitted').service.get(member('auditor'), 'r-1')).can).toEqual({
       edit: false,
       close: false,
       sendBack: false,
@@ -525,7 +747,8 @@ describe('ReportsService', () => {
       for (const status of ['draft', 'closed']) {
         const s = service(status)
         expect((await s.service.get(member('bookkeeper'), 'r-1')).can.requestEdits).toBe(true)
-        expect((await s.service.get(member('auditor'), 'r-1')).can.requestEdits).toBe(false)
+        // Not there for an auditor at all (#185).
+        await expect(s.service.get(member('auditor'), 'r-1')).rejects.toThrow(NotFoundException)
         s.log.entries.length = 0
         await expect(
           s.service.requestEdits(member('auditor'), 'r-1', 'Fix the rent')
@@ -833,7 +1056,7 @@ describe('ReportsService', () => {
           signedCopy('d-signed', '2026-10-07T00:00:00Z'),
           signedCopy('d-signed-2', '2026-10-11T00:00:00Z'),
         ])
-        const detail = await s.service.get(member('auditor'), 'r-1')
+        const detail = await s.service.get(member('owner'), 'r-1')
         expect(detail.reopenings).toEqual([
           {
             id: 'ro-1',
@@ -1422,7 +1645,9 @@ describe('ReportsService: the workspace payroll match (GitHub issue #22)', () =>
       (await s.service.get(member('owner'), 'r-1')).wexPayments
     )
     expect((await s.service.get(member('owner'), 'r-1')).can.seeStaffPayroll).toBe(true)
-    expect((await s.service.get(member('auditor'), 'r-1')).can.seeStaffPayroll).toBe(true)
+    expect(
+      (await service('submitted', off).service.get(member('auditor'), 'r-1')).can.seeStaffPayroll
+    ).toBe(true)
     const on = service('draft')
     expect((await on.service.get(member('bookkeeper'), 'r-1')).can.seeStaffPayroll).toBe(true)
   })

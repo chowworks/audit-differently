@@ -22,6 +22,7 @@ import type {
   AuditPackagePartsDto,
   AwardPrefillResult,
   EngagementDetail,
+  EngagementInUse,
   EngagementSummary,
   ParticipantDto,
   ReportSummary,
@@ -82,6 +83,18 @@ export class EngagementsController {
     )
   }
 
+  /** Which engagement of the workspace already uses a contract number, `inUse` null when none (#196): the New engagement page asks. */
+  @Get('number-in-use')
+  async numberInUse(
+    @UserId() userId: string,
+    @Query('workspaceId') workspaceId: string | undefined,
+    @Query('number') number: string | undefined
+  ): Promise<{ inUse: EngagementInUse | null }> {
+    if (!workspaceId) throw new BadRequestException('Name the workspace')
+    const caller = await this.callers.load(userId)
+    return { inUse: await this.engagements.numberInUse(caller, workspaceId, number ?? '') }
+  }
+
   @Get(':id')
   async get(@UserId() userId: string, @Param('id') id: string): Promise<EngagementDetail> {
     return this.engagements.get(await this.callers.load(userId), id)
@@ -95,6 +108,31 @@ export class EngagementsController {
   ): Promise<EngagementDetail> {
     const input = parseEngagementBody(body, true)
     return this.engagements.update(await this.callers.load(userId), id, input)
+  }
+
+  /** The award's Accountant (#89): an owner names an owner or bookkeeper, or none (`userId: null`); logged. */
+  @Patch(':id/accountant')
+  async setAccountant(
+    @UserId() userId: string,
+    @Param('id') id: string,
+    @Body() body: unknown
+  ): Promise<EngagementDetail> {
+    const value = (body as { userId?: unknown } | null)?.userId
+    if (value !== null && (typeof value !== 'string' || !value.trim()))
+      throw new BadRequestException('Choose a person, or none')
+    return this.engagements.setAccountant(await this.callers.load(userId), id, value)
+  }
+
+  /** "Mark as lost (not funded)" on a proposal, or its Undo (#89): `{ lost: true | false }`; logged. */
+  @Post(':id/lost')
+  async setLost(
+    @UserId() userId: string,
+    @Param('id') id: string,
+    @Body() body: unknown
+  ): Promise<EngagementDetail> {
+    const lost = (body as { lost?: unknown } | null)?.lost
+    if (typeof lost !== 'boolean') throw new BadRequestException('Say whether it is lost')
+    return this.engagements.setLost(await this.callers.load(userId), id, lost)
   }
 
   /** "Mark reviewed" on an engagement an email made (#156): the flags shown (`seen`, as listed) are cleared; logged. */
@@ -132,10 +170,12 @@ export class EngagementsController {
     @UserId() userId: string,
     @Param('id') id: string,
     @Query('part') part: string | undefined,
+    @Query('final') final: string | undefined,
     @Res() res: Response
   ): Promise<void> {
     const caller = await this.callers.load(userId)
-    const plan = await this.audit.plan(caller, id)
+    // `?final=1`: the final report's "Download all artifacts" (#187), the submitted months only for every member.
+    const plan = await this.audit.plan(caller, id, { final: final === '1' })
     const layouts = this.audit.parts(plan)
     if (layouts.length > 1 && part === undefined) {
       const body: AuditPackagePartsDto = {

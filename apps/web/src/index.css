@@ -610,6 +610,51 @@
   .ad-tile-warn {
     border-top-color: var(--danger);
   }
+  /* A tile that opens the list behind its number (#89). */
+  .ad-tiles-5 {
+    grid-template-columns: repeat(5, 1fr);
+  }
+  .ad-tile-link {
+    color: inherit;
+    text-decoration: none;
+    transition:
+      border-color 0.15s,
+      box-shadow 0.15s,
+      transform 0.15s;
+  }
+  .ad-tile-link:hover {
+    border-color: var(--navy);
+    box-shadow: 0 2px 8px rgb(11 31 46 / 0.12);
+    transform: translateY(-1px);
+  }
+  .ad-tile-link:focus-visible {
+    outline: 2px solid var(--navy);
+    outline-offset: 2px;
+  }
+  .ad-tile-go {
+    float: right;
+    font-weight: 800;
+    color: var(--muted);
+  }
+  .ad-tile-link:hover .ad-tile-go {
+    color: var(--navy);
+  }
+  .ad-filters {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 10px;
+  }
+  .ad-filters label {
+    display: grid;
+    gap: 4px;
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--navy);
+  }
+  .ad-filters select {
+    min-width: 200px;
+  }
   .ad-tile-label {
     font-size: 14px;
     font-weight: 600;
@@ -965,6 +1010,13 @@
   .ad-mod-input {
     width: 130px;
     text-align: right;
+  }
+  /* Where the document says a change: its own row under the change, across the table (#193). */
+  .ad-table tr.ad-mod-has-src > td {
+    border-bottom: 0;
+  }
+  .ad-table tr.ad-mod-src > td {
+    padding-top: 0;
   }
   /* The budget bar: approved spent, the modified part (spent darker), and a cut shown struck through. */
   .ad-budget-bar {
@@ -1451,6 +1503,23 @@
     gap: 8px 12px;
     margin-top: 22px;
   }
+  /* After a demo request: the full story video, to watch while they wait */
+  .ad-sent-video {
+    width: 100%;
+    margin-top: 28px;
+    padding-top: 24px;
+    border-top: 1px solid var(--line);
+  }
+  .ad-sent-video .ad-sent-text {
+    margin: 0 auto 14px;
+  }
+  .ad-sent-player {
+    display: block;
+    width: 100%;
+    aspect-ratio: 16 / 9;
+    border-radius: 12px;
+    background: var(--navy);
+  }
   .ad-empty {
     padding: 24px 0;
     text-align: center;
@@ -1874,6 +1943,96 @@
   .ad-hand .ad-hand-steps + p {
     margin-top: 8px;
   }
+  /* The emailed documents card's questions (#197): split by a hairline, each with "How it works" closed. */
+  .ad-hand-q {
+    margin-top: 16px;
+    padding-top: 14px;
+    border-top: 1px solid rgba(255, 255, 255, 0.14);
+  }
+  .ad-hand-q h4 {
+    margin: 0;
+    color: var(--on-dark);
+    font-size: 15px;
+    font-weight: 800;
+  }
+  /* "How it works" on navy: the "How to …?" line (.ss-help) as a pill that answers a click. */
+  .ad-hand-help {
+    margin-top: 10px;
+    font-size: 13px;
+  }
+  .ad-hand-help summary {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 5px 12px 5px 6px;
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    border-radius: 999px;
+    color: var(--on-dark);
+    font-weight: 700;
+    cursor: pointer;
+    list-style: none;
+    user-select: none;
+  }
+  .ad-hand-help summary::-webkit-details-marker {
+    display: none;
+  }
+  .ad-hand-help summary:hover {
+    background: rgba(255, 255, 255, 0.1);
+    border-color: rgba(255, 255, 255, 0.4);
+  }
+  .ad-hand-help summary:active {
+    transform: scale(0.97);
+  }
+  .ad-hand-help summary:focus-visible {
+    outline-color: var(--on-dark);
+  }
+  .ad-hand-help[open] summary {
+    background: rgba(255, 255, 255, 0.14);
+    border-color: var(--brand);
+  }
+  .ad-hand-i {
+    display: inline-grid;
+    place-items: center;
+    width: 22px;
+    height: 22px;
+    border-radius: 999px;
+    background: var(--on-dark);
+    color: var(--navy);
+    font-size: 12px;
+    font-weight: 800;
+  }
+  .ad-hand-chev {
+    margin-left: 2px;
+    opacity: 0.9;
+    transition: transform 0.2s;
+  }
+  .ad-hand-help[open] .ad-hand-chev {
+    transform: rotate(180deg);
+  }
+  .ad-hand-help[open] .ad-hand-steps {
+    animation: ad-hand-drop 0.2s ease-out;
+  }
+  @keyframes ad-hand-drop {
+    from {
+      opacity: 0;
+      transform: translateY(-4px);
+    }
+    to {
+      opacity: 0.88;
+      transform: none;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .ad-hand-chev {
+      transition: none;
+    }
+    .ad-hand-help[open] .ad-hand-steps {
+      animation: none;
+    }
+    .ad-hand-help summary:active {
+      transform: none;
+    }
+  }
   /* The months a payroll mapping save sent back to draft, in its done dialog. */
   .ad-back-list {
     display: grid;
@@ -2273,6 +2432,19 @@
   .ad-grant-card {
     display: grid;
     gap: 10px;
+  }
+  /* An auditor's engagement card (#214): the whole card opens the final report, through its title's link. */
+  .ad-card-link {
+    position: relative;
+    transition: box-shadow 0.15s;
+  }
+  .ad-card-link:hover {
+    box-shadow: 0 4px 18px color-mix(in srgb, var(--navy) 14%, transparent);
+  }
+  .ad-card-link-target::after {
+    content: '';
+    position: absolute;
+    inset: 0;
   }
   /* Sections of a long page */
   .ad-section {
@@ -2901,7 +3073,8 @@
     .ad-tools {
       grid-template-columns: repeat(2, minmax(0, 1fr));
     }
-    .ad-tiles {
+    .ad-tiles,
+    .ad-tiles-5 {
       grid-template-columns: repeat(2, 1fr);
     }
     .ad-wizard {

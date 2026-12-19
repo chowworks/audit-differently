@@ -8,11 +8,15 @@ import {
   ENGAGEMENT_TRACK_LABELS,
   ENGAGEMENT_TRACKS,
   WRITE_ROLES,
+  inUseWords,
+  MAX_GRACE_DAYS,
+  awardWindow,
   type AwardBudgetDraft,
   type AwardPrefillResult,
   type DocumentKind,
   type EngagementDetail,
   type EngagementInput,
+  type EngagementInUse,
   type EngagementKind,
   type EngagementTrack,
   type EngagementStatus,
@@ -31,10 +35,19 @@ import { Prisma } from '@prisma/client'
 import { ChecksService } from '../checks/checks.service'
 import { dueDate } from '../checks/rules'
 import { AccessLogService } from '../core/access-log.service'
-import { allow, tenantWhere, workspaceRole, type Caller } from '../core/caller'
+import { citedByKind } from '../core/auditor-documents'
+import {
+  allow,
+  isAuditor,
+  seesMonth,
+  tenantWhere,
+  workspaceRole,
+  type Caller,
+} from '../core/caller'
 import { changesOf, howMany, monthName, type Fields } from '../core/changes'
 import { documentDto } from '../documents/document.dto'
 import { PrismaService } from '../prisma/prisma.service'
+import { accountantsOf } from './accountants'
 import { countsOnBudget, participantPaySpend, payrollCovers } from '../reports/report-lines'
 import { allTagTypes, cleanTags, tagWords } from '../workspaces/tags'
 import {
@@ -77,6 +90,7 @@ const STATUS_WORDS: Record<EngagementStatus, string> = {
   awarded: 'awarded',
   active: 'active',
   closed: 'closed',
+  lost: 'lost',
 }
 
 /**
@@ -100,6 +114,8 @@ const ENGAGEMENT_FIELDS: Fields = {
   awardedOn: { label: 'Award letter dated', show: 'date' },
   periodStart: { label: 'Starts', show: 'date' },
   periodEnd: { label: 'Ends', show: 'date' },
+  graceBefore: { label: 'Grace days before the start', show: 'text' },
+  graceAfter: { label: 'Grace days after the end', show: 'text' },
   reportDueDay: { label: 'Monthly report due on day', show: 'text' },
   // On no screen today; kept for an API caller.
   indirectTerms: { label: 'Indirect terms' },
@@ -260,6 +276,10 @@ export class EngagementsService {
 
   private readonly summaryInclude = {
     workspace: true,
+    // Its Accountant (#89), and their roles, so someone no longer an owner or bookkeeper there reads as unassigned.
+    accountant: {
+      select: { id: true, email: true, memberships: { select: { workspaceId: true, role: true } } },
+    },
     monthlyReports: {
       include: {
         expenses: { select: { allocatedAmount: true } },
@@ -272,8 +292,22 @@ export class EngagementsService {
       },
       orderBy: { period: 'asc' as const },
     },
-    documents: { orderBy: { uploadedAt: 'desc' as const } },
-    participants: { select: { documents: { select: { purpose: true } } } },
+    documents: {
+      orderBy: { uploadedAt: 'desc' as const },
+      // The budget modifications holding each file: one only a draft holds is work in progress (#185).
+      include: { budgetModifications: { select: { status: true } } },
+    },
+    participants: {
+      select: {
+        documents: { select: { purpose: true } },
+        // Whether a submitted month pays them: the participants an auditor sees and counts (#185).
+        wexPayments: {
+          where: { monthlyReport: { status: 'submitted' } },
+          select: { id: true },
+          take: 1,
+        },
+      },
+    },
     // The lines with an amount entered: a line a new engagement ticked starts at $0.
     _count: { select: { budgetLines: { where: { amount: { gt: 0 } } } } },
   }
@@ -288,7 +322,7 @@ export class EngagementsService {
       include: this.summaryInclude,
       orderBy: [{ workspace: { name: 'asc' } }, { name: 'asc' }],
     })
-    const summaries = rows.map((c) => this.summary(c))
+    const summaries = rows.map((c) => this.summary(caller, c))
     const byWorkspace = new Map<string, EngagementSummary[]>()
     for (const c of summaries)
       byWorkspace.set(c.workspaceId, [...(byWorkspace.get(c.workspaceId) ?? []), c])
@@ -403,16 +437,26 @@ export class EngagementsService {
           include: { _count: { select: { expenses: true } } },
         },
         participants: {
-          include: { documents: { include: { document: true } } },
+          include: {
+            documents: { include: { document: true } },
+            // Whether a submitted month pays them: the participants an auditor sees (#185).
+            wexPayments: {
+              where: { monthlyReport: { status: 'submitted' } },
+              select: { id: true },
+              take: 1,
+            },
+          },
           orderBy: { displayName: 'asc' },
         },
       },
     })
     if (!c) throw new NotFoundException()
-    // What was charged to each budget line to date, every month together.
+    const auditor = isAuditor(caller, c.workspaceId)
+    // What was charged to each budget line to date, every month together; an auditor's, the submitted months' (#185).
+    const shown = auditor ? { status: 'submitted' } : {}
     const [spent, paid] = await Promise.all([
       this.prisma.expense.findMany({
-        where: { engagementId: c.id, ...tenantWhere(caller) },
+        where: { engagementId: c.id, monthlyReport: shown, ...tenantWhere(caller) },
         select: {
           reportLine: true,
           budgetLineId: true,
@@ -426,7 +470,7 @@ export class EngagementsService {
       }),
       this.prisma.wexPayment.groupBy({
         by: ['monthlyReportId'],
-        where: { monthlyReport: { engagementId: c.id }, ...tenantWhere(caller) },
+        where: { monthlyReport: { engagementId: c.id, ...shown }, ...tenantWhere(caller) },
         _sum: { grossAmount: true },
         _count: { _all: true },
       }),
@@ -460,8 +504,10 @@ export class EngagementsService {
     )
     // The net of every saved budget modification per line (#93): the current budget is approved + this.
     const deltas = await savedDeltasByLine(this.prisma, c.id)
+    const owner = workspaceRole(caller, c.workspaceId, ['owner'])
     return {
-      ...this.summary(c),
+      ...this.summary(caller, c),
+      accountantOptions: owner ? await accountantsOf(this.prisma, c.workspaceId) : null,
       funderContact: c.funderContact,
       solicitation: c.solicitation,
       proposalSubmittedOn: c.proposalSubmittedOn ? iso(c.proposalSubmittedOn) : null,
@@ -494,7 +540,10 @@ export class EngagementsService {
       budgetNameSuggestions: suggestions,
       tagTypes: allTagTypes(c.workspace),
       customFields: customFieldsOf(c.workspace),
-      participants: c.participants.map(participantDto),
+      participants: (auditor
+        ? c.participants.filter((p) => p.wexPayments.length > 0)
+        : c.participants
+      ).map(participantDto),
       canManage: workspaceRole(caller, c.workspaceId, WRITE_ROLES),
       aiAvailable: aiConfigured(),
       // Owners and bookkeepers only: working records, not part of what an auditor reads.
@@ -507,6 +556,79 @@ export class EngagementsService {
           ? (c.emailedRead as unknown as EmailedReadValue[])
           : null,
     }
+  }
+
+  /** The award's Accountant (#89): an owner names one of the workspace's owners or bookkeepers, or none. Logged by email. */
+  async setAccountant(
+    caller: Caller,
+    id: string,
+    userId: string | null
+  ): Promise<EngagementDetail> {
+    const c = await this.prisma.engagement.findFirst({
+      where: { id, ...tenantWhere(caller) },
+      select: { id: true, workspaceId: true, name: true, accountantId: true },
+    })
+    if (!c) throw new NotFoundException()
+    allow(
+      workspaceRole(caller, c.workspaceId, ['owner']),
+      "Only an owner sets an award's Accountant"
+    )
+    const people = await accountantsOf(this.prisma, c.workspaceId)
+    const next = userId == null ? null : people.find((p) => p.id === userId)
+    if (next === undefined)
+      throw new BadRequestException(
+        'The Accountant must be an owner or bookkeeper of this workspace'
+      )
+    if ((next?.id ?? null) === c.accountantId) return this.detail(caller, c.id)
+    const before = people.find((p) => p.id === c.accountantId)
+    await this.log.change(
+      caller,
+      (tx) =>
+        tx.engagement.update({ where: { id: c.id }, data: { accountantId: next?.id ?? null } }),
+      () => ({
+        workspaceId: c.workspaceId,
+        resource: 'engagement',
+        subjectId: c.id,
+        action: 'update',
+        description: next
+          ? `Made ${next.email} the Accountant of ${c.name}`
+          : `Left ${c.name} with no Accountant`,
+        changes: [
+          { field: 'Accountant', before: before?.email ?? null, after: next?.email ?? null },
+        ],
+      })
+    )
+    return this.detail(caller, c.id)
+  }
+
+  /**
+   * "Mark as lost (not funded)" on a proposal, and its Undo (#89): owners and bookkeepers. Only a proposal is marked
+   * lost; Undo puts back the status its facts give. Logged.
+   */
+  async setLost(caller: Caller, id: string, lost: boolean): Promise<EngagementDetail> {
+    const c = await this.prisma.engagement.findFirst({ where: { id, ...tenantWhere(caller) } })
+    if (!c) throw new NotFoundException()
+    allow(
+      workspaceRole(caller, c.workspaceId, WRITE_ROLES),
+      'Only an owner or bookkeeper does this'
+    )
+    if (lost ? c.status === 'lost' : c.status !== 'lost') return this.detail(caller, c.id)
+    if (lost && c.status !== 'proposed')
+      throw new BadRequestException('Only a proposal not yet awarded can be marked lost')
+    const status = lost ? 'lost' : this.statusFor(c)
+    await this.log.change(
+      caller,
+      (tx) => tx.engagement.update({ where: { id: c.id }, data: { status } }),
+      () => ({
+        workspaceId: c.workspaceId,
+        resource: 'engagement',
+        subjectId: c.id,
+        action: 'update',
+        description: lost ? `Marked ${c.name} lost (not funded)` : `Undid lost on ${c.name}`,
+        changes: [{ field: 'Status', before: c.status, after: status }],
+      })
+    )
+    return this.detail(caller, c.id)
   }
 
   /**
@@ -659,6 +781,14 @@ export class EngagementsService {
     day('awardedOn')
     day('periodStart')
     day('periodEnd')
+    // The grace period (#92): whole days, 0 to MAX_GRACE_DAYS each side.
+    for (const k of ['graceBefore', 'graceAfter'] as const) {
+      if (!has(k)) continue
+      const n = input[k] == null || input[k] === ('' as unknown) ? 0 : Number(input[k])
+      if (!Number.isInteger(n) || n < 0 || n > MAX_GRACE_DAYS)
+        throw bad(`A grace period is a whole number of days from 0 to ${MAX_GRACE_DAYS}`)
+      out[k] = n
+    }
     if (has('reportDueDay')) {
       const n = input.reportDueDay == null ? 12 : Number(input.reportDueDay)
       if (!Number.isInteger(n) || n < 1 || n > 28)
@@ -711,7 +841,7 @@ export class EngagementsService {
         data.kind as EngagementKind
       ) as unknown as Prisma.InputJsonValue
     if (data.periodStart && data.periodEnd && (data.periodEnd as Date) < (data.periodStart as Date))
-      throw new BadRequestException('The engagement must end after it starts')
+      throw new BadRequestException('The end date must be on or after the start date')
     let created: { id: string }
     const values = { ...data, status: this.statusFor(data) }
     try {
@@ -742,11 +872,36 @@ export class EngagementsService {
         })
       )
     } catch (e) {
-      if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002')
-        throw new BadRequestException(duplicateWords(e, input))
+      if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') {
+        // A contract number in use names the engagement that has it, so the page can open it (#196).
+        const inUse = duplicateWords(e, input).startsWith('A contract')
+          ? await this.numberInUse(caller, input.workspaceId, input.number ?? '')
+          : null
+        throw new BadRequestException(
+          inUse ? { statusCode: 400, message: inUseWords(inUse), inUse } : duplicateWords(e, input)
+        )
+      }
       throw e
     }
     return this.detail(caller, created.id)
+  }
+
+  /**
+   * The engagement of the workspace that already uses this contract number, as saved (trimmed, exactly), or null
+   * (#196). Owners and bookkeepers, who add engagements; its name and funder only, no record, so no read line.
+   */
+  async numberInUse(
+    caller: Caller,
+    workspaceId: string,
+    number: string
+  ): Promise<EngagementInUse | null> {
+    if (!workspaceRole(caller, workspaceId, WRITE_ROLES)) throw new NotFoundException()
+    const n = number.trim()
+    if (!n) return null
+    return this.prisma.engagement.findFirst({
+      where: { ...tenantWhere(caller), workspaceId, number: n },
+      select: { id: true, name: true, funder: true },
+    })
   }
 
   /** Changes to an engagement's facts; the workspace cannot change. */
@@ -775,7 +930,7 @@ export class EngagementsService {
     const start = (data.periodStart as Date | null | undefined) ?? c.periodStart
     const end = (data.periodEnd as Date | null | undefined) ?? c.periodEnd
     if (start && end && end < start)
-      throw new BadRequestException('The engagement must end after it starts')
+      throw new BadRequestException('The end date must be on or after the start date')
     // The Details modal sends every field on every Save: only what differs is a change.
     if (
       data.eligibilityItems !== undefined &&
@@ -830,6 +985,16 @@ export class EngagementsService {
         throw new BadRequestException(duplicateWords(e, input))
       throw e
     }
+    // The award's dates decide what is outside them (#92): a change to them or to the grace period checks every month
+    // again, closed and submitted ones included, so no month keeps a flag the new dates lift or misses one they add.
+    const dated = ['periodStart', 'periodEnd', 'graceBefore', 'graceAfter'] as const
+    if (dated.some((k) => data[k] !== undefined && String(data[k]) !== String(c[k]))) {
+      const months = await this.prisma.monthlyReport.findMany({
+        where: { engagementId: id, ...tenantWhere(caller) },
+        select: { id: true },
+      })
+      for (const m of months) await this.checks.refresh(m.id)
+    }
     return this.detail(caller, id)
   }
 
@@ -842,7 +1007,11 @@ export class EngagementsService {
     const merged = { ...before, ...data }
     const values: Prisma.EngagementUncheckedUpdateInput = {
       ...data,
-      status: before.status === 'closed' ? 'closed' : this.statusFor(merged),
+      // Closed and lost are a person's word, kept whatever the facts say.
+      status:
+        before.status === 'closed' || before.status === 'lost'
+          ? before.status
+          : this.statusFor(merged),
     }
     const customKeys = Object.keys(fields)
       .filter((k) => k.startsWith('custom:'))
@@ -872,13 +1041,22 @@ export class EngagementsService {
     })
     if (!c) throw new NotFoundException()
     allow(workspaceRole(caller, c.workspaceId, WRITE_ROLES))
+    if (c.status === 'lost')
+      throw new BadRequestException(
+        'This proposal was marked lost; undo that before starting a month'
+      )
     if (!/^\d{4}-\d{2}$/.test(period)) throw new BadRequestException('period must be YYYY-MM')
-    if (!c.periodStart || !c.periodEnd)
+    const w = awardWindow({
+      periodStart: c.periodStart?.toISOString() ?? null,
+      periodEnd: c.periodEnd?.toISOString() ?? null,
+    })
+    if (!w)
       throw new BadRequestException('Set the contract period (step 4) before starting a month')
-    const start = c.periodStart.toISOString().slice(0, 7)
-    const end = c.periodEnd.toISOString().slice(0, 7)
-    if (period < start || period > end)
-      throw new BadRequestException(`period must be within the contract (${start} to ${end})`)
+    // The contract's own months only: a grace period adds none (#92).
+    if (period < w.startPeriod || period > w.endPeriod)
+      throw new BadRequestException(
+        `period must be within the contract (${w.startPeriod} to ${w.endPeriod})`
+      )
     const due = dueDate(period, c.reportDueDay)
     const report = await this.log.change(
       caller,
@@ -937,37 +1115,70 @@ export class EngagementsService {
     return participantDto(p)
   }
 
-  private summary(c: {
-    id: string
-    workspaceId: string
-    kind: string
-    name: string
-    funder: string | null
-    number: string | null
-    code: string | null
-    status: string
-    tracks: string[]
-    periodStart: Date | null
-    periodEnd: Date | null
-    requestedAmount: unknown
-    awardAmount: unknown
-    waivers: unknown
-    eligibilityItems: unknown
-    customValues: unknown
-    workspace: { name: string; featuredDemo: boolean; customFields?: unknown }
-    monthlyReports: Parameters<EngagementsService['reportSummary']>[0][]
-    documents: Parameters<typeof documentDto>[0][]
-    participants: { documents: { purpose: string }[] }[]
-    _count: { budgetLines: number }
-  }): EngagementSummary {
-    const reports = c.monthlyReports.map((r) => this.reportSummary(r))
+  /**
+   * An engagement as its card and page show it. An auditor's (#185): its submitted months only, their billed totals,
+   * no open checks, and of its documents those of no month or of a submitted one.
+   */
+  private summary(
+    caller: Caller,
+    c: {
+      id: string
+      workspaceId: string
+      kind: string
+      name: string
+      funder: string | null
+      number: string | null
+      code: string | null
+      status: string
+      tracks: string[]
+      periodStart: Date | null
+      periodEnd: Date | null
+      graceBefore: number
+      graceAfter: number
+      requestedAmount: unknown
+      awardAmount: unknown
+      waivers: unknown
+      eligibilityItems: unknown
+      customValues: unknown
+      workspace: { name: string; featuredDemo: boolean; customFields?: unknown }
+      monthlyReports: Parameters<EngagementsService['reportSummary']>[0][]
+      documents: (Parameters<typeof documentDto>[0] & {
+        budgetModifications?: { status: string }[]
+      })[]
+      participants: { documents: { purpose: string }[]; wexPayments: unknown[] }[]
+      _count: { budgetLines: number }
+      accountant?: {
+        id: string
+        email: string | null
+        memberships: { workspaceId: string; role: string }[]
+      } | null
+    }
+  ): EngagementSummary {
+    const auditor = isAuditor(caller, c.workspaceId)
+    const months = c.monthlyReports.filter((r) => seesMonth(caller, c.workspaceId, r.status))
+    const periods = new Set(months.map((r) => r.period))
+    const reports = months.map((r) => this.reportSummary(r, !auditor))
     const required = eligibilityItemsOf(c).filter((i) => i.required)
-    const participantsComplete = c.participants.filter((p) => {
+    // An auditor's: the participants a submitted month pays, as their page lists them.
+    const participants = auditor
+      ? c.participants.filter((p) => p.wexPayments.length > 0)
+      : c.participants
+    const participantsComplete = participants.filter((p) => {
       const have = new Set(p.documents.map((d) => d.purpose))
       return required.every((i) => have.has(i.key))
     }).length
+    const keeper = c.accountant
     return {
       id: c.id,
+      // Its Accountant (#89): an owner or bookkeeper of this workspace; not an auditor's to see (#186).
+      accountant:
+        !auditor &&
+        keeper?.email &&
+        keeper.memberships.some(
+          (m) => m.workspaceId === c.workspaceId && (m.role === 'owner' || m.role === 'bookkeeper')
+        )
+          ? { id: keeper.id, email: keeper.email }
+          : null,
       workspaceId: c.workspaceId,
       workspaceName: c.workspace.name,
       workspaceFeaturedDemo: c.workspace.featuredDemo,
@@ -980,31 +1191,41 @@ export class EngagementsService {
       tracks: c.tracks as EngagementTrack[],
       periodStart: c.periodStart ? iso(c.periodStart) : null,
       periodEnd: c.periodEnd ? iso(c.periodEnd) : null,
+      graceBefore: c.graceBefore,
+      graceAfter: c.graceAfter,
       requestedAmount: c.requestedAmount == null ? null : Number(c.requestedAmount),
       awardAmount: c.awardAmount == null ? null : Number(c.awardAmount),
       cumulativeBilled: reports.reduce((t, r) => t + r.billedThisPeriod, 0),
       budgetLineCount: c._count.budgetLines,
       reports,
-      documents: c.documents.map(documentDto),
+      // An auditor's: the engagement's records and the submitted months' signed copies and payroll files (#185).
+      documents: (auditor
+        ? c.documents.filter((d) => citedByKind({ ...d, engagementId: c.id }, periods))
+        : c.documents
+      ).map(documentDto),
       waivers: (c.waivers ?? {}) as EngagementSummary['waivers'],
-      participantCount: c.participants.length,
+      participantCount: participants.length,
       participantsComplete,
       customValues: customValuesOf(c),
       customFields: customFieldsOf(c.workspace),
     }
   }
 
-  private reportSummary(r: {
-    id: string
-    period: string
-    status: string
-    dueDate: Date
-    submittedAt: Date | null
-    expenses: { allocatedAmount: unknown }[]
-    checks: { severity: string }[]
-    /** The latest reopening first, if any. */
-    reopenings?: { reopenedAt: Date }[]
-  }): ReportSummary {
+  private reportSummary(
+    r: {
+      id: string
+      period: string
+      status: string
+      dueDate: Date
+      submittedAt: Date | null
+      expenses: { allocatedAmount: unknown }[]
+      checks: { severity: string }[]
+      /** The latest reopening first, if any. */
+      reopenings?: { reopenedAt: Date }[]
+    },
+    /** Its open checks counted: not for an auditor, who sees none of the work (#185). */
+    checks = true
+  ): ReportSummary {
     return {
       id: r.id,
       period: r.period,
@@ -1014,8 +1235,8 @@ export class EngagementsService {
       lastReopenedAt: r.reopenings?.[0] ? iso(r.reopenings[0].reopenedAt) : null,
       billedThisPeriod: r.expenses.reduce((t, e) => t + Number(e.allocatedAmount), 0),
       expenseCount: r.expenses.length,
-      openBlockers: r.checks.filter((k) => k.severity === 'blocker').length,
-      openAttention: r.checks.filter((k) => k.severity === 'attention').length,
+      openBlockers: checks ? r.checks.filter((k) => k.severity === 'blocker').length : 0,
+      openAttention: checks ? r.checks.filter((k) => k.severity === 'attention').length : 0,
     }
   }
 }

@@ -70,6 +70,8 @@ const PUBLIC = [
   // monitors: status, count and window only, 503 when any, each result reused for a minute (health.controller.spec).
   'GET /api/health/upload-failures',
   'GET /api/health/server-errors',
+  // What deploy-dev.sh deployed: branch, commit, changed files, time, deployer's git name; null in production.
+  'GET /api/health/deploy',
   // The file behind a signed, expiring token that the gated (and logged) /documents/:id/url issued; local disk
   // only, 404 when R2 is configured. The signature is the credential, as with an R2 signed URL.
   'GET /api/documents/local/:token',
@@ -145,6 +147,7 @@ const GATED = [
   'GET /api/engagements',
   'POST /api/engagements',
   'POST /api/engagements/prefill',
+  'GET /api/engagements/number-in-use',
   'GET /api/engagements/:id',
   'PATCH /api/engagements/:id',
   'POST /api/engagements/:id/reviewed',
@@ -162,6 +165,14 @@ const GATED = [
   'POST /api/engagements/:id/budget-lines/draft-save',
   'GET /api/engagements/:id/budget-lines/files',
   'GET /api/engagements/:id/budget-lines/files/:fileId',
+  'GET /api/engagements/:id/forecast',
+  'GET /api/forecasts',
+  'PATCH /api/engagements/:id/accountant',
+  'POST /api/engagements/:id/lost',
+  'GET /api/award-views',
+  'POST /api/award-views',
+  'DELETE /api/award-views/:id',
+  'GET /api/award-list/export',
   'GET /api/engagements/:id/budget-modifications',
   'POST /api/engagements/:id/budget-modifications',
   'POST /api/engagements/:id/budget-modifications/read',
@@ -172,6 +183,7 @@ const GATED = [
   'POST /api/engagements/:id/imports/suggest',
   'POST /api/engagements/:id/imports/preview',
   'POST /api/engagements/:id/imports',
+  'GET /api/engagements/:id/final-report',
   'GET /api/reports/:id',
   'GET /api/reports/:id/bundle',
   'POST /api/reports/:id/expenses',
@@ -226,7 +238,8 @@ const GATED = [
   'PATCH /api/participants/:id/tags',
   'POST /api/participants/:id/documents',
   'DELETE /api/participants/:id/documents/:documentId',
-  // The workspace payroll match and its reconciliation (GitHub issue #22): owners run it, owners and auditors read.
+  // The workspace payroll match and its reconciliation (GitHub issue #22): owners only (owner's decision, 2026-11-14:
+  // Month End Close is their working page); the program names too (an auditor's no more, #185).
   'GET /api/workspaces/:id/payroll',
   'PATCH /api/workspaces/:id/payroll',
   'GET /api/workspaces/:id/program-names',
@@ -250,7 +263,7 @@ const GATED = [
   'POST /api/workspace-payroll-match/:runId/save',
   'DELETE /api/workspace-payroll-match/:runId',
   // The match by the staff list and the participant lists (GitHub issue #22): its engagement cards, the register's
-  // suggestions for the staff list, and matching a month again. Owners run it; owners and auditors read the cards.
+  // suggestions for the staff list, and matching a month again. Owners only.
   'GET /api/workspaces/:id/payroll/:period/engagements',
   'GET /api/workspaces/:id/payroll/:period/staff-suggestions',
   'POST /api/workspaces/:id/payroll/:period/match-again',
@@ -265,8 +278,8 @@ const GATED = [
   'DELETE /api/staff/:staffId',
   'PUT /api/staff/:staffId/engagements/:engagementId',
   'DELETE /api/staff/:staffId/engagements/:engagementId',
-  // The month's expenses from the books, and each engagement's account mapping: owners change them, owners and
-  // auditors read them.
+  // The QuickBooks names list and the payroll rollup: owners and bookkeepers keep them. The month's expenses from the
+  // books: owners only. An auditor reads none of it.
   'GET /api/workspaces/:id/line-aliases',
   'POST /api/workspaces/:id/line-aliases',
   'POST /api/workspaces/:id/line-aliases/choose',

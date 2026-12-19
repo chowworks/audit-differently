@@ -1741,7 +1741,7 @@ async function main() {
       create: {
         ...r,
         workspaceId: riverbendId,
-        toAddress: 'riverbend-youth@receipts.example.org',
+        toAddress: 'riverbend-youth@docs.example.org',
       },
     })
 

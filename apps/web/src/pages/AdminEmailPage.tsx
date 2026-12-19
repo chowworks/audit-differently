@@ -79,7 +79,7 @@ export function AdminEmailPage() {
         const row = next.items.find((x) => x.id === id)
         if (!row) {
           setOutcome(
-            "Processed: it reached its workspace and left this list. Look for it in that workspace's Emailed receipts."
+            "Processed: it reached its workspace and left this list. Look for it in that workspace's Emailed documents."
           )
           delete left[id]
         } else if (row.status === 'rejected' || row.status === 'failed') {
@@ -220,7 +220,7 @@ export function AdminEmailPage() {
       <AdminToolHead to="/admin/email" />
       <div className="ad-admin-sections">
         <section className="ad-admin-section">
-          <SectionHead icon="mail" title="Emailed receipts" />
+          <SectionHead icon="mail" title="Emailed documents" />
           <Card title="Not filed" aside={controls}>
             {notices}
             {table}
@@ -313,13 +313,13 @@ function ReceiptsAddresses() {
   )
   return (
     <section className="ad-admin-section">
-      <SectionHead icon="key" title="Receipts addresses" />
+      <SectionHead icon="key" title="Documents addresses" />
       <div className="ad-admin-cards">
         <Card title="Current addresses">
           {loadError}
           {!data && !error && <Empty>Loading…</Empty>}
           {data && current.length === 0 && (
-            <Empty>No workspace has set a receipts address yet.</Empty>
+            <Empty>No workspace has set a documents address yet.</Empty>
           )}
           {current.length > 0 && (
             <div className="ad-tablewrap">

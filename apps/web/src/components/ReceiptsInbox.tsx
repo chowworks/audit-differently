@@ -43,6 +43,34 @@ import {
 /** The words a subject takes, from the folder list: receipts, timesheets, … (issue #82). */
 const SUBJECT_WORDS = EMAILED_KINDS.map((k) => EMAILED_KIND_WORDS[k][0]!)
 
+/**
+ * "How it works" inside the navy card (#197): closed until clicked, the navy form of the "How to …?" line. A pill with
+ * the "i" circle and a chevron that flips when it opens.
+ */
+function HowItWorks({ children }: { children: React.ReactNode }) {
+  return (
+    <details className="ad-hand-help">
+      <summary>
+        <span className="ad-hand-i" aria-hidden="true">
+          i
+        </span>
+        How it works
+        <svg className="ad-hand-chev" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
+          <path
+            d="M2.5 4.5 6 8l3.5-3.5"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.8"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </svg>
+      </summary>
+      <ol className="ad-hand-steps">{children}</ol>
+    </details>
+  )
+}
+
 /** A month as the screens say it: 2026-10 is October 2026. */
 const monthLabel = (period: string) =>
   new Date(`${period}-01T12:00:00Z`).toLocaleDateString('en-US', {
@@ -173,7 +201,7 @@ export function ReceiptsAddress({
         <form onSubmit={save} className="flex flex-wrap items-center gap-2">
           <input
             className={`${inputClass} ad-mono max-w-xs`}
-            aria-label="Receipts address, the part before the @"
+            aria-label="Documents address, the part before the @"
             placeholder="your-team"
             value={local}
             maxLength={40}
@@ -182,7 +210,7 @@ export function ReceiptsAddress({
               setTaken(null)
             }}
           />
-          <span className="ad-mono text-sm text-soft">@{domain ?? 'your receipts domain'}</span>
+          <span className="ad-mono text-sm text-soft">@{domain ?? 'your documents domain'}</span>
           <Button type="submit" kind="navy" disabled={busy || !clean || !valid}>
             Save address
           </Button>
@@ -294,7 +322,7 @@ function ChangeReceiptsAddress({
     }
   }
   return (
-    <Modal title="Change the receipts address" onClose={onClose}>
+    <Modal title="Change the documents address" onClose={onClose}>
       <form onSubmit={save} className="ad-change-address">
         <ErrorNote message={error} />
         <div className="ad-change-address-lead">
@@ -323,7 +351,7 @@ function ChangeReceiptsAddress({
                 setTaken(null)
               }}
             />
-            <span className="ad-mono text-sm text-soft">@{domain ?? 'your receipts domain'}</span>
+            <span className="ad-mono text-sm text-soft">@{domain ?? 'your documents domain'}</span>
           </div>
         </Field>
         <div className="ad-change-address-foot">
@@ -390,70 +418,74 @@ export function ReceiptsInbox({
     <Card title="Emailed documents">
       {!data.configured ? (
         <Notice tone="info">
-          Email in receipts is not set up on this server yet: it needs the email provider connected
-          first. Receipts that came in elsewhere still show below.
+          Emailing documents in is not set up on this server yet: it needs the email provider
+          connected first. Documents that came in elsewhere still show below.
         </Notice>
       ) : address ? (
-        // Two kinds of email, each with its own steps (#156): award documents are not filed by a month's word.
-        <div className={`mb-4 grid gap-4 ${data.canManage ? 'lg:grid-cols-2' : ''}`}>
-          <HandCard
-            title="Email receipts and payroll files"
-            icon="📬"
-            lead="One word in the subject says what the files are; no word means receipts."
-          >
-            <CopyPill label="Email" value={address} />
-            <p className="ad-hand-address">
-              <span className="ad-hand-address-label">Subject</span>
-              <span className="ad-mono">&lt;word&gt; &lt;month&gt;</span>
-            </p>
-            <CopyPill label="Example subject" value="timesheets October" />
-            <ol className="ad-hand-steps">
-              <li>Send from the email you sign in with, up to 10 files per email.</li>
-              <li>
-                Subject word:{' '}
-                {SUBJECT_WORDS.map((w, i) => (
-                  <Fragment key={w}>
-                    {i > 0 && ' '}
-                    <code className="ad-hand-word">{w}</code>
-                  </Fragment>
-                ))}
-                . No word: they're receipts. Add an engagement's code to file them on its month.
-              </li>
-              <li>Name the month, or they go in this month. We email you where they went.</li>
-              <li>Never email eligibility records: upload those on the engagement.</li>
-            </ol>
-          </HandCard>
-          {/* Only owners and bookkeepers start an engagement, so only they are shown how. */}
-          {data.canManage && (
+        // One card for both kinds of email (#197): the address once, then each question with its subject, an example
+        // and its steps behind "How it works". Only owners and bookkeepers send, so an auditor sees none of it.
+        data.canManage && (
+          <div className="mb-4">
             <HandCard
-              title="Start an engagement by email"
-              icon="🗂️"
-              lead="Put award in the subject and attach the award documents: we make the engagement for you to review."
+              title="Quickly email in documents for processing"
+              icon="📬"
+              lead="Email documents and receipts to link them to your workspace and engagements."
             >
               <CopyPill label="Email" value={address} />
-              <CopyPill label="Example subject" value="award Youth jobs contract" />
-              <ol className="ad-hand-steps">
-                <li>
-                  Put <code className="ad-hand-word">award</code> in the subject. No month is
-                  needed.
-                </li>
-                <li>
-                  Attach the award letter, contract, proposal or budget (PDF, Word, PNG or JPG),
-                  each file with its own name. Reading works best on PDF or Word files you get
-                  directly from the funder vs scans or photos.
-                </li>
-                <li>
-                  It needs &ldquo;Read emailed documents with AI&rdquo; turned on by an owner on the
-                  workspace page.
-                </li>
-                <li>We email you what to check. Fix each item, then press Mark reviewed.</li>
-              </ol>
+              <div className="ad-hand-q">
+                <h4>Emailing receipts?</h4>
+                <p className="ad-hand-address">
+                  <span className="ad-hand-address-label">Subject</span>
+                  <span className="ad-mono">&lt;word&gt; &lt;month&gt;</span>
+                </p>
+                <CopyPill label="Example" value="receipts November" />
+                <HowItWorks>
+                  <li>Send from the email you sign in with, up to 10 files per email.</li>
+                  <li>
+                    Subject word:{' '}
+                    {SUBJECT_WORDS.map((w, i) => (
+                      <Fragment key={w}>
+                        {i > 0 && ' '}
+                        <code className="ad-hand-word">{w}</code>
+                      </Fragment>
+                    ))}
+                    . No word: they&apos;re receipts. Add an engagement&apos;s code to file them on
+                    its month.
+                  </li>
+                  <li>Name the month, or they go in this month. We email you where they went.</li>
+                  <li>Never email eligibility records: upload those on the engagement.</li>
+                </HowItWorks>
+              </div>
+              <div className="ad-hand-q">
+                <h4>Emailing documents to start an engagement?</h4>
+                <p className="ad-hand-address">
+                  <span className="ad-hand-address-label">Subject</span>
+                  <span className="ad-mono">award &lt;engagement name&gt;</span>
+                </p>
+                <CopyPill label="Example" value="award Summer Bridge" />
+                <HowItWorks>
+                  <li>
+                    Put <code className="ad-hand-word">award</code> in the subject. No month is
+                    needed.
+                  </li>
+                  <li>
+                    Attach the award letter, contract, proposal or budget (PDF, Word, PNG or JPG),
+                    each file with its own name. Reading works best on PDF or Word files you get
+                    directly from the funder vs scans or photos.
+                  </li>
+                  <li>
+                    It needs &ldquo;Read emailed documents with AI&rdquo; turned on by an owner on
+                    the workspace page.
+                  </li>
+                  <li>We email you what to check. Fix each item, then press Mark reviewed.</li>
+                </HowItWorks>
+              </div>
             </HandCard>
-          )}
-        </div>
+          </div>
+        )
       ) : (
         <Notice tone="info">
-          Not set up yet: an owner sets the receipts address under Workspace Settings.
+          Not set up yet: an owner sets the documents address under Workspace Settings.
         </Notice>
       )}
       <ErrorNote message={actionError} />

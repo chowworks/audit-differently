@@ -81,6 +81,8 @@ export async function workspaceItems(
     where: {
       workspaceId,
       period,
+      // A lost proposal is paid nothing: its months, started before it was lost, are not matched or saved to (#89).
+      engagement: { status: { not: 'lost' } },
       ...(caller && !caller.workspaceIds.includes(workspaceId) ? { id: '-' } : {}),
     },
     orderBy: { engagement: { name: 'asc' } },

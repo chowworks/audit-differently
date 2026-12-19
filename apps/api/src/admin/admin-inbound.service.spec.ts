@@ -17,7 +17,7 @@ const row = (over: Record<string, unknown> = {}) => ({
   id: 'IR-1',
   status: 'failed',
   receivedAt: new Date('2026-10-01T12:00:00Z'),
-  toAddress: 'riverbend@receipts.example.org',
+  toAddress: 'riverbend@docs.example.org',
   fromAddress: 'sam@example.org',
   subject: 'Receipt CP26',
   workspaceId: null as string | null,
@@ -158,7 +158,7 @@ describe('AdminInboundService', () => {
       expect.objectContaining({
         workspaceId: 'W1',
         subjectId: 'IR-1',
-        description: 'Ran an emailed receipt again (by a platform admin)',
+        description: 'Ran an emailed document again (by a platform admin)',
       }),
     ])
     // Sender and subject are never in the line.

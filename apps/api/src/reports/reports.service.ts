@@ -15,6 +15,9 @@ import {
   type CheckDto,
   type DocumentPurpose,
   type ExpenseDto,
+  type FinalReport,
+  type FinalReportMonth,
+  type ReportLine,
   type LoggedChange,
   type ExpenseInput,
   type PayrollBudgetKind,
@@ -31,8 +34,17 @@ import {
 import { Prisma, type MonthlyReport } from '@prisma/client'
 import { ChecksService } from '../checks/checks.service'
 import { AccessLogService } from '../core/access-log.service'
-import { allow, staffName, tenantWhere, workspaceRole, type Caller } from '../core/caller'
+import {
+  allow,
+  isAuditor,
+  seesMonth,
+  staffName,
+  tenantWhere,
+  workspaceRole,
+  type Caller,
+} from '../core/caller'
 import { changesOf, howMany, monthName, type Fields } from '../core/changes'
+import { citedByKind, ENGAGEMENT_RECORD_KINDS } from '../core/auditor-documents'
 import { withCurrentAmounts } from '../engagements/budget-current'
 import { participantDto } from '../engagements/engagements.service'
 import { eligibilityItemsOf } from '../engagements/eligibility'
@@ -189,6 +201,8 @@ export class ReportsService {
   /** The month's page, as the person opens it: one line names what it lists. */
   async get(caller: Caller, id: string): Promise<ReportDetail> {
     const r = await this.load(caller, id)
+    // An auditor sees a month only once it is submitted (#185): before that it is work in progress, and not there for them.
+    if (!seesMonth(caller, r.workspaceId!, r.status)) throw new NotFoundException()
     const detail = await this.detail(caller, r)
     await this.log.log(caller, {
       workspaceId: r.workspaceId!,
@@ -201,6 +215,98 @@ export class ReportsService {
   }
 
   /**
+   * The engagement's final report (#187): its submitted months only, each with the lines, items, proof and signed copy
+   * its own page shows, and the engagement's own records. The auditor lands on it; owners and bookkeepers open the same
+   * report read only. One read line for the whole report.
+   */
+  async finalReport(caller: Caller, engagementId: string): Promise<Omit<FinalReport, 'package'>> {
+    const c = await this.prisma.engagement.findFirst({
+      where: { id: engagementId, ...tenantWhere(caller) },
+      include: {
+        workspace: { select: { name: true } },
+        documents: {
+          where: { period: null, kind: { in: [...ENGAGEMENT_RECORD_KINDS] } },
+          orderBy: { uploadedAt: 'asc' },
+          include: { budgetModifications: { select: { status: true } } },
+        },
+        monthlyReports: {
+          where: { status: 'submitted' },
+          orderBy: { period: 'asc' },
+          select: { id: true },
+        },
+        // The participants a submitted month pays, whoever reads: the rest are not in the report (#185, #214).
+        participants: {
+          where: { wexPayments: { some: { monthlyReport: { status: 'submitted' } } } },
+          orderBy: { displayName: 'asc' },
+          include: { documents: { include: { document: true } } },
+        },
+      },
+    })
+    if (!c) throw new NotFoundException()
+    const labels = new Map(eligibilityItemsOf(c).map((i) => [i.key, i.label]))
+    // Every member reads the same report: the records an auditor may open, never a file only a draft modification holds.
+    const records = c.documents.filter((d) => citedByKind({ ...d, engagementId: c.id }, new Set()))
+    const months: FinalReportMonth[] = []
+    // One month after another: each reads its earlier months' totals, and the pool stays free for other requests.
+    for (const { id } of c.monthlyReports) {
+      const r = await this.load(caller, id)
+      // Reopened since the list was read: a draft again, and not in the report (its items are the team's work).
+      if (r.status !== 'submitted') continue
+      const d = await this.detail(caller, r, { submittedOnly: true })
+      months.push({
+        id: d.id,
+        period: d.period,
+        submittedAt: d.submittedAt,
+        authorizedByName: d.authorizedByName,
+        authorizedAt: d.authorizedAt,
+        lines: d.lines,
+        budgetLines: d.budgetLines,
+        expenses: d.expenses.filter((e) => e.counts),
+        wexPayments: d.wexPayments,
+        participantPayLine:
+          (participantPaySpend(r.engagement.budgetLines, 1)[0]?.reportLine as ReportLine) ?? null,
+        signedCopy: d.signedCopy,
+        reopenings: d.reopenings,
+        payrollDocuments: d.payrollDocuments,
+      })
+    }
+    const items = months.reduce((t, m) => t + m.expenses.length + m.wexPayments.length, 0)
+    await this.log.log(caller, {
+      workspaceId: c.workspaceId,
+      resource: 'engagement',
+      subjectId: c.id,
+      action: 'read',
+      description: `Viewed the final report of ${c.name}: ${howMany(months.length, 'submitted month')}, ${howMany(items, 'item')}, ${howMany(records.length, 'record')}, ${howMany(c.participants.length, 'participant')}`,
+    })
+    return {
+      engagement: {
+        id: c.id,
+        workspaceId: c.workspaceId,
+        workspaceName: c.workspace.name,
+        kind: c.kind as FinalReport['engagement']['kind'],
+        name: c.name,
+        number: c.number,
+        funder: c.funder,
+        periodStart: c.periodStart ? c.periodStart.toISOString().slice(0, 10) : null,
+        periodEnd: c.periodEnd ? c.periodEnd.toISOString().slice(0, 10) : null,
+        awardAmount: c.awardAmount == null ? null : Number(c.awardAmount),
+      },
+      records: records.map(documentDto),
+      waivers: (c.waivers ?? {}) as FinalReport['waivers'],
+      months,
+      participants: c.participants.map((p) => ({
+        id: p.id,
+        participantId: p.participantId,
+        displayName: p.displayName,
+        documents: p.documents.map((d) => ({
+          label: labels.get(d.purpose) ?? d.purpose,
+          document: documentDto(d.document),
+        })),
+      })),
+    }
+  }
+
+  /**
    * The month's page again, after a change the person just made on it. The open was logged; a change's answer
    * is not another read, so this writes no line.
    */
@@ -208,7 +314,15 @@ export class ReportsService {
     return this.detail(caller, await this.load(caller, id))
   }
 
-  private async detail(caller: Caller, r: ReportRow): Promise<ReportDetail> {
+  /**
+   * `submittedOnly`: the final report's months (#187), whose totals count the earlier submitted months only, whoever
+   * reads them, as an auditor's do: the team's preview then shows the auditor's numbers.
+   */
+  private async detail(
+    caller: Caller,
+    r: ReportRow,
+    { submittedOnly = false }: { submittedOnly?: boolean } = {}
+  ): Promise<ReportDetail> {
     // Spending on the month page and its funder form is compared with the current budget, as the checks do (#93).
     r = {
       ...r,
@@ -217,9 +331,17 @@ export class ReportsService {
         budgetLines: await withCurrentAmounts(this.prisma, r.engagement.budgetLines),
       },
     }
+    // An auditor gets the final month and what it cites, never the work on it (#185): no checks, no receipt matching, no
+    // internal notes, of the workspace's documents only those the month cites, and of the earlier months only the
+    // submitted ones in its totals (a reopened month's edits are work in progress).
+    const auditor = isAuditor(caller, r.workspaceId!)
+    const earlierMonths = auditor || submittedOnly ? { status: 'submitted' } : {}
     const [spentBefore, wexBefore] = await Promise.all([
       this.prisma.expense.findMany({
-        where: { engagementId: r.engagementId, monthlyReport: { period: { lt: r.period } } },
+        where: {
+          engagementId: r.engagementId,
+          monthlyReport: { period: { lt: r.period }, ...earlierMonths },
+        },
         select: {
           reportLine: true,
           budgetLineId: true,
@@ -233,7 +355,13 @@ export class ReportsService {
       }),
       this.prisma.wexPayment.groupBy({
         by: ['monthlyReportId'],
-        where: { monthlyReport: { engagementId: r.engagementId, period: { lt: r.period } } },
+        where: {
+          monthlyReport: {
+            engagementId: r.engagementId,
+            period: { lt: r.period },
+            ...earlierMonths,
+          },
+        },
         _sum: { grossAmount: true },
         _count: { _all: true },
       }),
@@ -262,16 +390,20 @@ export class ReportsService {
       ),
     ]
     const lineNames = new Map(r.engagement.budgetLines.map((b) => [b.id, b.name]))
-    const documents = await this.prisma.document.findMany({
-      where: { workspaceId: r.workspaceId! },
-      orderBy: { uploadedAt: 'desc' },
-      take: 300,
-    })
-    const receipts = await this.prisma.document.findMany({
-      where: receiptsWhere(r.engagementId, r.period),
-      include: receiptsInclude,
-      orderBy: { uploadedAt: 'asc' },
-    })
+    const documents = auditor
+      ? []
+      : await this.prisma.document.findMany({
+          where: { workspaceId: r.workspaceId! },
+          orderBy: { uploadedAt: 'desc' },
+          take: 300,
+        })
+    const receipts = auditor
+      ? []
+      : await this.prisma.document.findMany({
+          where: receiptsWhere(r.engagementId, r.period),
+          include: receiptsInclude,
+          orderBy: { uploadedAt: 'asc' },
+        })
     const payroll = await this.prisma.document.findMany({
       where: {
         period: r.period,
@@ -301,6 +433,21 @@ export class ReportsService {
     const c = r.engagement
     const writer = workspaceRole(caller, c.workspaceId, WRITE_ROLES)
     const empty = isEmptyMonth(r, await this.prisma.document.count({ where: monthFiles(r) }))
+    const payrollDocuments = payroll.filter(
+      (d) =>
+        (d.engagementId === r.engagementId || d.engagementId === null) &&
+        d.period === r.period &&
+        (PAYROLL_DOCUMENT_KINDS as readonly string[]).includes(d.kind)
+    )
+    const cited = new Map(
+      [
+        ...r.expenses.flatMap((e) => e.documents.map((l) => l.document)),
+        ...r.wexPayments.flatMap((w) => w.documents.map((l) => l.document)),
+        ...payrollDocuments,
+        ...signedCopies,
+      ].map((d) => [d.id, d])
+    )
+    const notes = !auditor
     return {
       id: r.id,
       period: r.period,
@@ -310,14 +457,14 @@ export class ReportsService {
       preparedByName: r.preparedByName,
       authorizedByName: r.authorizedByName,
       authorizedAt: r.authorizedAt ? iso(r.authorizedAt) : null,
-      comments: r.comments,
-      closingNote: r.closingNote,
-      sentBackReason: r.sentBackReason,
-      sentBackAt: r.sentBackAt ? iso(r.sentBackAt) : null,
-      sentBackBy: r.sentBackByEmail,
-      editsRequestedAt: r.editsRequestedAt ? iso(r.editsRequestedAt) : null,
-      editsRequestedBy: r.editsRequestedByEmail,
-      editsRequestComment: r.editsRequestComment,
+      comments: notes ? r.comments : null,
+      closingNote: notes ? r.closingNote : null,
+      sentBackReason: notes ? r.sentBackReason : null,
+      sentBackAt: notes && r.sentBackAt ? iso(r.sentBackAt) : null,
+      sentBackBy: notes ? r.sentBackByEmail : null,
+      editsRequestedAt: notes && r.editsRequestedAt ? iso(r.editsRequestedAt) : null,
+      editsRequestedBy: notes ? r.editsRequestedByEmail : null,
+      editsRequestComment: notes ? r.editsRequestComment : null,
       reopenings: r.reopenings.map((o) => {
         const d = signedCopies.find((x) => x.id === o.signedDocumentId)
         return {
@@ -342,6 +489,8 @@ export class ReportsService {
         funder: c.funder,
         periodStart: c.periodStart ? iso(c.periodStart) : null,
         periodEnd: c.periodEnd ? iso(c.periodEnd) : null,
+        graceBefore: c.graceBefore,
+        graceAfter: c.graceAfter,
         tags: c.tags,
         reportDueDay: c.reportDueDay,
         awardAmount: c.awardAmount == null ? null : Number(c.awardAmount),
@@ -374,31 +523,30 @@ export class ReportsService {
         expenseDto(e, lineNames, countsOnBudget(e, covers.get(r.id)))
       ),
       wexPayments: r.wexPayments.map(wexDto),
-      checks: [...r.checks]
+      checks: (auditor ? [] : [...r.checks])
         .sort(
           (a, b) =>
             SEVERITY_RANK[a.severity as keyof typeof SEVERITY_RANK] -
             SEVERITY_RANK[b.severity as keyof typeof SEVERITY_RANK]
         )
         .map(checkDto),
-      participants: c.participants.map(participantDto),
+      // An auditor's: the participants this month pays, not everyone enrolled.
+      participants: (auditor
+        ? c.participants.filter((p) => r.wexPayments.some((w) => w.participantId === p.id))
+        : c.participants
+      ).map(participantDto),
       tagTypes: allTagTypes(c.workspace),
-      documents: documents.map(documentDto),
-      matching: {
-        ...matchingOf(
-          receipts.filter((d) => d.engagementId === r.engagementId && d.period === r.period),
-          r.expenses
-        ),
-        receiptsEmail: receiptsEmail(c.workspace.receiptsAddress),
-      },
-      payrollDocuments: payroll
-        .filter(
-          (d) =>
-            (d.engagementId === r.engagementId || d.engagementId === null) &&
-            d.period === r.period &&
-            (PAYROLL_DOCUMENT_KINDS as readonly string[]).includes(d.kind)
-        )
-        .map(documentDto),
+      documents: (auditor ? [...cited.values()] : documents).map(documentDto),
+      matching: auditor
+        ? { receipts: [], suggestions: [], aiAvailable: false, receiptsEmail: null }
+        : {
+            ...matchingOf(
+              receipts.filter((d) => d.engagementId === r.engagementId && d.period === r.period),
+              r.expenses
+            ),
+            receiptsEmail: receiptsEmail(c.workspace.receiptsAddress),
+          },
+      payrollDocuments: payrollDocuments.map(documentDto),
       can: {
         edit: writer && r.status === 'draft',
         close: writer && r.status === 'draft',

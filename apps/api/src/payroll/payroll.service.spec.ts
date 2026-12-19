@@ -191,6 +191,7 @@ function setup(status = 'draft', docs: Row[] = []) {
       ),
     },
     check: { findMany: jest.fn().mockResolvedValue([]) },
+    budgetModification: { findMany: jest.fn().mockResolvedValue([]) },
     document: {
       findFirst: jest.fn(
         async ({ where }: { where: Record<string, unknown> }) => pick(stored, where)[0] ?? null
@@ -592,6 +593,8 @@ describe('PayrollService', () => {
       await expect(s.statementFile(member('owner'), id)).rejects.toThrow(BadRequestException)
     await expect(s.statementFile(stranger(), 'd-stmt')).rejects.toThrow(NotFoundException)
     await expect(s.statementFile(bookkeeper, 'nope')).rejects.toThrow(NotFoundException)
+    // A draft month's statement is work in progress: not there for an auditor (#185).
+    await expect(s.statementFile(member('auditor'), 'd-stmt')).rejects.toThrow(NotFoundException)
     expect(storage.read).not.toHaveBeenCalled()
     expect(log.entries).toEqual([])
   })

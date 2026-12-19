@@ -6,7 +6,7 @@ import { PDFDocument } from 'pdf-lib'
 import type { Role } from '@ad/types'
 import type { Caller } from '../core/caller'
 import { encryptedPdf } from '../payroll/testing'
-import { AuditPackageService, csv } from './audit-package.service'
+import { AuditPackageService, csv, packageListing } from './audit-package.service'
 
 /**
  * The zip is laid out the way the funder's own package is (see the README it writes). These cases pin that
@@ -75,6 +75,8 @@ const engagement = () => ({
   monthlyReports: [
     {
       period: '2026-09',
+      // Submitted: an auditor's package holds submitted months only (#185).
+      status: 'submitted',
       reopenings: [] as object[],
       expenses: [
         {
@@ -136,6 +138,7 @@ const engagement = () => ({
           payPeriodEnd: new Date('2026-09-20T00:00:00Z'),
           hours: 20,
           grossAmount: 280,
+          participantId: 'p-1',
           participant: { displayName: 'Jordan Sample', participantId: '900001' },
           documents: [
             { purpose: 'timesheet', document: timesheet },
@@ -148,6 +151,7 @@ const engagement = () => ({
   ],
   participants: [
     {
+      id: 'p-1',
       participantId: '900001',
       displayName: 'Jordan Sample',
       enrollmentStatus: 'new',
@@ -168,6 +172,8 @@ const engagement = () => ({
       ],
     },
     {
+      // No submitted month pays Riley: not in an auditor's package (#185).
+      id: 'p-2',
       participantId: '900002',
       displayName: 'Riley Example',
       enrollmentStatus: 'carryover',
@@ -191,10 +197,11 @@ const caller = (role: Role): Caller => ({
   workspaceIds: [W],
 })
 
-const build = async (role: Role) => {
+const build = async (role: Role, e: object = engagement()) => {
   const prisma = {
-    engagement: { findFirst: jest.fn().mockResolvedValue(engagement()) },
+    engagement: { findFirst: jest.fn().mockResolvedValue(e) },
     budgetModificationLine: { groupBy: jest.fn().mockResolvedValue([]) },
+    budgetModification: { findMany: jest.fn().mockResolvedValue([]) },
   }
   const log = { log: jest.fn().mockResolvedValue(undefined) }
   const storage = {
@@ -396,6 +403,61 @@ describe('AuditPackageService', () => {
     expect(paths.some((p) => p.startsWith('Participant Eligibility'))).toBe(true)
   })
 
+  it("keeps an auditor's package to what the final report cites, and the team's whole (#185)", async () => {
+    const auditor = (await build('auditor')).paths
+    const owner = (await build('owner')).paths
+    const has = (paths: string[], words: string) => paths.some((p) => p.includes(words))
+    // A participant no submitted month pays, and a file kept with no month that is not an engagement record.
+    for (const words of ['Riley', 'memo.pdf']) {
+      expect(has(auditor, words)).toBe(false)
+      expect(has(owner, words)).toBe(true)
+    }
+    expect(has(auditor, 'Jordan birth certificate')).toBe(true)
+    expect(has(auditor, 'contract.pdf')).toBe(true)
+  })
+
+  it("leaves the months not yet submitted out of an auditor's package, and keeps them in the team's (#185)", async () => {
+    const e = engagement()
+    const september = e.monthlyReports[0]!
+    const withDraft = {
+      ...e,
+      monthlyReports: [september, { ...september, period: '2026-10', status: 'draft' }],
+    }
+    const months = (paths: string[]) =>
+      [...new Set(paths.filter((p) => p.startsWith('Months/')).map((p) => p.split('/')[1]!))].map(
+        (m) => m.split(' - ')[0]
+      )
+    expect(months((await build('auditor', withDraft)).paths)).toEqual(['September 2026'])
+    expect(months((await build('owner', withDraft)).paths)).toEqual([
+      'September 2026',
+      'October 2026',
+    ])
+  })
+
+  it("gives any member the auditor's package from the final report (?final=1, #187): submitted months only", async () => {
+    const e = engagement()
+    const september = e.monthlyReports[0]!
+    const withDraft = {
+      ...e,
+      monthlyReports: [september, { ...september, period: '2026-10', status: 'draft' }],
+    }
+    const service = new AuditPackageService(
+      {
+        engagement: { findFirst: jest.fn().mockResolvedValue(withDraft) },
+        budgetModificationLine: { groupBy: jest.fn().mockResolvedValue([]) },
+        budgetModification: { findMany: jest.fn().mockResolvedValue([]) },
+      } as never,
+      { log: jest.fn() } as never,
+      { read: jest.fn() } as never
+    )
+    const plan = await service.plan(caller('owner'), 'e-1', { final: true })
+    const paths = [...Object.keys(plan.text), ...plan.objects.map(([path]) => path)]
+    expect(paths.some((p) => p.includes('October 2026'))).toBe(false)
+    expect(paths.some((p) => p.includes('September 2026'))).toBe(true)
+    // Nor the participant no submitted month pays, as in an auditor's.
+    expect(paths.some((p) => p.includes('Riley'))).toBe(false)
+  })
+
   it('asks only for the caller workspaces, and answers 404 for an engagement of another one', async () => {
     const prisma = {
       engagement: { findFirst: jest.fn().mockResolvedValue(null) },
@@ -479,6 +541,62 @@ describe('AuditPackageService: payroll lines marked on a bank statement', () => 
     const readme = strFromU8(entries['Coding Pathway (DEMO-1)/README.txt']!)
     expect(readme).toContain('highlighted (the stored files are unchanged)')
     expect(readme).not.toContain('NOT DRAWN')
+  })
+
+  it("lists what the zip holds, each file with its record and an item's copy with its item, reading no file (#214)", async () => {
+    const e = engagement()
+    const month = e.monthlyReports[0]!
+    const rys13 = month.expenses.find((x) => x.itemNumber === 'RYS-13')!
+    const marked = {
+      ...e,
+      monthlyReports: [
+        {
+          ...month,
+          status: 'submitted',
+          expenses: month.expenses.map((x) =>
+            x === rys13
+              ? {
+                  ...x,
+                  id: 'x-13',
+                  documents: [...x.documents, { purpose: 'payment', document: statement, mark }],
+                }
+              : x
+          ),
+        },
+      ],
+    }
+    const prisma = {
+      engagement: { findFirst: jest.fn().mockResolvedValue(marked) },
+      budgetModificationLine: { groupBy: jest.fn().mockResolvedValue([]) },
+      budgetModification: { findMany: jest.fn().mockResolvedValue([]) },
+    }
+    const storage = { read: jest.fn() }
+    const service = new AuditPackageService(
+      prisma as never,
+      { log: jest.fn() } as never,
+      storage as never
+    )
+    const listing = packageListing(
+      await service.plan(caller('owner'), 'e-1', { final: true, listOnly: true })
+    )
+    expect(storage.read).not.toHaveBeenCalled()
+    expect(listing.fileName).toBe('Coding Pathway (DEMO-1) - audit package.zip')
+    const at = (path: string) => listing.files.find((f) => f.path === path)
+    // The statement as stored, once in its month, and this line's own highlighted copy, which opens as that copy.
+    expect(
+      at(`${MONTH}/Proof of Purchase - Bank Statements/2026-09 Bank Statement.pdf`)
+    ).toMatchObject({ document: { id: statement.id }, proofOf: null })
+    const copy = listing.files.find((f) => /\/Payroll\/RYS-13 - /.test(f.path))!
+    expect(copy).toMatchObject({
+      document: { id: statement.id },
+      proofOf: { target: 'expense', id: 'x-13' },
+    })
+    // The files the package writes itself have no record behind them.
+    expect(at('README.txt')).toEqual({ path: 'README.txt', document: null, proofOf: null })
+    expect(at(`${MONTH}/Ledger.csv`)?.document).toBeNull()
+    // Sorted by path, as a tree reads them.
+    const paths = listing.files.map((f) => f.path)
+    expect(paths).toEqual([...paths].sort((x, y) => x.localeCompare(y)))
   })
 
   it('puts an encrypted statement in as stored and says in the README which marks are not drawn', async () => {
@@ -843,6 +961,9 @@ describe('AuditPackageService: a workspace payroll file shared by engagements (G
     const asked = prisma.engagement.findFirst.mock.calls[0][0] as {
       include: { documents: unknown }
     }
-    expect(asked.include.documents).toEqual({ orderBy: { uploadedAt: 'asc' } })
+    expect(asked.include.documents).toEqual({
+      orderBy: { uploadedAt: 'asc' },
+      include: { budgetModifications: { select: { status: true } } },
+    })
   })
 })

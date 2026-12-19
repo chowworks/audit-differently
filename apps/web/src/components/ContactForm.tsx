@@ -88,6 +88,29 @@ export function ContactForm({
             Thanks for writing. We'll reply to <strong>{sent.email}</strong>
             {sent.demo ? ' to set up a time that suits your team.' : '.'}
           </p>
+          {sent.demo && (
+            <div className="ad-sent-video">
+              <p className="ad-sent-text">
+                <strong>Get a head start on your demo.</strong> See how Audit Differently works in
+                five minutes, before we talk.
+              </p>
+              <video
+                src="/video/audit-differently-full-story-16x9.mp4"
+                poster="/video/audit-differently-full-story-poster.jpg"
+                controls
+                playsInline
+                preload="none"
+                className="ad-sent-player"
+              >
+                <track
+                  kind="captions"
+                  src="/video/audit-differently-full-story-16x9.en.vtt"
+                  srcLang="en"
+                  label="English"
+                />
+              </video>
+            </div>
+          )}
           <div className="ad-sent-actions">
             <Button onClick={() => setSent(null)}>Send another message</Button>
             {signedIn && (
