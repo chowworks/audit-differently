@@ -591,6 +591,14 @@ the list short (today two). A check counts failures people actually hit, not whe
 - Better Stack: add the check to `ops/monitoring.ts`, and the next deploy from `main` creates its monitor and its
   row. The sync never deletes: a removed check is reported in the CI log and removed in Better Stack by hand.
 
+## Security scans
+
+`pentest/` (ZAP and Nuclei against `api-dev`, #155; runbook in `pentest/HOW-TO-RUN.md`) writes to the scratch workspace.
+`npm run pentest:zap` runs it back to back: snapshot, the local ZAP plan, then **the cleanup question**
+(`npm run pentest:cleanup`, which asks and removes only the people the scan added). An agent asks the user in chat
+before answering it (with Docker: `pentest:snapshot` before, `pentest:cleanup` after). Never clean silently and never
+skip the question. Fictional data only; findings stay private.
+
 ## Reviewing larger PRs
 
 For a PR over about 500 changed lines (`git diff --stat origin/main...HEAD`), review it with parallel
