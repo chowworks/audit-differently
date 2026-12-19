@@ -448,7 +448,7 @@ of two.
 
 `docs/release-notes/index.html` is the checked-in, plain-words changelog. The web build copies it (and only the
 pictures it links) to `/release-notes/`, reached from the account menu; the dev server serves the same file
-(`apps/web/vite.config.ts`). **Write or change an entry with the `release-notes` skill**, which holds the format:
+(`apps/web/vite.config.ts`). **Write or change an entry with the `release-notes` skill** (`.claude/skills/release-notes/SKILL.md`), which holds the format:
 every entry has a date, its tags (New or Improved, one area, Paid feature where it applies), a title, a one-line
 pitch, How it works, Where to find it and exactly one 1600 x 1000 picture taken at 1280 px wide
 (`docs/screenshots/<feature>/release-note.png`). The areas are this project's issue-title prefixes ("Issue titles"
