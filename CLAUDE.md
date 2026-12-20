@@ -446,14 +446,16 @@ of two.
 
 ## Release notes
 
-`docs/release-notes/index.html` is the checked-in, plain-words changelog, in Learn Differently's format. The
-web build copies it (and only the screenshots it links) to `/release-notes/`, reached from the account menu;
-the dev server serves the same file (`apps/web/vite.config.ts`). The first entry is the baseline of what the
-app does; later entries are one feature each. **Any user-visible change needs an
-entry before it is committed, or a stated reason it does not** (internal refactor, nothing a preparer or
-reviewer can see). A change every customer gets once it merges (nothing gates it) merges as `shipped`, since a merge to `main` is live; mark it `review` only when something still holds it back from everyone (a setting, a flag, a later step), and flip it to `shipped` once it is (owner's decision, 2026-12-04). Add the entry at the top:
-copy an `<article class="entry">` block, keeping its `data-short` and `data-summary`; the how-to is in the
-comment at the top of the file. Screenshots go in `docs/screenshots/<feature>/`. Fictional data only.
+`docs/release-notes/index.html` is the checked-in, plain-words changelog. The web build copies it (and only the
+pictures it links) to `/release-notes/`, reached from the account menu; the dev server serves the same file
+(`apps/web/vite.config.ts`). **Write or change an entry with the `release-notes` skill** (`.claude/skills/release-notes/SKILL.md`), which holds the format:
+every entry has a date, its tags (New or Improved, one area, Paid feature where it applies), a title, a one-line
+pitch, How it works, Where to find it and exactly one 1600 x 1000 picture taken at 1280 px wide
+(`docs/screenshots/<feature>/release-note.png`). The areas are this project's issue-title prefixes ("Issue titles"
+above), set as `data-area`; the page has area chips and month links, no status. The short how-to is in the comment
+at the top of the file. A feature a preparer or reviewer would notice gets an entry, in the same PR, once the owner
+says yes; say why when a change has none (a fix, wording, an admin-only tool, an internal refactor). An entry is
+written in the words of the screens as they are today. Fictional data only; name no competitor.
 
 ## Admin tools
 
