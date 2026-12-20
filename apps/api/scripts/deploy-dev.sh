@@ -28,10 +28,11 @@ fi
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 # Everything .gitignore excludes stays home (every .env, the real reference documents, local storage, data
-# folders, build output), plus .git itself and this editor's session files, and the homepage videos (about 54 MB
-# the API never uses; the likely cause of the upload timeouts and failed snapshots of 2026-12-20).
+# folders, build output), plus .git itself and this editor's session files, and the homepage videos and docs
+# screenshots (about 70 MB the API never uses; the likely cause of the upload timeouts and failed snapshots of
+# 2026-12-20). The API does read docs/terms, so the rest of docs/ still goes up.
 rsync -a --filter=':- .gitignore' --exclude '.git/' --exclude '/.claude/' --exclude '/apps/web/public/video/' \
-  ./ "$TMP/repo/"
+  --exclude '/docs/screenshots/' ./ "$TMP/repo/"
 
 # Stamp what is going up, so the web app's footer can say what dev runs (GET /api/health/deploy). It is read from
 # the checkout being uploaded: changed and untracked files that go up with it are counted (.claude/ never goes up),
