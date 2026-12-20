@@ -596,8 +596,10 @@ the list short (today two). A check counts failures people actually hit, not whe
 `pentest/` (ZAP and Nuclei against `api-dev`, #155; runbook in `pentest/HOW-TO-RUN.md`) writes to the scratch workspace.
 `npm run pentest:zap` runs it back to back: snapshot, the local ZAP plan, then **the cleanup question**
 (`npm run pentest:cleanup`, which asks and removes only the people the scan added). An agent asks the user in chat
-before answering it (with Docker: `pentest:snapshot` before, `pentest:cleanup` after). Never clean silently and never
-skip the question. Fictional data only; findings stay private.
+before answering it: in an agent's shell the script's own question gets no input and answers no, so only on the user's
+yes the agent runs `printf 'y\n' | npm run -s pentest:cleanup` (with Docker: `pentest:snapshot` before, `pentest:cleanup` after).
+Never clean silently and never skip the question. Fictional data only; findings stay private (the scan sheet in
+`~/pentest-reports/155/`, never the repository).
 
 ## Reviewing larger PRs
 
