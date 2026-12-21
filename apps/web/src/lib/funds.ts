@@ -94,6 +94,19 @@ export interface FundsMonth {
 }
 
 /**
+ * An award's share of its budget in one of its months: the budget spread evenly to the cent, the cents left over going
+ * to its first months, so its shares add up to the budget exactly ($1,000 over three months: $333.34, $333.33, $333.33).
+ */
+export function shareOf(budget: number, months: string[], period: string): number {
+  const j = months.indexOf(period)
+  if (j < 0) return 0
+  const total = Math.round(budget * 100)
+  const base = Math.trunc(total / months.length)
+  const left = total - base * months.length
+  return (base + (j < Math.abs(left) ? Math.sign(left) : 0)) / 100
+}
+
+/**
  * Actual vs budget by month (#90) for the awards given, from the first award's start to the last one's end. There are
  * no monthly budgets (Chow, 2026-11-24), so a month's budget is its even share. An award with no dates has no months
  * to spread over: it is counted in `undated` and left out.
@@ -115,14 +128,10 @@ export function monthsOf(rows: FundsRow[]): { months: FundsMonth[]; undated: num
     undated: rows.length - dated.length,
     months: periodMonths(first, end).map((period) => ({
       period,
-      share: cents(
-        spans.reduce(
-          (t, s) => t + (s.months.includes(period) ? s.r.budget / s.months.length : 0),
-          0
-        )
-      ),
+      share: cents(spans.reduce((t, s) => t + shareOf(s.r.budget, s.months, period), 0)),
+      // Only a month some award counted (closed or submitted): a draft before it is not spending of $0.
       spent:
-        last && period <= last
+        last && period <= last && dated.some((r) => r.funds.counted.includes(period))
           ? cents(
               dated.reduce((t, r) => {
                 const i = r.funds.counted.indexOf(period)

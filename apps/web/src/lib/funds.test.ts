@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { AwardFunds, EngagementSummary } from '@ad/types'
-import { fundsRows, lowRows, monthsOf, periodMonths, stageTotals } from './funds'
+import { fundsRows, lowRows, monthsOf, periodMonths, shareOf, stageTotals } from './funds'
 
 /** Fictional awards only (#90). */
 const today = new Date('2026-12-18T12:00:00Z')
@@ -86,6 +86,25 @@ describe('the Funds and budgets page (#90)', () => {
     expect(months[2]).toEqual({ period: '2026-09', share: 1500, spent: 2300 })
     // After the last counted month, nothing is known yet.
     expect(months[3].spent).toBeNull()
+  })
+
+  it('spreads a budget to the cent, so its months add up to it exactly', () => {
+    const three = ['2026-07', '2026-08', '2026-09']
+    expect(three.map((p) => shareOf(1000, three, p))).toEqual([333.34, 333.33, 333.33])
+    expect(three.reduce((t, p) => t + Math.round(shareOf(1000, three, p) * 100), 0)).toBe(100000)
+    expect(shareOf(1000, three, '2026-10')).toBe(0)
+  })
+
+  it('shows no spending for a month no award counted, even before a counted one', () => {
+    // Only September is closed: July and August are drafts, not months that spent nothing.
+    const sept: AwardFunds = {
+      engagementId: 'a',
+      budget: 12000,
+      counted: ['2026-09'],
+      spent: [900],
+    }
+    const { months } = monthsOf(fundsRows([award({ id: 'a' })], [sept], today))
+    expect(months.slice(0, 3).map((m) => m.spent)).toEqual([null, null, 900])
   })
 
   it('leaves out an award with no dates, and says how many', () => {

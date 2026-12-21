@@ -255,6 +255,21 @@
   stroke: var(--fd-share);
   stroke-dasharray: 6 4;
 }
+.fd-dot {
+  position: absolute;
+  width: 10px;
+  height: 10px;
+  border: 2px solid var(--surface, #fff);
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+.fd-dot.actual {
+  background: var(--fd-spent);
+}
+.fd-dot.pace {
+  background: var(--fd-share);
+}
 .fd-hits {
   position: absolute;
   inset: 0;

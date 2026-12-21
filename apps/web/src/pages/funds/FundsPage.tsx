@@ -485,6 +485,18 @@ function ToDate({
             <polyline className="fd-pace" points={line(points.map((p) => p.pace))} />
             <polyline className="fd-actual" points={line(points.map((p) => p.actual))} />
           </svg>
+          {/* A series of one point draws no line: a dot shows it (one counted month, or a one-month award). */}
+          {(['pace', 'actual'] as const).map((k) => {
+            const at = points.flatMap((p, i) => (p[k] == null ? [] : [{ i, v: p[k] }]))
+            return at.length === 1 ? (
+              <i
+                key={k}
+                className={`fd-dot ${k}`}
+                aria-hidden="true"
+                style={{ left: `${x(at[0].i)}%`, top: `${y(at[0].v)}%` }}
+              />
+            ) : null
+          })}
           <div className="fd-hits">
             {points.map((p, i) => (
               <span key={p.m.period} onMouseEnter={() => setTip(i)} />
