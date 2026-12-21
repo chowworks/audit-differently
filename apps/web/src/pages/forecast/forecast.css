@@ -514,9 +514,9 @@
 }
 .fc-why-draft {
   padding: 1px 8px;
-  border: 1px solid #6b3fc4;
+  border: 1px solid var(--muted);
   border-radius: 999px;
-  color: #6b3fc4;
+  color: var(--muted);
   font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.04em;

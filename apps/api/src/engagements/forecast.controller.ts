@@ -1,5 +1,4 @@
-import { Body, Controller, Get, Param, Post, Put, UseGuards } from '@nestjs/common'
-import { Throttle } from '@nestjs/throttler'
+import { Body, Controller, Get, Param, Put, UseGuards } from '@nestjs/common'
 import type { ExplanationMonth, ForecastData, ForecastWatch } from '@ad/types'
 import { AuthenticatedGuard } from '../auth/authenticated.guard'
 import { BodyReader } from '../core/body'
@@ -39,12 +38,5 @@ export class ForecastController {
     const text = b.string('text')
     b.done()
     return this.forecasts.saveExplanation(await this.callers.load(userId), id, lineId, text)
-  }
-
-  /** Drafts with AI the lines with nothing written yet, when the person pressed the button (#115). */
-  @Post('engagements/:id/explanations/draft')
-  @Throttle({ default: { limit: 10, ttl: 60_000 } })
-  async draft(@UserId() userId: string, @Param('id') id: string): Promise<ExplanationMonth> {
-    return this.forecasts.draftExplanations(await this.callers.load(userId), id)
   }
 }

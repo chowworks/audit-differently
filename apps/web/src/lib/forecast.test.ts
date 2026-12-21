@@ -23,6 +23,7 @@ const t = (over: Partial<ForecastTransaction> = {}): ForecastTransaction => ({
   budgetLineId: 'b-1',
   amount: 1250,
   files: 1,
+  payroll: false,
   ...over,
 })
 

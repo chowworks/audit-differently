@@ -4,6 +4,7 @@ import {
   FORECAST_MIN_MONTHS,
   addMonths,
   awardForecast,
+  draftExplanation,
   monthsBetween,
   type ExplanationMonth,
   type ForecastData,
@@ -171,9 +172,7 @@ export function ForecastPage() {
               </div>
             </header>
             <div className="ad-card-body">
-              {view === 'progress' && explain && (
-                <ExplanationsHead engagementId={e.id} explain={explain} onChange={setExplained} />
-              )}
+              {view === 'progress' && explain && <ExplanationsHead explain={explain} />}
               {view === 'progress' ? (
                 <ProgressChart
                   why={(row) => {
@@ -185,6 +184,7 @@ export function ForecastPage() {
                         lineName={row.name}
                         explain={explain}
                         line={line}
+                        draft={draftExplanation(d, row)}
                         onChange={setExplained}
                       />
                     ) : null

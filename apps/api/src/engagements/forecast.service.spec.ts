@@ -1,11 +1,8 @@
 import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common'
-import { addMonths, awardForecast, forecastOf } from '@ad/types'
+import { addMonths, awardForecast, draftExplanation, forecastOf } from '@ad/types'
 import { member, scoped, stranger, W } from '../core/testing/callers'
 import { fakeLog } from '../core/testing/log'
-import { aiDraftExplanations } from './draft-explanations'
 import { ForecastService } from './forecast.service'
-
-jest.mock('./draft-explanations', () => ({ aiDraftExplanations: jest.fn() }))
 
 /** Burn rate and forecast (#97): the math, the months it counts, and who may see it. */
 describe('forecast math', () => {
@@ -148,31 +145,15 @@ describe('ForecastService', () => {
     ...over,
   })
 
-  /** The latest two counted months, newest first, with their explanations (#115). */
+  /** The latest counted month with its explanations (#115). */
   let latest: { id: string; period: string; status: string; explanations: object[] }[]
 
   function setup() {
-    latest = [
-      { id: 'r-8', period: '2026-08', status: 'closed', explanations: [] },
-      {
-        id: 'r-7',
-        period: '2026-07',
-        status: 'submitted',
-        explanations: [
-          {
-            budgetLineId: 'b-1',
-            text: 'Gloves bought for the summer crew.',
-            draftedByAi: false,
-            confirmedAt: new Date('2026-08-05'),
-            confirmedByEmail: 'maria@example.org',
-          },
-        ],
-      },
-    ]
+    latest = [{ id: 'r-8', period: '2026-08', status: 'closed', explanations: [] }]
     const prisma = {
       engagement: { ...scoped(engagement), findMany: jest.fn().mockResolvedValue([engagement]) },
       monthlyReport: {
-        // The burn rate's months, or (with take: 2) the latest two for the explanations.
+        // The burn rate's months, or (with take: 1) the latest for the explanations.
         findMany: jest.fn((args?: { take?: number; where?: { OR: object[] } }) =>
           Promise.resolve(args?.take ? latest : months)
         ),
@@ -331,23 +312,23 @@ describe('ForecastService', () => {
   })
 
   describe('budget line explanations (#115)', () => {
-    const env = process.env.ANTHROPIC_API_KEY
-    afterEach(() => {
-      if (env === undefined) delete process.env.ANTHROPIC_API_KEY
-      else process.env.ANTHROPIC_API_KEY = env
-      ;(aiDraftExplanations as jest.Mock).mockReset()
-    })
-
-    it("explains the latest counted month, offering the month before's confirmed text", async () => {
+    it('explains the latest counted month, one entry for each budget line', async () => {
       const { svc } = setup()
       const d = await svc.get(member('owner'), 'e-1')
-      expect(d.explain).toMatchObject({ reportId: 'r-8', period: '2026-08', editable: true })
-      expect(d.explain!.lines[0]).toMatchObject({
-        budgetLineId: 'b-1',
-        text: null,
-        carried: { period: '2026-07', text: 'Gloves bought for the summer crew.' },
+      expect(d.explain).toEqual({
+        reportId: 'r-8',
+        period: '2026-08',
+        editable: true,
+        lines: [
+          { budgetLineId: 'b-1', text: null, confirmedAt: null, confirmedBy: null },
+          { budgetLineId: 'b-2', text: null, confirmedAt: null, confirmedBy: null },
+        ],
       })
-      expect(d.explain!.lines[1]).toMatchObject({ budgetLineId: 'b-2', carried: null })
+      // The page writes the draft from the transactions: each says whether it is payroll.
+      expect(d.transactions.find((t) => t.key === 'x-1')).toMatchObject({ payroll: false })
+      expect(d.transactions.find((t) => t.kind === 'participant-pay')).toMatchObject({
+        payroll: true,
+      })
     })
 
     it("confirms a person's explanation in their name, logs it and re-checks the month", async () => {
@@ -364,7 +345,6 @@ describe('ForecastService', () => {
       })
       expect(arg.create).toMatchObject({
         text: 'More gloves for a bigger crew.',
-        draftedByAi: false,
         confirmedByEmail: expect.any(String),
       })
       expect(log.entries).toHaveLength(1)
@@ -376,23 +356,6 @@ describe('ForecastService', () => {
       // The free text never goes into the log.
       expect(JSON.stringify(log.entries[0])).not.toContain('gloves')
       expect(checks.refresh).toHaveBeenCalledWith('r-8')
-    })
-
-    it("says so when the person confirms the AI's draft as it was", async () => {
-      const { svc, log } = setup()
-      latest[0].explanations = [
-        {
-          budgetLineId: 'b-1',
-          text: 'Draft text.',
-          draftedByAi: true,
-          confirmedAt: null,
-          confirmedByEmail: null,
-        },
-      ]
-      await svc.saveExplanation(member('owner'), 'e-1', 'b-1', 'Draft text.')
-      expect(log.entries[0].description).toMatch(
-        /^Confirmed the AI's draft explanation of Supplies/
-      )
     })
 
     it("keeps a submitted month as printed, and refuses an empty one or another engagement's line", async () => {
@@ -417,46 +380,108 @@ describe('ForecastService', () => {
         svc.saveExplanation(member('auditor'), 'e-1', 'b-1', 'x')
       ).rejects.toBeInstanceOf(NotFoundException)
     })
+  })
+})
 
-    it('drafts with AI only the lines with nothing written, sending no payroll row and no vendor', async () => {
-      process.env.ANTHROPIC_API_KEY = 'test-key'
-      const { svc, prisma, log } = setup()
-      latest[0].explanations = [
-        {
-          budgetLineId: 'b-2',
-          text: 'Written.',
-          draftedByAi: false,
-          confirmedAt: new Date(),
-          confirmedByEmail: 'maria@example.org',
+/** The app's draft of a line's explanation (#115): how far from the plan, and what caused it, in one sentence. */
+describe('draftExplanation', () => {
+  // A 12-month award, $12,000 approved: the plan is $1,000 a month.
+  const tx = (
+    period: string,
+    amount: number,
+    description: string,
+    over: Record<string, unknown> = {}
+  ) => ({
+    key: `${period}-${description}-${amount}`,
+    kind: 'expense' as const,
+    reportId: `r-${period}`,
+    period,
+    itemNumber: '1',
+    date: `${period}-10`,
+    vendor: 'Maple Street Supply',
+    description,
+    budgetLineId: 'b-1',
+    amount,
+    files: 1,
+    payroll: false,
+    ...over,
+  })
+  const draft = (byMonth: number[], transactions: ReturnType<typeof tx>[] = []) =>
+    draftExplanation(
+      {
+        engagement: {
+          id: 'e-1',
+          name: 'Youth Jobs Pathways',
+          workspaceId: W,
+          workspaceName: 'Riverbend',
+          periodStart: '2026-01-01',
+          periodEnd: '2026-12-31',
         },
-      ]
-      ;(aiDraftExplanations as jest.Mock).mockResolvedValue(new Map([['b-1', 'A draft.']]))
-      await svc.draftExplanations(member('owner'), 'e-1')
-      // The books' own spending only: a payroll row names a person and their pay.
-      const spending = prisma.expense.findMany.mock.calls.at(-1)[0]
-      expect(spending.where).toMatchObject({ payrollKey: null, payrollKind: null })
-      expect(spending.select).not.toHaveProperty('vendor')
-      const [month, , , input] = (aiDraftExplanations as jest.Mock).mock.calls[0]
-      expect(month).toBe('August 2026')
-      expect(input.map((l: { id: string }) => l.id)).toEqual(['b-1'])
-      expect(prisma.budgetLineExplanation.createMany.mock.calls[0][0]).toMatchObject({
-        data: [
-          { monthlyReportId: 'r-8', budgetLineId: 'b-1', text: 'A draft.', draftedByAi: true },
-        ],
-        skipDuplicates: true,
-      })
-      expect(log.entries[0].description).toBe(
-        'Drafted 1 explanation with AI for August 2026 on the burn rate page'
-      )
-    })
+        counted: ['2026-01', '2026-02', '2026-03', '2026-04'].slice(0, byMonth.length),
+        transactions,
+      },
+      { id: 'b-1', name: 'Supplies', budget: 12000, byMonth }
+    )
+  // A month's payroll: one row a pay run, on the given days.
+  const payroll = (period: string, days: string[], each: number) =>
+    days.map((day) => tx(period, each, 'Pay', { payroll: true, date: `${period}-${day}` }))
 
-    it('sends nothing when the server has no AI key', async () => {
-      delete process.env.ANTHROPIC_API_KEY
-      const { svc } = setup()
-      await expect(svc.draftExplanations(member('owner'), 'e-1')).rejects.toBeInstanceOf(
-        BadRequestException
+  it('names the largest costs of the month that put a line over the plan', () => {
+    expect(
+      draft(
+        [900, 4000, 1000, 900],
+        [
+          tx('2026-02', 2600, 'Laptops for the fall cohort'),
+          tx('2026-02', 1100, 'Classroom chairs'),
+          tx('2026-02', 300, 'Printer paper'),
+        ]
       )
-      expect(aiDraftExplanations).not.toHaveBeenCalled()
-    })
+    ).toBe(
+      '$2,800 over the plan because of Laptops for the fall cohort ($2,600) and Classroom chairs ($1,100) in February 2026.'
+    )
+  })
+
+  it('names an extra pay run when payroll put it over', () => {
+    expect(
+      draft(
+        [1000, 1000, 1000, 1500],
+        [
+          ...payroll('2026-01', ['09', '23'], 500),
+          ...payroll('2026-02', ['06', '20'], 500),
+          ...payroll('2026-03', ['06', '20'], 500),
+          ...payroll('2026-04', ['03', '17', '30'], 500),
+        ]
+      )
+    ).toBe('$500 over the plan because of April 2026 payroll: 3 pay runs. The other months had 2.')
+  })
+
+  it("names a month's higher pay when the pay runs are the same", () => {
+    expect(
+      draft(
+        [1000, 1000, 1000, 1600],
+        [...payroll('2026-01', ['09', '23'], 500), ...payroll('2026-04', ['03', '17'], 800)]
+      )
+    ).toBe(
+      '$600 over the plan because April 2026 payroll was $1,600. The other months were $1,000 on average.'
+    )
+  })
+
+  it('says over budget once a line has spent past its approved amount', () => {
+    expect(draft([1000, 12000], [tx('2026-02', 12000, 'Van for the program')])).toBe(
+      '$1,000 over budget because of Van for the program ($12,000) in February 2026.'
+    )
+  })
+
+  it('names the months with no spending, or the monthly rate, when a line is under the plan', () => {
+    expect(draft([1000, 0, 0, 1000])).toBe(
+      '$2,000 under the plan because there was no spending in February 2026 and March 2026.'
+    )
+    expect(draft([500, 500, 500, 500])).toBe(
+      '$2,000 under the plan because spending is $500 a month, and the plan is $1,000 a month.'
+    )
+  })
+
+  it('says a line is on plan when it is within a small share of it', () => {
+    expect(draft([1000, 1100, 900, 1050])).toBe('On plan to date.')
   })
 })

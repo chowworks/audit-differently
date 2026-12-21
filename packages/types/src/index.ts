@@ -1446,6 +1446,8 @@ export interface ForecastTransaction {
   amount: number
   /** How many files prove it. */
   files: number
+  /** Payroll: a staff payroll line, a books' payroll row, or the participants' pay. */
+  payroll: boolean
 }
 
 export interface ForecastLineData {
@@ -1479,15 +1481,11 @@ export interface ForecastData {
 /** One budget line's explanation for a counted month (#115). */
 export interface LineExplanation {
   budgetLineId: string
-  /** null: nothing written for this month yet. */
+  /** null: nothing written for this month yet. The page then offers the app's draft (`draftExplanation`). */
   text: string | null
-  /** An AI wrote it and no person has confirmed or edited it since: a draft, never printed. */
-  draftedByAi: boolean
   confirmedAt: string | null
   /** The staff email of who confirmed it. */
   confirmedBy: string | null
-  /** Nothing written yet: the previous counted month's confirmed text, offered to confirm again. */
-  carried: { period: string; text: string } | null
 }
 
 /**
@@ -1498,10 +1496,8 @@ export interface ExplanationMonth {
   reportId: string
   /** 'YYYY-MM' */
   period: string
-  /** Closed and not submitted: explanations can be written, confirmed and drafted. */
+  /** Closed and not submitted: explanations can be written and confirmed. */
   editable: boolean
-  /** The server can draft with AI (ANTHROPIC_API_KEY is set). Nothing is sent without the person's click. */
-  aiAvailable: boolean
   lines: LineExplanation[]
 }
 
@@ -1516,6 +1512,102 @@ export function evenPaceShare(periodStart: string, periodEnd: string, period: st
   const total = monthsBetween(periodStart.slice(0, 7), periodEnd.slice(0, 7))
   if (total <= 0) return 0
   return Math.min(1, Math.max(0, monthsBetween(periodStart.slice(0, 7), period) / total))
+}
+
+const MONTH_WORDS = [
+  'January',
+  'February',
+  'March',
+  'April',
+  'May',
+  'June',
+  'July',
+  'August',
+  'September',
+  'October',
+  'November',
+  'December',
+]
+/** 'YYYY-MM' as 'February 2026'. */
+const monthWords = (period: string) =>
+  `${MONTH_WORDS[Number(period.slice(5, 7)) - 1]} ${period.slice(0, 4)}`
+/** Whole dollars, as a sentence on the form says them: $1,234. */
+const usd = (n: number) => `$${Math.round(n).toLocaleString('en-US')}`
+/** Within this share of the approved amount, a line is on plan (as the page's "On pace"). */
+const ON_PLAN_BAND = 0.03
+
+/** 'a', 'a and b', 'a, b and c'. */
+const listOf = (items: string[]) =>
+  items.length < 2
+    ? (items[0] ?? '')
+    : `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`
+
+/**
+ * The app's draft of a budget line's explanation for the latest counted month (#115): one sentence, how far the line is
+ * from the plan (the approved amount spread evenly over the award's months) and what caused it. "$1,844 over the plan
+ * because of September payroll: 3 pay runs. The other months had 2." It never repeats what the bar already shows. No AI:
+ * nothing leaves the app, and a person confirms or edits it before it prints. Null when there is nothing to say.
+ */
+export function draftExplanation(
+  d: Pick<ForecastData, 'engagement' | 'counted' | 'transactions'>,
+  line: { id: string; name: string; budget: number; byMonth: number[] }
+): string | null {
+  const start = d.engagement.periodStart?.slice(0, 7)
+  const end = d.engagement.periodEnd?.slice(0, 7)
+  const last = d.counted[d.counted.length - 1]
+  if (!start || !end || !last || line.budget <= 0) return null
+  const total = monthsBetween(start, end)
+  if (total <= 0) return null
+  const perMonth = line.budget / total
+  const spent = line.byMonth.reduce((t, v) => t + v, 0)
+  const diff = spent - line.budget * evenPaceShare(start, end, last)
+  if (Math.abs(diff) < line.budget * ON_PLAN_BAND) return 'On plan to date.'
+
+  if (diff < 0) {
+    const quiet = d.counted.filter((_, i) => line.byMonth[i] <= 0).map(monthWords)
+    return quiet.length
+      ? `${usd(-diff)} under the plan because there was no spending in ${listOf(quiet)}.`
+      : `${usd(-diff)} under the plan because spending is ${usd(spent / monthsBetween(start, last))} a month, and the plan is ${usd(perMonth)} a month.`
+  }
+
+  // Past its whole approved amount: over budget, not only over the plan.
+  const over =
+    spent > line.budget ? `${usd(spent - line.budget)} over budget` : `${usd(diff)} over the plan`
+  // The month that spent the most past one month of the plan caused it.
+  const top = d.counted
+    .map((p, i) => ({ p, amount: line.byMonth[i] }))
+    .sort((a, b) => b.amount - a.amount)[0]
+  const rows = d.transactions.filter((t) => t.budgetLineId === line.id)
+  const inTop = rows.filter((t) => t.period === top.p)
+  const pay = inTop.filter((t) => t.payroll)
+  const payTotal = pay.reduce((t, r) => t + r.amount, 0)
+
+  if (payTotal >= top.amount / 2) {
+    // Payroll: more pay runs than the other months, else more pay.
+    const runsIn = (p: string) =>
+      new Set(
+        rows.filter((t) => t.payroll && t.kind === 'expense' && t.period === p).map((t) => t.date)
+      ).size
+    const others = d.counted.filter((p) => p !== top.p)
+    const runs = runsIn(top.p)
+    const usual = others.length ? Math.max(...others.map(runsIn)) : 0
+    if (runs > usual && usual > 0)
+      return `${over} because of ${monthWords(top.p)} payroll: ${runs} pay runs. The other months had ${usual}.`
+    const otherSpent = others.reduce((t, p) => t + line.byMonth[d.counted.indexOf(p)], 0)
+    return others.length
+      ? `${over} because ${monthWords(top.p)} payroll was ${usd(payTotal)}. The other months were ${usd(otherSpent / others.length)} on average.`
+      : `${over} because ${monthWords(top.p)} payroll was ${usd(payTotal)}.`
+  }
+
+  // Purchases: the largest costs of that month, by what they were for.
+  const largest = inTop
+    .filter((t) => !t.payroll && t.amount > 0)
+    .sort((a, b) => b.amount - a.amount)
+    .slice(0, 2)
+    .map((t) => `${t.description || t.vendor} (${usd(t.amount)})`)
+  return largest.length
+    ? `${over} because of ${listOf(largest)} in ${monthWords(top.p)}.`
+    : `${over} because ${monthWords(top.p)} spending was ${usd(top.amount)}.`
 }
 
 /** over: projected past its approved amount; under: projected to leave money; ok: spends it all (owner's rule, 2026-12-15: no percent). */

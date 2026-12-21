@@ -265,8 +265,6 @@ model BudgetLineExplanation {
   monthlyReportId  String
   budgetLineId     String
   text             String
-  /// An AI wrote it and no person has confirmed or edited it since.
-  draftedByAi      Boolean       @default(false)
   confirmedAt      DateTime?
   confirmedByEmail String?
   updatedAt        DateTime      @default(now()) @updatedAt
