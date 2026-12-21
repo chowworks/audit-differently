@@ -17,6 +17,8 @@ export const TENANT_TABLES: ReadonlySet<string> = new Set([
   // bookkeepers read and write; a saved one is append-only.
   'BudgetModification',
   'BudgetModificationLine',
+  // Each budget line's explanation for a counted month (migration 20261221000100, #115): only a closed month's change.
+  'BudgetLineExplanation',
   'MonthlyReport',
   'Expense',
   'Document',

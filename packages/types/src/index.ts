@@ -870,6 +870,7 @@ export const CHECK_CODES = [
   'payroll-counted-twice',
   'bills-without-receipt',
   'bills-without-payment',
+  'line-not-explained',
 ] as const
 export type CheckCode = (typeof CHECK_CODES)[number]
 
@@ -1471,6 +1472,50 @@ export interface ForecastData {
   counted: string[]
   lines: ForecastLineData[]
   transactions: ForecastTransaction[]
+  /** Each line's explanation for the latest counted month (#115); null when no month is counted. */
+  explain: ExplanationMonth | null
+}
+
+/** One budget line's explanation for a counted month (#115). */
+export interface LineExplanation {
+  budgetLineId: string
+  /** null: nothing written for this month yet. */
+  text: string | null
+  /** An AI wrote it and no person has confirmed or edited it since: a draft, never printed. */
+  draftedByAi: boolean
+  confirmedAt: string | null
+  /** The staff email of who confirmed it. */
+  confirmedBy: string | null
+  /** Nothing written yet: the previous counted month's confirmed text, offered to confirm again. */
+  carried: { period: string; text: string } | null
+}
+
+/**
+ * The latest counted month's explanations, one per budget line (#115). Written once the month is closed; a submitted
+ * month's stay as printed on its form. Confirmed ones print in Section III, Comments, of that month's funder form.
+ */
+export interface ExplanationMonth {
+  reportId: string
+  /** 'YYYY-MM' */
+  period: string
+  /** Closed and not submitted: explanations can be written, confirmed and drafted. */
+  editable: boolean
+  /** The server can draft with AI (ANTHROPIC_API_KEY is set). Nothing is sent without the person's click. */
+  aiAvailable: boolean
+  lines: LineExplanation[]
+}
+
+/** The longest explanation a line takes, in characters (the table's CHECK). */
+export const EXPLANATION_MAX = 2000
+
+/**
+ * How much of the award an even pace would have spent by the end of `period`, 0 to 1: the months from the start to
+ * `period`, both counted, over the award's months.
+ */
+export function evenPaceShare(periodStart: string, periodEnd: string, period: string): number {
+  const total = monthsBetween(periodStart.slice(0, 7), periodEnd.slice(0, 7))
+  if (total <= 0) return 0
+  return Math.min(1, Math.max(0, monthsBetween(periodStart.slice(0, 7), period) / total))
 }
 
 /** over: projected past its approved amount; under: projected to leave money; ok: spends it all (owner's rule, 2026-12-15: no percent). */
@@ -2153,6 +2198,8 @@ export interface ReportDetail {
   authorizedByName: string | null
   authorizedAt: string | null
   comments: string | null
+  /** The budget lines' confirmed explanations for this month (#115), in the budget's order: Section III prints them. */
+  explanations: { line: string; text: string }[]
   closingNote: string | null
   /** Why the month-end closing was last sent back; cleared when it is approved again. */
   sentBackReason: string | null

@@ -188,6 +188,11 @@ export class ReportsService {
         },
         checks: { where: { status: 'open' }, orderBy: { createdAt: 'asc' } },
         reopenings: { orderBy: { reopenedAt: 'desc' } },
+        // The budget lines' explanations a person confirmed (#115): Section III of the form prints them.
+        explanations: {
+          where: { confirmedAt: { not: null } },
+          select: { text: true, budgetLine: { select: { name: true, sortOrder: true } } },
+        },
       },
     })
   }
@@ -458,6 +463,11 @@ export class ReportsService {
       authorizedByName: r.authorizedByName,
       authorizedAt: r.authorizedAt ? iso(r.authorizedAt) : null,
       comments: notes ? r.comments : null,
+      explanations: notes
+        ? [...(r.explanations ?? [])]
+            .sort((a, b) => a.budgetLine.sortOrder - b.budgetLine.sortOrder)
+            .map((x) => ({ line: x.budgetLine.name, text: x.text }))
+        : [],
       closingNote: notes ? r.closingNote : null,
       sentBackReason: notes ? r.sentBackReason : null,
       sentBackAt: notes && r.sentBackAt ? iso(r.sentBackAt) : null,

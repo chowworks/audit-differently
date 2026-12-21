@@ -5,6 +5,7 @@ import {
   addMonths,
   awardForecast,
   monthsBetween,
+  type ExplanationMonth,
   type ForecastData,
   type ForecastResult,
 } from '@ad/types'
@@ -21,6 +22,7 @@ import {
   safeFileName,
   shortMonth,
 } from '@/lib/forecast'
+import { ExplanationsHead, WhyBox } from './Explanations'
 import './forecast.css'
 
 type Row = ForecastResult & { id: string; name: string; byMonth: number[] }
@@ -58,6 +60,8 @@ export function ForecastPage() {
   } = useLoad<ForecastData>(id ? `/engagements/${id}/forecast` : null)
   const [view, setView] = useState<'progress' | 'line'>('progress')
   const [open, setOpen] = useState<string | null>(null)
+  // The explanations as the person's last action left them (#115): each action answers with the month's explanations.
+  const [explained, setExplained] = useState<ExplanationMonth | null>(null)
   const f = useMemo(() => (d ? awardForecast(d) : null), [d])
 
   if (status === 404) return <Empty>Not found.</Empty>
@@ -65,6 +69,7 @@ export function ForecastPage() {
   if (!d || !f) return <p className="text-soft">Loading…</p>
 
   const e = d.engagement
+  const explain = explained ?? d.explain
   const last = d.counted[d.counted.length - 1]
   const end = e.periodEnd ? shortDate(e.periodEnd) : ''
   const rows: Row[] = f.lines
@@ -166,8 +171,24 @@ export function ForecastPage() {
               </div>
             </header>
             <div className="ad-card-body">
+              {view === 'progress' && explain && (
+                <ExplanationsHead engagementId={e.id} explain={explain} onChange={setExplained} />
+              )}
               {view === 'progress' ? (
                 <ProgressChart
+                  why={(row) => {
+                    const line = explain?.lines.find((l) => l.budgetLineId === row.id)
+                    // A submitted month shows only what printed: a line it never explained gets no box.
+                    return explain && line && (explain.editable || line.confirmedAt) ? (
+                      <WhyBox
+                        engagementId={e.id}
+                        lineName={row.name}
+                        explain={explain}
+                        line={line}
+                        onChange={setExplained}
+                      />
+                    ) : null
+                  }}
                   rows={rows}
                   end={end}
                   last={last}
@@ -320,12 +341,15 @@ function ProgressChart({
   pace,
   canOpen,
   onOpen,
+  why,
 }: {
   rows: Row[]
   end: string
   last: string
   /** How much of the award period is behind us, 0 to 1: where an even pace would be today. */
   pace: number
+  /** The line's explanation, under its bar (#115). */
+  why: (row: Row) => React.ReactNode
   canOpen: (lineId: string) => boolean
   onOpen: (id: string) => void
 }) {
@@ -431,6 +455,7 @@ function ProgressChart({
                     </span>
                   )}
                 </div>
+                {why(l)}
               </div>
               <div>
                 <ForecastChip f={l} last={last} />

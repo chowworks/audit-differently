@@ -38,6 +38,8 @@ export interface MonthActions {
   reopen: () => void
   attachSigned: () => void
   submit: () => void
+  /** Opens the burn rate page, where the budget lines are explained (#115). */
+  explain: () => void
   downloadBundle: () => void
   deleteExpense: (e: ExpenseDto) => void
   attachPayment: (w: WexPaymentDto, purpose: DocumentPurpose) => void
@@ -533,4 +535,12 @@ export function scrollToExpense(id: string | null) {
     document
       .getElementById(`expense-${id}`)
       ?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+}
+
+/**
+ * The open "not explained yet" check of a closed month (#115): the budget lines whose explanation is not confirmed, so
+ * they will not print in Section III. Asked before the form is signed and before it is sent.
+ */
+export function unexplainedCheck(r: ReportDetail) {
+  return r.status === 'closed' ? r.checks.find((c) => c.code === 'line-not-explained') : undefined
 }

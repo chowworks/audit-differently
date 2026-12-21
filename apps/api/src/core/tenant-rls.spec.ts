@@ -4360,6 +4360,57 @@ suite('tenant isolation', () => {
     })
   })
 
+  describe('budget line explanations (migration 20261221000100)', () => {
+    const explain = (id: string, month: string, line: string) =>
+      `INSERT INTO "BudgetLineExplanation" ("id","monthlyReportId","budgetLineId","text")
+       VALUES ('${id}','${month}','${line}','Ahead of pace: the summer crew started early.')`
+
+    it("writes a closed month's explanations only, in its own workspace, for its own lines", async () => {
+      await as({ workspaces: ['W1'], user: 'book-W1' }, async () => {
+        // A draft is not counted yet.
+        expect((await attempt(explain('BLE-1', 'R-W1', 'BL-W1'))).error).toMatch(/closed month/)
+        await db.exec(`UPDATE "MonthlyReport" SET status = 'closed' WHERE id = 'R-W1'`)
+        expect((await attempt(explain('BLE-1', 'R-W1', 'BL-W1'))).rows).toBe(1)
+        expect(
+          await one(`SELECT "workspaceId" FROM "BudgetLineExplanation" WHERE id = 'BLE-1'`)
+        ).toEqual({ workspaceId: 'W1' })
+        // Another engagement's line, or another workspace's month: refused.
+        expect((await attempt(explain('BLE-2', 'R-W1', 'BL-W2'))).error).toMatch(
+          /not one of the month's engagement|row-level security/
+        )
+        expect((await attempt(explain('BLE-3', 'R-W2', 'BL-W2'))).error).toMatch(
+          /refers to no MonthlyReport|row-level security|closed month/
+        )
+        // Confirmed means by someone.
+        expect(
+          (
+            await attempt(
+              `UPDATE "BudgetLineExplanation" SET "confirmedAt" = now() WHERE id = 'BLE-1'`
+            )
+          ).error
+        ).toMatch(/BudgetLineExplanation_confirmed_check/)
+        // Once submitted, the month's explanations stay as printed.
+        await db.exec(`UPDATE "MonthlyReport" SET status = 'submitted' WHERE id = 'R-W1'`)
+        expect(
+          (await attempt(`UPDATE "BudgetLineExplanation" SET "text" = 'x' WHERE id = 'BLE-1'`))
+            .error
+        ).toMatch(/closed month/)
+        // It never moves to another month or line.
+        await db.exec(`UPDATE "MonthlyReport" SET status = 'closed' WHERE id = 'R-W1'`)
+        expect(
+          (
+            await attempt(
+              `UPDATE "BudgetLineExplanation" SET "monthlyReportId" = 'R-W2' WHERE id = 'BLE-1'`
+            )
+          ).error
+        ).toBeDefined()
+      })
+      await as({ workspaces: ['W2'], user: 'owner-W2' }, async () => {
+        expect(await count('BudgetLineExplanation')).toBe(0)
+      })
+    })
+  })
+
   describe("the books' split of a shared cost (migration 20261112000300)", () => {
     it('keeps a split on a books line only, as an object', async () => {
       const split = `'{"how":"entry","rows":[],"at":[]}'`

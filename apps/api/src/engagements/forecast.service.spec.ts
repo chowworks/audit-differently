@@ -1,8 +1,11 @@
-import { NotFoundException } from '@nestjs/common'
+import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common'
 import { addMonths, awardForecast, forecastOf } from '@ad/types'
 import { member, scoped, stranger, W } from '../core/testing/callers'
 import { fakeLog } from '../core/testing/log'
+import { aiDraftExplanations } from './draft-explanations'
 import { ForecastService } from './forecast.service'
+
+jest.mock('./draft-explanations', () => ({ aiDraftExplanations: jest.fn() }))
 
 /** Burn rate and forecast (#97): the math, the months it counts, and who may see it. */
 describe('forecast math', () => {
@@ -145,10 +148,39 @@ describe('ForecastService', () => {
     ...over,
   })
 
+  /** The latest two counted months, newest first, with their explanations (#115). */
+  let latest: { id: string; period: string; status: string; explanations: object[] }[]
+
   function setup() {
+    latest = [
+      { id: 'r-8', period: '2026-08', status: 'closed', explanations: [] },
+      {
+        id: 'r-7',
+        period: '2026-07',
+        status: 'submitted',
+        explanations: [
+          {
+            budgetLineId: 'b-1',
+            text: 'Gloves bought for the summer crew.',
+            draftedByAi: false,
+            confirmedAt: new Date('2026-08-05'),
+            confirmedByEmail: 'maria@example.org',
+          },
+        ],
+      },
+    ]
     const prisma = {
       engagement: { ...scoped(engagement), findMany: jest.fn().mockResolvedValue([engagement]) },
-      monthlyReport: { findMany: jest.fn().mockResolvedValue(months) },
+      monthlyReport: {
+        // The burn rate's months, or (with take: 2) the latest two for the explanations.
+        findMany: jest.fn((args?: { take?: number; where?: { OR: object[] } }) =>
+          Promise.resolve(args?.take ? latest : months)
+        ),
+      },
+      budgetLineExplanation: {
+        upsert: jest.fn().mockResolvedValue({}),
+        createMany: jest.fn().mockResolvedValue({ count: 1 }),
+      },
       expense: {
         findMany: jest.fn().mockResolvedValue([
           expense({}),
@@ -181,13 +213,19 @@ describe('ForecastService', () => {
       budgetModificationLine: { groupBy: jest.fn().mockResolvedValue([]) },
     }
     const log = fakeLog(prisma)
-    return { prisma, log, svc: new ForecastService(prisma as never, log as never) }
+    const checks = { refresh: jest.fn().mockResolvedValue([]) }
+    return {
+      prisma,
+      log,
+      checks,
+      svc: new ForecastService(prisma as never, log as never, checks as never),
+    }
   }
 
   it('counts only closed and submitted months, as the month pages count spending', async () => {
     const { prisma, svc } = setup()
     const d = await svc.get(member('bookkeeper'), 'e-1')
-    expect(prisma.monthlyReport.findMany.mock.calls[0][0].where.OR[0]).toMatchObject({
+    expect(prisma.monthlyReport.findMany.mock.calls[0][0]!.where!.OR[0]).toMatchObject({
       engagementId: 'e-1',
       status: { in: ['closed', 'submitted'] },
       period: { gte: '2026-07', lte: '2027-06' },
@@ -290,5 +328,135 @@ describe('ForecastService', () => {
     const d = await svc.get(member('owner'), 'e-1')
     expect(d.transactions.map((t) => t.key)).not.toContain('x-9')
     expect(d.lines.flatMap((l) => l.byMonth).reduce((a, v) => a + v, 0)).toBe(1250)
+  })
+
+  describe('budget line explanations (#115)', () => {
+    const env = process.env.ANTHROPIC_API_KEY
+    afterEach(() => {
+      if (env === undefined) delete process.env.ANTHROPIC_API_KEY
+      else process.env.ANTHROPIC_API_KEY = env
+      ;(aiDraftExplanations as jest.Mock).mockReset()
+    })
+
+    it("explains the latest counted month, offering the month before's confirmed text", async () => {
+      const { svc } = setup()
+      const d = await svc.get(member('owner'), 'e-1')
+      expect(d.explain).toMatchObject({ reportId: 'r-8', period: '2026-08', editable: true })
+      expect(d.explain!.lines[0]).toMatchObject({
+        budgetLineId: 'b-1',
+        text: null,
+        carried: { period: '2026-07', text: 'Gloves bought for the summer crew.' },
+      })
+      expect(d.explain!.lines[1]).toMatchObject({ budgetLineId: 'b-2', carried: null })
+    })
+
+    it("confirms a person's explanation in their name, logs it and re-checks the month", async () => {
+      const { svc, prisma, log, checks } = setup()
+      await svc.saveExplanation(
+        member('bookkeeper'),
+        'e-1',
+        'b-1',
+        '  More gloves for a bigger crew. '
+      )
+      const arg = prisma.budgetLineExplanation.upsert.mock.calls[0][0]
+      expect(arg.where).toEqual({
+        monthlyReportId_budgetLineId: { monthlyReportId: 'r-8', budgetLineId: 'b-1' },
+      })
+      expect(arg.create).toMatchObject({
+        text: 'More gloves for a bigger crew.',
+        draftedByAi: false,
+        confirmedByEmail: expect.any(String),
+      })
+      expect(log.entries).toHaveLength(1)
+      expect(log.entries[0]).toMatchObject({
+        subjectId: 'r-8',
+        description: 'Explained Supplies for August 2026 on the burn rate page',
+        changes: [{ field: 'Explanation' }],
+      })
+      // The free text never goes into the log.
+      expect(JSON.stringify(log.entries[0])).not.toContain('gloves')
+      expect(checks.refresh).toHaveBeenCalledWith('r-8')
+    })
+
+    it("says so when the person confirms the AI's draft as it was", async () => {
+      const { svc, log } = setup()
+      latest[0].explanations = [
+        {
+          budgetLineId: 'b-1',
+          text: 'Draft text.',
+          draftedByAi: true,
+          confirmedAt: null,
+          confirmedByEmail: null,
+        },
+      ]
+      await svc.saveExplanation(member('owner'), 'e-1', 'b-1', 'Draft text.')
+      expect(log.entries[0].description).toMatch(
+        /^Confirmed the AI's draft explanation of Supplies/
+      )
+    })
+
+    it("keeps a submitted month as printed, and refuses an empty one or another engagement's line", async () => {
+      const { svc, prisma } = setup()
+      latest[0].status = 'submitted'
+      await expect(svc.saveExplanation(member('owner'), 'e-1', 'b-1', 'x')).rejects.toBeInstanceOf(
+        ConflictException
+      )
+      latest[0].status = 'closed'
+      await expect(svc.saveExplanation(member('owner'), 'e-1', 'b-1', '  ')).rejects.toBeInstanceOf(
+        BadRequestException
+      )
+      await expect(svc.saveExplanation(member('owner'), 'e-1', 'b-9', 'x')).rejects.toBeInstanceOf(
+        NotFoundException
+      )
+      expect(prisma.budgetLineExplanation.upsert).not.toHaveBeenCalled()
+    })
+
+    it('is not there for an auditor', async () => {
+      const { svc } = setup()
+      await expect(
+        svc.saveExplanation(member('auditor'), 'e-1', 'b-1', 'x')
+      ).rejects.toBeInstanceOf(NotFoundException)
+    })
+
+    it('drafts with AI only the lines with nothing written, sending no payroll row and no vendor', async () => {
+      process.env.ANTHROPIC_API_KEY = 'test-key'
+      const { svc, prisma, log } = setup()
+      latest[0].explanations = [
+        {
+          budgetLineId: 'b-2',
+          text: 'Written.',
+          draftedByAi: false,
+          confirmedAt: new Date(),
+          confirmedByEmail: 'maria@example.org',
+        },
+      ]
+      ;(aiDraftExplanations as jest.Mock).mockResolvedValue(new Map([['b-1', 'A draft.']]))
+      await svc.draftExplanations(member('owner'), 'e-1')
+      // The books' own spending only: a payroll row names a person and their pay.
+      const spending = prisma.expense.findMany.mock.calls.at(-1)[0]
+      expect(spending.where).toMatchObject({ payrollKey: null, payrollKind: null })
+      expect(spending.select).not.toHaveProperty('vendor')
+      const [month, , , input] = (aiDraftExplanations as jest.Mock).mock.calls[0]
+      expect(month).toBe('August 2026')
+      expect(input.map((l: { id: string }) => l.id)).toEqual(['b-1'])
+      expect(prisma.budgetLineExplanation.createMany.mock.calls[0][0]).toMatchObject({
+        data: [
+          { monthlyReportId: 'r-8', budgetLineId: 'b-1', text: 'A draft.', draftedByAi: true },
+        ],
+        skipDuplicates: true,
+      })
+      expect(log.entries[0].description).toBe(
+        'Drafted 1 explanation with AI for August 2026 on the burn rate page'
+      )
+    })
+
+    it('sends nothing when the server has no AI key', async () => {
+      delete process.env.ANTHROPIC_API_KEY
+      const { svc } = setup()
+      await expect(svc.draftExplanations(member('owner'), 'e-1')).rejects.toBeInstanceOf(
+        BadRequestException
+      )
+      expect(aiDraftExplanations).not.toHaveBeenCalled()
+    })
   })
 })
