@@ -50,7 +50,7 @@ export function EngagementCard({
                 )}
               </p>
             )}
-            <h2 className="ad-card-title">
+            <h4 className="ad-card-title">
               {/* An auditor's whole card opens the final report (#214): no page in between. */}
               <Link
                 to={audit ? `/engagements/${c.id}/report` : `/engagements/${c.id}`}
@@ -58,7 +58,7 @@ export function EngagementCard({
               >
                 {c.name}
               </Link>
-            </h2>
+            </h4>
             <p className="mt-1 text-sm text-soft">{meta.join(' · ')}</p>
             {/* Only the fields an owner ticked for the cards (#112); a blank one is not shown. */}
             <CustomFieldPills

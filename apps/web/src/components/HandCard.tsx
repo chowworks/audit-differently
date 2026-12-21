@@ -44,7 +44,7 @@ export function HandCard({
 /** The small encouragement beside the tiles. */
 export function CheerCard({ lead, children }: { lead: string; children: React.ReactNode }) {
   return (
-    <aside className="ad-cheer">
+    <div className="ad-cheer">
       <span className="ad-cheer-icon" aria-hidden="true">
         <svg
           width="20"
@@ -61,6 +61,6 @@ export function CheerCard({ lead, children }: { lead: string; children: React.Re
         <b>{lead}</b>
         <span>{children}</span>
       </div>
-    </aside>
+    </div>
   )
 }

@@ -26,6 +26,12 @@ import { EngagementCard } from '@/components/EngagementCard'
 import { CheerCard, HandCard } from '@/components/HandCard'
 import { ForecastChip } from '@/components/ForecastChip'
 
+/** The Due tile's note says a late report in words, never by the tile's red line alone (WCAG 1.4.1). */
+const dueNote = (period: string, days: number, dueDate: string) =>
+  days < 0
+    ? `${periodLabel(period)}, ${-days} day${days === -1 ? '' : 's'} late`
+    : `${periodLabel(period)} due ${shortDate(dueDate)}`
+
 /** By the clock on this person's machine. */
 const greeting = (d: Date) => {
   const h = d.getHours()
@@ -162,7 +168,7 @@ export function OverviewPage() {
               onClick={reload}
               title="Count every tile again"
             >
-              ↻ Refresh
+              <span aria-hidden="true">↻</span> Refresh
             </button>
             <Link to="/awards" className="ad-btn ad-btn-navy">
               Award list
@@ -174,6 +180,14 @@ export function OverviewPage() {
         )}
       </div>
       <ErrorNote message={error} />
+      {/* Said aloud when the counts load, reload or follow a filter; the screen shows the tiles. */}
+      <p className="sr-only" aria-live="polite">
+        {loading
+          ? 'Loading the counts…'
+          : data && !onlyAudits
+            ? `Counts for ${picked.length} award${picked.length === 1 ? '' : 's'}.`
+            : ''}
+      </p>
       {loading && !data && <Empty>Loading…</Empty>}
 
       {onlyAudits ? (
@@ -186,7 +200,7 @@ export function OverviewPage() {
         </div>
       ) : (
         <>
-          <p className="ad-eyebrow">Awards by state</p>
+          <h2 className="ad-eyebrow">Awards by state</h2>
           <div className="ad-tiles ad-tiles-5">
             <Tile
               label={TILE_LABELS.application}
@@ -219,7 +233,7 @@ export function OverviewPage() {
               to={tileTo('budgets')}
             />
           </div>
-          <p className="ad-eyebrow">Your work</p>
+          <h2 className="ad-eyebrow">Your work</h2>
           <div className="ad-tiles ad-tiles-5">
             <Tile
               label={TILE_LABELS.managed}
@@ -238,7 +252,11 @@ export function OverviewPage() {
               value={pickedDue.length}
               note={
                 pickedDue[0]
-                  ? `${periodLabel(pickedDue[0].d.period)} due ${shortDate(pickedDue[0].d.dueDate)}`
+                  ? dueNote(
+                      pickedDue[0].d.period,
+                      daysUntil(pickedDue[0].d.dueDate, today),
+                      pickedDue[0].d.dueDate
+                    )
                   : `Nothing due in the next ${DUE_DAYS} days`
               }
               warn={pickedDue.some((x) => daysUntil(x.d.dueDate, today) < 0)}
@@ -265,7 +283,7 @@ export function OverviewPage() {
 
       <div className="grid gap-4 lg:grid-cols-5">
         <div className="grid content-start gap-4 lg:col-span-3">
-          <p className="ad-eyebrow !mb-0">Your portfolio</p>
+          <h2 className="ad-eyebrow !mb-0">Your portfolio</h2>
           {ENGAGEMENT_KINDS.filter((k) => engagements.some((c) => c.kind === k)).map((k) => {
             const group = engagements.filter((c) => c.kind === k)
             const live = group.filter(
@@ -274,10 +292,10 @@ export function OverviewPage() {
             return (
               <div key={k} className="grid gap-4">
                 <div className="ad-head !mb-0 !items-end">
-                  <h2 className="ad-card-title">
+                  <h3 className="ad-card-title">
                     {ENGAGEMENT_KIND_LABELS[k]}
                     {group.length === 1 ? '' : 's'}
-                  </h2>
+                  </h3>
                   <span className="text-sm text-soft">
                     {live} active{group.length > live ? ` · ${group.length - live} ended` : ''}
                   </span>
@@ -368,6 +386,13 @@ export function OverviewPage() {
                   toCheck.length > 0 && (
                     <Chip tone={toCheck.some((t) => t.bad) ? 'danger' : 'warn'}>
                       {toCheck.length}
+                      <span className="sr-only">
+                        {' '}
+                        to check
+                        {toCheck.some((t) => t.bad)
+                          ? `, ${toCheck.filter((t) => t.bad).length} blocking`
+                          : ''}
+                      </span>
                     </Chip>
                   )
                 }
@@ -427,7 +452,16 @@ function ForecastsToWatch() {
       title="Forecasts to watch"
       aside={
         watch.length > 0 && (
-          <Chip tone={watch.some((w) => w.firstOut) ? 'danger' : 'warn'}>{watch.length}</Chip>
+          <Chip tone={watch.some((w) => w.firstOut) ? 'danger' : 'warn'}>
+            {watch.length}
+            <span className="sr-only">
+              {' '}
+              to watch
+              {watch.some((w) => w.firstOut)
+                ? `, ${watch.filter((w) => w.firstOut).length} running out`
+                : ''}
+            </span>
+          </Chip>
         )
       }
     >
