@@ -237,6 +237,29 @@ describe('ForecastService', () => {
     expect(log.entries).toHaveLength(0)
   })
 
+  it("gives the Every award view each award's budget and spending by month, without a log line (#90)", async () => {
+    const { svc, log, prisma } = setup()
+    const list = await svc.funds(member('bookkeeper'))
+    // Every line added up: July's supplies and participants' pay, August's supplies; the covered books row never counts.
+    expect(list).toEqual([
+      {
+        engagementId: 'e-1',
+        name: 'Youth Jobs Pathways',
+        number: null,
+        periodStart: expect.stringMatching(/^2026-07-01/),
+        periodEnd: expect.stringMatching(/^2027-06-30/),
+        budget: 80000,
+        counted: ['2026-07', '2026-08'],
+        spent: [1250, 300],
+      },
+    ])
+    // A proposal has nothing to spend yet.
+    prisma.engagement.findMany.mockResolvedValue([{ ...engagement, status: 'proposed' }])
+    expect(await svc.funds(member('bookkeeper'))).toEqual([])
+    expect(log.entries).toHaveLength(0)
+    expect(await svc.funds(member('auditor'))).toEqual([])
+  })
+
   it('reads every engagement of the Overview in one query per table', async () => {
     const { svc, prisma } = setup()
     const other = {

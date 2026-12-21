@@ -112,3 +112,16 @@ export function chipMoney(n: number): string {
   if (a < 100_000) return money(Math.round(n)).replace(/\.00$/, '')
   return COMPACT.format(n)
 }
+
+/**
+ * `part` as a percent of `whole`, whole numbers, but never rounded up to 100% while part is short of whole or down to
+ * 0% while there is some: there it keeps one decimal ($1,637,500 of $1,641,944 is "99.7%", not "100%").
+ */
+export function percentText(part: number, whole: number): string {
+  if (whole <= 0) return '0%'
+  const r = (part / whole) * 100
+  const n = Math.round(r)
+  if (n >= 100 && part < whole) return `${Math.min(99.9, Math.floor(r * 10) / 10)}%`
+  if (n <= 0 && part > 0) return `${Math.max(0.1, Math.ceil(r * 10) / 10)}%`
+  return `${n}%`
+}

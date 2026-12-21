@@ -13,6 +13,7 @@ import { WorkspacesPage } from '@/pages/WorkspacesPage'
 import { WorkspacePage } from '@/pages/WorkspacePage'
 import { EngagementPage } from '@/pages/EngagementPage'
 import { ForecastPage } from '@/pages/forecast/ForecastPage'
+import { BurnRatePage } from '@/pages/forecast/BurnRatePage'
 import { FinalReportPage } from '@/pages/final-report/FinalReportPage'
 import { NewEngagementPage } from '@/pages/NewEngagementPage'
 import { AwardsPage } from '@/pages/AwardsPage'
@@ -46,6 +47,8 @@ const APP_ROUTES: { path: string; element: ReactNode }[] = [
   { path: '/workspaces/:id/payroll', element: <NotForAuditors page={<WorkspacePayrollPage />} /> },
   { path: '/engagements/new', element: <NotForAuditors page={<NewEngagementPage />} /> },
   { path: '/awards', element: <NotForAuditors page={<AwardsPage />} /> },
+  // The burn rate across every award (#90), owners and bookkeepers only, as the burn rate is.
+  { path: '/burn-rate', element: <NotForAuditors page={<BurnRatePage />} /> },
   { path: '/engagements/:id', element: <EngagementPage /> },
   { path: '/engagements/:id/forecast', element: <ForecastPage /> },
   { path: '/engagements/:id/report', element: <FinalReportPage /> },

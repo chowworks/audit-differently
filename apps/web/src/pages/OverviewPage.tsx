@@ -126,7 +126,7 @@ export function OverviewPage() {
         {!onlyAudits && (
           <div className="ad-actions ad-filters">
             <label>
-              Award ID
+              Award Name
               <select
                 className="ad-input ad-select"
                 value={filter.award}
@@ -135,7 +135,7 @@ export function OverviewPage() {
                 <option value="">Every award</option>
                 {working.map((c) => (
                   <option key={c.id} value={c.id}>
-                    {c.number ?? '(no ID)'} · {c.name}
+                    {c.name} · {c.number ?? 'no ID'}
                   </option>
                 ))}
               </select>
@@ -164,12 +164,19 @@ export function OverviewPage() {
             >
               ↻ Refresh
             </button>
-            <Link to="/awards" className="ad-btn ad-btn-navy">
-              Award list
-            </Link>
-            <Link to="/engagements/new" className="ad-btn">
-              + Add Engagement
-            </Link>
+            {/* The buttons wrap as one group, never one left on its own. */}
+            <div className="ad-actions">
+              <Link to="/awards" className="ad-btn ad-btn-navy">
+                Award list
+              </Link>
+              {/* The burn rate across every award (#90). */}
+              <Link to="/burn-rate" className="ad-btn ad-btn-navy">
+                Burn rate and forecast
+              </Link>
+              <Link to="/engagements/new" className="ad-btn">
+                + Add Engagement
+              </Link>
+            </div>
           </div>
         )}
       </div>
