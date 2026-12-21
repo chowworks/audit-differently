@@ -594,7 +594,10 @@ the list short (today two). A check counts failures people actually hit, not whe
 ## Security scans
 
 `pentest/` (ZAP and Nuclei against `api-dev`, #155; runbook in `pentest/HOW-TO-RUN.md`) writes to the scratch workspace.
-`npm run pentest:zap` runs it back to back: snapshot, the local ZAP plan, then **the cleanup question**
+**Before a run, get the owner's yes to the scope and an agreed time** when nobody else is using or deploying to dev
+(HOW-TO-RUN step 0). A run also creates "Scan External Workspace" on dev and reads every dev workspace's member emails
+through the admin routes; afterwards, run `node --env-file-if-exists=pentest/.env pentest/delete-external.mjs --confirm`
+to delete that workspace. `npm run pentest:zap` runs it back to back: snapshot, the local ZAP plan, then **the cleanup question**
 (`npm run pentest:cleanup`, which asks and removes only the people the scan added). An agent asks the user in chat
 before answering it: in an agent's shell the script's own question gets no input and answers no, so only on the user's
 yes the agent runs `printf 'y\n' | npm run -s pentest:cleanup` (with Docker: `pentest:snapshot` before, `pentest:cleanup` after).
