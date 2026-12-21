@@ -167,6 +167,7 @@ const GATED = [
   'GET /api/engagements/:id/budget-lines/files/:fileId',
   'GET /api/engagements/:id/forecast',
   'GET /api/forecasts',
+  'GET /api/forecasts/funds',
   'PATCH /api/engagements/:id/accountant',
   'POST /api/engagements/:id/lost',
   'GET /api/award-views',

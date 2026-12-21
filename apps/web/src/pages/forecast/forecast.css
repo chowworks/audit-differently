@@ -5,8 +5,12 @@
   gap: 16px;
   margin-bottom: 20px;
 }
+.fc-tiles.three {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
 @media (max-width: 860px) {
-  .fc-tiles {
+  .fc-tiles,
+  .fc-tiles.three {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
@@ -136,6 +140,38 @@
 .fc-name .fc-link {
   display: block;
   color: var(--navy);
+}
+/* Every award (#90): the award's name opens its burn rate; the whole row does on a click. */
+.fc-name-btn {
+  display: block;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-weight: 700;
+  color: var(--navy);
+  text-align: left;
+  cursor: pointer;
+}
+.fc-name-btn:focus-visible {
+  outline: 3px solid var(--navy);
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+.fc-row.fc-click:has(.fc-name-btn:focus-visible) {
+  background: #f3f7fa;
+}
+/* The one line that says how to use a view: the navy "i" and a short sentence. */
+.fc-hint {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin: 0 0 12px;
+  font-weight: 600;
+  color: var(--navy);
+}
+.fc-hint svg {
+  flex: none;
 }
 /* Line chart */
 .fc-chart-wrap {
@@ -457,4 +493,35 @@
 }
 .fc-chips dd {
   margin: 0;
+}
+/* Every award (#90): what is left on each award, the way back, and its numbers as a table. */
+.fc-left {
+  font-variant-numeric: tabular-nums;
+  color: var(--navy);
+}
+.fc-left.over {
+  color: var(--danger);
+}
+.fc-switch {
+  margin-top: 14px;
+}
+.fc-switch select {
+  width: min(420px, 80vw);
+}
+.fc-switch select.fc-switch-narrow {
+  width: min(280px, 80vw);
+}
+.fc-back {
+  display: inline-block;
+  padding-bottom: 10px;
+  font-weight: 700;
+}
+.fc-table-toggle summary {
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.fc-table-toggle table {
+  margin-top: 8px;
 }

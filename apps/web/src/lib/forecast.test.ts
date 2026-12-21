@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { ForecastTransaction } from '@ad/types'
 import {
+  percentText,
   chipMoney,
   forecastCsv,
   matchesTransaction,
@@ -103,5 +104,17 @@ describe('amounts on a chip', () => {
     expect(chipMoney(123456)).toBe('$123.5K')
     expect(chipMoney(1234567)).toBe('$1.2M')
     expect(chipMoney(12000000)).toBe('$12M')
+  })
+})
+
+describe('percentText', () => {
+  it('rounds to a whole percent, but never up to 100% or down to 0% when it is not', () => {
+    expect(percentText(1637500, 1641944)).toBe('99.7%')
+    expect(percentText(4444, 1641944)).toBe('0.3%')
+    expect(percentText(1, 10_000_000)).toBe('0.1%')
+    expect(percentText(500, 1000)).toBe('50%')
+    expect(percentText(1000, 1000)).toBe('100%')
+    expect(percentText(1100, 1000)).toBe('110%')
+    expect(percentText(0, 1000)).toBe('0%')
   })
 })
