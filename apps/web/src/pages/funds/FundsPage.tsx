@@ -54,7 +54,7 @@ const named = (name: string, title: string) => (
 
 /**
  * Funds and budgets (#90, D-02): what each award has left, its spending against its budget month by month, the award
- * dollars by stage and the awards nearly spent, all following the Overview's Award ID and Accountant. Owners and
+ * dollars by stage and the awards nearly spent, all following the Overview's Award Name and Accountant. Owners and
  * bookkeepers only, as the burn rate is.
  */
 export function FundsPage() {
@@ -103,7 +103,7 @@ export function FundsPage() {
         </div>
         <div className="ad-actions ad-filters">
           <label>
-            Award ID
+            Award Name
             <select
               className="ad-input ad-select"
               value={filter.award}

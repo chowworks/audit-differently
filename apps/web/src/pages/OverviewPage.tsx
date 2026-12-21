@@ -126,7 +126,7 @@ export function OverviewPage() {
         {!onlyAudits && (
           <div className="ad-actions ad-filters">
             <label>
-              Award ID
+              Award Name
               <select
                 className="ad-input ad-select"
                 value={filter.award}
