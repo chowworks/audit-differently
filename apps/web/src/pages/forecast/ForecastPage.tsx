@@ -1,8 +1,7 @@
-import { useId, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import {
   FORECAST_MIN_MONTHS,
-  addMonths,
   awardForecast,
   monthsBetween,
   type ForecastData,
@@ -11,39 +10,13 @@ import {
 import { useLoad } from '@/hooks/useApi'
 import { Chip, Empty, ErrorNote, Modal, Tile } from '@/components/ui'
 import { ForecastChip } from '@/components/ForecastChip'
+import { ProgressBars } from '@/components/ProgressBars'
+import { SpendingLine } from '@/components/SpendingLine'
 import { money, periodLabel, shortDate } from '@/lib/format'
-import {
-  forecastCsv,
-  matchesTransaction,
-  monthTicks,
-  niceTop,
-  paceOf,
-  safeFileName,
-  shortMonth,
-} from '@/lib/forecast'
+import { forecastCsv, matchesTransaction, safeFileName, shortMonth } from '@/lib/forecast'
 import './forecast.css'
 
 type Row = ForecastResult & { id: string; name: string; byMonth: number[] }
-
-/** Room past the largest value, so a bar or line never touches the edge: 6% on the bars, 8% on the chart. */
-const BAR_HEADROOM = 1.06
-const CHART_HEADROOM = 1.08
-/** The smallest share of the bar that has room for its percent inside it. */
-const PERCENT_INSIDE_MIN = 12
-/** The line chart's drawing, in SVG units: its size and the margins the axes' labels sit in. */
-const W = 760
-const H = 340
-const PAD = { l: 72, r: 24, t: 26, b: 34 }
-/** About how wide a character of a 12px label is, for sizing the white pill behind it. */
-const CHAR_W = 6.8
-const PILL_PAD = 18
-/** A label nearer the approved line than this moves below its point; the run-out note sits this far below the line. */
-const LABEL_CLEAR = 24
-const LABEL_BELOW = 26
-const LABEL_ABOVE = 16
-const RUN_OUT_BELOW = 32
-/** At most this many month labels along the bottom. */
-const MAX_TICKS = 8
 
 /**
  * Burn rate and forecast (#97): the whole award and each budget line, projected to the end of the award from what was
@@ -75,6 +48,9 @@ export function ForecastPage() {
   const canOpen = (lineId: string) =>
     lineId === 'all' ? d.transactions.length > 0 : withRows.has(lineId)
   const openRow = open === 'all' ? total : rows.find((l) => l.id === open)
+  const pace = f.monthsTotal
+    ? Math.min(1, Math.max(0, monthsBetween(e.periodStart!.slice(0, 7), last) / f.monthsTotal))
+    : 0
   const countedWords = d.counted.length
     ? `${shortMonth(d.counted[0])}–${shortMonth(last)}`
     : 'none yet'
@@ -167,29 +143,43 @@ export function ForecastPage() {
             </header>
             <div className="ad-card-body">
               {view === 'progress' ? (
-                <ProgressChart
-                  rows={rows}
-                  end={end}
-                  last={last}
-                  pace={
-                    f.monthsTotal
-                      ? Math.min(
-                          1,
-                          Math.max(
-                            0,
-                            monthsBetween(e.periodStart!.slice(0, 7), last) / f.monthsTotal
-                          )
-                        )
-                      : 0
-                  }
+                <ProgressBars
+                  rows={rows.map((l) => ({
+                    id: l.id,
+                    name: l.name,
+                    sub: `${money(l.budget)} approved`,
+                    budget: l.budget,
+                    spent: l.spent,
+                    pace,
+                    forecast: { ...l, last, end },
+                  }))}
+                  projectedLabel={`Projected to ${end}`}
+                  openLabel="View transactions"
                   canOpen={canOpen}
                   onOpen={setOpen}
                 />
               ) : (
-                <LineChart
-                  d={d}
-                  rows={[total, ...rows]}
-                  last={last}
+                <SpendingLine
+                  series={[
+                    {
+                      ...total,
+                      byMonth: d.counted.map((_, i) =>
+                        rows.reduce((t, r) => t + (r.byMonth[i] ?? 0), 0)
+                      ),
+                    },
+                    ...rows,
+                  ].map((r) => ({
+                    id: r.id,
+                    name: r.name,
+                    budget: r.budget,
+                    start: e.periodStart!.slice(0, 7),
+                    end: e.periodEnd!.slice(0, 7),
+                    endDate: e.periodEnd!,
+                    counted: d.counted,
+                    byMonth: r.byMonth,
+                    forecast: r,
+                  }))}
+                  openLabel="View transactions"
                   canOpen={canOpen}
                   onOpen={setOpen}
                 />
@@ -309,492 +299,6 @@ export function ForecastPage() {
       {openRow && (
         <TransactionsModal d={d} row={openRow} last={last} onClose={() => setOpen(null)} />
       )}
-    </div>
-  )
-}
-
-function ProgressChart({
-  rows,
-  end,
-  last,
-  pace,
-  canOpen,
-  onOpen,
-}: {
-  rows: Row[]
-  end: string
-  last: string
-  /** How much of the award period is behind us, 0 to 1: where an even pace would be today. */
-  pace: number
-  canOpen: (lineId: string) => boolean
-  onOpen: (id: string) => void
-}) {
-  const [tip, setTip] = useState<{ id: string; x: number } | null>(null)
-  return (
-    <>
-      <div className="fc-legend">
-        <span>
-          <i className="fc-key-spent" />
-          Spent to date
-        </span>
-        <span>
-          <i className="fc-key-proj" />
-          Projected to {end}
-        </span>
-        <span>
-          <i className="fc-key-cap" />
-          Approved
-        </span>
-        <span>
-          <i className="fc-key-pace" />
-          Where an even pace would be today
-        </span>
-      </div>
-      <div className="fc-rows">
-        {rows.map((l) => {
-          const max = Math.max(l.budget, l.projected ?? 0, l.spent) * BAR_HEADROOM || 1
-          const w = (v: number) => `${((Math.max(0, v) / max) * 100).toFixed(1)}%`
-          const click = canOpen(l.id)
-          const p = paceOf(l.spent, l.budget, pace)
-          const pct = l.budget > 0 ? Math.round((l.spent / l.budget) * 100) : 0
-          return (
-            // The whole row opens on a click; the keyboard and a screen reader use the line's button.
-            <div
-              key={l.id}
-              className={`fc-row ${click ? 'fc-click' : ''}`}
-              onClick={click ? () => onOpen(l.id) : undefined}
-            >
-              <div className="fc-name">
-                <b>{l.name}</b>
-                <span className="fc-sub">{money(l.budget)} approved</span>
-                {click && (
-                  <button
-                    type="button"
-                    className="fc-more fc-btn"
-                    aria-label={`${l.name}: view transactions`}
-                    onClick={(ev) => {
-                      ev.stopPropagation()
-                      onOpen(l.id)
-                    }}
-                  >
-                    View transactions ›
-                  </button>
-                )}
-              </div>
-              <div>
-                <div
-                  className="fc-track"
-                  onMouseMove={(e) => {
-                    const r = e.currentTarget.getBoundingClientRect()
-                    setTip({ id: l.id, x: ((e.clientX - r.left) / r.width) * 100 })
-                  }}
-                  onMouseLeave={() => setTip(null)}
-                >
-                  {l.spent > 0 && (
-                    <span className="fc-spent" style={{ width: w(Math.min(l.spent, max)) }}>
-                      {pct >= PERCENT_INSIDE_MIN ? `${pct}%` : ''}
-                    </span>
-                  )}
-                  {l.projected != null && (
-                    <span
-                      className={`fc-proj ${l.status === 'over' ? 'over' : ''}`}
-                      style={{ left: w(l.spent), width: w(Math.max(0, l.projected - l.spent)) }}
-                    />
-                  )}
-                  <span className="fc-cap" style={{ left: w(l.budget) }} />
-                  <span className="fc-pace" style={{ left: w(l.budget * pace) }} />
-                  {tip?.id === l.id && (
-                    <span className="fc-tip" style={{ left: `${tip.x}%`, top: 0 }}>
-                      <b>{l.name}</b>
-                      Spent {money(l.spent)} of {money(l.budget)} ({pct}%)
-                      <br />
-                      Even pace today: {money(l.budget * pace)}
-                      {l.projected != null && (
-                        <>
-                          <br />
-                          Projected by {end}: {money(l.projected)}
-                        </>
-                      )}
-                    </span>
-                  )}
-                </div>
-                <div className="fc-bar-meta">
-                  <span>
-                    <b>{money(l.spent)}</b> spent
-                    {l.rate != null && <> · {money(l.rate)} a month</>}
-                  </span>
-                  {l.status !== 'none' && (
-                    <span className={`fc-ahead ${p.kind}`}>
-                      {p.kind === 'on'
-                        ? 'On pace'
-                        : `${money(p.amount)} ${p.kind === 'ahead' ? 'ahead of' : 'behind'} pace`}
-                    </span>
-                  )}
-                </div>
-              </div>
-              <div>
-                <ForecastChip f={l} last={last} />
-                {l.left != null && (
-                  <span className="fc-sub">
-                    {l.left >= 0 ? `${money(l.left)} left at end` : `${money(-l.left)} over at end`}
-                  </span>
-                )}
-              </div>
-            </div>
-          )
-        })}
-      </div>
-    </>
-  )
-}
-
-/** A label on a white pill, as the chart's notes are drawn. */
-function Pill({
-  x,
-  y,
-  text,
-  anchor = 'start',
-  red,
-}: {
-  x: number
-  y: number
-  text: string
-  anchor?: 'start' | 'middle' | 'end'
-  red?: boolean
-}) {
-  const w = pillWidth(text)
-  const left = anchor === 'start' ? x - 9 : anchor === 'end' ? x - w + 9 : x - w / 2
-  return (
-    <g>
-      <rect className="fc-pill" x={left} y={y - 14} rx={10} width={w} height={20} />
-      <text className={red ? 'fc-svg-red' : 'fc-svg-strong'} x={x} y={y} textAnchor={anchor}>
-        {text}
-      </text>
-    </g>
-  )
-}
-
-const pillWidth = (text: string) => text.length * CHAR_W + PILL_PAD
-
-function LineChart({
-  d,
-  rows,
-  last,
-  canOpen,
-  onOpen,
-}: {
-  d: ForecastData
-  rows: Row[]
-  last: string
-  canOpen: (lineId: string) => boolean
-  onOpen: (lineId: string) => void
-}) {
-  const [pick, setPick] = useState('all')
-  const [hover, setHover] = useState<number | null>(null)
-  // Ids unique on the page, so a second chart never borrows this one's gradients.
-  const gid = useId().replace(/:/g, '')
-  const l = rows.find((r) => r.id === pick) ?? rows[0]
-  const start = d.engagement.periodStart!.slice(0, 7)
-  const endP = d.engagement.periodEnd!.slice(0, 7)
-  const months = monthsBetween(start, endP)
-  const byMonth =
-    l.id === 'all'
-      ? d.counted.map((_, i) => rows.slice(1).reduce((t, r) => t + (r.byMonth[i] ?? 0), 0))
-      : l.byMonth
-  const p = PAD
-  // Spending to date, a point at the end of each counted month (k = months from the start).
-  let cum = 0
-  const act: [number, number][] = [[0, 0]]
-  const atMonth = new Map<number, { cum: number; month: number }>()
-  d.counted.forEach((m, i) => {
-    cum += byMonth[i] ?? 0
-    const k = monthsBetween(start, m)
-    act.push([k, cum])
-    atMonth.set(k, { cum, month: byMonth[i] ?? 0 })
-  })
-  const lastX = act[act.length - 1][0]
-  const over = l.status === 'over'
-  const tone = over ? '#9b1c1c' : '#4a5d6c'
-  const projAt = (k: number) => cum + (l.rate ?? 0) * Math.max(0, k - lastX)
-  const proj: [number, number][] =
-    l.rate == null
-      ? []
-      : [
-          [lastX, cum],
-          [months, projAt(months)],
-        ]
-  // Sized to the highest point drawn: after a refund an earlier total can be higher than the latest.
-  const top = niceTop(
-    Math.max(l.budget, ...proj.map((q) => q[1]), ...act.map((q) => q[1])) * CHART_HEADROOM || 1
-  )
-  const x = (k: number) => p.l + ((W - p.l - p.r) * k) / months
-  const y = (v: number) => p.t + (H - p.t - p.b) * (1 - v / top)
-  const pts = (a: [number, number][]) =>
-    a.map(([k, v]) => `${x(k).toFixed(1)},${y(v).toFixed(1)}`).join(' ')
-  const area = (a: [number, number][]) =>
-    `M${x(a[0][0])},${y(0)} L${pts(a).replace(/ /g, ' L')} L${x(a[a.length - 1][0])},${y(0)} Z`
-  const ticks = monthTicks(start, months, MAX_TICKS)
-  const endLabel = `${money(projAt(months)).replace(/\.\d\d$/, '')} by ${shortMonth(endP).split(' ')[0]} ${d.engagement.periodEnd!.slice(8, 10).replace(/^0/, '')}`
-  const endY = projAt(months)
-  // The end label sits above its point, or below it when it would sit on the approved line (and it does not run out).
-  const endLabelY =
-    y(endY) + (!over && Math.abs(y(endY) - y(l.budget)) < LABEL_CLEAR ? LABEL_BELOW : -LABEL_ABOVE)
-  const outK = over && l.rate ? lastX + (l.budget - cum) / l.rate : null
-  const outLabel = l.runsOut ? `Runs out ${shortMonth(l.runsOut)}` : ''
-  // Up to the last counted month the line holds its last counted total through a draft month (not counted).
-  const cumAt = (k: number) => {
-    let v = 0
-    for (const [kk, m] of atMonth) if (kk <= k) v = m.cum
-    return v
-  }
-  const hv = hover == null || hover > lastX ? null : (atMonth.get(hover) ?? null)
-  // Past the last counted month a line with no burn rate has nothing to project: no readout there.
-  const showTip = hover != null && (hover <= lastX || l.rate != null)
-  const hoverValue = hover == null ? 0 : hover <= lastX ? cumAt(hover) : projAt(hover)
-  const budgetLabel = `Approved ${money(l.budget).replace(/\.\d\d$/, '')}`
-  return (
-    <div className="fc-chart-wrap">
-      <div className="fc-pick">
-        {rows.map((r) => (
-          <button
-            key={r.id}
-            type="button"
-            aria-pressed={r.id === l.id}
-            onClick={() => setPick(r.id)}
-          >
-            <span>{r.name}</span>
-            <ForecastChip f={r} last={last} />
-          </button>
-        ))}
-      </div>
-      <div>
-        <div className="fc-legend">
-          <span>
-            <i className="fc-key-line" />
-            Spent to date
-          </span>
-          <span>
-            <i className="fc-key-dash" />
-            Projected
-          </span>
-          <span>
-            <i className="fc-key-dot" />
-            Approved
-          </span>
-        </div>
-        <div className="fc-plot">
-          <svg
-            className="fc-svg"
-            viewBox={`0 0 ${W} ${H}`}
-            role="img"
-            aria-label={`${l.name}: spending and forecast`}
-          >
-            <defs>
-              <linearGradient id={`${gid}-a`} x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0" stopColor="#0b1f2e" stopOpacity={0.28} />
-                <stop offset="1" stopColor="#0b1f2e" stopOpacity={0.02} />
-              </linearGradient>
-              <linearGradient id={`${gid}-p`} x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0" stopColor={tone} stopOpacity={0.16} />
-                <stop offset="1" stopColor={tone} stopOpacity={0.01} />
-              </linearGradient>
-            </defs>
-            {[0, 1, 2, 3, 4].map((t) => {
-              const v = (top / 4) * t
-              return (
-                <g key={t}>
-                  <line x1={p.l} x2={W - p.r} y1={y(v)} y2={y(v)} stroke="#e8edf1" />
-                  <text x={p.l - 10} y={y(v) + 4} textAnchor="end">
-                    {money(v).replace(/\.\d\d$/, '')}
-                  </text>
-                </g>
-              )
-            })}
-            {ticks.map((t) => (
-              <text key={t.k} x={x(t.k)} y={H - 10} textAnchor={t.k === months ? 'end' : 'middle'}>
-                {t.label}
-              </text>
-            ))}
-            {/* Above the approved amount: over budget. */}
-            <rect
-              x={p.l}
-              y={p.t}
-              width={W - p.l - p.r}
-              height={Math.max(0, y(l.budget) - p.t)}
-              fill="#9b1c1c"
-              fillOpacity={0.04}
-            />
-            <line
-              x1={p.l}
-              x2={W - p.r}
-              y1={y(l.budget)}
-              y2={y(l.budget)}
-              stroke="#0b1f2e"
-              strokeWidth={1.5}
-              strokeDasharray="5 4"
-            />
-            <line
-              x1={x(lastX)}
-              x2={x(lastX)}
-              y1={p.t}
-              y2={y(0)}
-              stroke="#9aa9b5"
-              strokeDasharray="3 4"
-            />
-            <text x={x(lastX) + 6} y={p.t + 12}>
-              Last counted month · {shortMonth(last)}
-            </text>
-            {l.rate != null && (
-              <>
-                <path d={area(act)} fill={`url(#${gid}-a)`} />
-                <path d={area(proj)} fill={`url(#${gid}-p)`} />
-                <polyline
-                  fill="none"
-                  stroke={tone}
-                  strokeWidth={2.5}
-                  strokeDasharray="7 6"
-                  strokeLinecap="round"
-                  points={pts(proj)}
-                />
-              </>
-            )}
-            <polyline
-              fill="none"
-              stroke="#0b1f2e"
-              strokeWidth={3}
-              strokeLinejoin="round"
-              strokeLinecap="round"
-              points={pts(act)}
-            />
-            {act.slice(1).map(([k, v]) => (
-              <circle
-                key={k}
-                cx={x(k)}
-                cy={y(v)}
-                r={5}
-                fill="#0b1f2e"
-                stroke="#fff"
-                strokeWidth={2}
-              />
-            ))}
-            <Pill x={p.l + 15} y={y(l.budget) - 8} text={budgetLabel} />
-            {l.rate != null && (
-              <>
-                <circle
-                  cx={x(months)}
-                  cy={y(endY)}
-                  r={6}
-                  fill="#fff"
-                  stroke={tone}
-                  strokeWidth={3}
-                />
-                <Pill x={x(months) - 12} y={endLabelY} text={endLabel} anchor="end" red={over} />
-              </>
-            )}
-            {outK != null && (
-              <>
-                <circle
-                  cx={x(outK)}
-                  cy={y(l.budget)}
-                  r={7}
-                  fill="#9b1c1c"
-                  stroke="#fff"
-                  strokeWidth={2}
-                />
-                <Pill
-                  x={Math.min(x(outK), W - p.r - pillWidth(outLabel) / 2)}
-                  y={y(l.budget) + RUN_OUT_BELOW}
-                  text={outLabel}
-                  anchor="middle"
-                  red
-                />
-              </>
-            )}
-            {showTip && (
-              <line
-                x1={x(hover!)}
-                x2={x(hover!)}
-                y1={p.t}
-                y2={y(0)}
-                stroke="#0b1f2e"
-                strokeOpacity={0.35}
-              />
-            )}
-            <rect
-              x={p.l}
-              y={p.t}
-              width={W - p.l - p.r}
-              height={y(0) - p.t}
-              fill="transparent"
-              onMouseMove={(e) => {
-                const r = e.currentTarget.ownerSVGElement!.getBoundingClientRect()
-                const vx = ((e.clientX - r.left) / r.width) * W
-                setHover(
-                  Math.max(1, Math.min(months, Math.round(((vx - p.l) / (W - p.l - p.r)) * months)))
-                )
-              }}
-              onMouseLeave={() => setHover(null)}
-            />
-          </svg>
-          {showTip && (
-            <span
-              className="fc-tip"
-              style={{ left: `${(x(hover!) / W) * 100}%`, top: `${(y(hoverValue) / H) * 100}%` }}
-            >
-              <b>{periodLabel(addMonths(start, hover! - 1))}</b>
-              {hover! <= lastX ? 'Spent to date' : 'Projected'}: {money(hoverValue)}
-              {hover! <= lastX && (
-                <>
-                  <br />
-                  {hv ? `That month: ${money(hv.month)}` : 'That month: not counted (a draft)'}
-                </>
-              )}
-              <br />
-              {l.budget - hoverValue >= 0
-                ? `${money(l.budget - hoverValue)} left`
-                : `${money(hoverValue - l.budget)} over`}
-            </span>
-          )}
-        </div>
-        <p className="fc-call">
-          <b>{l.name}</b>{' '}
-          {l.rate == null ? (
-            "has no spending yet, so there's no burn rate or forecast."
-          ) : (
-            <>
-              spends about <b>{money(l.rate)}</b> a month. At that rate it reaches{' '}
-              <b>{money(l.projected ?? 0)}</b> by {shortDate(d.engagement.periodEnd)}:{' '}
-              {(l.left ?? 0) >= 0 ? (
-                <>
-                  <b>{money(l.left ?? 0)}</b> left.
-                </>
-              ) : (
-                <>
-                  <b>{money(-(l.left ?? 0))}</b> over
-                  {l.runsOut && (
-                    <>
-                      , running out in <b>{periodLabel(l.runsOut)}</b>
-                    </>
-                  )}
-                  .
-                </>
-              )}
-            </>
-          )}
-        </p>
-        {canOpen(l.id) && (
-          <div className="fc-more-row">
-            <button
-              type="button"
-              className="fc-more fc-btn"
-              aria-label={`${l.name}: view transactions`}
-              onClick={() => onOpen(l.id)}
-            >
-              View transactions ›
-            </button>
-          </div>
-        )}
-      </div>
     </div>
   )
 }

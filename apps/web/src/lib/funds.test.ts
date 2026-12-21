@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { AwardFunds, EngagementSummary } from '@ad/types'
-import { fundsRows, lowRows, monthsOf, periodMonths, shareOf, stageTotals } from './funds'
+import { awardPace, budgetRows, fundsRows, lineSeries, stageTotals } from './funds'
 
 /** Fictional awards only (#90). */
 const today = new Date('2026-12-18T12:00:00Z')
@@ -55,10 +55,6 @@ describe('the Funds and budgets page (#90)', () => {
     expect(rows[1].pct).toBeCloseTo(5)
   })
 
-  it('keeps under 10% left: nearly spent and overspent awards, lowest share first', () => {
-    expect(lowRows(fundsRows(list, all, today)).map((r) => r.c.id)).toEqual(['b', 'c'])
-  })
-
   it('adds up the award dollars by stage: requested for a proposal, awarded for the rest', () => {
     const s = stageTotals(list, today)
     expect(s.map((x) => [x.state, x.count, x.total])).toEqual([
@@ -70,45 +66,34 @@ describe('the Funds and budgets page (#90)', () => {
     ])
   })
 
-  it('spreads each budget evenly over its months and adds up what the counted months spent', () => {
-    expect(periodMonths('2026-11-15', '2027-02-01')).toEqual([
-      '2026-11',
-      '2026-12',
-      '2027-01',
-      '2027-02',
-    ])
-    const rows = fundsRows(list, all, today).filter((r) => r.c.id !== 'c')
-    const { months, undated } = monthsOf(rows)
+  it('compares an expired award with its budget, never one in application or lost', () => {
+    const ids = budgetRows(list, all, today).map((r) => r.c.id)
+    expect(ids).toEqual(['a', 'b', 'c', 'd'])
+  })
+
+  it('draws every dated award, and every award added up by month first', () => {
+    const rows = budgetRows(list, all, today)
+    const { series, undated } = lineSeries(rows)
     expect(undated).toBe(0)
-    expect(months).toHaveLength(12)
-    // 12,000 and 6,000 over twelve months each: 1,500 a month.
-    expect(months[0]).toEqual({ period: '2026-07', share: 1500, spent: 3500 })
-    expect(months[2]).toEqual({ period: '2026-09', share: 1500, spent: 2300 })
-    // After the last counted month, nothing is known yet.
-    expect(months[3].spent).toBeNull()
+    expect(series.map((x) => x.id)).toEqual(['all', 'a', 'b', 'c', 'd'])
+    expect(series[0]).toMatchObject({
+      budget: 28000,
+      start: '2026-07',
+      end: '2027-06',
+      counted: ['2026-07', '2026-08', '2026-09'],
+      byMonth: [4550, 3600, 2300],
+    })
   })
 
-  it('spreads a budget to the cent, so its months add up to it exactly', () => {
-    const three = ['2026-07', '2026-08', '2026-09']
-    expect(three.map((p) => shareOf(1000, three, p))).toEqual([333.34, 333.33, 333.33])
-    expect(three.reduce((t, p) => t + Math.round(shareOf(1000, three, p) * 100), 0)).toBe(100000)
-    expect(shareOf(1000, three, '2026-10')).toBe(0)
+  it('leaves out an award with no dates, and draws one award alone', () => {
+    const rows = fundsRows([award({ id: 'a' }), award({ id: 'b', periodStart: null })], all, today)
+    const { series, undated } = lineSeries(rows)
+    expect([series.map((x) => x.id), undated]).toEqual([['a'], 1])
   })
 
-  it('shows no spending for a month no award counted, even before a counted one', () => {
-    // Only September is closed: July and August are drafts, not months that spent nothing.
-    const sept: AwardFunds = {
-      engagementId: 'a',
-      budget: 12000,
-      counted: ['2026-09'],
-      spent: [900],
-    }
-    const { months } = monthsOf(fundsRows([award({ id: 'a' })], [sept], today))
-    expect(months.slice(0, 3).map((m) => m.spent)).toEqual([null, null, 900])
-  })
-
-  it('leaves out an award with no dates, and says how many', () => {
-    const rows = fundsRows([award({ id: 'a', periodStart: null })], all, today)
-    expect(monthsOf(rows)).toEqual({ months: [], undated: 1 })
+  it('places the even pace at the last counted month, as the burn rate does', () => {
+    const [a] = fundsRows([award({ id: 'a' })], all, today)
+    expect(awardPace(a)).toBe(0.25)
+    expect(awardPace({ ...a, c: award({ id: 'a', periodStart: null }) })).toBe(0)
   })
 })

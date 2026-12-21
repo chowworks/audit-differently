@@ -135,7 +135,7 @@ export function OverviewPage() {
                 <option value="">Every award</option>
                 {working.map((c) => (
                   <option key={c.id} value={c.id}>
-                    {c.number ?? '(no ID)'} · {c.name}
+                    {c.name} · {c.number ?? 'no ID'}
                   </option>
                 ))}
               </select>
