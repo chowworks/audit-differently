@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import {
   AWARD_STATE_LABELS,
@@ -34,6 +34,23 @@ const short = (period: string) => {
 }
 const pctText = (n: number) => `${n.toFixed(1)}%`
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`
+
+/** Escape closes a chart's hover detail without moving the pointer (WCAG 1.4.13). */
+function useEscape(setTip: (tip: null) => void) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setTip(null)
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [setTip])
+}
+
+/** A card's heading names its chart for a screen reader; the eyebrow above shows the name on screen. */
+const named = (name: string, title: string) => (
+  <>
+    <span className="sr-only">{name}: </span>
+    {title}
+  </>
+)
 
 /**
  * Funds and budgets (#90, D-02): what each award has left, its spending against its budget month by month, the award
@@ -119,6 +136,9 @@ export function FundsPage() {
         </div>
       </div>
       <ErrorNote message={list.error ?? funds.error} />
+      <p className="sr-only" aria-live="polite">
+        {loading ? 'Loading the charts…' : `Charts for ${plural(picked.length, 'award')}.`}
+      </p>
       {loading ? (
         <Empty>Loading…</Empty>
       ) : (
@@ -144,6 +164,7 @@ function FundsChart({
   today: Date
 }) {
   const [tip, setTip] = useState<string | null>(null)
+  useEscape(setTip)
   const lo = Math.min(0, ...rows.map((r) => r.left))
   const hi = Math.max(0, ...rows.map((r) => r.left))
   const span = hi - lo || 1
@@ -156,11 +177,12 @@ function FundsChart({
   return (
     <Card
       eyebrow="Award funds remaining"
-      title={
+      title={named(
+        'Award funds remaining',
         rows.length
           ? `${money(total)} left across ${plural(rows.length, 'award')}`
           : 'Nothing to show'
-      }
+      )}
       aside={<span className="fd-note">Approved budget minus spent</span>}
     >
       {rows.length === 0 ? (
@@ -178,7 +200,9 @@ function FundsChart({
                 onMouseLeave={() => setTip(null)}
               >
                 <span className="fd-name">
-                  <Link to={`/engagements/${r.c.id}/forecast`}>{r.c.name}</Link>
+                  <Link to={`/engagements/${r.c.id}/forecast`} title={r.c.name}>
+                    {r.c.name}
+                  </Link>
                   <small>{r.c.number ?? 'No ID yet'}</small>
                 </span>
                 <span className="fd-track">
@@ -214,7 +238,7 @@ function FundsChart({
           <i className="fd-key" /> Left to spend
         </span>
         <span>
-          <Warn /> Over budget, shown below zero
+          <Warn decorative /> Over budget, shown below zero
         </span>
         {noBudget > 0 && (
           <span>{plural(noBudget, 'award')} with no approved budget yet: not shown</span>
@@ -255,6 +279,7 @@ function FundsChart({
 function ActualChart({ rows }: { rows: FundsRow[] }) {
   const [view, setView] = useState<'month' | 'date'>('month')
   const [tip, setTip] = useState<number | null>(null)
+  useEscape(setTip)
   const { months, undated } = monthsOf(rows)
   const counted = months.filter((m) => m.spent != null)
   const spent = cents(counted.reduce((t, m) => t + (m.spent ?? 0), 0))
@@ -271,7 +296,10 @@ function ActualChart({ rows }: { rows: FundsRow[] }) {
   return (
     <Card
       eyebrow="Award actual vs budget"
-      title={months.length ? `${money(spent)} spent of ${money(budget)}` : 'Nothing to show'}
+      title={named(
+        'Award actual vs budget',
+        months.length ? `${money(spent)} spent of ${money(budget)}` : 'Nothing to show'
+      )}
       aside={
         <div className="fd-views" role="group" aria-label="How to show it">
           <button type="button" aria-pressed={view === 'month'} onClick={() => setView('month')}>
@@ -301,7 +329,7 @@ function ActualChart({ rows }: { rows: FundsRow[] }) {
               over the award's months
             </span>
             <span>
-              <Warn /> Spent more than that month's share
+              <Warn decorative /> Spent more than that month's share
             </span>
           </>
         ) : (
@@ -366,8 +394,13 @@ function ByMonth({
 }) {
   const top = Math.max(1, ...months.flatMap((m) => [m.share, m.spent ?? 0])) * 1.1
   const h = (v: number) => `${(Math.max(0, v) / top) * 100}%`
+  const overCount = months.filter((m) => (m.spent ?? 0) > m.share).length
   return (
-    <div className="fd-plot">
+    <div
+      className="fd-plot"
+      role="img"
+      aria-label={`${plural(months.length, 'month')} of spending beside each month's share of the budget; ${overCount} spent more than its share. The table below has the numbers.`}
+    >
       <span className="fd-y" aria-hidden="true">
         <span>{chipMoney(top)}</span>
         <span>{chipMoney(top / 2)}</span>
@@ -380,10 +413,13 @@ function ByMonth({
             return (
               <div key={m.period} className="fd-col" onMouseEnter={() => setTip(i)}>
                 <i className="fd-vbar share" style={{ height: h(m.share) }} />
-                <i
-                  className={`fd-vbar ${over ? 'over' : ''}`}
-                  style={{ height: h(m.spent ?? 0) }}
-                />
+                <span className="fd-vstack">
+                  {over && <Warn decorative />}
+                  <i
+                    className={`fd-vbar ${over ? 'over' : ''}`}
+                    style={{ height: h(m.spent ?? 0) }}
+                  />
+                </span>
                 {tip === i && (
                   <span className="fc-tip" style={{ left: '50%', top: 0 }}>
                     <b>{periodLabel(m.period)}</b>
@@ -498,7 +534,10 @@ function StageChart({
   const max = Math.max(1, ...stages.map((s) => s.total))
   const total = cents(stages.reduce((t, s) => t + s.total, 0))
   return (
-    <Card eyebrow="Award dollars" title={`${money(total)} across ${plural(list.length, 'award')}`}>
+    <Card
+      eyebrow="Award dollars"
+      title={named('Award dollars', `${money(total)} across ${plural(list.length, 'award')}`)}
+    >
       <ul className="fd-bars">
         {stages.map((s) => {
           const tile = STAGE_TILE[s.state]
@@ -538,7 +577,10 @@ function LowTable({ rows }: { rows: FundsRow[] }) {
   return (
     <Card
       eyebrow={`Under ${LOW_PERCENT}% left`}
-      title={low.length ? `${plural(low.length, 'award')} nearly spent or over` : 'None right now'}
+      title={named(
+        `Under ${LOW_PERCENT}% left`,
+        low.length ? `${plural(low.length, 'award')} nearly spent or over` : 'None right now'
+      )}
     >
       {low.length === 0 ? (
         <Empty>Every award the filters pick has {LOW_PERCENT}% or more of its budget left.</Empty>
@@ -581,16 +623,15 @@ function LowTable({ rows }: { rows: FundsRow[] }) {
   )
 }
 
-/** The over-budget sign: a red triangle beside the amount, never colour alone. */
-function Warn() {
+/** The over-budget sign: a red triangle beside the amount, never colour alone. Decorative where text beside it says it. */
+function Warn({ decorative = false }: { decorative?: boolean }) {
   return (
     <svg
       className="fd-warn"
       width="12"
       height="12"
       viewBox="0 0 12 12"
-      role="img"
-      aria-label="Over budget"
+      {...(decorative ? { 'aria-hidden': true } : { role: 'img', 'aria-label': 'Over budget' })}
     >
       <path d="M6 1 11 11H1Z" />
     </svg>

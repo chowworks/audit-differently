@@ -2,7 +2,7 @@
    app's navy, which fails as a series colour; text stays in the app's inks. The tooltip is the burn rate's .fc-tip. */
 .fd-page {
   --fd-spent: #257de0;
-  --fd-share: #f47230;
+  --fd-share: #e2611f; /* 3.5:1 on white (WCAG 1.4.11); #f47230 was 2.9 */
   --fd-over: #dc3c3d;
   display: grid;
   gap: 16px;
@@ -137,7 +137,7 @@
   display: flex;
   gap: 2px;
   padding: 3px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--muted);
   border-radius: 10px;
 }
 .fd-views button {
@@ -207,6 +207,21 @@
 }
 .fd-vbar.over {
   background: var(--fd-over);
+}
+/* A month's spending bar with the over-share sign right above it, as the legend shows it. */
+.fd-vstack {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  align-items: center;
+  justify-content: flex-end;
+  width: 42%;
+  max-width: 18px;
+  height: 100%;
+}
+.fd-vstack .fd-vbar {
+  width: 100%;
+  max-width: none;
 }
 .fd-col:hover .fd-vbar {
   filter: brightness(0.9);
