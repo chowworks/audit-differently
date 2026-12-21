@@ -25,12 +25,35 @@ import { Card, Chip, Empty, ErrorNote, Tile } from '@/components/ui'
 import { EngagementCard } from '@/components/EngagementCard'
 import { CheerCard, HandCard } from '@/components/HandCard'
 import { ForecastChip } from '@/components/ForecastChip'
+import { Icon, type IconName } from '@/components/icons'
 
 /** By the clock on this person's machine. */
 const greeting = (d: Date) => {
   const h = d.getHours()
   return h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening'
 }
+
+/** The Overview's shortcuts, under the greeting. */
+const SHORTCUTS: { to: string; icon: IconName; title: string; text: string }[] = [
+  {
+    to: '/awards',
+    icon: 'clipboard',
+    title: 'Award list',
+    text: 'Every award, its status and dates',
+  },
+  {
+    to: '/burn-rate',
+    icon: 'chart',
+    title: 'Burn rate and forecast',
+    text: 'Spending against budget, every award',
+  },
+  {
+    to: '/engagements/new',
+    icon: 'plus',
+    title: 'Add Engagement',
+    text: 'Start a new award or proposal',
+  },
+]
 
 /** Across every engagement: what is due, what is missing, and where each one stands in its eight steps. */
 export function OverviewPage() {
@@ -123,8 +146,39 @@ export function OverviewPage() {
                 : `${toCheck.length} record${toCheck.length === 1 ? '' : 's'} to look at before the next report.`}
           </p>
         </div>
-        {!onlyAudits && (
-          <div className="ad-actions ad-filters">
+      </div>
+      {!onlyAudits && (
+        // Where to go from here (#90): the award list, the burn rate across awards, and a new engagement.
+        <nav className="ad-shortcuts" aria-label="Shortcuts">
+          {SHORTCUTS.map((s) => (
+            <Link key={s.to} to={s.to} className="ad-tile ad-tile-link ad-shortcut">
+              <span className="ad-shortcut-icon">
+                <Icon name={s.icon} />
+              </span>
+              <span>
+                <b>{s.title}</b>
+                <span className="ad-shortcut-text">{s.text}</span>
+              </span>
+            </Link>
+          ))}
+        </nav>
+      )}
+      <ErrorNote message={error} />
+      {loading && !data && <Empty>Loading…</Empty>}
+
+      {onlyAudits ? (
+        <div className="ad-tiles">
+          <Tile
+            label="Active engagements"
+            value={active}
+            note={workspaces > 1 ? `${workspaces} workspaces` : engagements[0]?.workspaceName}
+          />
+        </div>
+      ) : (
+        <>
+          <p className="ad-eyebrow">Awards by state</p>
+          {/* The filters narrow every tile and card below them. */}
+          <div className="ad-filters mb-4">
             <label>
               Award Name
               <select
@@ -164,36 +218,7 @@ export function OverviewPage() {
             >
               ↻ Refresh
             </button>
-            {/* The buttons wrap as one group, never one left on its own. */}
-            <div className="ad-actions">
-              <Link to="/awards" className="ad-btn ad-btn-navy">
-                Award list
-              </Link>
-              {/* The burn rate across every award (#90). */}
-              <Link to="/burn-rate" className="ad-btn ad-btn-navy">
-                Burn rate and forecast
-              </Link>
-              <Link to="/engagements/new" className="ad-btn">
-                + Add Engagement
-              </Link>
-            </div>
           </div>
-        )}
-      </div>
-      <ErrorNote message={error} />
-      {loading && !data && <Empty>Loading…</Empty>}
-
-      {onlyAudits ? (
-        <div className="ad-tiles">
-          <Tile
-            label="Active engagements"
-            value={active}
-            note={workspaces > 1 ? `${workspaces} workspaces` : engagements[0]?.workspaceName}
-          />
-        </div>
-      ) : (
-        <>
-          <p className="ad-eyebrow">Awards by state</p>
           <div className="ad-tiles ad-tiles-5">
             <Tile
               label={TILE_LABELS.application}

@@ -627,6 +627,44 @@
     box-shadow: 0 2px 8px rgb(11 31 46 / 0.12);
     transform: translateY(-1px);
   }
+  /* The Overview's shortcuts (#90): a row of link cards under the greeting. */
+  .ad-shortcuts {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px;
+    margin-bottom: 28px;
+  }
+  @media (max-width: 760px) {
+    .ad-shortcuts {
+      grid-template-columns: 1fr;
+    }
+  }
+  .ad-shortcut {
+    flex-direction: row;
+    align-items: center;
+    gap: 12px;
+    padding: 14px 16px;
+    border-top-width: 1px;
+    border-top-color: var(--line);
+  }
+  .ad-shortcut b {
+    display: block;
+    color: var(--navy);
+  }
+  .ad-shortcut-icon {
+    display: inline-grid;
+    flex: none;
+    place-items: center;
+    width: 36px;
+    height: 36px;
+    border-radius: 9px;
+    background: var(--tint);
+    color: var(--navy);
+  }
+  .ad-shortcut-text {
+    font-size: 13px;
+    color: var(--muted);
+  }
   .ad-tile-link:focus-visible {
     outline: 2px solid var(--navy);
     outline-offset: 2px;

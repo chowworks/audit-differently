@@ -16,6 +16,7 @@ export type IconName =
   | 'info'
   | 'clipboard'
   | 'search'
+  | 'plus'
 
 const PATHS: Record<IconName, React.ReactNode> = {
   briefcase: (
@@ -86,6 +87,7 @@ const PATHS: Record<IconName, React.ReactNode> = {
     </>
   ),
   check: <path d="M5 12l4 4 10-10" />,
+  plus: <path d="M12 5v14M5 12h14" />,
   chart: (
     <>
       <path d="M4 4v16h16" />
