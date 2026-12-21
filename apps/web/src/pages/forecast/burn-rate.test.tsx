@@ -40,6 +40,7 @@ function render(at: string, counted: string[], byMonth: number[]) {
       number: null,
       periodStart: engagement.periodStart,
       periodEnd: engagement.periodEnd,
+      accountant: null,
       budget: 1000,
       counted,
       spent: byMonth,

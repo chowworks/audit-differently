@@ -102,3 +102,17 @@ export function lineSeries(rows: AwardRow[]): { series: LineSeries[]; undated: n
   }
   return { series: [all, ...each], undated: rows.length - dated.length }
 }
+
+/** The awards the Overview's Accountant filter picks (#90): '' every one, 'none' the unassigned ones, else one person's. */
+export function byAccountant(funds: AwardFunds[], accountant: string): AwardFunds[] {
+  if (!accountant) return funds
+  return funds.filter((f) =>
+    accountant === 'none' ? f.accountant == null : f.accountant?.id === accountant
+  )
+}
+
+/** A burn rate address, every award ('') or one, keeping the Accountant filter. */
+export function burnRateTo(award: string, accountant: string): string {
+  const q = accountant ? `?${new URLSearchParams({ accountant })}` : ''
+  return `${award ? `/engagements/${award}/forecast` : '/burn-rate'}${q}`
+}

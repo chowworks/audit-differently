@@ -236,17 +236,22 @@ export function SpendingLine({
               strokeWidth={1.5}
               strokeDasharray="5 4"
             />
-            <line
-              x1={x(lastX)}
-              x2={x(lastX)}
-              y1={p.t}
-              y2={y(0)}
-              stroke="#9aa9b5"
-              strokeDasharray="3 4"
-            />
-            <text x={x(lastX) + 6} y={p.t + 12}>
-              Last counted month · {shortMonth(last)}
-            </text>
+            {/* No counted month yet (an award on the Every award view): no marker to place. */}
+            {l.counted.length > 0 && (
+              <>
+                <line
+                  x1={x(lastX)}
+                  x2={x(lastX)}
+                  y1={p.t}
+                  y2={y(0)}
+                  stroke="#9aa9b5"
+                  strokeDasharray="3 4"
+                />
+                <text x={x(lastX) + 6} y={p.t + 12}>
+                  Last counted month · {shortMonth(last)}
+                </text>
+              </>
+            )}
             {rate != null ? (
               <>
                 <path d={area(act)} fill={`url(#${gid}-a)`} />

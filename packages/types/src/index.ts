@@ -1500,6 +1500,8 @@ export interface AwardFunds {
   number: string | null
   periodStart: string | null
   periodEnd: string | null
+  /** Who keeps its books, as the Overview's Accountant filter picks it; null when unassigned. */
+  accountant: { id: string; email: string | null } | null
   /** The approved budget, saved modifications included. */
   budget: number
   /** The closed and submitted months, 'YYYY-MM', oldest first. */

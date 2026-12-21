@@ -26,6 +26,7 @@ import { EngagementCard } from '@/components/EngagementCard'
 import { CheerCard, HandCard } from '@/components/HandCard'
 import { ForecastChip } from '@/components/ForecastChip'
 import { Icon, type IconName } from '@/components/icons'
+import { burnRateTo } from '@/lib/funds'
 
 /** By the clock on this person's machine. */
 const greeting = (d: Date) => {
@@ -160,7 +161,8 @@ export function OverviewPage() {
           {SHORTCUTS.map((s) => (
             <Link
               key={s.to}
-              to={s.to}
+              // The burn rate opens with the filters picked here (#90): the award's own, or every award.
+              to={s.to === '/burn-rate' ? burnRateTo(filter.award, filter.accountant) : s.to}
               className={`ad-tile ad-tile-link ad-shortcut ${s.create ? 'ad-shortcut-create' : ''}`}
             >
               <span className="ad-shortcut-icon">

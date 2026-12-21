@@ -248,6 +248,7 @@ describe('ForecastService', () => {
         number: null,
         periodStart: expect.stringMatching(/^2026-07-01/),
         periodEnd: expect.stringMatching(/^2027-06-30/),
+        accountant: null,
         budget: 80000,
         counted: ['2026-07', '2026-08'],
         spent: [1250, 300],

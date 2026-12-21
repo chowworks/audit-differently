@@ -22,6 +22,8 @@ const COUNTED = ['closed', 'submitted']
 type EngagementRow = Prisma.EngagementGetPayload<{
   include: { workspace: { select: { name: true } }; budgetLines: true }
 }>
+/** An engagement on the Overview and the Every award view, with who keeps its books (#90). */
+type WritableRow = EngagementRow & { accountant: { id: string; email: string | null } | null }
 
 /**
  * Burn rate and forecast (#97): each budget line's spending in the closed and submitted months, counted as the month
@@ -95,12 +97,13 @@ export class ForecastService {
   async funds(caller: Caller): Promise<AwardFunds[]> {
     // A proposal has nothing to spend yet: only awards (#90).
     const rows = (await this.writable(caller)).filter((c) => c.status !== 'proposed')
-    const numbers = new Map(rows.map((c) => [c.id, c.number]))
+    const byId = new Map(rows.map((c) => [c.id, c]))
     const all = await this.data(rows, false)
     return all.map((d) => ({
       engagementId: d.engagement.id,
       name: d.engagement.name,
-      number: numbers.get(d.engagement.id) ?? null,
+      number: byId.get(d.engagement.id)?.number ?? null,
+      accountant: byId.get(d.engagement.id)?.accountant ?? null,
       periodStart: d.engagement.periodStart,
       periodEnd: d.engagement.periodEnd,
       budget: cents(d.lines.reduce((t, l) => t + l.budget, 0)),
@@ -110,14 +113,18 @@ export class ForecastService {
   }
 
   /** The engagements with a budget that the caller owns or keeps the books of, not closed or lost. */
-  private async writable(caller: Caller): Promise<EngagementRow[]> {
+  private async writable(caller: Caller): Promise<WritableRow[]> {
     const writable = caller.memberships
       .filter((m) => (WRITE_ROLES as readonly string[]).includes(m.role))
       .map((m) => m.workspaceId)
     if (!writable.length) return []
     const rows = await this.prisma.engagement.findMany({
       where: { workspaceId: { in: writable }, status: { notIn: ['closed', 'lost'] } },
-      include: { workspace: { select: { name: true } }, budgetLines: true },
+      include: {
+        workspace: { select: { name: true } },
+        budgetLines: true,
+        accountant: { select: { id: true, email: true } },
+      },
       orderBy: { name: 'asc' },
     })
     return rows.filter((c) => c.budgetLines.length)

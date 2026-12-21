@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { cents, type AwardFunds } from '@ad/types'
 import { useLoad } from '@/hooks/useApi'
 import { Empty, ErrorNote, Tile } from '@/components/ui'
@@ -7,12 +7,18 @@ import { ProgressBars } from '@/components/ProgressBars'
 import { SpendingLine } from '@/components/SpendingLine'
 import { money } from '@/lib/format'
 import { chipMoney } from '@/lib/forecast'
-import { awardRows, lineSeries, watchCounts, type AwardRow } from '@/lib/funds'
+import {
+  awardRows,
+  burnRateTo,
+  byAccountant,
+  lineSeries,
+  watchCounts,
+  type AwardRow,
+} from '@/lib/funds'
 import { BURN_RATE_TITLE, BurnRateHead } from './BurnRateHead'
 import './forecast.css'
 
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`
-const burnRateOf = (id: string) => `/engagements/${id}/forecast`
 
 /** The words for where an award stands, as its bar says them. */
 function paceWords(r: AwardRow): string {
@@ -28,9 +34,11 @@ function paceWords(r: AwardRow): string {
  */
 export function BurnRatePage() {
   const navigate = useNavigate()
+  const accountant = useSearchParams()[0].get('accountant') ?? ''
+  const burnRateOf = (id: string) => burnRateTo(id, accountant)
   const funds = useLoad<AwardFunds[]>('/forecasts/funds')
   const [view, setView] = useState<'progress' | 'line'>('progress')
-  const rows = awardRows(funds.data ?? [])
+  const rows = awardRows(byAccountant(funds.data ?? [], accountant))
   const watch = watchCounts(rows)
   const spent = cents(rows.reduce((t, r) => t + r.spent, 0))
   const budget = cents(rows.reduce((t, r) => t + r.f.budget, 0))
@@ -55,12 +63,17 @@ export function BurnRatePage() {
         sub={`Every award · ${plural(rows.length, 'award')} with an approved budget · closed and submitted months only`}
         award=""
         awards={funds.data ?? []}
+        onRefresh={funds.reload}
       />
       <ErrorNote message={funds.error} />
       {!funds.data ? (
         !funds.error && <p className="text-soft">Loading…</p>
       ) : rows.length === 0 ? (
-        <Empty>No award with an approved budget yet.</Empty>
+        <Empty>
+          {accountant
+            ? 'No award with an approved budget for this Accountant.'
+            : 'No award with an approved budget yet.'}
+        </Empty>
       ) : (
         <>
           <div className="fc-tiles three">

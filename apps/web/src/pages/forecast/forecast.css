@@ -508,6 +508,9 @@
 .fc-switch select {
   width: min(420px, 80vw);
 }
+.fc-switch select.fc-switch-narrow {
+  width: min(280px, 80vw);
+}
 .fc-back {
   display: inline-block;
   padding-bottom: 10px;
