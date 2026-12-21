@@ -56,9 +56,10 @@ import { RecordModal } from '@/components/RecordModal'
 import { CustomFieldPills } from '@/components/CustomFields'
 import { useMemberships } from '@/auth/memberships'
 import { auditsIn, onFile } from '@/lib/auditor'
+import { awardTermsSummary, ruleSetLabel } from '@/components/RuleSetsField'
 
 type Upload = { kind: DocumentKind; period: string | null; title: string }
-type Focus = 'proposal' | 'award-letter' | 'contract' | 'waivers'
+type Focus = 'proposal' | 'award-letter' | 'contract' | 'rules' | 'waivers'
 /** The kinds that have a step of their own; everything else at engagement level is "other records". */
 const STEP_KINDS: DocumentKind[] = ['proposal', 'award-letter', 'budget-narrative', 'contract']
 const OTHER_KINDS: DocumentKind[] = [
@@ -462,6 +463,20 @@ export function EngagementPage() {
               <h1 className="ad-h1">{c.name}</h1>
               <p className="ad-sub">{facts.join(' · ')}</p>
               <CustomFieldPills fields={c.customFields} kind={c.kind} values={c.customValues} />
+              {(c.ruleSets.length > 0 || awardTermsSummary(c.awardTerms).length > 0) && (
+                <div className="mt-2 flex flex-wrap items-center gap-1.5 text-xs">
+                  {c.ruleSets.map((id) => (
+                    <Link key={id} to={`/rules#${id}`} className="no-underline hover:opacity-80">
+                      <Chip tone="info">{ruleSetLabel(id)}</Chip>
+                    </Link>
+                  ))}
+                  {awardTermsSummary(c.awardTerms).map((summary, i) => (
+                    <Chip key={i} tone="accent">
+                      Rule 7 · {summary}
+                    </Chip>
+                  ))}
+                </div>
+              )}
               <p className="mt-3 flex flex-wrap items-center gap-2 text-sm">
                 <Chip
                   tone={
@@ -482,9 +497,16 @@ export function EngagementPage() {
                   </span>
                 )}
                 {c.canManage && (
-                  <Button kind="ghost" size="sm" onClick={() => setEditing('all')}>
-                    Edit details
-                  </Button>
+                  <>
+                    <Button kind="ghost" size="sm" onClick={() => setEditing('all')}>
+                      Edit details
+                    </Button>
+                    <Button kind="ghost" size="sm" onClick={() => setEditing('rules')}>
+                      {c.ruleSets.length || awardTermsSummary(c.awardTerms).length
+                        ? 'Edit rule sets'
+                        : 'Set rule sets & award terms'}
+                    </Button>
+                  </>
                 )}
                 {/* A proposal that was not funded (#89): marked lost by hand, and undone the same way. */}
                 {c.canManage && (c.status === 'proposed' || c.status === 'lost') && (
@@ -877,6 +899,14 @@ export function EngagementPage() {
           onSaved={(saved) => {
             setEditing(null)
             setData(saved)
+            const back = saved.backToDraft?.length
+              ? recheckNotice({ backToDraft: saved.backToDraft })
+              : null
+            setNotice({
+              tone: back ? 'danger' : 'ok',
+              text: back ? `Details saved. ${back}` : 'Details saved.',
+              fade: !back,
+            })
           }}
         />
       )}

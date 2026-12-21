@@ -165,4 +165,35 @@ describe('engagement request bodies', () => {
       })
     ).toEqual({ participantId: '1', displayName: 'A', enrollmentStatus: undefined, tags: ['t'] })
   })
+
+  it('checks ruleSets and awardTerms shapes in one pass (#14)', async () => {
+    const { controller: c, engagements } = controller()
+    expect(
+      await refusal(() =>
+        c.update('u', 'e-1', {
+          ruleSets: [123],
+          awardTerms: {
+            adminCapPct: true,
+            foreignTravelAllowed: 'no',
+            waivedApprovals: [{ ruleId: 9 }],
+            dailyCaps: [{ amount: 'bad', label: 12 }],
+          },
+        })
+      )
+    ).toBe(
+      'ruleSets must be a list of text. awardTerms.adminCapPct must be a number. awardTerms.foreignTravelAllowed must be true or false. awardTerms.waivedApprovals[0].ruleId must be text. awardTerms.dailyCaps[0].label must be text'
+    )
+    expect(engagements.update).not.toHaveBeenCalled()
+
+    const valid = {
+      ruleSets: ['federal-cost-principles', 'wioa-admin'],
+      awardTerms: {
+        adminCapPct: 10,
+        foreignTravelAllowed: false,
+        waivedApprovals: [{ ruleId: '2cfr-200-313', citation: 'Section 14', note: 'Pre-approved' }],
+        dailyCaps: [{ label: 'Meals', amount: 65, unit: 'per day', outcome: 'not-allowed' }],
+      },
+    }
+    expect(parseEngagementBody(valid, true)).toEqual(valid)
+  })
 })

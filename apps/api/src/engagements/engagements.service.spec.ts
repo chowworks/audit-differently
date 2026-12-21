@@ -130,6 +130,7 @@ function service() {
   return {
     service: new EngagementsService(prisma as never, checks as never, log as never),
     prisma,
+    checks,
     log,
     writes,
   }
@@ -789,5 +790,53 @@ describe('EngagementsService', () => {
       [W, 'engagement', 'list', 'Viewed the list of engagements: 2 engagements, 3 records'],
       [OTHER, 'engagement', 'list', 'Viewed the list of engagements: 1 engagement, 0 records'],
     ])
+  })
+
+  it('validates ruleSets and awardTerms and reopens closed/submitted months when they change (#14)', async () => {
+    const { service: s, prisma, checks, log } = service()
+    await expect(s.update(member('owner'), 'e-1', { ruleSets: ['not-a-set'] })).rejects.toThrow(
+      BadRequestException
+    )
+    await expect(
+      s.update(member('owner'), 'e-1', { awardTerms: { adminCapPct: 120 } })
+    ).rejects.toThrow(BadRequestException)
+
+    // Saving unchanged ruleSets / awardTerms writes nothing and reopens nothing.
+    await s.update(member('owner'), 'e-1', { ruleSets: [], awardTerms: {} })
+    expect(prisma.engagement.update).not.toHaveBeenCalled()
+    expect(checks.refresh).not.toHaveBeenCalled()
+
+    // Changing ruleSets / awardTerms sends closed/submitted months back to draft and refreshes checks.
+    const lockedMonth = {
+      id: 'r-9',
+      engagementId: 'e-1',
+      period: '2026-09',
+      status: 'closed',
+      submittedAt: null,
+      authorizedByName: 'CEO',
+      authorizedAt: new Date('2026-10-10T00:00:00Z'),
+      closingNote: null,
+    }
+    prisma.monthlyReport.findMany.mockResolvedValue([lockedMonth, { id: 'r-10', status: 'draft' }])
+    ;(prisma.monthlyReport as unknown as Record<string, unknown>).findFirst = jest
+      .fn()
+      .mockResolvedValue(lockedMonth)
+    ;(prisma.monthlyReport as unknown as Record<string, unknown>).update = jest
+      .fn()
+      .mockResolvedValue({ ...lockedMonth, status: 'draft' })
+    const out = await s.update(member('owner'), 'e-1', {
+      ruleSets: ['wioa-admin', 'federal-cost-principles'],
+      awardTerms: { adminCapPct: 10, foreignTravelAllowed: false, reportingForms: 'Secret note' },
+    })
+    expect(prisma.engagement.update).toHaveBeenCalledWith({
+      where: { id: 'e-1' },
+      data: expect.objectContaining({
+        ruleSets: ['federal-cost-principles', 'wioa-admin'],
+        awardTerms: { adminCapPct: 10, foreignTravelAllowed: false, reportingForms: 'Secret note' },
+      }),
+    })
+    expect(out.backToDraft).toEqual([{ id: 'r-9', period: '2026-09', was: 'closed' }])
+    expect(checks.refresh).toHaveBeenCalledTimes(2)
+    expectNoneOf(log.entries, ['Secret note'])
   })
 })

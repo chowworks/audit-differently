@@ -94,6 +94,10 @@ export function engagementFromRead(
       reportTo: f.reportTo,
       preparerName: f.preparerName,
       authorizerName: f.authorizerName,
+      ...(read.suggestedRuleSets?.length ? { ruleSets: read.suggestedRuleSets } : {}),
+      ...(read.suggestedAwardTerms && Object.keys(read.suggestedAwardTerms).length
+        ? { awardTerms: read.suggestedAwardTerms }
+        : {}),
     },
     dropped,
   }

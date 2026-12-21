@@ -39,4 +39,18 @@ describe('the new engagement as posted', () => {
     // The budget is entered on the engagement, from Manage Budget: nothing is picked at setup.
     expect(b).not.toHaveProperty('budgetItems')
   })
+
+  it('keeps ruleSets and normalizes awardTerms when set (#14)', () => {
+    const b = engagementBody(
+      {
+        ...form,
+        ruleSets: ['federal-cost-principles', 'wioa-admin'],
+        awardTerms: { adminCapPct: 10, reportingForms: '  ETA-9130  ', foreignTravelAllowed: null },
+      },
+      'grant',
+      ['proposal', 'award-letter', 'contract']
+    )
+    expect(b.ruleSets).toEqual(['federal-cost-principles', 'wioa-admin'])
+    expect(b.awardTerms).toEqual({ adminCapPct: 10, reportingForms: 'ETA-9130' })
+  })
 })

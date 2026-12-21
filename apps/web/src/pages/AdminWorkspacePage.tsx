@@ -2,7 +2,7 @@ import { useParams } from 'react-router-dom'
 import type { AdminWorkspaceDetail } from '@ad/types'
 import { useLoad } from '@/hooks/useApi'
 import { shortDate } from '@/lib/format'
-import { Card, Empty, ErrorNote } from '@/components/ui'
+import { Card, Chip, Empty, ErrorNote } from '@/components/ui'
 import { People, Rename, Tags } from '@/pages/WorkspacePage'
 import { ReceiptsAddress } from '@/components/ReceiptsInbox'
 import { AdminCrumbs } from '@/pages/AdminPage'
@@ -65,7 +65,14 @@ export function AdminWorkspacePage() {
                 {w.suggestions.map((s) => (
                   <li key={s.id} className="ad-row">
                     <span className="ad-row-main">
-                      <b>{s.text}</b>
+                      <span>
+                        {s.kind === 'rule-set' && (
+                          <>
+                            <Chip tone="info">Rule set</Chip>{' '}
+                          </>
+                        )}
+                        <b>{s.text}</b>
+                      </span>
                       <span>
                         {s.by} · {shortDate(s.createdAt)}
                       </span>

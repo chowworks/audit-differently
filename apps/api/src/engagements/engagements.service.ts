@@ -7,10 +7,13 @@ import {
   ENGAGEMENT_KINDS,
   ENGAGEMENT_TRACK_LABELS,
   ENGAGEMENT_TRACKS,
+  RULE_SETS,
+  RULE_SET_IDS,
   WRITE_ROLES,
   inUseWords,
   MAX_GRACE_DAYS,
   awardWindow,
+  cleanAwardTerms,
   type AwardBudgetDraft,
   type AwardPrefillResult,
   type DocumentKind,
@@ -34,6 +37,7 @@ import {
 import { Prisma } from '@prisma/client'
 import { ChecksService } from '../checks/checks.service'
 import { dueDate } from '../checks/rules'
+import { BECAUSE, backToDraft, type BackToDraft } from '../reports/back-to-draft'
 import { AccessLogService } from '../core/access-log.service'
 import { citedByKind } from '../core/auditor-documents'
 import {
@@ -84,6 +88,10 @@ const WAIVER_WORDS: Partial<Record<DocumentKind, string>> = {
 }
 const waiverWord = (k: DocumentKind) => WAIVER_WORDS[k] ?? DOCUMENT_KIND_LABELS[k]
 
+const RULE_SET_LABELS: Record<string, string> = Object.fromEntries(
+  RULE_SETS.map((s) => [s.id, `${s.number}. ${s.name}`])
+)
+
 /** An engagement's status as its chip on the engagement page shows it. */
 const STATUS_WORDS: Record<EngagementStatus, string> = {
   proposed: 'proposed',
@@ -126,6 +134,8 @@ const ENGAGEMENT_FIELDS: Fields = {
   authorizerName: { label: 'Authorized by' },
   authorizerOrganization: { label: 'Authorizer organization' },
   eligibilityItems: { label: 'Participant files' },
+  ruleSets: { label: 'Rule sets', show: 'list', labels: RULE_SET_LABELS },
+  awardTerms: { label: "Award's own terms" },
   ...Object.fromEntries(
     DOCUMENT_KINDS.map((k) => [`waiver:${k}`, { label: `No ${waiverWord(k)}` }])
   ),
@@ -181,6 +191,10 @@ function loggable(
   }
   if ('eligibilityItems' in rest && rest.eligibilityItems !== undefined)
     rest.eligibilityItems = eligibilityItemsOf({ eligibilityItems: rest.eligibilityItems })
+  if ('awardTerms' in rest && rest.awardTerms !== undefined) {
+    const clean = cleanAwardTerms(rest.awardTerms)
+    rest.awardTerms = Object.keys(clean).length ? clean : null
+  }
   if (waivers === undefined) return rest
   const w = (waivers ?? {}) as Record<string, string>
   for (const k of all ? DOCUMENT_KINDS : Object.keys(w)) rest[`waiver:${k}`] = w[k] ?? null
@@ -423,8 +437,18 @@ export class EngagementsService {
         subjectId: null,
         description: `Read ${readable.length} document${readable.length === 1 ? '' : 's'} with AI ${purpose}`,
       })
-    const { fields, sources, unsure, rejected } = mergeAwardReads(results)
-    return { documents, fields, sources, unsure, budget: bestBudget(budgets), rejected }
+    const { fields, sources, unsure, rejected, suggestedRuleSets, suggestedAwardTerms } =
+      mergeAwardReads(results)
+    return {
+      documents,
+      fields,
+      sources,
+      unsure,
+      budget: bestBudget(budgets),
+      rejected,
+      ...(suggestedRuleSets.length ? { suggestedRuleSets } : {}),
+      ...(Object.keys(suggestedAwardTerms).length ? { suggestedAwardTerms } : {}),
+    }
   }
 
   async detail(caller: Caller, id: string): Promise<EngagementDetail> {
@@ -806,6 +830,31 @@ export class EngagementsService {
       }
       out.waivers = clean
     }
+    if (has('ruleSets') && input.ruleSets !== undefined) {
+      const list = input.ruleSets ?? []
+      if (
+        !Array.isArray(list) ||
+        list.some((s) => !(RULE_SET_IDS as readonly string[]).includes(s))
+      )
+        throw bad('ruleSets may hold only known rule set IDs')
+      out.ruleSets = RULE_SET_IDS.filter((id) => list.includes(id))
+    }
+    if (has('awardTerms') && input.awardTerms !== undefined) {
+      const rawTerms = input.awardTerms
+      if (rawTerms != null) {
+        const cap = rawTerms.adminCapPct
+        if (cap !== undefined && cap !== null) {
+          const n = Number(cap)
+          if (!Number.isFinite(n) || n < 0 || n > 100)
+            throw bad('Admin cap percentage must be from 0 to 100')
+        }
+        for (const c of rawTerms.dailyCaps ?? []) {
+          const n = Number(c.amount)
+          if (!Number.isFinite(n) || n < 0) throw bad('Each dollar cap amount must be 0 or more')
+        }
+      }
+      out.awardTerms = cleanAwardTerms(rawTerms) as unknown as Prisma.InputJsonValue
+    }
     return out
   }
 
@@ -937,7 +986,21 @@ export class EngagementsService {
       JSON.stringify(data.eligibilityItems) === JSON.stringify(eligibilityItemsOf(c))
     )
       delete data.eligibilityItems
+    if (
+      data.ruleSets !== undefined &&
+      JSON.stringify(data.ruleSets) ===
+        JSON.stringify((c as { ruleSets?: string[] }).ruleSets ?? [])
+    )
+      delete data.ruleSets
+    if (
+      data.awardTerms !== undefined &&
+      JSON.stringify(data.awardTerms) ===
+        JSON.stringify(cleanAwardTerms((c as { awardTerms?: unknown }).awardTerms))
+    )
+      delete data.awardTerms
     if (this.changeOf(c, data, fields).changes.length === 0) return this.detail(caller, id)
+    let sent: BackToDraft[] = []
+    let rulesDidChange = false
     try {
       await this.log.change(
         caller,
@@ -963,7 +1026,29 @@ export class EngagementsService {
               }
             : data
           const change = this.changeOf(before, next, fields)
+          const rulesChanged =
+            (next.ruleSets !== undefined &&
+              JSON.stringify(next.ruleSets) !==
+                JSON.stringify((before as { ruleSets?: string[] }).ruleSets ?? [])) ||
+            (next.awardTerms !== undefined &&
+              JSON.stringify(next.awardTerms) !==
+                JSON.stringify(cleanAwardTerms((before as { awardTerms?: unknown }).awardTerms)))
           await tx.engagement.update({ where: { id }, data: change.values })
+          sent = []
+          rulesDidChange = rulesChanged
+          if (rulesChanged) {
+            const locked = await tx.monthlyReport.findMany({
+              where: { engagementId: id, status: { in: ['closed', 'submitted'] } },
+              select: { id: true, status: true },
+              orderBy: { period: 'asc' },
+            })
+            for (const m of locked) {
+              if (m.status !== 'closed' && m.status !== 'submitted') continue
+              const { entry, ...month } = await backToDraft(tx, caller, m.id, before, BECAUSE.rules)
+              await this.log.also(tx, caller, entry)
+              sent.push(month)
+            }
+          }
           return { before, ...change }
         },
         ({ before, values, changes }) => ({
@@ -985,17 +1070,20 @@ export class EngagementsService {
         throw new BadRequestException(duplicateWords(e, input))
       throw e
     }
-    // The award's dates decide what is outside them (#92): a change to them or to the grace period checks every month
-    // again, closed and submitted ones included, so no month keeps a flag the new dates lift or misses one they add.
+    // The award's dates decide what is outside them (#92) and rule sets / award terms govern checks (#14): a change
+    // checks every month again, closed and submitted ones included, so no month keeps a flag lifted or misses one added.
     const dated = ['periodStart', 'periodEnd', 'graceBefore', 'graceAfter'] as const
-    if (dated.some((k) => data[k] !== undefined && String(data[k]) !== String(c[k]))) {
+    if (
+      rulesDidChange ||
+      dated.some((k) => data[k] !== undefined && String(data[k]) !== String(c[k]))
+    ) {
       const months = await this.prisma.monthlyReport.findMany({
         where: { engagementId: id, ...tenantWhere(caller) },
         select: { id: true },
       })
       for (const m of months) await this.checks.refresh(m.id)
     }
-    return this.detail(caller, id)
+    return { ...(await this.detail(caller, id)), ...(sent.length ? { backToDraft: sent } : {}) }
   }
 
   /** What `data` would write over `before` (the status follows the facts unless closed), and the fields it changes. */
@@ -1140,6 +1228,8 @@ export class EngagementsService {
       waivers: unknown
       eligibilityItems: unknown
       customValues: unknown
+      ruleSets?: string[]
+      awardTerms?: unknown
       workspace: { name: string; featuredDemo: boolean; customFields?: unknown }
       monthlyReports: Parameters<EngagementsService['reportSummary']>[0][]
       documents: (Parameters<typeof documentDto>[0] & {
@@ -1208,6 +1298,8 @@ export class EngagementsService {
       participantsComplete,
       customValues: customValuesOf(c),
       customFields: customFieldsOf(c.workspace),
+      ruleSets: c.ruleSets ?? [],
+      awardTerms: cleanAwardTerms(c.awardTerms),
     }
   }
 

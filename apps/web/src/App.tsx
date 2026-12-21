@@ -34,11 +34,13 @@ import { EngagementStaffingPage } from '@/pages/staffing/EngagementStaffingPage'
 import { WorkspacePayrollPage } from '@/pages/WorkspacePayrollPage'
 import { MembershipsProvider, useMemberships } from '@/auth/memberships'
 import { auditorOnly, auditsIn } from '@/lib/auditor'
+import { RuleSetsPage } from '@/pages/RuleSetsPage'
 import { Button, Empty, ErrorNote } from '@/components/ui'
 
 /** The app's own addresses: signed in, each renders its page; signed out, each asks for sign-in. */
 const APP_ROUTES: { path: string; element: ReactNode }[] = [
   { path: '/overview', element: <OverviewPage /> },
+  { path: '/rules', element: <RuleSetsPage /> },
   { path: '/workspaces', element: <WorkspacesPage /> },
   { path: '/workspaces/:id', element: <WorkspacePage /> },
   // Engagement staffing: who works on which engagement (GitHub issue #22).

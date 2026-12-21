@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import {
+  cleanAwardTerms,
   customFieldsFor,
   DEFAULT_ELIGIBILITY_ITEMS,
   ENGAGEMENT_KINDS,
@@ -10,10 +11,12 @@ import {
   type EngagementInput,
 } from '@ad/types'
 import { useApi } from '@/hooks/useApi'
-import { Button, ErrorNote, Field, Modal, MoneyInput, inputClass } from '@/components/ui'
+import { Button, ErrorNote, Field, Modal, MoneyInput, Notice, inputClass } from '@/components/ui'
 import { TagPicker } from '@/components/Tags'
 import { GraceFields, graceError } from '@/components/AwardWindowNote'
 import { CustomFieldInputs, missingFieldNames, sendableValues } from '@/components/CustomFields'
+import { RuleSetsField } from '@/components/RuleSetsField'
+import { recheckWarning } from '@/lib/budget-recheck'
 
 const day = (iso: string | null) => (iso ? iso.slice(0, 10) : '')
 
@@ -43,7 +46,14 @@ export function EditEngagementModal({
   engagement: EngagementDetail
   /** Which group to open on, e.g. 'award-letter' when the missing record was the award amount. */
   focus?:
-    'proposal' | 'award-letter' | 'contract' | 'reporting' | 'participants' | 'waivers' | 'custom'
+    | 'proposal'
+    | 'award-letter'
+    | 'contract'
+    | 'rules'
+    | 'reporting'
+    | 'participants'
+    | 'waivers'
+    | 'custom'
   onClose: () => void
   /** Gets the engagement as saved, so the page shows it without fetching it again. */
   onSaved: (saved: EngagementDetail) => void
@@ -77,6 +87,8 @@ export function EditEngagementModal({
     eligibilityItems: c.eligibilityItems.map((i) => ({ ...i })),
     waivers: { ...c.waivers },
     customValues: { ...c.customValues },
+    ruleSets: c.ruleSets ?? [],
+    awardTerms: cleanAwardTerms(c.awardTerms),
   })
   // Set once Save found a required custom field empty: each one is then marked beside it.
   const [showMissing, setShowMissing] = useState(false)
@@ -101,6 +113,11 @@ export function EditEngagementModal({
     graceBefore: graceError(form.graceBefore),
     graceAfter: graceError(form.graceAfter),
   }
+  const rulesChanged =
+    JSON.stringify(form.ruleSets ?? []) !== JSON.stringify(c.ruleSets ?? []) ||
+    JSON.stringify(cleanAwardTerms(form.awardTerms)) !==
+      JSON.stringify(cleanAwardTerms(c.awardTerms))
+  const rulesWarning = rulesChanged ? recheckWarning(c) : null
   const save = async (ev: React.FormEvent) => {
     ev.preventDefault()
     const missing = [
@@ -120,6 +137,7 @@ export function EditEngagementModal({
       const saved = await api.patch<EngagementDetail>(`/engagements/${c.id}`, {
         ...form,
         customValues: sendableValues(c.customFields, form.kind!, form.customValues ?? {}),
+        awardTerms: cleanAwardTerms(form.awardTerms),
         requestedAmount: form.requestedAmount || null,
         awardAmount: form.awardAmount || null,
         reportDueDay: Number(form.reportDueDay),
@@ -290,6 +308,16 @@ export function EditEngagementModal({
           </>
         )}
         {group(
+          'rules',
+          'Rule sets & award’s own terms',
+          <RuleSetsField
+            ruleSets={form.ruleSets ?? []}
+            onRuleSets={(v) => set('ruleSets', v)}
+            awardTerms={form.awardTerms ?? {}}
+            onAwardTerms={(v) => set('awardTerms', v)}
+          />
+        )}
+        {group(
           'reporting',
           'Reporting',
           <>
@@ -430,6 +458,7 @@ export function EditEngagementModal({
             })}
           </div>
         )}
+        {rulesWarning && <Notice tone="warn">{rulesWarning}</Notice>}
         <div className="mt-2 flex justify-end gap-2">
           <Button type="button" onClick={onClose}>
             Cancel

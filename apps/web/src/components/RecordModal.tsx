@@ -113,6 +113,13 @@ export function RecordModal({
           <p className="text-sm">
             <span className="font-bold">Document type:</span> {kindLabel(kind)}
           </p>
+          {(kind === 'award-letter' || kind === 'contract') && (
+            <p className="text-sm text-soft">
+              We check the {kind === 'award-letter' ? 'award letter' : 'signed contract'} for the
+              award’s own rules—caps, waivers, and reporting forms—because where they differ from
+              shared regulations, the award’s own terms win.
+            </p>
+          )}
           <Field label="File" hint="PDF, PNG, JPG, XLSX or DOCX, up to 25 MB" required>
             <input
               type="file"

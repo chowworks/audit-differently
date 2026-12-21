@@ -78,6 +78,7 @@ export async function recordReopening(
 export const BECAUSE = {
   budget: 'the approved budget changed',
   participants: "a participant's eligibility file changed",
+  rules: "the engagement's rule sets or award terms changed",
 } as const
 
 /** A month a change put back to draft, and what it was before. */

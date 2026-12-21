@@ -88,8 +88,8 @@ export class WorkspacesController {
     @Param('id') id: string,
     @Body() body: unknown
   ): Promise<WorkspaceDetail> {
-    const text = parseSuggestionBody(body)
-    return this.workspaces.suggest(await this.callers.load(userId), id, text)
+    const input = parseSuggestionBody(body)
+    return this.workspaces.suggest(await this.callers.load(userId), id, input)
   }
 
   @Post(':id/members')

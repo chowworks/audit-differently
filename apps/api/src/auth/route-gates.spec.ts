@@ -131,6 +131,7 @@ const GATED = [
   ...ADMIN,
   'GET /api/me',
   'POST /api/me/terms',
+  'GET /api/rule-sets',
   'GET /api/workspaces',
   'GET /api/workspaces/:id',
   'PATCH /api/workspaces/:id',

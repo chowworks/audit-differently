@@ -59,9 +59,21 @@ export function parseListsBody(body: unknown): ListsBody {
   return out
 }
 
-/** POST /workspaces/:id/suggestions: what to add to the lists. */
-export function parseSuggestionBody(body: unknown): string {
+export type SuggestionInput = string | { kind: 'rule-set'; name: string; links: string[] }
+
+/**
+ * POST /workspaces/:id/suggestions: what to add to the lists, or a request for a new rule set (#14).
+ * Keeps returning a plain string for list suggestions so existing callers and specs match unchanged.
+ */
+export function parseSuggestionBody(body: unknown): SuggestionInput {
   const r = new BodyReader(body)
+  const kind = r.string('kind', optional)
+  if (kind === 'rule-set') {
+    const name = r.string('name', optional) ?? ''
+    const links = r.strings('links', optional) ?? []
+    r.done()
+    return { kind: 'rule-set', name, links }
+  }
   const text = r.string('text', optional) ?? ''
   r.done()
   return text

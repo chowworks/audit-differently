@@ -476,3 +476,46 @@ describe('uniqueNames', () => {
     ).toEqual(['Supplies', 'supplies (3)', 'Supplies (2)'])
   })
 })
+
+describe('aiReadAward rule sets and award terms (#14)', () => {
+  it('extracts known ruleSet IDs and clean award terms, ignoring unknown set IDs', async () => {
+    mockCreate.mockResolvedValueOnce(
+      answer(
+        JSON.stringify({
+          name: 'Workforce Grant',
+          ruleSets: ['wioa-admin', 'made-up-id', 'federal-cost-principles'],
+          awardTerms: {
+            adminCapPct: 10,
+            foreignTravelAllowed: false,
+            reportingForms: 'ETA-9130 quarterly',
+            waivedApprovals: [{ ruleId: '2cfr-200-313', citation: 'Clause 12', note: 'Waived' }],
+          },
+        })
+      )
+    )
+    const out = await aiReadAward(PNG, 'image/png', KEY)
+    expect(out?.suggestedRuleSets).toEqual(['federal-cost-principles', 'wioa-admin'])
+    expect(out?.suggestedAwardTerms).toEqual({
+      adminCapPct: 10,
+      foreignTravelAllowed: false,
+      reportingForms: 'ETA-9130 quarterly',
+      waivedApprovals: [{ ruleId: '2cfr-200-313', citation: 'Clause 12', note: 'Waived' }],
+    })
+  })
+
+  it('merges suggestedRuleSets and suggestedAwardTerms across multiple documents', () => {
+    const merged = mergeAwardReads([
+      { ...result({ name: 'Youth Grant' }), suggestedRuleSets: ['wioa-admin'] },
+      {
+        ...result({ funder: 'State Dept' }),
+        suggestedRuleSets: ['federal-cost-principles', 'wioa-admin'],
+        suggestedAwardTerms: { adminCapPct: 10, foreignTravelAllowed: false },
+      },
+    ])
+    expect(merged.suggestedRuleSets).toEqual(['federal-cost-principles', 'wioa-admin'])
+    expect(merged.suggestedAwardTerms).toEqual({
+      adminCapPct: 10,
+      foreignTravelAllowed: false,
+    })
+  })
+})

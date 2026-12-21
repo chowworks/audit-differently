@@ -136,4 +136,24 @@ describe('workspace request bodies', () => {
       ForbiddenException
     )
   })
+
+  it('checks rule-set request bodies (#14)', async () => {
+    const { owner, workspaces } = controllers()
+    expect(
+      await refusal(() =>
+        owner.suggest('u', 'w-1', { kind: 'rule-set', name: 7, links: 'https://ecfr.gov' })
+      )
+    ).toBe('name must be text. links must be a list of text')
+    expect(workspaces.suggest).not.toHaveBeenCalled()
+    await owner.suggest('u', 'w-1', {
+      kind: 'rule-set',
+      name: 'WIOA Local Policy',
+      links: ['https://www.dol.gov/agencies/eta/wioa'],
+    })
+    expect(workspaces.suggest).toHaveBeenCalledWith({}, 'w-1', {
+      kind: 'rule-set',
+      name: 'WIOA Local Policy',
+      links: ['https://www.dol.gov/agencies/eta/wioa'],
+    })
+  })
 })

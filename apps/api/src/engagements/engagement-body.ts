@@ -48,6 +48,8 @@ export function parseEngagementBody(body: unknown, partial: boolean): Partial<En
   // cleanTags checks that each tag is one of the workspace's; here only that it is a list of text (null clears).
   if (r.has('tags')) out.tags = r.strings('tags', optional)
   if (r.has('eligibilityItems')) out.eligibilityItems = checklist(r)
+  if (r.has('ruleSets')) out.ruleSets = r.strings('ruleSets', optional)
+  if (r.has('awardTerms')) out.awardTerms = awardTermsBody(r)
   // Checked against the workspace's fields (cleanCustomValues); left out, a change keeps the values it has.
   if (r.has('customValues')) out.customValues = r.any('customValues')
   r.done()
@@ -106,4 +108,84 @@ function checklist(r: BodyReader): unknown {
       r.problem(`${at}.required`, `${at}.required must be true or false`)
   })
   return items
+}
+
+/**
+ * The award's own terms (Rule set 7, #14): checks types only (object shape, scalars, list items) in one pass so a
+ * bad payload never fails with a 500 or hides later field problems. Value cleaning happens in cleanAwardTerms.
+ */
+function awardTermsBody(r: BodyReader): unknown {
+  const raw = r.any('awardTerms')
+  if (raw === null || raw === undefined) return raw
+  if (typeof raw !== 'object' || Array.isArray(raw)) {
+    r.problem('awardTerms', 'awardTerms must be an object')
+    return raw
+  }
+  const o = raw as Record<string, unknown>
+  if (
+    o.adminCapPct !== undefined &&
+    o.adminCapPct !== null &&
+    typeof o.adminCapPct !== 'number' &&
+    typeof o.adminCapPct !== 'string'
+  )
+    r.problem('awardTerms.adminCapPct', 'awardTerms.adminCapPct must be a number')
+  if (
+    o.foreignTravelAllowed !== undefined &&
+    o.foreignTravelAllowed !== null &&
+    typeof o.foreignTravelAllowed !== 'boolean'
+  )
+    r.problem(
+      'awardTerms.foreignTravelAllowed',
+      'awardTerms.foreignTravelAllowed must be true or false'
+    )
+  if (
+    o.reportingForms !== undefined &&
+    o.reportingForms !== null &&
+    typeof o.reportingForms !== 'string'
+  )
+    r.problem('awardTerms.reportingForms', 'awardTerms.reportingForms must be text')
+
+  const checkList = (key: 'waivedApprovals' | 'dailyCaps' | 'customTerms') => {
+    const val = o[key]
+    if (val === undefined || val === null) return
+    if (!Array.isArray(val)) {
+      r.problem(`awardTerms.${key}`, `awardTerms.${key} must be a list`)
+      return
+    }
+    val.forEach((item: unknown, i) => {
+      const at = `awardTerms.${key}[${i}]`
+      if (typeof item !== 'object' || item === null || Array.isArray(item)) {
+        r.problem(at, `${at} must be an object`)
+        return
+      }
+      const e = item as Record<string, unknown>
+      if (key === 'waivedApprovals') {
+        if (typeof e.ruleId !== 'string') r.problem(`${at}.ruleId`, `${at}.ruleId must be text`)
+        for (const k of ['citation', 'note'] as const)
+          if (e[k] !== undefined && e[k] !== null && typeof e[k] !== 'string')
+            r.problem(`${at}.${k}`, `${at}.${k} must be text`)
+      } else if (key === 'dailyCaps') {
+        for (const k of ['label', 'unit', 'citation', 'outcome'] as const)
+          if (e[k] !== undefined && e[k] !== null && typeof e[k] !== 'string')
+            r.problem(`${at}.${k}`, `${at}.${k} must be text`)
+        if (e.amount !== undefined && typeof e.amount !== 'number' && typeof e.amount !== 'string')
+          r.problem(`${at}.amount`, `${at}.amount must be a number`)
+      } else {
+        for (const k of [
+          'id',
+          'citation',
+          'covers',
+          'outcome',
+          'plain',
+          'overridesRuleId',
+        ] as const)
+          if (e[k] !== undefined && e[k] !== null && typeof e[k] !== 'string')
+            r.problem(`${at}.${k}`, `${at}.${k} must be text`)
+      }
+    })
+  }
+  checkList('waivedApprovals')
+  checkList('dailyCaps')
+  checkList('customTerms')
+  return raw
 }
