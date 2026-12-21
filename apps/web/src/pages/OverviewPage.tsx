@@ -34,7 +34,13 @@ const greeting = (d: Date) => {
 }
 
 /** The Overview's shortcuts, under the greeting. */
-const SHORTCUTS: { to: string; icon: IconName; title: string; text: string }[] = [
+const SHORTCUTS: {
+  to: string
+  icon: IconName
+  title: string
+  text: string
+  create?: boolean
+}[] = [
   {
     to: '/awards',
     icon: 'clipboard',
@@ -52,6 +58,7 @@ const SHORTCUTS: { to: string; icon: IconName; title: string; text: string }[] =
     icon: 'plus',
     title: 'Add Engagement',
     text: 'Start a new award or proposal',
+    create: true,
   },
 ]
 
@@ -151,7 +158,11 @@ export function OverviewPage() {
         // Where to go from here (#90): the award list, the burn rate across awards, and a new engagement.
         <nav className="ad-shortcuts" aria-label="Shortcuts">
           {SHORTCUTS.map((s) => (
-            <Link key={s.to} to={s.to} className="ad-tile ad-tile-link ad-shortcut">
+            <Link
+              key={s.to}
+              to={s.to}
+              className={`ad-tile ad-tile-link ad-shortcut ${s.create ? 'ad-shortcut-create' : ''}`}
+            >
               <span className="ad-shortcut-icon">
                 <Icon name={s.icon} />
               </span>

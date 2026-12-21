@@ -661,6 +661,11 @@
     background: var(--tint);
     color: var(--navy);
   }
+  /* The one creating shortcut, green as the app's creating action is. */
+  .ad-shortcut-create .ad-shortcut-icon {
+    background: var(--ok-tint);
+    color: var(--ok);
+  }
   .ad-shortcut-text {
     font-size: 13px;
     color: var(--muted);
