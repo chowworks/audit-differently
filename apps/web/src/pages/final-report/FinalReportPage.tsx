@@ -4,7 +4,7 @@
  * under the form, with each item's proof in the viewer. Built from the submitted months only. Owners and bookkeepers
  * open the same report, read only, as a preview of what the auditor sees.
  */
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import {
   DOCUMENT_KIND_LABELS,
@@ -133,7 +133,10 @@ function Report({ r }: { r: FinalReport }) {
     () => transactions(items, { from, to, line: onLine, q }),
     [items, from, to, onLine, q]
   )
-  const tickedItems = items.filter((i) => ticked.has(i.key))
+  // Only what is on screen can be ticked: a change to the dates, line or search clears the ticks, so nothing hidden is
+  // shared.
+  useEffect(() => setTicked(new Set()), [from, to, onLine, q])
+  const tickedItems = listed.filter((i) => ticked.has(i.key))
   const allTicked = listed.length > 0 && listed.every((i) => ticked.has(i.key))
   const tick = (key: string) =>
     setTicked((was) => {

@@ -3297,6 +3297,14 @@ suite('tenant isolation', () => {
         expect(
           (await attempt(`UPDATE "ShareLinkAccess" SET "attempts" = 1 WHERE id = 'SA-1'`)).rows
         ).toBe(1)
+        // A code's try is claimed in one statement, and codes are counted under a lock on the link.
+        const claim = `UPDATE "ShareLinkAccess" SET "attempts" = "attempts" + 1
+          WHERE id = 'SA-1' AND "attempts" < 5 AND "sessionHash" IS NULL AND "codeExpiresAt" > now()`
+        for (let n = 0; n < 4; n++) expect((await attempt(claim)).rows).toBe(1)
+        expect((await attempt(claim)).rows).toBe(0)
+        expect(
+          await one(`SELECT 1 AS "locked" FROM pg_advisory_xact_lock(hashtext('share-code:SL-W1'))`)
+        ).toEqual({ locked: 1 })
         expect((await attempt(access('SA-2', 'SL-W2'))).error).toMatch(
           /row-level security|refers to no/
         )

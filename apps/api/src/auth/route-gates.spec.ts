@@ -84,7 +84,7 @@ const PUBLIC = [
   // A shared link's page (#236), for one named person with no account. The link's token (only its hash is kept) finds
   // the link; turned off or past its end, nothing. Before a code: the person's name, a hint of their email, the
   // workspace's name. A code goes only to the link's own email (5 an hour). Everything else needs the session a code
-  // opened (8 hours at most, 1 hour idle), reads only the link's transactions and their documents, and is logged; the
+  // opened (60 minutes in all), reads only the link's transactions and their documents, and is logged; the
   // database refuses the request's writes but its own codes and log lines (migration 20261222000100). All throttled.
   'GET /api/shared/:token',
   'POST /api/shared/:token/code',

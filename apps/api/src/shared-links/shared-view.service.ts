@@ -21,7 +21,7 @@ import {
   type SharedLinkGate,
   type SharedReport,
 } from '@ad/types'
-import { AccessLogService } from '../core/access-log.service'
+import { AccessLogService, type LogEntry } from '../core/access-log.service'
 import type { Caller } from '../core/caller'
 import { runAsSharedLink } from '../core/tenant-context'
 import { DocumentsService } from '../documents/documents.service'
@@ -99,7 +99,7 @@ export class SharedViewService {
 
   /**
    * Runs `fn` as the request opening the link the token names. An unknown or malformed token is a 404, a link turned
-   * off or past its end a 410: the same answer for both, so the page says only that the link no longer works.
+   * off or past its end a 410; the page says only that the link no longer works.
    */
   private async withLink<T>(
     token: string,
@@ -165,23 +165,27 @@ export class SharedViewService {
         throw new ServiceUnavailableException(
           'Codes cannot be emailed from this system right now. Ask the person who shared this link.'
         )
-      const recent = await this.prisma.shareLinkAccess.count({
-        where: { linkId: l.id, createdAt: { gt: new Date(Date.now() - 60 * MINUTE) } },
-      })
-      if (recent >= CODES_PER_HOUR)
-        throw new HttpException(
-          'Too many codes were asked for in the last hour. Use the latest one, or try again later.',
-          HttpStatus.TOO_MANY_REQUESTS
-        )
       const code = newCode()
       const id = randomUUID()
-      await this.prisma.shareLinkAccess.create({
-        data: {
-          id,
-          linkId: l.id,
-          codeHash: codeHash(id, code),
-          codeExpiresAt: new Date(Date.now() + SHARED_CODE_MINUTES * MINUTE),
-        },
+      // Counted and added under a lock on the link, so requests at once cannot pass the hourly limit together.
+      await this.prisma.$transaction(async (tx) => {
+        await tx.$queryRaw`SELECT 1 AS "locked" FROM pg_advisory_xact_lock(hashtext(${`share-code:${l.id}`}))`
+        const recent = await tx.shareLinkAccess.count({
+          where: { linkId: l.id, createdAt: { gt: new Date(Date.now() - 60 * MINUTE) } },
+        })
+        if (recent >= CODES_PER_HOUR)
+          throw new HttpException(
+            'Too many codes were asked for in the last hour. Use the latest one, or try again later.',
+            HttpStatus.TOO_MANY_REQUESTS
+          )
+        await tx.shareLinkAccess.create({
+          data: {
+            id,
+            linkId: l.id,
+            codeHash: codeHash(id, code),
+            codeExpiresAt: new Date(Date.now() + SHARED_CODE_MINUTES * MINUTE),
+          },
+        })
       })
       const sent = await this.mail.send(l.recipientEmail, codeEmail(code, workspaceName))
       if (!sent)
@@ -200,14 +204,26 @@ export class SharedViewService {
         where: { linkId: l.id, sessionHash: null, codeExpiresAt: { gt: now } },
         orderBy: { createdAt: 'desc' },
       })
-      if (!a || a.attempts >= CODE_ATTEMPTS)
-        throw new BadRequestException('That code has expired. Ask for a new one.')
+      const expired = () => new BadRequestException('That code has expired. Ask for a new one.')
+      if (!a) throw expired()
+      // A try is taken before the code is compared, in one statement: guesses sent at once each take their own, and
+      // none is compared once CODE_ATTEMPTS are used.
+      const claimed = await this.prisma.shareLinkAccess.updateMany({
+        where: {
+          id: a.id,
+          attempts: { lt: CODE_ATTEMPTS },
+          sessionHash: null,
+          codeExpiresAt: { gt: now },
+        },
+        data: { attempts: { increment: 1 } },
+      })
+      if (claimed.count !== 1) throw expired()
+      const tried = await this.prisma.shareLinkAccess.findUnique({
+        where: { id: a.id },
+        select: { attempts: true },
+      })
       if (!sameHash(a.codeHash, codeHash(a.id, code))) {
-        await this.prisma.shareLinkAccess.update({
-          where: { id: a.id },
-          data: { attempts: { increment: 1 } },
-        })
-        const left = CODE_ATTEMPTS - a.attempts - 1
+        const left = CODE_ATTEMPTS - (tried?.attempts ?? CODE_ATTEMPTS)
         throw new BadRequestException(
           left > 0
             ? `That code isn't right. ${plural(left, 'try')} left.`.replace('trys', 'tries')
@@ -215,8 +231,9 @@ export class SharedViewService {
         )
       }
       const session = newToken()
-      await this.prisma.shareLinkAccess.update({
-        where: { id: a.id },
+      // The code opens one session: a second right guess at the same moment finds it spent.
+      const opened = await this.prisma.shareLinkAccess.updateMany({
+        where: { id: a.id, sessionHash: null },
         data: {
           sessionHash: sha256(session),
           sessionStartedAt: now,
@@ -224,6 +241,7 @@ export class SharedViewService {
           codeExpiresAt: now,
         },
       })
+      if (opened.count !== 1) throw expired()
       await this.log.log(linkCaller(l, workspaceName), {
         workspaceId: l.workspaceId!,
         resource: 'engagement',
@@ -281,40 +299,28 @@ export class SharedViewService {
   }
 
   /**
-   * Whether the document proves one of the link's transactions, on a submitted month of the link's engagement: the only
-   * documents a link opens. `item` narrows it to one transaction (its highlighted payroll copy).
+   * Whether the document is one the page lists for the link's transactions today (an item's own documents, as the page
+   * and the zip show them): the only documents a link opens. `item` narrows it to one transaction (its highlighted
+   * payroll copy).
    */
   private async provesChosen(
     l: ShareLink,
+    caller: Caller,
     documentId: string,
     item?: { target: 'expense' | 'wex'; id: string }
   ): Promise<boolean> {
-    const keys = (l.items as unknown as SharedItemSnapshot[]).map((s) => s.key)
-    const ids = (target: string) =>
-      keys
-        .filter((k) => k.startsWith(`${target}:`))
-        .map((k) => k.slice(target.length + 1))
-        .filter((id) => !item || (item.target === target && item.id === id))
-    const month = { engagementId: l.engagementId, status: 'submitted' }
-    const [e, w] = await Promise.all([
-      this.prisma.expenseDocument.count({
-        where: { documentId, expenseId: { in: ids('expense') }, expense: { monthlyReport: month } },
-      }),
-      this.prisma.wexPaymentDocument.count({
-        where: {
-          documentId,
-          wexPaymentId: { in: ids('wex') },
-          wexPayment: { monthlyReport: month },
-        },
-      }),
-    ])
-    return e + w > 0
+    const { items } = await this.scoped(l, caller)
+    return items.some(
+      (i) =>
+        (!item || (i.target === item.target && i.id === item.id)) &&
+        i.documents.some((d) => d.document.id === documentId)
+    )
   }
 
   /** A document behind a chosen transaction, as stored. Logged by the documents service, under the person's email. */
   async file(token: string, session: string | null, documentId: string) {
     return this.withSession(token, session, async (l, caller) => {
-      if (!(await this.provesChosen(l, documentId))) throw new NotFoundException()
+      if (!(await this.provesChosen(l, caller, documentId))) throw new NotFoundException()
       return this.documents.file(caller, documentId)
     })
   }
@@ -328,7 +334,8 @@ export class SharedViewService {
     documentId: string
   ) {
     return this.withSession(token, session, async (l, caller) => {
-      if (!(await this.provesChosen(l, documentId, { target, id }))) throw new NotFoundException()
+      if (!(await this.provesChosen(l, caller, documentId, { target, id })))
+        throw new NotFoundException()
       return this.payroll.proofCopy(caller, target, id, documentId)
     })
   }
@@ -338,6 +345,23 @@ export class SharedViewService {
    * holding its documents (a payroll proof as that transaction's own highlighted copy). Personal documents are in it:
    * the link was made for this person by name. One line in the access log for the whole download.
    */
+  /** Throws unless the link still works and the session `sessionHash` names is still within its hour. */
+  private async stillOpen(linkId: string, sessionHash: string): Promise<void> {
+    const l = await this.prisma.shareLink.findUnique({ where: { id: linkId } })
+    if (!l || !active(l)) throw new HttpException('This link no longer works', HttpStatus.GONE)
+    const a = await this.prisma.shareLinkAccess.findFirst({
+      where: { linkId, sessionHash },
+      select: { sessionStartedAt: true },
+    })
+    if (
+      !a?.sessionStartedAt ||
+      Date.now() - a.sessionStartedAt.getTime() > SHARED_SESSION_MINUTES * MINUTE
+    )
+      throw new UnauthorizedException(
+        'This page closed after an hour. Ask for a new code to open it again.'
+      )
+  }
+
   async export(
     token: string,
     session: string | null
@@ -365,7 +389,8 @@ export class SharedViewService {
         .map((r) => r.map((c, k) => (k === r.length - 1 ? csvCell(c) : textCell(c))).join(','))
         .join('\n')
       entries.push([`${top}/Transactions.csv`, new TextEncoder().encode(csv)])
-      let files = 0
+      const opened = sha256(session ?? '')
+      const lines: LogEntry[] = []
       items.forEach((i, n) => {
         const used = new Set<string>()
         for (const d of i.documents) {
@@ -376,24 +401,35 @@ export class SharedViewService {
           const payroll = (PAYROLL_DOCUMENT_KINDS as readonly string[]).includes(doc.kind)
           entries.push([
             `${folders[n]}/${name}`,
-            // Read when the zip reaches it, after this request's context is gone: so as the link again.
+            // Read when the zip reaches it, after this request's context is gone: so as the link again, and only while
+            // the link and the session still hold (a link turned off mid-download stops the zip there).
             () =>
-              runAsSharedLink(l.workspaceId!, l.id, async () =>
-                payroll
+              runAsSharedLink(l.workspaceId!, l.id, async () => {
+                await this.stillOpen(l.id, opened)
+                return payroll
                   ? (await this.payroll.proofCopy(caller, i.target, i.id, doc.id, { quiet: true }))
                       .bytes
                   : (await this.documents.file(caller, doc.id, { quiet: true })).bytes
-              ),
+              }),
           ])
-          files++
+          lines.push({
+            workspaceId: l.workspaceId!,
+            resource: 'document',
+            subjectId: doc.id,
+            action: 'download',
+            description: 'Downloaded a document of a shared transaction through a shared link',
+          })
         }
       })
-      await this.log.log(caller, {
-        workspaceId: l.workspaceId!,
-        resource: 'export',
-        subjectId: l.engagementId,
-        action: 'download',
-        description: `Downloaded ${plural(items.length, 'shared transaction')} of ${report.engagement.name} with ${plural(files, 'document')} through a shared link`,
+      await this.prisma.$transaction(async (tx) => {
+        await this.log.also(tx, caller, {
+          workspaceId: l.workspaceId!,
+          resource: 'export',
+          subjectId: l.engagementId,
+          action: 'download',
+          description: `Downloaded ${plural(items.length, 'shared transaction')} of ${report.engagement.name} with ${plural(lines.length, 'document')} through a shared link`,
+        })
+        await this.log.alsoMany(tx, caller, lines)
       })
       return { fileName: `${top}.zip`, chunks: zipEntries(entries) }
     })

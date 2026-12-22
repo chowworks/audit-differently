@@ -13,22 +13,32 @@ import { HandCard } from '@/components/HandCard'
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
-/** The personal documents the items hold, each once, counted by kind: "2 pay stubs, 1 eligibility record". */
-export function personalKinds(items: ReportItem[]): { total: number; words: string } {
+/** The documents the items hold that `pick` keeps, each once, counted by kind: "2 pay stubs, 1 eligibility record". */
+function kindsOf(
+  items: ReportItem[],
+  pick: (d: ReportItem['documents'][number]['document']) => boolean
+): { total: number; words: string } {
   const seen = new Map<string, string>()
   for (const i of items)
-    for (const d of i.documents)
-      if (d.document.sensitivity === 'personal') seen.set(d.document.id, d.document.kind)
+    for (const d of i.documents) if (pick(d.document)) seen.set(d.document.id, d.document.kind)
   const counts = new Map<string, number>()
   for (const k of seen.values()) counts.set(k, (counts.get(k) ?? 0) + 1)
   const words = [...counts]
     .map(([k, n]) => {
       const label = DOCUMENT_KIND_LABELS[k as keyof typeof DOCUMENT_KIND_LABELS] ?? k
-      return `${n} ${label}${n === 1 ? '' : 's'}`
+      return `${n} ${label}${n === 1 || label.endsWith('s') ? '' : 's'}`
     })
     .join(', ')
   return { total: seen.size, words }
 }
+
+export const personalKinds = (items: ReportItem[]) =>
+  kindsOf(items, (d) => d.sensitivity === 'personal')
+
+/** Payroll files that list a whole pay run, so everyone paid in it, not only the shared transactions' people. */
+const WHOLE_RUN_KINDS: readonly string[] = ['payroll-register', 'bank-statement', 'payroll-details']
+export const wholeRunKinds = (items: ReportItem[]) =>
+  kindsOf(items, (d) => WHOLE_RUN_KINDS.includes(d.kind))
 
 /**
  * Share chosen transactions with one named person who has no account (#236): their name and email, then the link. When
@@ -57,8 +67,9 @@ export function ShareModal({
   const [busy, setBusy] = useState(false)
   const [failed, setFailed] = useState<string | null>(null)
   const [made, setMade] = useState<SharedLinkCreated | null>(null)
-  const [copied, setCopied] = useState(false)
+  const [copied, setCopied] = useState<'yes' | 'no' | null>(null)
   const personal = personalKinds(items)
+  const wholeRun = wholeRunKinds(items)
   const total = items.reduce((t, i) => t + i.amount, 0)
   const who = name.trim() || 'They'
   const problems = {
@@ -94,9 +105,10 @@ export function ShareModal({
     }
   }
 
+  // The link shows once: only Done closes this, never Escape or a stray click, so it is not lost before it is copied.
   if (made)
     return (
-      <Modal title="Transactions shared" onClose={onClose}>
+      <Modal title="Transactions shared" onClose={() => undefined}>
         <HandCard
           title={`Shared with ${made.link.recipientName}`}
           icon="🔗"
@@ -118,15 +130,22 @@ export function ShareModal({
             <span className="break-all">{made.url}</span>
             <button
               type="button"
-              onClick={() => {
-                void navigator.clipboard.writeText(made.url)
-                setCopied(true)
-              }}
+              onClick={() =>
+                navigator.clipboard
+                  .writeText(made.url)
+                  .then(() => setCopied('yes'))
+                  .catch(() => setCopied('no'))
+              }
             >
-              {copied ? 'Copied' : 'Copy'}
+              {copied === 'yes' ? 'Copied' : 'Copy'}
             </button>
           </p>
         </HandCard>
+        {copied === 'no' && (
+          <p className="ad-field-error mt-2">
+            This browser would not copy it. Select the link above and copy it yourself.
+          </p>
+        )}
         <p className="mt-3 text-sm text-soft">
           This is the only time the link is shown: we keep a fingerprint of it, not the link itself.
         </p>
@@ -144,7 +163,13 @@ export function ShareModal({
         <ErrorNote message={failed} />
         {tried && missing > 0 && (
           <ErrorNote
-            message={`Fix ${missing === 1 ? 'the field' : `the ${missing} fields`} marked below.`}
+            message={`Still to fix: ${[
+              problems.name && 'their name',
+              problems.email && 'their email',
+              problems.confirm && 'the tick for personal documents',
+            ]
+              .filter(Boolean)
+              .join(', ')}.`}
           />
         )}
         <p className="mb-3 text-sm">
@@ -176,11 +201,11 @@ export function ShareModal({
             <HandCard
               title="Personal documents in this link"
               icon="⚠️"
-              lead={`These transactions hold ${personal.words}.`}
+              lead={`${who} will be able to open and download ${personal.words}.`}
             >
               <p>
-                {who} will be able to open and download them. They hold people&apos;s pay and
-                identity details. Share them only with the person who asked for them.
+                They hold people&apos;s pay and identity details. Share them only with the person
+                who asked for them.
               </p>
             </HandCard>
             <label className="mt-3 flex items-start gap-2 text-sm">
@@ -200,6 +225,20 @@ export function ShareModal({
                 )}
               </span>
             </label>
+          </div>
+        )}
+        {wholeRun.total > 0 && (
+          <div className="mt-4">
+            <HandCard
+              title="Payroll files that show other people's pay"
+              icon="⚠️"
+              lead={`${wholeRun.words} in this link list everyone paid in that run, not only these transactions.`}
+            >
+              <p>
+                {who} will see those other people&apos;s names and pay too. They are the proof of
+                these lines, so they are included.
+              </p>
+            </HandCard>
           </div>
         )}
         <p className="mt-4 text-sm text-soft">
@@ -228,11 +267,19 @@ export function SharedLinksCard({
   added: SharedLinkDto[]
 }) {
   const api = useApi()
-  const { data, setData } = useLoad<SharedLinkDto[]>(`/engagements/${engagementId}/shared-links`)
+  const { data, setData, error } = useLoad<SharedLinkDto[]>(
+    `/engagements/${engagementId}/shared-links`
+  )
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState<string | null>(null)
   const [failed, setFailed] = useState<string | null>(null)
   const links = [...added.filter((a) => !data?.some((d) => d.id === a.id)), ...(data ?? [])]
+  if (error && links.length === 0)
+    return (
+      <Card title="Shared links">
+        <ErrorNote message={`The shared links could not be loaded: ${error}`} />
+      </Card>
+    )
   if (links.length === 0) return null
   const run = async (l: SharedLinkDto, what: 'extend' | 'turn-off') => {
     if (

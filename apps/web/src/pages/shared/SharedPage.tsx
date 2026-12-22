@@ -42,19 +42,33 @@ export function SharedPage() {
       )
   }, [token])
 
-  const open = (s: string) => {
-    sessionStorage.setItem(key, s)
-    setLocked(null)
-    setSession(s)
-  }
   const lock = useCallback(
     (message: string) => {
       sessionStorage.removeItem(key)
+      sessionStorage.removeItem(`${key}:at`)
       setSession(null)
       setLocked(message)
     },
     [key]
   )
+
+  // The hour a code opens the page for, from when it was entered: then back to the code step.
+  useEffect(() => {
+    if (!session) return
+    const started = Number(sessionStorage.getItem(`${key}:at`) ?? Date.now())
+    const t = setTimeout(
+      () => lock('This page closed after an hour. Ask for a new code to open it again.'),
+      Math.max(started + SHARED_SESSION_MINUTES * 60_000 - Date.now(), 0)
+    )
+    return () => clearTimeout(t)
+  }, [session, key, lock])
+
+  const open = (s: string) => {
+    sessionStorage.setItem(`${key}:at`, String(Date.now()))
+    sessionStorage.setItem(key, s)
+    setLocked(null)
+    setSession(s)
+  }
 
   if (gone)
     return (
@@ -73,7 +87,12 @@ export function SharedPage() {
         <ErrorNote message={failed} />
       </Frame>
     )
-  if (!gate) return <Empty>Loading…</Empty>
+  if (!gate)
+    return (
+      <Frame>
+        <Empty>Loading…</Empty>
+      </Frame>
+    )
   return (
     <Frame>
       {session ? (
