@@ -95,8 +95,8 @@ export function ShareModal({
               <b>Shared links</b>, below the transactions on this page.
             </li>
           </ol>
-          <p className="ad-hand-address">
-            <span className="ad-mono min-w-0 max-w-full truncate" title={made.url}>
+          <p className="ad-hand-address flex-nowrap">
+            <span className="ad-mono min-w-0 flex-1 truncate" title={made.url}>
               {made.url}
             </span>
             <button
