@@ -200,13 +200,20 @@ export function ShareModal({
           >
             <ol className="ad-hand-steps">
               <li>
-                The documents are the proof of the transactions you selected, and only those are
-                shared.
+                <b>Only what you selected:</b> the documents are the proof of the transactions you
+                selected, and only those transactions are shared.
               </li>
-              <li>We share them only with the named person, after you press Send secure link.</li>
               <li>
-                You can stop the link at any time: press <b>Turn off</b> beside it under Shared
-                links, below the transactions.
+                <b>Other people&apos;s pay:</b> some proof, such as a payroll register or bank
+                statement, can show other people&apos;s pay too.
+              </li>
+              <li>
+                <b>Only the named person:</b> we send it to them alone, after you press Send secure
+                link.
+              </li>
+              <li>
+                <b>Turn it off any time:</b> press Turn off beside it under Shared links, below the
+                transactions.
               </li>
             </ol>
           </HandCard>
