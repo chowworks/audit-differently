@@ -86,7 +86,7 @@ export function BurnRatePage() {
             <Tile
               label="Total award funds remaining"
               value={money(totals.remaining)}
-              note={`on ${plural(rows.length - totals.overRows.length, 'award')} under budget`}
+              note={`on ${plural(rows.filter((r) => r.left > 0).length, 'award')} under budget`}
             />
             <Tile
               label="Awards to watch"
