@@ -1717,6 +1717,8 @@ export interface EngagementSummary {
 }
 
 export interface EngagementDetail extends EngagementSummary {
+  /** How long its documents are kept, and whether that time is up (#238): the Danger zone says so. */
+  retention: EngagementRetention
   /** Who an owner may name as its Accountant: the workspace's owners and bookkeepers. Null for anyone else. */
   accountantOptions: { id: string; email: string }[] | null
   funderContact: string | null

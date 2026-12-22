@@ -550,6 +550,15 @@ export class EngagementsService {
       ).map(participantDto),
       canManage: workspaceRole(caller, c.workspaceId, WRITE_ROLES),
       aiAvailable: aiConfigured(),
+      retention: retentionOf(
+        {
+          retentionOwn: c.retentionOwn,
+          retentionYears: c.retentionYears,
+          awardedOn: c.awardedOn ? c.awardedOn.toISOString().slice(0, 10) : null,
+        },
+        c.workspace.retentionYears,
+        new Date().toISOString().slice(0, 10)
+      ),
       // Owners and bookkeepers only: working records, not part of what an auditor reads.
       setupReview:
         Array.isArray(c.setupReview) && workspaceRole(caller, c.workspaceId, WRITE_ROLES)

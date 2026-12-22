@@ -12,6 +12,8 @@ import {
   type ParticipantDto,
   type ReportSummary,
   type WorkspaceDto,
+  type EngagementRetention,
+  retentionWords,
 } from '@ad/types'
 import { useApi, useLoad } from '@/hooks/useApi'
 import { awardDatesWords } from '@/components/AwardWindowNote'
@@ -684,6 +686,7 @@ export function EngagementPage() {
         engagementId={c.id}
         workspaceId={c.workspaceId}
         name={c.name}
+        retention={c.retention}
         onDeleted={() => navigate('/overview')}
       />
 
@@ -937,11 +940,13 @@ function DangerZone({
   engagementId,
   workspaceId,
   name,
+  retention,
   onDeleted,
 }: {
   engagementId: string
   workspaceId: string
   name: string
+  retention: EngagementRetention
   onDeleted: () => void
 }) {
   const { data } = useLoad<WorkspaceDto[]>('/workspaces')
@@ -956,6 +961,12 @@ function DangerZone({
   return (
     <div id="danger-zone" className="mt-8 scroll-mt-4">
       <Card eyebrow="Danger zone" title="Delete this engagement">
+        {retention.ended && (
+          <p className="mb-2 text-sm font-semibold">
+            Its retention period ended {shortDate(retention.endsOn)} (
+            {retentionWords(retention.years)} after the award date).
+          </p>
+        )}
         <p className="mb-3 text-sm text-soft">
           Deleting is permanent. You download a full export first, and every month, participant and
           document goes with it.
