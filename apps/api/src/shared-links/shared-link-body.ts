@@ -1,3 +1,4 @@
+import { SHARED_LINK_EXTEND_DAYS } from '@ad/types'
 import { BodyReader } from '../core/body'
 
 export interface SharedLinkInput {
@@ -50,4 +51,15 @@ export function parseCodeBody(body: unknown): string {
   if (!/^\d{6}$/.test(code)) r.problem('code', 'Enter the 6-digit code from the email')
   r.done()
   return code
+}
+
+/** How many days to extend a link by: one of SHARED_LINK_EXTEND_DAYS (7 when not given). */
+export function parseExtendBody(body: unknown): number {
+  const r = new BodyReader(body ?? {})
+  const raw = r.numberLike('days', { optional: true })
+  const days = raw === undefined || raw === null ? 7 : Number(raw)
+  if (!(SHARED_LINK_EXTEND_DAYS as readonly number[]).includes(days))
+    r.problem('days', `Choose ${SHARED_LINK_EXTEND_DAYS.join(', ')} days`)
+  r.done()
+  return days
 }

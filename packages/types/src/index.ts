@@ -4435,6 +4435,8 @@ export function finalReportItems(m: FinalReportMonth): ReportItem[] {
 
 /** How long a shared link lasts from when it is made or extended (Chow, 2026-12-22). */
 export const SHARED_LINK_DAYS = 7
+/** The choices an owner extends a link by (Chow, 2026-12-22), in days; the longest is the most a link may run. */
+export const SHARED_LINK_EXTEND_DAYS = [7, 14, 30] as const
 /** An emailed code works for this long. */
 export const SHARED_CODE_MINUTES = 10
 /** A code opens the shared page for this long in all (Chow, 2026-12-22); then the page asks for a new code. */
@@ -4460,9 +4462,13 @@ export interface SharedLinkDto {
   from: string
   to: string
   transactions: number
+  /** The transactions it was made with, as they were then. */
+  items: SharedItemSnapshot[]
   /** How many of its documents are personal (pay stubs, eligibility records). */
   personalDocuments: number
   createdByEmail: string
+  /** Who made it, by their name in the app (their email when they have none). */
+  createdByName: string
   createdAt: string
   expiresAt: string
   turnedOffAt: string | null

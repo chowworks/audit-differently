@@ -137,7 +137,7 @@ export class SharedLinksService {
         expiresAt,
       })
     )
-    return { link: dto(link, null), url, emailed }
+    return { link: dto(link, null, await this.nameOf(link)), url, emailed }
   }
 
   /** The engagement's links, newest first, with when each was last opened. Owners only; no line (nothing of a record). */
@@ -155,15 +155,18 @@ export class SharedLinksService {
         },
       },
     })
-    return links.map((l) => dto(l, l.accesses[0]?.lastSeenAt ?? null))
+    const names = await this.namesOf(links.map((l) => l.createdById))
+    return links.map((l) =>
+      dto(l, l.accesses[0]?.lastSeenAt ?? null, names.get(l.createdById) ?? l.createdByEmail)
+    )
   }
 
-  /** The link works SHARED_LINK_DAYS from now: the same address keeps working. */
-  async extend(caller: Caller, id: string): Promise<SharedLinkDto> {
+  /** The link works `days` from now (one of SHARED_LINK_EXTEND_DAYS): the same address keeps working. */
+  async extend(caller: Caller, id: string, days = SHARED_LINK_DAYS): Promise<SharedLinkDto> {
     const l = await this.ownedLink(caller, id)
     if (l.turnedOffAt)
       throw new BadRequestException('This link was turned off. Share the transactions again.')
-    const expiresAt = new Date(Date.now() + SHARED_LINK_DAYS * DAY_MS)
+    const expiresAt = new Date(Date.now() + days * DAY_MS)
     const updated = await this.log.change(
       caller,
       (tx) => tx.shareLink.update({ where: { id }, data: { expiresAt } }),
@@ -172,10 +175,10 @@ export class SharedLinksService {
         resource: 'engagement',
         subjectId: l.engagementId,
         action: 'update',
-        description: `Extended the link shared with ${l.recipientName} (${l.recipientEmail}) until ${expiresAt.toISOString().slice(0, 10)}`,
+        description: `Extended the link shared with ${l.recipientName} (${l.recipientEmail}) by ${days} days, until ${expiresAt.toISOString().slice(0, 10)}`,
       }
     )
-    return dto(updated, await this.lastOpened(caller, id))
+    return dto(updated, await this.lastOpened(caller, id), await this.nameOf(updated))
   }
 
   /**
@@ -214,13 +217,16 @@ export class SharedLinksService {
         expiresAt,
       })
     )
-    return { link: dto(updated, await this.lastOpened(caller, id)), emailed }
+    return {
+      link: dto(updated, await this.lastOpened(caller, id), await this.nameOf(updated)),
+      emailed,
+    }
   }
 
   /** The link stops working at once, for good. */
   async turnOff(caller: Caller, id: string): Promise<SharedLinkDto> {
     const l = await this.ownedLink(caller, id)
-    if (l.turnedOffAt) return dto(l, await this.lastOpened(caller, id))
+    if (l.turnedOffAt) return dto(l, await this.lastOpened(caller, id), await this.nameOf(l))
     const updated = await this.log.change(
       caller,
       (tx) =>
@@ -236,7 +242,7 @@ export class SharedLinksService {
         description: `Turned off the link shared with ${l.recipientName} (${l.recipientEmail})`,
       }
     )
-    return dto(updated, await this.lastOpened(caller, id))
+    return dto(updated, await this.lastOpened(caller, id), await this.nameOf(updated))
   }
 
   private async ownedLink(caller: Caller, id: string) {
@@ -244,6 +250,21 @@ export class SharedLinksService {
     if (!l) throw new NotFoundException()
     if (!workspaceRole(caller, l.workspaceId!, ['owner'])) throw new NotFoundException()
     return l
+  }
+
+  /** Who made each link, by their name in the app; their email when they have none. */
+  private async namesOf(ids: string[]): Promise<Map<string, string>> {
+    const users = await this.prisma.user.findMany({
+      where: { id: { in: [...new Set(ids)] } },
+      select: { id: true, displayName: true },
+    })
+    return new Map(
+      users.filter((u) => u.displayName?.trim()).map((u) => [u.id, u.displayName!.trim()])
+    )
+  }
+
+  private async nameOf(l: ShareLink): Promise<string> {
+    return (await this.namesOf([l.createdById])).get(l.createdById) ?? l.createdByEmail
   }
 
   private async lastOpened(caller: Caller, linkId: string): Promise<Date | null> {
@@ -256,7 +277,11 @@ export class SharedLinksService {
   }
 }
 
-export function dto(l: ShareLink, lastOpenedAt: Date | null): SharedLinkDto {
+export function dto(
+  l: ShareLink,
+  lastOpenedAt: Date | null,
+  createdByName: string = l.createdByEmail
+): SharedLinkDto {
   return {
     id: l.id,
     engagementId: l.engagementId,
@@ -265,8 +290,10 @@ export function dto(l: ShareLink, lastOpenedAt: Date | null): SharedLinkDto {
     from: l.dateFrom.toISOString().slice(0, 10),
     to: l.dateTo.toISOString().slice(0, 10),
     transactions: Array.isArray(l.items) ? l.items.length : 0,
+    items: Array.isArray(l.items) ? (l.items as unknown as SharedItemSnapshot[]) : [],
     personalDocuments: l.personalDocuments,
     createdByEmail: l.createdByEmail,
+    createdByName,
     createdAt: l.createdAt.toISOString(),
     expiresAt: l.expiresAt.toISOString(),
     turnedOffAt: l.turnedOffAt?.toISOString() ?? null,

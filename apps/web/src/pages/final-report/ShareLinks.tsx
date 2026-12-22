@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import {
   SHARED_LINK_DAYS,
+  SHARED_LINK_EXTEND_DAYS,
   type ReportItem,
   type SharedLinkCreated,
   type SharedLinkDto,
@@ -243,10 +244,13 @@ export function ShareModal({
 export function SharedLinksCard({
   engagementId,
   added,
+  onShow,
 }: {
   engagementId: string
   /** Links made on this page since it opened, newest first. */
   added: SharedLinkDto[]
+  /** Shows the link's transactions in the table above: what its person sees. */
+  onShow: (l: SharedLinkDto) => void
 }) {
   const api = useApi()
   const { data, setData, error } = useLoad<SharedLinkDto[]>(
@@ -255,6 +259,7 @@ export function SharedLinksCard({
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState<string | null>(null)
   const [failed, setFailed] = useState<string | null>(null)
+  const [extending, setExtending] = useState<SharedLinkDto | null>(null)
   const links = [...added.filter((a) => !data?.some((d) => d.id === a.id)), ...(data ?? [])]
   if (error && links.length === 0)
     return (
@@ -263,7 +268,7 @@ export function SharedLinksCard({
       </Card>
     )
   if (links.length === 0) return null
-  const run = async (l: SharedLinkDto, what: 'extend' | 'resend' | 'turn-off') => {
+  const run = async (l: SharedLinkDto, what: 'extend' | 'resend' | 'turn-off', days?: number) => {
     if (
       what === 'turn-off' &&
       !confirm(
@@ -275,7 +280,8 @@ export function SharedLinksCard({
     setFailed(null)
     try {
       const answer = await api.post<SharedLinkDto | { link: SharedLinkDto; emailed: boolean }>(
-        `/shared-links/${l.id}/${what}`
+        `/shared-links/${l.id}/${what}`,
+        what === 'extend' ? { days } : undefined
       )
       const updated = 'link' in answer ? answer.link : answer
       setData(
@@ -301,12 +307,6 @@ export function SharedLinksCard({
       setBusy(false)
     }
   }
-  const state = (l: SharedLinkDto) =>
-    l.turnedOffAt
-      ? `Turned off ${shortDate(l.turnedOffAt)}`
-      : new Date(l.expiresAt) < new Date()
-        ? `Ended ${shortDate(l.expiresAt)}`
-        : `Works until ${shortDate(l.expiresAt)}`
   return (
     <Card
       id="shared-links"
@@ -324,9 +324,9 @@ export function SharedLinksCard({
           <tr>
             <th>Shared with</th>
             <th>What</th>
-            <th>Shared</th>
+            <th>Sent</th>
             <th>Last opened</th>
-            <th>Status</th>
+            <th>Expiration</th>
             <th />
           </tr>
         </thead>
@@ -341,8 +341,15 @@ export function SharedLinksCard({
                   <small className="text-soft">{l.recipientEmail}</small>
                 </td>
                 <td>
-                  {l.transactions} transaction{l.transactions === 1 ? '' : 's'}, {shortDate(l.from)}{' '}
-                  to {shortDate(l.to)}
+                  <button
+                    type="button"
+                    className="fr-tlink"
+                    title="Show these transactions in the table above"
+                    onClick={() => onShow(l)}
+                  >
+                    {l.transactions} transaction{l.transactions === 1 ? '' : 's'},{' '}
+                    {shortDate(l.from)} to {shortDate(l.to)}
+                  </button>
                   {l.personalDocuments > 0 && (
                     <>
                       <br />
@@ -356,19 +363,22 @@ export function SharedLinksCard({
                 <td>
                   {shortDate(l.createdAt)}
                   <br />
-                  <small className="text-soft">by {l.createdByEmail}</small>
+                  <small className="text-soft">by {l.createdByName}</small>
                 </td>
                 <td>{l.lastOpenedAt ? shortDate(l.lastOpenedAt) : 'Not yet'}</td>
-                <td>{state(l)}</td>
+                <td>
+                  {shortDate(l.turnedOffAt ?? l.expiresAt)}
+                  {l.turnedOffAt && (
+                    <>
+                      <br />
+                      <small className="text-soft">Turned off</small>
+                    </>
+                  )}
+                </td>
                 <td className="ad-num whitespace-nowrap">
                   {!l.turnedOffAt && (
-                    <Button
-                      kind="navy"
-                      size="sm"
-                      disabled={busy}
-                      onClick={() => void run(l, 'extend')}
-                    >
-                      Extend {SHARED_LINK_DAYS} days
+                    <Button kind="navy" size="sm" disabled={busy} onClick={() => setExtending(l)}>
+                      Extend
                     </Button>
                   )}
                   {!l.turnedOffAt && (
@@ -399,6 +409,65 @@ export function SharedLinksCard({
           })}
         </tbody>
       </table>
+      {extending && (
+        <ExtendModal
+          link={extending}
+          busy={busy}
+          onClose={() => setExtending(null)}
+          onExtend={async (days) => {
+            await run(extending, 'extend', days)
+            setExtending(null)
+          }}
+        />
+      )}
     </Card>
+  )
+}
+
+/** Extend a link by one of SHARED_LINK_EXTEND_DAYS, counted from today: the same address keeps working. */
+function ExtendModal({
+  link,
+  busy,
+  onClose,
+  onExtend,
+}: {
+  link: SharedLinkDto
+  busy: boolean
+  onClose: () => void
+  onExtend: (days: number) => Promise<void>
+}) {
+  const [days, setDays] = useState<number>(SHARED_LINK_DAYS)
+  const until = new Date(Date.now() + days * 24 * 60 * 60 * 1000).toISOString()
+  return (
+    <Modal title={`Extend the link shared with ${link.recipientName}`} onClose={onClose}>
+      <p className="text-sm">
+        It now ends {shortDate(link.expiresAt)}. The same link keeps working; nothing is emailed.
+      </p>
+      <fieldset className="mt-4 flex flex-col gap-2">
+        <legend className="mb-1 text-sm font-bold">How long, from today</legend>
+        {SHARED_LINK_EXTEND_DAYS.map((d) => (
+          <label key={d} className="flex items-center gap-2 text-sm">
+            <input
+              type="radio"
+              name="extend-days"
+              checked={days === d}
+              onChange={() => setDays(d)}
+            />
+            {d} days
+          </label>
+        ))}
+      </fieldset>
+      <p className="mt-3 text-sm">
+        It will end <b>{shortDate(until)}</b>.
+      </p>
+      <div className="mt-4 flex justify-end gap-2">
+        <Button kind="ghost" onClick={onClose}>
+          Cancel
+        </Button>
+        <Button kind="navy" disabled={busy} onClick={() => void onExtend(days)}>
+          Extend
+        </Button>
+      </div>
+    </Modal>
   )
 }

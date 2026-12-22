@@ -113,6 +113,8 @@ function Report({ r }: { r: FinalReport }) {
   // Shared links (#236), owners only: the transactions ticked to share, the dialog, and links made on this page.
   const owner = roleIn(memberships, r.engagement.workspaceId) === 'owner'
   const [ticked, setTicked] = useState<Set<string>>(new Set())
+  // A shared link's transactions, shown in the table from Shared links' What (Chow, 2026-12-22): what its person sees.
+  const [onlyLink, setOnlyLink] = useState<{ name: string; keys: Set<string> } | null>(null)
   const [sharing, setSharing] = useState(false)
   const [shared, setShared] = useState<SharedLinkDto[]>([])
 
@@ -130,12 +132,15 @@ function Report({ r }: { r: FinalReport }) {
   const figures = useMemo(() => searchFigures(r, q), [r, q])
   const lit = useMemo(() => searchCells(r, q), [r, q])
   const listed = useMemo(
-    () => transactions(items, { from, to, line: onLine, q }),
-    [items, from, to, onLine, q]
+    () =>
+      transactions(items, { from, to, line: onLine, q }).filter(
+        (i) => !onlyLink || onlyLink.keys.has(i.key)
+      ),
+    [items, from, to, onLine, q, onlyLink]
   )
   // Only what is on screen can be ticked: a change to the dates, line or search clears the ticks, so nothing hidden is
   // shared.
-  useEffect(() => setTicked(new Set()), [from, to, onLine, q])
+  useEffect(() => setTicked(new Set()), [from, to, onLine, q, onlyLink])
   const tickedItems = listed.filter((i) => ticked.has(i.key))
   const allTicked = listed.length > 0 && listed.every((i) => ticked.has(i.key))
   const tick = (key: string) =>
@@ -654,6 +659,18 @@ function Report({ r }: { r: FinalReport }) {
                   </select>
                 </div>
                 <SearchHelp />
+                {onlyLink && (
+                  <p className="my-2 text-sm">
+                    Showing the transactions shared with <b>{onlyLink.name}</b>, as they see them.{' '}
+                    <button
+                      type="button"
+                      className="fr-tlink font-bold"
+                      onClick={() => setOnlyLink(null)}
+                    >
+                      Show all
+                    </button>
+                  </p>
+                )}
                 <div className="fr-tx">
                   <table className="ad-table">
                     <thead>
@@ -735,7 +752,26 @@ function Report({ r }: { r: FinalReport }) {
             )}
           </Card>
           {owner && view === 'transactions' && (
-            <SharedLinksCard engagementId={e.id} added={shared} />
+            <div className="mt-4">
+              <SharedLinksCard
+                engagementId={e.id}
+                added={shared}
+                onShow={(l) => {
+                  setFrom('')
+                  setTo('')
+                  setOnLine('')
+                  setQ('')
+                  setOnlyLink({ name: l.recipientName, keys: new Set(l.items.map((x) => x.key)) })
+                  setTimeout(
+                    () =>
+                      document
+                        .querySelector('.fr-tx')
+                        ?.scrollIntoView({ behavior: 'smooth', block: 'center' }),
+                    50
+                  )
+                }}
+              />
+            </div>
           )}
           {sharing && (
             <ShareModal

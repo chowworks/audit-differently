@@ -2,7 +2,7 @@ import { Body, Controller, Get, Param, Post, UseGuards } from '@nestjs/common'
 import type { SharedLinkCreated, SharedLinkDto } from '@ad/types'
 import { AuthenticatedGuard } from '../auth/authenticated.guard'
 import { CallerService, UserId } from '../core/caller'
-import { parseSharedLinkBody } from './shared-link-body'
+import { parseExtendBody, parseSharedLinkBody } from './shared-link-body'
 import { SharedLinksService } from './shared-links.service'
 
 /** Shared links (#236), the owners' side: make, list, extend, resend and turn off. */
@@ -30,8 +30,13 @@ export class SharedLinksController {
   }
 
   @Post('shared-links/:id/extend')
-  async extend(@UserId() userId: string, @Param('id') id: string): Promise<SharedLinkDto> {
-    return this.links.extend(await this.callers.load(userId), id)
+  async extend(
+    @UserId() userId: string,
+    @Param('id') id: string,
+    @Body() body: unknown
+  ): Promise<SharedLinkDto> {
+    const days = parseExtendBody(body)
+    return this.links.extend(await this.callers.load(userId), id, days)
   }
 
   @Post('shared-links/:id/resend')
