@@ -9,6 +9,7 @@ import { money } from '@/lib/format'
 import { chipMoney } from '@/lib/forecast'
 import {
   awardRows,
+  awardTotals,
   burnRateTo,
   byAccountant,
   lineSeries,
@@ -17,6 +18,9 @@ import {
 } from '@/lib/funds'
 import { BURN_RATE_TITLE, BurnRateHead } from './BurnRateHead'
 import './forecast.css'
+
+/** How many awards over budget show as chips before the rest fold behind Show N more. */
+const OVER_SHOWN = 2
 
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`
 
@@ -38,14 +42,16 @@ export function BurnRatePage() {
   const burnRateOf = (id: string) => burnRateTo(id, accountant)
   const funds = useLoad<AwardFunds[]>('/forecasts/funds')
   const [view, setView] = useState<'progress' | 'line'>('progress')
+  // Awards over budget past the first few are folded until asked for.
+  const [allOver, setAllOver] = useState(false)
   const rows = awardRows(byAccountant(funds.data ?? [], accountant))
   const watch = watchCounts(rows)
-  const spent = cents(rows.reduce((t, r) => t + r.spent, 0))
-  const budget = cents(rows.reduce((t, r) => t + r.f.budget, 0))
+  const totals = awardTotals(rows)
   const { series, undated } = lineSeries(rows)
+  // The line chart's Every award line, said as the tiles say it: left and over apart, over its dated awards only.
+  const dated = awardTotals(rows.filter((r) => r.f.periodStart && r.f.periodEnd))
   const open = (id: string) => navigate(burnRateOf(id))
   const watchNote = [
-    watch.over && `${watch.over} over budget`,
     watch.ahead && `${watch.ahead} ahead of pace`,
     watch.behind && `${watch.behind} behind pace`,
   ]
@@ -79,21 +85,49 @@ export function BurnRatePage() {
           <div className="fc-tiles three">
             <Tile
               label="Spent to date"
-              value={money(spent)}
-              note={`of ${money(budget)} approved`}
+              value={money(totals.spent)}
+              note={`of ${money(totals.budget)} approved`}
             />
             <Tile
-              label="Left"
-              value={money(cents(budget - spent))}
-              warn={budget < spent}
-              note={`across ${plural(rows.length, 'award')}`}
+              label="Total award funds remaining"
+              value={money(totals.remaining)}
+              note={`on ${plural(rows.filter((r) => r.left > 0).length, 'award')} under budget`}
             />
             <Tile
               label="Awards to watch"
               value={watch.total}
-              warn={watch.over > 0}
-              note={watchNote || 'Every award is on pace'}
+              note={
+                watchNote ||
+                (totals.overRows.length ? 'The rest are on pace' : 'Every award is on pace')
+              }
             />
+            {/* Only while an award is over its budget: across the row, each such award a chip opening its burn rate. */}
+            {totals.overRows.length > 0 && (
+              <div className="ad-tile ad-tile-warn fc-over-band">
+                <b className="fc-left over">
+                  ⚠️ {plural(totals.overRows.length, 'award')} over budget
+                </b>
+                {(allOver ? totals.overRows : totals.overRows.slice(0, OVER_SHOWN)).map((r) => (
+                  <Link
+                    key={r.f.engagementId}
+                    to={burnRateOf(r.f.engagementId)}
+                    className="fc-over-chip"
+                  >
+                    {r.f.name} <span className="fc-left over">{money(-r.left)} over</span> ›
+                  </Link>
+                ))}
+                {totals.overRows.length > OVER_SHOWN && (
+                  <button
+                    type="button"
+                    className="fc-more"
+                    aria-expanded={allOver}
+                    onClick={() => setAllOver(!allOver)}
+                  >
+                    {allOver ? 'Show fewer' : `Show ${totals.overRows.length - OVER_SHOWN} more`}
+                  </button>
+                )}
+              </div>
+            )}
           </div>
 
           <section className="ad-card">
@@ -154,6 +188,18 @@ export function BurnRatePage() {
               ) : (
                 <SpendingLine
                   series={series.map((s) => {
+                    if (s.id === 'all')
+                      return {
+                        ...s,
+                        chip: (
+                          <span className="fc-left">
+                            {chipMoney(dated.remaining)} left
+                            {dated.over > 0 && (
+                              <span className="fc-left over"> · {chipMoney(dated.over)} over</span>
+                            )}
+                          </span>
+                        ),
+                      }
                     const spentOf = cents(s.byMonth.reduce((t, n) => t + n, 0))
                     return {
                       ...s,
