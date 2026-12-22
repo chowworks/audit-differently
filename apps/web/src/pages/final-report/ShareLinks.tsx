@@ -217,8 +217,11 @@ export function ShareModal({
               />
               <span>
                 <b>
-                  I confirm {name.trim() || 'this person'} may see and download these{' '}
-                  {personal.total} personal document{personal.total === 1 ? '' : 's'}.
+                  I confirm {name.trim() || 'this person'} may see and download{' '}
+                  {personal.total === 1
+                    ? 'this personal document'
+                    : `these ${personal.total} personal documents`}
+                  .
                 </b>
                 {tried && problems.confirm && (
                   <small className="ad-field-error block">{problems.confirm}</small>
