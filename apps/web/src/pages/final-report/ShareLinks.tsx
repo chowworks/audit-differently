@@ -1,6 +1,5 @@
 import { useState } from 'react'
 import {
-  DOCUMENT_KIND_LABELS,
   SHARED_LINK_DAYS,
   type ReportItem,
   type SharedLinkCreated,
@@ -13,31 +12,9 @@ import { HandCard } from '@/components/HandCard'
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
-/** The documents the items hold that `pick` keeps, each once, counted by kind: "2 pay stubs, 1 eligibility record". */
-function kindsOf(
-  items: ReportItem[],
-  pick: (d: ReportItem['documents'][number]['document']) => boolean
-): { total: number; words: string } {
-  const seen = new Map<string, string>()
-  for (const i of items)
-    for (const d of i.documents) if (pick(d.document)) seen.set(d.document.id, d.document.kind)
-  const counts = new Map<string, number>()
-  for (const k of seen.values()) counts.set(k, (counts.get(k) ?? 0) + 1)
-  const words = [...counts]
-    .map(([k, n]) => {
-      const label = DOCUMENT_KIND_LABELS[k as keyof typeof DOCUMENT_KIND_LABELS] ?? k
-      return `${n} ${label}${n === 1 || label.endsWith('s') ? '' : 's'}`
-    })
-    .join(', ')
-  return { total: seen.size, words }
-}
-
-export const personalKinds = (items: ReportItem[]) =>
-  kindsOf(items, (d) => d.sensitivity === 'personal')
-
 /**
- * Share chosen transactions with one named person who has no account (#236): their name and email, then the link. When
- * the transactions hold personal documents, the owner sees which and how many, and confirms before the link is made.
+ * Share chosen transactions with one named person who has no account (#236): their name and email, a warning, and a
+ * confirm tick before the link is made.
  */
 export function ShareModal({
   engagementId,
@@ -63,16 +40,14 @@ export function ShareModal({
   const [failed, setFailed] = useState<string | null>(null)
   const [made, setMade] = useState<SharedLinkCreated | null>(null)
   const [copied, setCopied] = useState<'yes' | 'no' | null>(null)
-  const personal = personalKinds(items)
   const total = items.reduce((t, i) => t + i.amount, 0)
   const person = name.trim() || 'this person'
-  // What the warning names: personal documents, and payroll files that show everyone paid in that run.
   const problems = {
     name: !name.trim() ? 'Enter their name' : null,
     email: !EMAIL.test(email.trim())
       ? 'Enter their email: the code to open the link goes there'
       : null,
-    confirm: personal.total && !confirm ? 'Tick this to share personal documents' : null,
+    confirm: !confirm ? 'Tick this to share' : null,
   }
   const missing = Object.values(problems).filter(Boolean).length
 
@@ -161,7 +136,7 @@ export function ShareModal({
             message={`Still to fix: ${[
               problems.name && 'their name',
               problems.email && 'their email',
-              problems.confirm && 'the tick for personal documents',
+              problems.confirm && 'the confirm tick',
             ]
               .filter(Boolean)
               .join(', ')}.`}
@@ -191,7 +166,7 @@ export function ShareModal({
             />
           </Field>
         </div>
-        {/* One general warning for every link (Chow, 2026-12-22), and a tick when it holds personal documents. */}
+        {/* One general warning and one confirm tick for every link (Chow, 2026-12-22). */}
         <div className="mt-4">
           <HandCard
             title="Before you share"
@@ -211,28 +186,22 @@ export function ShareModal({
               </li>
             </ol>
           </HandCard>
-          {personal.total > 0 && (
-            <label className="mt-3 flex items-start gap-2 text-sm">
-              <input
-                type="checkbox"
-                checked={confirm}
-                onChange={(e) => setConfirm(e.target.checked)}
-                className="mt-1"
-              />
-              <span>
-                <b>
-                  I confirm {person} may see and download{' '}
-                  {personal.total === 1
-                    ? 'this personal document'
-                    : `these ${personal.total} personal documents`}
-                  .
-                </b>
-                {tried && problems.confirm && (
-                  <small className="ad-field-error block">{problems.confirm}</small>
-                )}
-              </span>
-            </label>
-          )}
+          <label className="mt-3 flex items-start gap-2 text-sm">
+            <input
+              type="checkbox"
+              checked={confirm}
+              onChange={(e) => setConfirm(e.target.checked)}
+              className="mt-1"
+            />
+            <span>
+              <b>
+                I confirm {person} may see and download the selected transactions and documents.
+              </b>
+              {tried && problems.confirm && (
+                <small className="ad-field-error block">{problems.confirm}</small>
+              )}
+            </span>
+          </label>
         </div>
         <p className="mt-4 text-sm text-soft">The link works for {SHARED_LINK_DAYS} days.</p>
         <div className="mt-4 flex justify-end gap-2">
