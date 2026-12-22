@@ -9,6 +9,7 @@ import { money } from '@/lib/format'
 import { chipMoney } from '@/lib/forecast'
 import {
   awardRows,
+  awardTotals,
   burnRateTo,
   byAccountant,
   lineSeries,
@@ -40,12 +41,12 @@ export function BurnRatePage() {
   const [view, setView] = useState<'progress' | 'line'>('progress')
   const rows = awardRows(byAccountant(funds.data ?? [], accountant))
   const watch = watchCounts(rows)
-  const spent = cents(rows.reduce((t, r) => t + r.spent, 0))
-  const budget = cents(rows.reduce((t, r) => t + r.f.budget, 0))
+  const totals = awardTotals(rows)
   const { series, undated } = lineSeries(rows)
+  // The line chart's Every award line, said as the tiles say it: left and over apart, over its dated awards only.
+  const dated = awardTotals(rows.filter((r) => r.f.periodStart && r.f.periodEnd))
   const open = (id: string) => navigate(burnRateOf(id))
   const watchNote = [
-    watch.over && `${watch.over} over budget`,
     watch.ahead && `${watch.ahead} ahead of pace`,
     watch.behind && `${watch.behind} behind pace`,
   ]
@@ -76,23 +77,55 @@ export function BurnRatePage() {
         </Empty>
       ) : (
         <>
-          <div className="fc-tiles three">
+          <div className="fc-tiles fc-tiles-awards">
             <Tile
               label="Spent to date"
-              value={money(spent)}
-              note={`of ${money(budget)} approved`}
+              value={money(totals.spent)}
+              note={`of ${money(totals.budget)} approved`}
             />
             <Tile
-              label="Left"
-              value={money(cents(budget - spent))}
-              warn={budget < spent}
-              note={`across ${plural(rows.length, 'award')}`}
+              label="Total award funds remaining"
+              value={money(totals.remaining)}
+              note={`on ${plural(rows.length - totals.overRows.length, 'award')} under budget`}
+            />
+            <Tile
+              label="Awards over budget"
+              value={
+                totals.overRows.length ? (
+                  <>
+                    {totals.overRows.length} <small className="fc-tile-word">totaling</small>{' '}
+                    <span className="fc-left over">{money(totals.over)}</span>
+                  </>
+                ) : (
+                  0
+                )
+              }
+              warn={totals.overRows.length > 0}
+              note={
+                totals.overRows.length ? (
+                  <span className="fc-over-list">
+                    {totals.overRows.slice(0, 3).map((r) => (
+                      <Link key={r.f.engagementId} to={burnRateOf(r.f.engagementId)}>
+                        <span>{r.f.name}</span>
+                        <b className="fc-left over">{money(-r.left)}</b>
+                      </Link>
+                    ))}
+                    {totals.overRows.length > 3 && (
+                      <span>and {totals.overRows.length - 3} more</span>
+                    )}
+                  </span>
+                ) : (
+                  'Every award is within its budget'
+                )
+              }
             />
             <Tile
               label="Awards to watch"
               value={watch.total}
-              warn={watch.over > 0}
-              note={watchNote || 'Every award is on pace'}
+              note={
+                watchNote ||
+                (totals.overRows.length ? 'The rest are on pace' : 'Every award is on pace')
+              }
             />
           </div>
 
@@ -154,6 +187,18 @@ export function BurnRatePage() {
               ) : (
                 <SpendingLine
                   series={series.map((s) => {
+                    if (s.id === 'all')
+                      return {
+                        ...s,
+                        chip: (
+                          <span className="fc-left">
+                            {chipMoney(dated.remaining)} left
+                            {dated.over > 0 && (
+                              <span className="fc-left over"> · {chipMoney(dated.over)} over</span>
+                            )}
+                          </span>
+                        ),
+                      }
                     const spentOf = cents(s.byMonth.reduce((t, n) => t + n, 0))
                     return {
                       ...s,

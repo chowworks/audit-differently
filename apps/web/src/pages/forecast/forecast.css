@@ -525,3 +525,31 @@
 .fc-table-toggle table {
   margin-top: 8px;
 }
+/* Every award's four tiles (#90): Awards over budget holds two numbers and its awards, so it takes more of the row. */
+.fc-tiles.fc-tiles-awards {
+  grid-template-columns:
+    minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.3fr)
+    minmax(0, 0.9fr);
+}
+@media (max-width: 860px) {
+  .fc-tiles.fc-tiles-awards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.fc-tile-word {
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0;
+  color: var(--muted);
+}
+.fc-over-list {
+  display: grid;
+  gap: 2px;
+  margin-top: 2px;
+}
+.fc-over-list a {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--navy);
+}
