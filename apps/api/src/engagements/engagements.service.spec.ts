@@ -327,7 +327,7 @@ describe('EngagementsService', () => {
     const { service: s, prisma, log } = service()
     prisma.engagement.findFirst.mockResolvedValue({
       ...engagement(),
-      awardedOn: new Date('2024-02-29T00:00:00Z'),
+      awardedOn: new Date('2096-02-29T00:00:00Z'),
       retentionOwn: false,
       retentionYears: null,
       workspace: { retentionYears: 7 },
@@ -337,12 +337,12 @@ describe('EngagementsService', () => {
       where: { id: 'e-1' },
       data: { retentionOwn: true, retentionYears: 3 },
     })
-    // Feb 29 plus three years ends on Mar 1, 2027: not yet, so no reminder.
+    // Feb 29 plus three years ends on Mar 1; far off, so no reminder whatever today is.
     expect(r).toMatchObject({
       own: true,
       years: 3,
       workspaceYears: 7,
-      endsOn: '2027-03-01',
+      endsOn: '2099-03-01',
       ended: false,
     })
     expect(log.entries.at(-1)).toMatchObject({

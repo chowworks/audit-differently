@@ -82,7 +82,8 @@ export function FinalReportPage() {
   const { data: r, error } = useLoad<FinalReport>(`/engagements/${id}/final-report`)
   if (error) return <ErrorNote message={error} />
   if (!r) return <Empty>Loading…</Empty>
-  return <Report r={r} />
+  // Keyed by engagement: moving to another one's report starts its state (the retention shown) afresh.
+  return <Report key={r.engagement.id} r={r} />
 }
 
 function Report({ r }: { r: FinalReport }) {

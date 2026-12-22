@@ -635,7 +635,13 @@ export function WorkspacePayrollPage() {
                   )}
         </div>
       ) : !period ? (
-        <Empty>No engagement has a month yet. Start one on an engagement&apos;s page first.</Empty>
+        <div className="grid gap-6">
+          <Empty>
+            No engagement has a month yet. Start one on an engagement&apos;s page first.
+          </Empty>
+          {/* How long documents are kept is the workspace's, not a month's (#238). */}
+          {retention && <Card title="File Management">{retention}</Card>}
+        </div>
       ) : (
         // minmax(0, 1fr): the column is the page's width, never the widest thing in it, so the page never scrolls sideways.
         <div className="grid grid-cols-[minmax(0,1fr)] gap-6">
