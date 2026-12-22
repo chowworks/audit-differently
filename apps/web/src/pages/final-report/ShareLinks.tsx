@@ -203,8 +203,8 @@ export function ShareModal({
                 <b>Only what you selected is shared:</b> those transactions and their proof.
               </li>
               <li>
-                <b>Secure link sent:</b> only the named person is sent this link. Each time they
-                open it, we email them a one-time code to get in.
+                <b>Secure link sent:</b> only the named person is sent this link, never the
+                documents. Each time they open it, we email them a one-time code to get in.
               </li>
               <li>
                 <b>Stop sharing any time:</b> Turn off, under Shared links.
