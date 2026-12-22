@@ -256,9 +256,9 @@ function Report({ r }: { r: FinalReport }) {
       {/* The download beside what it holds (#214): the zip's own folders, every one closed. */}
       <section className="fr-dl my-5">
         <HandCard
-          title="Download all artifacts"
+          title="Option 1: Download all the artifacts"
           icon="📦"
-          lead="One zip of everything this report rests on."
+          lead="Drive your own analysis: one zip of everything this report rests on."
         >
           <p>
             The signed report of each submitted month, every transaction with its proof, and the
@@ -317,9 +317,9 @@ function Report({ r }: { r: FinalReport }) {
       </section>
       <div className="my-5">
         <HandCard
-          title="How to read this report"
+          title="Option 2: Inspect specific transactions"
           icon="?"
-          lead="Two ways into the numbers, and every one leads to its documents."
+          lead="Read the report here: two ways into the numbers, each leading to its documents."
         >
           <ol className="ad-hand-steps">
             <li>
@@ -693,7 +693,7 @@ function Report({ r }: { r: FinalReport }) {
                               />
                             </td>
                           )}
-                          <td>{shortDate(i.date)}</td>
+                          <td className="whitespace-nowrap">{shortDate(i.date)}</td>
                           <td>
                             <Payee i={i} onPick={openItem} />
                           </td>
