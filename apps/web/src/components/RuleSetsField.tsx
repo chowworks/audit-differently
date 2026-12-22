@@ -82,6 +82,14 @@ export function RuleSetsField({
     return latest ? latest.rules : []
   })
 
+  // A waiver the award names but no shared rule carries (e.g. one saved from an API call) is still offered, so it can be unticked.
+  const waivedOptions = [
+    ...PRIOR_OPTIONS,
+    ...waived
+      .filter((w) => !PRIOR_OPTIONS.some((o) => o.value === w.ruleId))
+      .map((w) => ({ value: w.ruleId, label: `${w.citation || w.ruleId} (not a shared rule)` })),
+  ]
+
   const setWaivedIds = (ids: string[]) => {
     const next = ids.map(
       (id) => waived.find((w) => w.ruleId === id) ?? { ruleId: id, citation: '', note: '' }
@@ -180,7 +188,10 @@ export function RuleSetsField({
         </p>
 
         <div className="mt-3 grid gap-3 sm:grid-cols-3">
-          <Field label="Admin / indirect cap (%)" hint="Leave blank if no percentage cap">
+          <Field
+            label="Administrative cost cap (%)"
+            hint="The administrative limit. Not an indirect cost rate. Leave blank if none"
+          >
             <input
               type="number"
               min="0"
@@ -237,7 +248,7 @@ export function RuleSetsField({
               <span>Prior approvals waived by the funder</span>
               <MultiSelect
                 label="Waived prior approvals"
-                options={PRIOR_OPTIONS}
+                options={waivedOptions}
                 value={waived.map((w) => w.ruleId)}
                 onChange={setWaivedIds}
                 placeholder="Choose any federal prior approval this award waives"
@@ -307,7 +318,7 @@ export function RuleSetsField({
                     <input
                       type="number"
                       min="0"
-                      step="0.01"
+                      step="0.0001"
                       className={inputClass}
                       disabled={disabled}
                       value={cap.amount}

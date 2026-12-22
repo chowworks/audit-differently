@@ -267,6 +267,14 @@ export function EditEngagementModal({
           </>
         )}
         {group(
+          'budget-narrative',
+          'Step 3 · Budget narrative',
+          <p className="text-sm text-soft sm:col-span-2">
+            Nothing to type here. Upload the completed narrative on the engagement page, under this
+            step.
+          </p>
+        )}
+        {group(
           'contract',
           'Step 4 · Contract',
           <>

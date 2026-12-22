@@ -307,3 +307,20 @@ describe('readRecord', () => {
     expect(rec.find((v) => v.field === 'name')).not.toHaveProperty('attachmentId')
   })
 })
+
+describe('rule sets from an emailed award (#14 review)', () => {
+  it('does not file suggested rule sets or award terms, and says they were suggested', () => {
+    const r = read({
+      suggestedRuleSets: ['wioa-admin'],
+      suggestedAwardTerms: { adminCapPct: 10 },
+    } as Partial<AwardPrefillResult>)
+    const { input } = engagementFromRead(r, 'ws-1', 'Award')
+    expect(input).not.toHaveProperty('ruleSets')
+    expect(input).not.toHaveProperty('awardTerms')
+    expect(
+      setupFlags(r, [])
+        .map((f) => f.text)
+        .join(' ')
+    ).toMatch(/suggested .* not applied/)
+  })
+})

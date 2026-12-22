@@ -94,10 +94,6 @@ export function engagementFromRead(
       reportTo: f.reportTo,
       preparerName: f.preparerName,
       authorizerName: f.authorizerName,
-      ...(read.suggestedRuleSets?.length ? { ruleSets: read.suggestedRuleSets } : {}),
-      ...(read.suggestedAwardTerms && Object.keys(read.suggestedAwardTerms).length
-        ? { awardTerms: read.suggestedAwardTerms }
-        : {}),
     },
     dropped,
   }
@@ -149,6 +145,11 @@ export function setupFlags(read: AwardPrefillResult, dropped: AwardField[]): Set
         text: `${d.fileName} does not look like an award, contract, proposal or budget. It is filed as Other.`,
       })
   }
+  // The reader's rule sets and award terms are never filed from an email: a person checks them against the award first.
+  if (read.suggestedRuleSets?.length || Object.keys(read.suggestedAwardTerms ?? {}).length)
+    flags.push({
+      text: "Rule sets and award terms were suggested from the documents but not applied. Check them against the award and set them under Rule sets & award's own terms in Details.",
+    })
   if (!read.budget?.lines.length)
     flags.push({
       text: read.documents.some((d) => d.noAnswer)

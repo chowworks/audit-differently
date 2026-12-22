@@ -445,8 +445,9 @@ export function NewEngagementPage() {
     fill('preparerName', f.preparerName)
     fill('authorizerName', f.authorizerName)
     if (suggestedRules) {
-      if (suggestedRules.ruleSets.length) set('ruleSets', suggestedRules.ruleSets)
-      if (Object.keys(suggestedRules.awardTerms).length)
+      if (suggestedRules.ruleSets.length && !edited.current.has('ruleSets'))
+        set('ruleSets', suggestedRules.ruleSets)
+      if (Object.keys(suggestedRules.awardTerms).length && !edited.current.has('awardTerms'))
         set('awardTerms', suggestedRules.awardTerms)
       setAiSuggestedRules(true)
     }
@@ -1265,9 +1266,9 @@ export function NewEngagementPage() {
               </p>
               <RuleSetsField
                 ruleSets={form.ruleSets ?? []}
-                onRuleSets={(v) => set('ruleSets', v)}
+                onRuleSets={(v) => edit('ruleSets', v)}
                 awardTerms={form.awardTerms ?? {}}
-                onAwardTerms={(v) => set('awardTerms', v)}
+                onAwardTerms={(v) => edit('awardTerms', v)}
               />
               <p className="ad-group-title sm:col-span-2 !mb-0 mt-2">Reporting</p>
               <Field

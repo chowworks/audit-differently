@@ -495,12 +495,32 @@ describe('aiReadAward rule sets and award terms (#14)', () => {
     )
     const out = await aiReadAward(PNG, 'image/png', KEY)
     expect(out?.suggestedRuleSets).toEqual(['federal-cost-principles', 'wioa-admin'])
+    // A waiver that names no shared prior-approval rule is dropped, not shown as confirmed (#14).
     expect(out?.suggestedAwardTerms).toEqual({
       adminCapPct: 10,
       foreignTravelAllowed: false,
       reportingForms: 'ETA-9130 quarterly',
-      waivedApprovals: [{ ruleId: '2cfr-200-313', citation: 'Clause 12', note: 'Waived' }],
     })
+  })
+
+  it('resolves a waiver citation to the shared rule it names, and drops one that names none', async () => {
+    mockCreate.mockResolvedValueOnce(
+      answer(
+        JSON.stringify({
+          name: 'Workforce Grant',
+          awardTerms: {
+            waivedApprovals: [
+              { ruleId: '2 CFR 200.439', citation: '2 CFR 200.439', note: 'Equipment' },
+              { ruleId: 'made-up', citation: '2 CFR 999.1', note: 'Nothing' },
+            ],
+          },
+        })
+      )
+    )
+    const out = await aiReadAward(PNG, 'image/png', KEY)
+    expect(out?.suggestedAwardTerms?.waivedApprovals).toEqual([
+      { ruleId: '200.439-equipment-approval', citation: '2 CFR 200.439', note: 'Equipment' },
+    ])
   })
 
   it('merges suggestedRuleSets and suggestedAwardTerms across multiple documents', () => {

@@ -472,7 +472,7 @@ export function EngagementPage() {
                   ))}
                   {awardTermsSummary(c.awardTerms).map((summary, i) => (
                     <Chip key={i} tone="accent">
-                      Rule 7 · {summary}
+                      {summary}
                     </Chip>
                   ))}
                 </div>
@@ -500,11 +500,6 @@ export function EngagementPage() {
                   <>
                     <Button kind="ghost" size="sm" onClick={() => setEditing('all')}>
                       Edit details
-                    </Button>
-                    <Button kind="ghost" size="sm" onClick={() => setEditing('rules')}>
-                      {c.ruleSets.length || awardTermsSummary(c.awardTerms).length
-                        ? 'Edit rule sets'
-                        : 'Set rule sets & award terms'}
                     </Button>
                   </>
                 )}

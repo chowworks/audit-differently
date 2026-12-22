@@ -771,7 +771,7 @@ export const RULE_SETS: RuleSet[] = [
   },
   {
     id: 'other-rfp-conditions',
-    number: 8,
+    number: 7,
     name: 'Other conditions the Delaware RFP names',
     awards: 'Delaware State contracts',
     summary:
@@ -820,6 +820,29 @@ export const RULE_SET_IDS: readonly string[] = RULE_SETS.map((s) => s.id)
 
 export function ruleSetById(id: string): RuleSet | undefined {
   return RULE_SETS.find((s) => s.id === id)
+}
+
+/**
+ * A rule's identity without its version: `fly-america-ftr-2026-07` and `fly-america-ftr-2025-12` are the same rule
+ * in two versions, so an award's waiver or override saved against one still applies on the other's dates (#14).
+ */
+export function logicalRuleId(id: string): string {
+  return id.replace(/-\d{4}-\d{2}$/, '')
+}
+
+/**
+ * The canonical prior-approval rule id for a waiver the award names: its own id when it is one, else the rule with
+ * the same citation section (e.g. "2 CFR 200.439" -> "200.439-equipment-approval"). Null when it is no such rule.
+ */
+export function resolvePriorApprovalId(ruleId: string, citation?: string): string | null {
+  const rules = priorApprovalRules()
+  const byId = rules.find((r) => r.id === ruleId || logicalRuleId(r.id) === logicalRuleId(ruleId))
+  if (byId) return byId.id
+  const section = (c: string) => c.toLowerCase().replace(/\s+/g, '').split('(')[0]
+  if (!citation) return null
+  const want = section(citation)
+  const bySection = rules.find((r) => section(r.citation) === want)
+  return bySection ? bySection.id : null
 }
 
 /** The version of a rule set in force on a day (yyyy-mm-dd): the latest one that has taken effect by then, or null. */
@@ -953,7 +976,7 @@ export function cleanAwardTerms(raw: unknown): AwardTerms {
       const label = cleanStr(c.label, 120)
       const amount = Number(c.amount)
       const unit = cleanStr(c.unit, 60) ?? 'USD per day'
-      if (!label || !Number.isFinite(amount) || amount <= 0 || amount >= 1e10) continue
+      if (!label || !Number.isFinite(amount) || amount < 0 || amount >= 1e10) continue
       const id = cleanStr(c.id, 80) ?? `cap-${idx + 1}`
       const citation = cleanStr(c.citation, 120)
       const outcome =
@@ -1079,7 +1102,7 @@ export function effectiveRulesForEngagement(
       plain: w.note ?? `Prior approval required by ${w.ruleId} is waived under this award.`,
       overridesRuleId: w.ruleId,
     })
-    overrides.set(w.ruleId, label)
+    overrides.set(logicalRuleId(w.ruleId), label)
   }
 
   if (terms.foreignTravelAllowed === false) {
@@ -1113,7 +1136,7 @@ export function effectiveRulesForEngagement(
       plain: t.plain,
       ...(t.overridesRuleId ? { overridesRuleId: t.overridesRuleId } : {}),
     })
-    if (t.overridesRuleId) overrides.set(t.overridesRuleId, label)
+    if (t.overridesRuleId) overrides.set(logicalRuleId(t.overridesRuleId), label)
   }
 
   const setRules: EffectiveSharedRule[] = []
@@ -1127,7 +1150,7 @@ export function effectiveRulesForEngagement(
       continue
     }
     for (const rule of ver.rules) {
-      const overriddenBy = overrides.get(rule.id)
+      const overriddenBy = overrides.get(logicalRuleId(rule.id))
       setRules.push({
         setId: set.id,
         setName: set.name,

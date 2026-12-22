@@ -7,6 +7,7 @@ import {
   RULE_SETS,
   RULE_SET_IDS,
   cleanAwardTerms,
+  resolvePriorApprovalId,
   type AwardBudgetDraft,
   type AwardBudgetLine,
   type AwardBudgetUnplaced,
@@ -79,6 +80,21 @@ function validAmount(v: unknown): number | null {
   const n = Number(v)
   return v != null && Number.isFinite(n) && n >= 0 && n < 1e10 ? Math.round(n * 100) / 100 : null
 }
+/**
+ * Keeps only the waivers that name a shared prior-approval rule, under that rule's own id. A waiver the reader wrote
+ * under a citation no rule carries would be shown as confirmed and never match anything (#14), so it is dropped.
+ */
+function keepKnownWaivers(terms: AwardTerms): AwardTerms {
+  if (!terms.waivedApprovals) return terms
+  const kept = terms.waivedApprovals.flatMap((w) => {
+    const id = resolvePriorApprovalId(w.ruleId, w.citation)
+    return id ? [{ ...w, ruleId: id }] : []
+  })
+  const rest: AwardTerms = { ...terms }
+  delete rest.waivedApprovals
+  return kept.length ? { ...rest, waivedApprovals: kept } : rest
+}
+
 function validStr(v: unknown): string | null {
   return typeof v === 'string' && v.trim() ? v.trim().slice(0, 300) : null
 }
@@ -351,7 +367,7 @@ export async function aiReadAward(
     ? raw.ruleSets.filter((x): x is string => typeof x === 'string')
     : []
   const suggestedRuleSets = RULE_SET_IDS.filter((id) => rawRuleSets.includes(id))
-  const suggestedAwardTerms = cleanAwardTerms(raw.awardTerms)
+  const suggestedAwardTerms = keepKnownWaivers(cleanAwardTerms(raw.awardTerms))
   // A value given but refused above is kept as written, so the person sees it flagged instead of lost (#156).
   const rejected: Partial<Record<AwardField, string>> = {}
   for (const f of FIELDS) {

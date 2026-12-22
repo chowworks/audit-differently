@@ -6,6 +6,7 @@ import {
   cleanAwardTerms,
   effectiveRulesForEngagement,
   isRuleSetDue,
+  logicalRuleId,
   priorApprovalRules,
   ruleSetVersionOn,
   type RuleOutcome,
@@ -15,7 +16,7 @@ import {
 
 describe('RULE_SETS', () => {
   it('names the seven rule sets of #14, numbered 1 to 6 and 8 (set 7 is the award’s own terms)', () => {
-    expect(RULE_SETS.map((s) => s.number)).toEqual([1, 2, 3, 4, 5, 6, 8])
+    expect(RULE_SETS.map((s) => s.number)).toEqual([1, 2, 3, 4, 5, 6, 7])
     expect(new Set(RULE_SETS.map((s) => s.id)).size).toBe(RULE_SETS.length)
   })
 
@@ -395,5 +396,40 @@ describe('Set 4 (48 CFR 31.205-46) travel rules', () => {
     )
     expect(airfare.citation).toBe('48 CFR 31.205-46(b)')
     expect(airfare.outcome).toBe('not-allowed')
+  })
+})
+
+describe('stable rule identity and zero caps (#14 review)', () => {
+  it('keeps a $0 cap as an explicit restriction, and drops only a negative one', () => {
+    const clean = cleanAwardTerms({
+      dailyCaps: [
+        {
+          id: 'lodging',
+          label: 'Lodging',
+          amount: 0,
+          unit: 'USD per night',
+          outcome: 'not-allowed',
+        },
+        { id: 'meals', label: 'Meals', amount: -5, unit: 'USD per day', outcome: 'allowed' },
+      ],
+    })
+    expect(clean.dailyCaps?.map((c) => c.id)).toEqual(['lodging'])
+    expect(clean.dailyCaps?.[0]?.amount).toBe(0)
+  })
+
+  it('strips a version date from a rule id only', () => {
+    expect(logicalRuleId('fly-america-ftr-2026-07')).toBe('fly-america-ftr')
+    expect(logicalRuleId('pov-mileage-automobile-2026-01')).toBe('pov-mileage-automobile')
+    expect(logicalRuleId('200.439-equipment-approval')).toBe('200.439-equipment-approval')
+  })
+
+  it('applies an award override saved against the latest version to the earlier version on its dates', () => {
+    const r = effectiveRulesForEngagement(
+      ['federal-travel-add-ons'],
+      { waivedApprovals: [{ ruleId: 'fly-america-ftr-2026-07', citation: 'Clause 4' }] },
+      '2026-03-15'
+    )
+    const exceptions = r.setRules.find((x) => x.rule.id === 'fly-america-ftr-2026-01')
+    expect(exceptions?.overriddenBy).toBe('Waived in Clause 4')
   })
 })
