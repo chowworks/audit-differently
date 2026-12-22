@@ -525,18 +525,40 @@
 .fc-table-toggle table {
   margin-top: 8px;
 }
-/* Every award's awards over budget (#90): shown only while an award is over, one wrapping line across the row. */
+/* Every award's awards over budget (#90): shown only while an award is over, across the row, one chip per award. */
 .ad-tile.fc-over-band {
   grid-column: 1 / -1;
-  display: block;
-  margin: 0;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
   padding: 12px 20px;
   font-size: 15px;
-  line-height: 1.7;
 }
-.ad-tile.fc-over-band a {
+.fc-over-band > b {
+  margin-right: 8px;
+}
+.fc-over-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  padding: 4px 14px;
+  border: 1px solid #f0caca;
+  border-radius: 999px;
+  background: var(--danger-tint);
   color: var(--navy);
+  font-size: 14px;
   font-weight: 700;
-  text-decoration: underline;
-  text-underline-offset: 3px;
+  text-decoration: none;
+}
+.fc-over-chip:hover,
+.fc-over-chip:focus-visible {
+  border-color: var(--danger);
+}
+.fc-over-band .fc-more {
+  margin-top: 0;
+  background: none;
+  border: 0;
+  cursor: pointer;
 }

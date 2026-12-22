@@ -19,6 +19,9 @@ import {
 import { BURN_RATE_TITLE, BurnRateHead } from './BurnRateHead'
 import './forecast.css'
 
+/** How many awards over budget show as chips before the rest fold behind Show N more. */
+const OVER_SHOWN = 2
+
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`
 
 /** The words for where an award stands, as its bar says them. */
@@ -39,6 +42,8 @@ export function BurnRatePage() {
   const burnRateOf = (id: string) => burnRateTo(id, accountant)
   const funds = useLoad<AwardFunds[]>('/forecasts/funds')
   const [view, setView] = useState<'progress' | 'line'>('progress')
+  // Awards over budget past the first few are folded until asked for.
+  const [allOver, setAllOver] = useState(false)
   const rows = awardRows(byAccountant(funds.data ?? [], accountant))
   const watch = watchCounts(rows)
   const totals = awardTotals(rows)
@@ -96,21 +101,32 @@ export function BurnRatePage() {
                 (totals.overRows.length ? 'The rest are on pace' : 'Every award is on pace')
               }
             />
-            {/* Only while an award is over its budget: one wrapping line across the row, every such award a link. */}
+            {/* Only while an award is over its budget: across the row, each such award a chip opening its burn rate. */}
             {totals.overRows.length > 0 && (
-              <p className="ad-tile ad-tile-warn fc-over-band">
+              <div className="ad-tile ad-tile-warn fc-over-band">
                 <b className="fc-left over">
-                  ⚠️ {plural(totals.overRows.length, 'award')} over budget, totaling{' '}
-                  {money(totals.over)}:
-                </b>{' '}
-                {totals.overRows.map((r, i) => (
-                  <span key={r.f.engagementId}>
-                    {i > 0 && ', '}
-                    <Link to={burnRateOf(r.f.engagementId)}>{r.f.name}</Link>{' '}
-                    <b className="fc-left over">{money(-r.left)}</b>
-                  </span>
+                  ⚠️ {plural(totals.overRows.length, 'award')} over budget
+                </b>
+                {(allOver ? totals.overRows : totals.overRows.slice(0, OVER_SHOWN)).map((r) => (
+                  <Link
+                    key={r.f.engagementId}
+                    to={burnRateOf(r.f.engagementId)}
+                    className="fc-over-chip"
+                  >
+                    {r.f.name} <span className="fc-left over">{money(-r.left)} over</span> ›
+                  </Link>
                 ))}
-              </p>
+                {totals.overRows.length > OVER_SHOWN && (
+                  <button
+                    type="button"
+                    className="fc-more"
+                    aria-expanded={allOver}
+                    onClick={() => setAllOver(!allOver)}
+                  >
+                    {allOver ? 'Show fewer' : `Show ${totals.overRows.length - OVER_SHOWN} more`}
+                  </button>
+                )}
+              </div>
             )}
           </div>
 
