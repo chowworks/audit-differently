@@ -201,6 +201,7 @@ const GATED = [
   'POST /api/engagements/:id/shared-links',
   'GET /api/engagements/:id/shared-links',
   'POST /api/shared-links/:id/extend',
+  'POST /api/shared-links/:id/resend',
   'POST /api/shared-links/:id/turn-off',
   'GET /api/reports/:id',
   'GET /api/reports/:id/bundle',

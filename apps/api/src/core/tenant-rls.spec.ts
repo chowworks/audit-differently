@@ -3263,6 +3263,11 @@ suite('tenant isolation', () => {
             )
           ).error
         ).toMatch(/cannot be changed/)
+        // Resend (migration 20261222000200): a new token, so a new hash, and a new end.
+        expect(
+          (await attempt(`UPDATE "ShareLink" SET "tokenHash" = '${hash('8')}' WHERE id = 'SL-W1'`))
+            .rows
+        ).toBe(1)
         expect(
           (
             await attempt(

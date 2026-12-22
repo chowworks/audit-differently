@@ -178,6 +178,45 @@ export class SharedLinksService {
     return dto(updated, await this.lastOpened(caller, id))
   }
 
+  /**
+   * Emails the person a fresh link (Chow, 2026-12-22): a new token, so the old address stops working at once, and
+   * SHARED_LINK_DAYS from now. The person and the transactions stay as shared. The address is answered to no one: it
+   * goes only in the email.
+   */
+  async resend(caller: Caller, id: string): Promise<{ link: SharedLinkDto; emailed: boolean }> {
+    const l = await this.ownedLink(caller, id)
+    if (l.turnedOffAt)
+      throw new BadRequestException('This link was turned off. Share the transactions again.')
+    const e = await this.ownedEngagement(caller, l.engagementId)
+    const token = newToken()
+    const expiresAt = new Date(Date.now() + SHARED_LINK_DAYS * DAY_MS)
+    const updated = await this.log.change(
+      caller,
+      (tx) => tx.shareLink.update({ where: { id }, data: { tokenHash: sha256(token), expiresAt } }),
+      {
+        workspaceId: l.workspaceId!,
+        resource: 'engagement',
+        subjectId: l.engagementId,
+        action: 'update',
+        description: `Sent ${l.recipientName} (${l.recipientEmail}) a new link, until ${expiresAt.toISOString().slice(0, 10)}; the old link no longer works`,
+      }
+    )
+    const emailed = await this.mail.send(
+      l.recipientEmail,
+      linkEmail({
+        to: l.recipientEmail,
+        recipientName: l.recipientName,
+        sharedBy: staffName(caller),
+        workspaceName: e.workspace.name,
+        engagementName: e.name,
+        transactions: Array.isArray(l.items) ? l.items.length : 0,
+        url: `${this.mail.appUrl()}/shared/${token}`,
+        expiresAt,
+      })
+    )
+    return { link: dto(updated, await this.lastOpened(caller, id)), emailed }
+  }
+
   /** The link stops working at once, for good. */
   async turnOff(caller: Caller, id: string): Promise<SharedLinkDto> {
     const l = await this.ownedLink(caller, id)

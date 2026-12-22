@@ -239,7 +239,7 @@ export function ShareModal({
   )
 }
 
-/** The engagement's shared links (#236), owners only: who has each, what it holds, until when; extend or turn off. */
+/** The engagement's shared links (#236), owners only: who has each, what it holds, until when; extend, resend or turn off. */
 export function SharedLinksCard({
   engagementId,
   added,
@@ -263,7 +263,7 @@ export function SharedLinksCard({
       </Card>
     )
   if (links.length === 0) return null
-  const run = async (l: SharedLinkDto, what: 'extend' | 'turn-off') => {
+  const run = async (l: SharedLinkDto, what: 'extend' | 'resend' | 'turn-off') => {
     if (
       what === 'turn-off' &&
       !confirm(
@@ -274,17 +274,27 @@ export function SharedLinksCard({
     setBusy(true)
     setFailed(null)
     try {
-      const updated = await api.post<SharedLinkDto>(`/shared-links/${l.id}/${what}`)
+      const answer = await api.post<SharedLinkDto | { link: SharedLinkDto; emailed: boolean }>(
+        `/shared-links/${l.id}/${what}`
+      )
+      const updated = 'link' in answer ? answer.link : answer
       setData(
         [updated, ...links.filter((x) => x.id !== l.id)].sort((a, b) =>
           b.createdAt.localeCompare(a.createdAt)
         )
       )
-      setNotice(
-        what === 'extend'
-          ? `Extended until ${shortDate(updated.expiresAt)}.`
-          : `Turned off. ${l.recipientName} can no longer open it.`
-      )
+      if ('emailed' in answer && !answer.emailed)
+        setFailed(
+          `No email went out from this system, so ${l.recipientName} has no working link now. Try Resend again later.`
+        )
+      else
+        setNotice(
+          what === 'extend'
+            ? `Extended until ${shortDate(updated.expiresAt)}.`
+            : what === 'resend'
+              ? `Sent ${l.recipientName} a new link, until ${shortDate(updated.expiresAt)}. The old link no longer works.`
+              : `Turned off. ${l.recipientName} can no longer open it.`
+        )
     } catch (e) {
       setFailed((e as Error).message)
     } finally {
@@ -359,6 +369,17 @@ export function SharedLinksCard({
                       onClick={() => void run(l, 'extend')}
                     >
                       Extend {SHARED_LINK_DAYS} days
+                    </Button>
+                  )}
+                  {!l.turnedOffAt && (
+                    <Button
+                      kind="navy"
+                      size="sm"
+                      className="ml-2"
+                      disabled={busy}
+                      onClick={() => void run(l, 'resend')}
+                    >
+                      Resend
                     </Button>
                   )}
                   {live && (

@@ -5,7 +5,7 @@ import { CallerService, UserId } from '../core/caller'
 import { parseSharedLinkBody } from './shared-link-body'
 import { SharedLinksService } from './shared-links.service'
 
-/** Shared links (#236), the owners' side: make, list, extend and turn off. */
+/** Shared links (#236), the owners' side: make, list, extend, resend and turn off. */
 @Controller()
 @UseGuards(AuthenticatedGuard)
 export class SharedLinksController {
@@ -32,6 +32,14 @@ export class SharedLinksController {
   @Post('shared-links/:id/extend')
   async extend(@UserId() userId: string, @Param('id') id: string): Promise<SharedLinkDto> {
     return this.links.extend(await this.callers.load(userId), id)
+  }
+
+  @Post('shared-links/:id/resend')
+  async resend(
+    @UserId() userId: string,
+    @Param('id') id: string
+  ): Promise<{ link: SharedLinkDto; emailed: boolean }> {
+    return this.links.resend(await this.callers.load(userId), id)
   }
 
   @Post('shared-links/:id/turn-off')
