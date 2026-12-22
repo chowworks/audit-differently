@@ -196,7 +196,7 @@ export function ShareModal({
           <HandCard
             title="Before you share"
             icon="⚠️"
-            lead="This report contains information that may be sensitive, including PII (Personally Identifiable Information), and will be shared with the named party."
+            lead="This report contains information that may be sensitive and personally identifiable, and will be shared with the named party via a secure link."
           >
             <ol className="ad-hand-steps">
               <li>
