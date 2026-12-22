@@ -323,11 +323,16 @@ describe('EngagementsService', () => {
     await expect(s.setLost(member('auditor'), 'e-1', true)).rejects.toThrow(ForbiddenException)
   })
 
+  afterEach(() => jest.useRealTimers())
+
   it("an owner gives it its own retention or puts it back on the workspace's, logged (#238)", async () => {
+    // Today is fixed, so the reminder never depends on when the test runs.
+    jest.useFakeTimers({ doNotFake: ['nextTick', 'setImmediate', 'queueMicrotask'] })
+    jest.setSystemTime(new Date('2026-12-22T12:00:00Z'))
     const { service: s, prisma, log } = service()
     prisma.engagement.findFirst.mockResolvedValue({
       ...engagement(),
-      awardedOn: new Date('2096-02-29T00:00:00Z'),
+      awardedOn: new Date('2024-02-29T00:00:00Z'),
       retentionOwn: false,
       retentionYears: null,
       workspace: { retentionYears: 7 },
@@ -337,12 +342,12 @@ describe('EngagementsService', () => {
       where: { id: 'e-1' },
       data: { retentionOwn: true, retentionYears: 3 },
     })
-    // Feb 29 plus three years ends on Mar 1; far off, so no reminder whatever today is.
+    // Feb 29 plus three years ends on Mar 1, still ahead of today.
     expect(r).toMatchObject({
       own: true,
       years: 3,
       workspaceYears: 7,
-      endsOn: '2099-03-01',
+      endsOn: '2027-03-01',
       ended: false,
     })
     expect(log.entries.at(-1)).toMatchObject({
@@ -365,6 +370,18 @@ describe('EngagementsService', () => {
     )
     for (const who of [member('bookkeeper'), member('auditor')])
       await expect(s.setRetention(who, 'e-1', true, 3)).rejects.toThrow(ForbiddenException)
+    // Awarded long ago: the period has ended, so the reminder shows.
+    prisma.engagement.findFirst.mockResolvedValue({
+      ...engagement(),
+      awardedOn: new Date('2019-06-01T00:00:00Z'),
+      retentionOwn: false,
+      retentionYears: null,
+      workspace: { retentionYears: 7 },
+    } as never)
+    expect(await s.setRetention(member('owner'), 'e-1', true, 3)).toMatchObject({
+      endsOn: '2022-06-01',
+      ended: true,
+    })
   })
 
   it('creates one without a checklist, so the defaults apply (the setup flow sends none)', async () => {
