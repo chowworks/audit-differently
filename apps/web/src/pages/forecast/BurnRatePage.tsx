@@ -77,7 +77,7 @@ export function BurnRatePage() {
         </Empty>
       ) : (
         <>
-          <div className="fc-tiles fc-tiles-awards">
+          <div className="fc-tiles three">
             <Tile
               label="Spent to date"
               value={money(totals.spent)}
@@ -89,37 +89,6 @@ export function BurnRatePage() {
               note={`on ${plural(rows.length - totals.overRows.length, 'award')} under budget`}
             />
             <Tile
-              label="Awards over budget"
-              value={
-                totals.overRows.length ? (
-                  <>
-                    {totals.overRows.length} <small className="fc-tile-word">totaling</small>{' '}
-                    <span className="fc-left over">{money(totals.over)}</span>
-                  </>
-                ) : (
-                  0
-                )
-              }
-              warn={totals.overRows.length > 0}
-              note={
-                totals.overRows.length ? (
-                  <span className="fc-over-list">
-                    {totals.overRows.slice(0, 3).map((r) => (
-                      <Link key={r.f.engagementId} to={burnRateOf(r.f.engagementId)}>
-                        <span>{r.f.name}</span>
-                        <b className="fc-left over">{money(-r.left)}</b>
-                      </Link>
-                    ))}
-                    {totals.overRows.length > 3 && (
-                      <span>and {totals.overRows.length - 3} more</span>
-                    )}
-                  </span>
-                ) : (
-                  'Every award is within its budget'
-                )
-              }
-            />
-            <Tile
               label="Awards to watch"
               value={watch.total}
               note={
@@ -127,6 +96,30 @@ export function BurnRatePage() {
                 (totals.overRows.length ? 'The rest are on pace' : 'Every award is on pace')
               }
             />
+            {/* Only while an award is over its budget: across the row, every one listed. */}
+            {totals.overRows.length > 0 && (
+              <div className="fc-over-band">
+                <Tile
+                  label="Awards over budget"
+                  value={
+                    <>
+                      {totals.overRows.length} <small className="fc-tile-word">totaling</small>{' '}
+                      <span className="fc-left over">{money(totals.over)}</span>
+                    </>
+                  }
+                  warn
+                  note={
+                    <span className="fc-over-list">
+                      {totals.overRows.map((r) => (
+                        <Link key={r.f.engagementId} to={burnRateOf(r.f.engagementId)}>
+                          {r.f.name} <b className="fc-left over">{money(-r.left)}</b>
+                        </Link>
+                      ))}
+                    </span>
+                  }
+                />
+              </div>
+            )}
           </div>
 
           <section className="ad-card">
