@@ -765,6 +765,20 @@ export function WorkspacePayrollPage() {
               {rowEditing.modals}
             </div>
           )}
+          {owner && !saved && !focus && retention && (
+            // Before a month's match there is no File Management card yet; how long documents are kept still shows (#238).
+            <div style={{ order: 9 }}>
+              <Card title="File Management">
+                <div className="grid gap-3">
+                  {retention}
+                  <p className="text-sm text-soft">
+                    No files for {periodLabel(period)} yet. They arrive with the month&apos;s
+                    payroll match.
+                  </p>
+                </div>
+              </Card>
+            </div>
+          )}
           {owner ? (
             // The match card is last once the month is matched, and opened from Actions before.
             <div style={{ order: saved && !focus ? 9 : 2 }} hidden={!saved && !focus}>
