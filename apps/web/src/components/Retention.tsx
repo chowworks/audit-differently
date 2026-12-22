@@ -215,7 +215,8 @@ export function EngagementRetentionNote({
         : `Kept ${retentionWords(r.years)} after the award date (${whose}). Add the award letter's date to see when that is.`
   return (
     <div className="mb-4 grid gap-3">
-      {r.ended && owner && (
+      {r.ended && owner ? (
+        // The reminder holds the setting and its Change, so the line under it would only repeat the date.
         <HandCard
           icon="🗂️"
           title="Retention period ended"
@@ -226,19 +227,30 @@ export function EngagementRetentionNote({
             from its page&apos;s{' '}
             <Link to={`/engagements/${engagementId}#danger-zone`}>Danger zone</Link>.
           </p>
+          <p>
+            Kept {retentionWords(r.years)} after the award date ({whose}).{' '}
+            <button
+              type="button"
+              className="font-semibold text-[var(--brand)] hover:underline"
+              onClick={() => setOpen(true)}
+            >
+              Change setting
+            </button>
+          </p>
         </HandCard>
+      ) : (
+        <p className="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm">
+          <span>
+            <span aria-hidden="true">🗂️ </span>
+            {line}
+          </span>
+          {owner && (
+            <Button kind="navy" size="sm" onClick={() => setOpen(true)}>
+              Change
+            </Button>
+          )}
+        </p>
       )}
-      <p className="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm">
-        <span>
-          <span aria-hidden="true">🗂️ </span>
-          {line}
-        </span>
-        {owner && (
-          <Button kind="navy" size="sm" onClick={() => setOpen(true)}>
-            Change
-          </Button>
-        )}
-      </p>
       {open && (
         <RetentionModal
           title="How long this engagement's documents are kept"
