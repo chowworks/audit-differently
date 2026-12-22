@@ -95,32 +95,39 @@ export function ShareModal({
               <b>Shared links</b>, below the transactions on this page.
             </li>
           </ol>
-          <p className="ad-hand-address flex-nowrap">
-            <span className="ad-mono min-w-0 flex-1 truncate" title={made.url}>
-              {made.url}
-            </span>
-            <button
-              type="button"
-              onClick={() =>
-                navigator.clipboard
-                  .writeText(made.url)
-                  .then(() => setCopied('yes'))
-                  .catch(() => setCopied('no'))
-              }
-            >
-              {copied === 'yes' ? 'Copied' : 'Copy link'}
-            </button>
-          </p>
+          {/* Shown only when no email went out: otherwise the email is the one way the link travels. */}
+          {!made.emailed && (
+            <>
+              <p className="ad-hand-address flex-nowrap">
+                <span className="ad-mono min-w-0 flex-1 truncate" title={made.url}>
+                  {made.url}
+                </span>
+                <button
+                  type="button"
+                  onClick={() =>
+                    navigator.clipboard
+                      .writeText(made.url)
+                      .then(() => setCopied('yes'))
+                      .catch(() => setCopied('no'))
+                  }
+                >
+                  {copied === 'yes' ? 'Copied' : 'Copy link'}
+                </button>
+              </p>
+            </>
+          )}
         </HandCard>
         {copied === 'no' && (
           <p className="ad-field-error mt-2">
             This browser would not copy it. Select the link above and copy it yourself.
           </p>
         )}
-        <p className="mt-3 text-sm text-soft">
-          Copy it now if you need it: we don't keep the link itself, so it can't be taken from our
-          records. It's also in their email.
-        </p>
+        {!made.emailed && (
+          <p className="mt-3 text-sm text-soft">
+            Copy it now: this is the only time it is shown. We don't keep the link itself, so it
+            can't be taken from our records.
+          </p>
+        )}
         <div className="mt-4 flex justify-end">
           <Button
             kind="navy"
