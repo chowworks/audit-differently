@@ -1784,8 +1784,6 @@ export interface EngagementDetail extends EngagementSummary {
    * screen. Owners and bookkeepers only (null for anyone else). Kept after the setup is marked reviewed.
    */
   emailedRead: EmailedReadValue[] | null
-  /** Closed and submitted months put back to draft when rule sets or award terms changed (#14). */
-  backToDraft?: { id: string; period: string; was: 'closed' | 'submitted' }[]
 }
 
 /** One value the AI read from emailed award documents (#156): where it came from, and whether it was used. */

@@ -1,4 +1,4 @@
-import type { EngagementInput } from '@ad/types'
+import { awardTermsProblems, type EngagementInput } from '@ad/types'
 import { BodyReader } from '../core/body'
 
 const TEXT_FIELDS = [
@@ -111,8 +111,9 @@ function checklist(r: BodyReader): unknown {
 }
 
 /**
- * The award's own terms (Rule set 7, #14): checks types only (object shape, scalars, list items) in one pass so a
- * bad payload never fails with a 500 or hides later field problems. Value cleaning happens in cleanAwardTerms.
+ * The award's own terms (Rule set 7, #14): checks types (object shape, scalars, list items) and the values
+ * cleanAwardTerms would otherwise drop (awardTermsProblems) in one pass, so a bad payload never fails with a 500 or
+ * hides later field problems. Value cleaning happens in cleanAwardTerms.
  */
 function awardTermsBody(r: BodyReader): unknown {
   const raw = r.any('awardTerms')
@@ -168,7 +169,12 @@ function awardTermsBody(r: BodyReader): unknown {
         for (const k of ['label', 'unit', 'citation', 'outcome'] as const)
           if (e[k] !== undefined && e[k] !== null && typeof e[k] !== 'string')
             r.problem(`${at}.${k}`, `${at}.${k} must be text`)
-        if (e.amount !== undefined && typeof e.amount !== 'number' && typeof e.amount !== 'string')
+        if (
+          e.amount !== undefined &&
+          e.amount !== null &&
+          typeof e.amount !== 'number' &&
+          typeof e.amount !== 'string'
+        )
           r.problem(`${at}.amount`, `${at}.amount must be a number`)
       } else {
         for (const k of [
@@ -187,5 +193,16 @@ function awardTermsBody(r: BodyReader): unknown {
   checkList('waivedApprovals')
   checkList('dailyCaps')
   checkList('customTerms')
+  // The values cleanAwardTerms would drop without a word, refused here as the form says them.
+  const p = awardTermsProblems(raw)
+  if (p.adminCapPct)
+    r.problem('awardTerms.adminCapPct', `Administrative cost cap: ${p.adminCapPct}`)
+  p.caps.forEach((c, i) => {
+    if (c.label) r.problem(`awardTerms.dailyCaps[${i}].label`, `Dollar cap ${i + 1}: ${c.label}`)
+    if (c.amount) r.problem(`awardTerms.dailyCaps[${i}].amount`, `Dollar cap ${i + 1}: ${c.amount}`)
+  })
+  p.custom.forEach((t, i) => {
+    if (t.plain) r.problem(`awardTerms.customTerms[${i}].plain`, `Award term ${i + 1}: ${t.plain}`)
+  })
   return raw
 }

@@ -3,6 +3,8 @@ import {
   RULE_OUTCOME_DESCRIPTIONS,
   RULE_OUTCOME_LABELS,
   RULE_SETS,
+  awardTermsProblems,
+  awardTermsSummary,
   cleanAwardTerms,
   effectiveRulesForEngagement,
   isRuleSetDue,
@@ -15,7 +17,7 @@ import {
 } from '@ad/types'
 
 describe('RULE_SETS', () => {
-  it('names the seven rule sets of #14, numbered 1 to 6 and 8 (set 7 is the award’s own terms)', () => {
+  it('names the seven shared rule sets of #14, numbered 1 to 7', () => {
     expect(RULE_SETS.map((s) => s.number)).toEqual([1, 2, 3, 4, 5, 6, 7])
     expect(new Set(RULE_SETS.map((s) => s.id)).size).toBe(RULE_SETS.length)
   })
@@ -271,7 +273,7 @@ describe('rule set 7 (award terms) winning over regulations', () => {
         {
           id: 'consultant',
           label: 'Consultant fees',
-          amount: 815,
+          amount: 500,
           unit: 'USD per day',
           citation: 'Section D(2)',
           outcome: 'needs-approval',
@@ -431,5 +433,87 @@ describe('stable rule identity and zero caps (#14 review)', () => {
     )
     const exceptions = r.setRules.find((x) => x.rule.id === 'fly-america-ftr-2026-01')
     expect(exceptions?.overriddenBy).toBe('Waived in Clause 4')
+  })
+
+  it('strips a year-only version too, so the Delaware conditions keep one identity', () => {
+    expect(logicalRuleId('de-6960-prevailing-wage-2021')).toBe('de-6960-prevailing-wage')
+    expect(logicalRuleId('de-eo49-supplier-diversity-2026')).toBe('de-eo49-supplier-diversity')
+    const r = effectiveRulesForEngagement(
+      ['other-rfp-conditions'],
+      {
+        customTerms: [
+          {
+            id: 'wage',
+            citation: 'Clause 8',
+            covers: 'prevailing-wage',
+            outcome: 'allowed',
+            plain: 'The funder waives the prevailing wage clause.',
+            overridesRuleId: 'de-6960-prevailing-wage-2026',
+          },
+        ],
+      },
+      '2026-03-15'
+    )
+    expect(
+      r.setRules.find((x) => x.rule.id === 'de-6960-prevailing-wage-2021')?.overriddenBy
+    ).toBeTruthy()
+  })
+
+  it('gives every rule within one version its own identity, so no override reaches the wrong rule', () => {
+    for (const set of RULE_SETS)
+      for (const v of set.versions) {
+        const ids = v.rules.map((r) => logicalRuleId(r.id))
+        expect(new Set(ids).size).toBe(ids.length)
+      }
+  })
+})
+
+describe('award terms a person entered (#14 review)', () => {
+  it('names every problem cleanAwardTerms would drop, and none for a row with nothing typed', () => {
+    const p = awardTermsProblems({
+      adminCapPct: 150,
+      dailyCaps: [
+        { label: 'Lodging', amount: NaN, unit: 'per night' },
+        { label: '', amount: 40 },
+        { label: '', amount: null, unit: 'per day', outcome: 'needs-approval' },
+        { label: 'Meals', amount: 0 },
+      ],
+      customTerms: [
+        { citation: 'Sec. 9', covers: 'Match', plain: '' },
+        { citation: '', covers: '', plain: '' },
+      ],
+    })
+    expect(p).toEqual({
+      adminCapPct: 'Enter a percentage from 0 to 100',
+      caps: [
+        { amount: 'Enter the most it may be ($0 or more)' },
+        { label: 'Say what it caps' },
+        {},
+        {},
+      ],
+      custom: [{ plain: 'Write the rule in one plain sentence' }, {}],
+      count: 4,
+    })
+    expect(awardTermsProblems({}).count).toBe(0)
+  })
+
+  it('never turns a blank cap amount into $0', () => {
+    expect(
+      cleanAwardTerms({ dailyCaps: [{ label: 'Lodging', amount: '' }] }).dailyCaps
+    ).toBeUndefined()
+    expect(
+      cleanAwardTerms({ dailyCaps: [{ label: 'Lodging', amount: null }] }).dailyCaps
+    ).toBeUndefined()
+  })
+
+  it('shows a mileage cap to the fourth decimal and money to the cent', () => {
+    expect(
+      awardTermsSummary({
+        dailyCaps: [
+          { id: 'm', label: 'Mileage', amount: 0.6725, unit: 'per mile', outcome: 'not-allowed' },
+          { id: 'l', label: 'Lodging', amount: 150, unit: 'per night', outcome: 'needs-approval' },
+        ],
+      })
+    ).toEqual(['Mileage: $0.6725 per mile', 'Lodging: $150.00 per night'])
   })
 })

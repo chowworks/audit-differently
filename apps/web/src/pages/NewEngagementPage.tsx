@@ -5,6 +5,7 @@ import {
   ENGAGEMENT_KIND_LABELS,
   ENGAGEMENT_TRACKS,
   ENGAGEMENT_TRACK_LABELS,
+  awardTermsProblems,
   cleanAwardTerms,
   tagValueLabel,
   type AwardTerms,
@@ -316,7 +317,8 @@ export function NewEngagementPage() {
     ruleSets: string[]
     awardTerms: AwardTerms
   } | null>(null)
-  const [aiSuggestedRules, setAiSuggestedRules] = useState(false)
+  // What the reader filled of the two, so only that is marked, and only that goes when the files change.
+  const [aiSuggestedRules, setAiSuggestedRules] = useState<('ruleSets' | 'awardTerms')[]>([])
   // Where each prefilled value was read from (the ✨ sources beside the fields).
   const [sources, setSources] = useState<AwardPrefillResult['sources']>({})
   // The budget drafted from the documents (A-05), editable on the budget step and saved on Create.
@@ -332,6 +334,7 @@ export function NewEngagementPage() {
   const edit = <K extends keyof EngagementInput>(k: K, v: EngagementInput[K]) => {
     edited.current.add(k)
     set(k, v)
+    if (k === 'ruleSets' || k === 'awardTerms') setAiSuggestedRules((a) => a.filter((x) => x !== k))
     setUnsure((u) => (u.includes(k as AwardField) ? u.filter((f) => f !== k) : u))
   }
   const editKind = (k: EngagementKind) => {
@@ -365,7 +368,9 @@ export function NewEngagementPage() {
     setProcessed(false)
     setFields(null)
     setSuggestedRules(null)
-    setAiSuggestedRules(false)
+    if (aiSuggestedRules.includes('ruleSets')) set('ruleSets', [])
+    if (aiSuggestedRules.includes('awardTerms')) set('awardTerms', {})
+    setAiSuggestedRules([])
     setSources({})
     setUnsure([])
     setNotFound([])
@@ -445,11 +450,16 @@ export function NewEngagementPage() {
     fill('preparerName', f.preparerName)
     fill('authorizerName', f.authorizerName)
     if (suggestedRules) {
-      if (suggestedRules.ruleSets.length && !edited.current.has('ruleSets'))
+      const filled: ('ruleSets' | 'awardTerms')[] = []
+      if (suggestedRules.ruleSets.length && !edited.current.has('ruleSets')) {
         set('ruleSets', suggestedRules.ruleSets)
-      if (Object.keys(suggestedRules.awardTerms).length && !edited.current.has('awardTerms'))
+        filled.push('ruleSets')
+      }
+      if (Object.keys(suggestedRules.awardTerms).length && !edited.current.has('awardTerms')) {
         set('awardTerms', suggestedRules.awardTerms)
-      setAiSuggestedRules(true)
+        filled.push('awardTerms')
+      }
+      setAiSuggestedRules(filled)
     }
   }
   useEffect(() => {
@@ -589,6 +599,11 @@ export function NewEngagementPage() {
     (graceErrors.graceBefore || graceErrors.graceAfter)
   )
     problems.push('the grace period')
+  if (
+    (stepKey === 'contract' || stepKey === 'review-docs') &&
+    awardTermsProblems(form.awardTerms).count
+  )
+    problems.push('the award’s own terms')
   // The same problems beside their fields on the AI review (the manual steps name them in the footer).
   const reviewErrors = {
     kind: !kind ? 'Choose a kind' : undefined,
@@ -909,13 +924,14 @@ export function NewEngagementPage() {
                   <b>Read my documents for me</b>
                   <span>
                     Upload the award letter, proposal or contract. The system fills in the award,
-                    drafts the budget, and shows where each value came from. You review everything
+                    drafts the budget, and shows where the award’s details came from. It may also
+                    suggest rule sets and award terms, which carry no source. You review everything
                     before it is created.
                   </span>
                   <span className="ad-pathcard-points" aria-hidden="true">
                     <span className="ad-pathcard-point">Fills the award</span>
                     <span className="ad-pathcard-point">Drafts the budget</span>
-                    <span className="ad-pathcard-point">Cites every source</span>
+                    <span className="ad-pathcard-point">Cites the award details</span>
                   </span>
                 </label>
               )}
@@ -1199,7 +1215,7 @@ export function NewEngagementPage() {
               {fileField(
                 'award-letter',
                 'Award letter',
-                'PDF, PNG, JPG or DOCX. We check it for award-specific rules (caps, waivers, reporting) that override shared regulations.'
+                'PDF, PNG, JPG or DOCX. Note any caps, waived prior approvals or reporting forms it states: you enter them on the next step, The contract and reporting, under Rule sets & award’s own terms.'
               )}
             </div>
           )}
@@ -1269,6 +1285,7 @@ export function NewEngagementPage() {
                 onRuleSets={(v) => edit('ruleSets', v)}
                 awardTerms={form.awardTerms ?? {}}
                 onAwardTerms={(v) => edit('awardTerms', v)}
+                showErrors
               />
               <p className="ad-group-title sm:col-span-2 !mb-0 mt-2">Reporting</p>
               <Field

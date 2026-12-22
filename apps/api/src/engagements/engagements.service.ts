@@ -37,7 +37,6 @@ import {
 import { Prisma } from '@prisma/client'
 import { ChecksService } from '../checks/checks.service'
 import { dueDate } from '../checks/rules'
-import { BECAUSE, backToDraft, type BackToDraft } from '../reports/back-to-draft'
 import { AccessLogService } from '../core/access-log.service'
 import { citedByKind } from '../core/auditor-documents'
 import {
@@ -999,8 +998,6 @@ export class EngagementsService {
     )
       delete data.awardTerms
     if (this.changeOf(c, data, fields).changes.length === 0) return this.detail(caller, id)
-    let sent: BackToDraft[] = []
-    let rulesDidChange = false
     try {
       await this.log.change(
         caller,
@@ -1026,29 +1023,7 @@ export class EngagementsService {
               }
             : data
           const change = this.changeOf(before, next, fields)
-          const rulesChanged =
-            (next.ruleSets !== undefined &&
-              JSON.stringify(next.ruleSets) !==
-                JSON.stringify((before as { ruleSets?: string[] }).ruleSets ?? [])) ||
-            (next.awardTerms !== undefined &&
-              JSON.stringify(next.awardTerms) !==
-                JSON.stringify(cleanAwardTerms((before as { awardTerms?: unknown }).awardTerms)))
           await tx.engagement.update({ where: { id }, data: change.values })
-          sent = []
-          rulesDidChange = rulesChanged
-          if (rulesChanged) {
-            const locked = await tx.monthlyReport.findMany({
-              where: { engagementId: id, status: { in: ['closed', 'submitted'] } },
-              select: { id: true, status: true },
-              orderBy: { period: 'asc' },
-            })
-            for (const m of locked) {
-              if (m.status !== 'closed' && m.status !== 'submitted') continue
-              const { entry, ...month } = await backToDraft(tx, caller, m.id, before, BECAUSE.rules)
-              await this.log.also(tx, caller, entry)
-              sent.push(month)
-            }
-          }
           return { before, ...change }
         },
         ({ before, values, changes }) => ({
@@ -1070,20 +1045,18 @@ export class EngagementsService {
         throw new BadRequestException(duplicateWords(e, input))
       throw e
     }
-    // The award's dates decide what is outside them (#92) and rule sets / award terms govern checks (#14): a change
-    // checks every month again, closed and submitted ones included, so no month keeps a flag lifted or misses one added.
+    // The award's dates decide what is outside them (#92): a change checks every month again, closed and submitted ones
+    // included, so no month keeps a flag lifted or misses one added. Rule sets and award terms do not: no check reads
+    // them until #116, which must then re-check the months and send the closed ones back, as a budget change does (#14).
     const dated = ['periodStart', 'periodEnd', 'graceBefore', 'graceAfter'] as const
-    if (
-      rulesDidChange ||
-      dated.some((k) => data[k] !== undefined && String(data[k]) !== String(c[k]))
-    ) {
+    if (dated.some((k) => data[k] !== undefined && String(data[k]) !== String(c[k]))) {
       const months = await this.prisma.monthlyReport.findMany({
         where: { engagementId: id, ...tenantWhere(caller) },
         select: { id: true },
       })
       for (const m of months) await this.checks.refresh(m.id)
     }
-    return { ...(await this.detail(caller, id)), ...(sent.length ? { backToDraft: sent } : {}) }
+    return this.detail(caller, id)
   }
 
   /** What `data` would write over `before` (the status follows the facts unless closed), and the fields it changes. */

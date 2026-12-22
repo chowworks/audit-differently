@@ -7,6 +7,7 @@ import {
   RULE_SETS,
   RULE_SET_IDS,
   cleanAwardTerms,
+  priorApprovalRules,
   resolvePriorApprovalId,
   type AwardBudgetDraft,
   type AwardBudgetLine,
@@ -81,19 +82,52 @@ function validAmount(v: unknown): number | null {
   return v != null && Number.isFinite(n) && n >= 0 && n < 1e10 ? Math.round(n * 100) / 100 : null
 }
 /**
- * Keeps only the waivers that name a shared prior-approval rule, under that rule's own id. A waiver the reader wrote
- * under a citation no rule carries would be shown as confirmed and never match anything (#14), so it is dropped.
+ * Files each waiver under the shared prior-approval rule it names, by id or by the section and paragraph in either
+ * field (#14). One that names no shared rule is kept as the reader wrote it: the person sees it marked "not a shared
+ * rule" in the picker and decides, never a waiver lost without a word.
  */
-function keepKnownWaivers(terms: AwardTerms): AwardTerms {
+function resolveWaivers(terms: AwardTerms): AwardTerms {
   if (!terms.waivedApprovals) return terms
-  const kept = terms.waivedApprovals.flatMap((w) => {
-    const id = resolvePriorApprovalId(w.ruleId, w.citation)
-    return id ? [{ ...w, ruleId: id }] : []
-  })
-  const rest: AwardTerms = { ...terms }
-  delete rest.waivedApprovals
-  return kept.length ? { ...rest, waivedApprovals: kept } : rest
+  return {
+    ...terms,
+    waivedApprovals: terms.waivedApprovals.map((w) => {
+      const id = resolvePriorApprovalId(w.ruleId, w.citation)
+      return id ? { ...w, ruleId: id } : w
+    }),
+  }
 }
+
+/** The reader's figures as numbers when it wrote them as text ("10%", "$1,250.00"), so they are not lost. */
+function plainFigures(raw: unknown): unknown {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return raw
+  const figure = (v: unknown) => (typeof v === 'string' ? v.replace(/[$,%\s]/g, '') : v)
+  const o = raw as Record<string, unknown>
+  return {
+    ...o,
+    adminCapPct: figure(o.adminCapPct),
+    dailyCaps: Array.isArray(o.dailyCaps)
+      ? o.dailyCaps.map((c: unknown) =>
+          c && typeof c === 'object' && 'amount' in c ? { ...c, amount: figure(c.amount) } : c
+        )
+      : o.dailyCaps,
+  }
+}
+
+/** The first of each, by key: the award letter and the contract often state the same term (#14). */
+function firstOfEach<T>(items: T[], key: (item: T) => string): T[] {
+  const seen = new Set<string>()
+  return items.filter((item) => {
+    const k = key(item).toLowerCase()
+    if (seen.has(k)) return false
+    seen.add(k)
+    return true
+  })
+}
+
+/** The prior approvals an award may waive, for the reader to name by id. */
+const WAIVABLE = priorApprovalRules()
+  .map((r) => `"${r.id}" (${r.citation})`)
+  .join(', ')
 
 function validStr(v: unknown): string | null {
   return typeof v === 'string' && v.trim() ? v.trim().slice(0, 300) : null
@@ -304,7 +338,7 @@ const EXTRACT_PROMPT =
   '"preparerName": the person who prepares and signs the report for the grantee organization, ' +
   '"authorizerName": the person authorized to sign for the grantee organization, ' +
   `"ruleSets": an array of matching IDs from [${RULE_SET_IDS.map((id) => `"${id}"`).join(', ')}] ONLY when explicitly named or cited (2 CFR 200 -> "federal-cost-principles", 2 CFR 2900 -> "dol-additions", WIOA / 20 CFR 678/683 -> "wioa-admin", FAR Part 31 -> "far-31", Fly America / GSA mileage or per diem / 41 CFR 301 -> "federal-travel-add-ons", 29 Del. C. -> "delaware-law", Delaware prevailing wage / drug testing / auto insurance / Executive Order -> "other-rfp-conditions"), ` +
-  '"awardTerms": {"adminCapPct": number or null if the agreement caps administrative costs, "foreignTravelAllowed": false or null if foreign travel is expressly prohibited, "reportingForms": form names/cadence if stated or null, "waivedApprovals": [{"ruleId": string, "citation": string, "note": string}] ONLY if the award expressly waives a federal prior-approval requirement, "dailyCaps": [{"label": string, "amount": number, "unit": string, "citation": string, "outcome": "needs-approval"|"not-allowed"}] for any dollar cap per day/trip/mile}, ' +
+  `"awardTerms": {"adminCapPct": number or null if the agreement caps administrative costs, "foreignTravelAllowed": false or null if foreign travel is expressly prohibited, "reportingForms": the report form names or numbers the award requires and how often, as short text (e.g. "ETA-9130 quarterly"), or null, "waivedApprovals": [{"ruleId": the matching ID from [${WAIVABLE}], else the regulation as the award cites it, "citation": the award's own clause, "note": string}] ONLY if the award expressly waives a federal prior-approval requirement, "dailyCaps": [{"label": string, "amount": number, "unit": string, "citation": string, "outcome": "needs-approval"|"not-allowed"}] for any dollar cap per day/trip/mile}, ` +
   '"sources": an object mapping each field you filled to {"page": the 1-based page it is on as a number, ' +
   '"quote": the exact short phrase you read it from}, ' +
   '"unsure": an array of the field names above that you filled but are not fully confident are correct}. ' +
@@ -367,7 +401,7 @@ export async function aiReadAward(
     ? raw.ruleSets.filter((x): x is string => typeof x === 'string')
     : []
   const suggestedRuleSets = RULE_SET_IDS.filter((id) => rawRuleSets.includes(id))
-  const suggestedAwardTerms = keepKnownWaivers(cleanAwardTerms(raw.awardTerms))
+  const suggestedAwardTerms = resolveWaivers(cleanAwardTerms(plainFigures(raw.awardTerms)))
   // A value given but refused above is kept as written, so the person sees it flagged instead of lost (#156).
   const rejected: Partial<Record<AwardField, string>> = {}
   for (const f of FIELDS) {
@@ -471,11 +505,19 @@ export function mergeAwardReads(results: (AwardReadResult | null)[]): {
     if (!mergedTerms.reportingForms && t.reportingForms)
       mergedTerms.reportingForms = t.reportingForms
     if (t.waivedApprovals?.length)
-      mergedTerms.waivedApprovals = [...(mergedTerms.waivedApprovals ?? []), ...t.waivedApprovals]
+      mergedTerms.waivedApprovals = firstOfEach(
+        [...(mergedTerms.waivedApprovals ?? []), ...t.waivedApprovals],
+        (w) => w.ruleId
+      )
     if (t.dailyCaps?.length)
-      mergedTerms.dailyCaps = [...(mergedTerms.dailyCaps ?? []), ...t.dailyCaps]
+      mergedTerms.dailyCaps = firstOfEach([...(mergedTerms.dailyCaps ?? []), ...t.dailyCaps], (c) =>
+        JSON.stringify([c.label, c.amount, c.unit, c.outcome])
+      )
     if (t.customTerms?.length)
-      mergedTerms.customTerms = [...(mergedTerms.customTerms ?? []), ...t.customTerms]
+      mergedTerms.customTerms = firstOfEach(
+        [...(mergedTerms.customTerms ?? []), ...t.customTerms],
+        (x) => x.plain
+      )
   }
   const suggestedRuleSets = RULE_SETS.map((s) => s.id).filter((id) => setIds.has(id))
   const suggestedAwardTerms = cleanAwardTerms(mergedTerms)

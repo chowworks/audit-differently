@@ -224,7 +224,7 @@ export const RULE_SETS: RuleSet[] = [
     name: '2 CFR 200: federal cost principles, procurement and subawards',
     awards: 'Federal grants',
     summary:
-      'The federal rules on what a grant may pay for: travel, equipment, conferences, program income, procurement, and subawards.',
+      'The federal rules on what a grant may pay for: travel, equipment, conferences, program income, procurement, and subawards. This is the text as revised in 2024 (from October 1, 2024): an earlier award may still follow the 2020 text, which is not loaded here, so check which one your award names.',
     loaded: true,
     updateDue: null,
     versions: [
@@ -823,26 +823,76 @@ export function ruleSetById(id: string): RuleSet | undefined {
 }
 
 /**
- * A rule's identity without its version: `fly-america-ftr-2026-07` and `fly-america-ftr-2025-12` are the same rule
- * in two versions, so an award's waiver or override saved against one still applies on the other's dates (#14).
+ * A rule's identity without its version: `fly-america-ftr-2026-07`, `fly-america-ftr-2025-12` are the same rule in
+ * two versions, as are `de-6960-prevailing-wage-2021` and `-2026`, so an award's waiver or override saved against one
+ * still applies on the other's dates (#14). A version suffix is a year, or a year and month, at the end of the id.
  */
 export function logicalRuleId(id: string): string {
-  return id.replace(/-\d{4}-\d{2}$/, '')
+  return id.replace(/-\d{4}(?:-\d{2})?$/, '')
+}
+
+/** A citation's section and paragraph levels, each level a [from, to] range: "2 CFR § 200.439(b)(1)-(3)" ->
+ * { section: '200.439', paras: [['b','b'], ['1','3']] }. Null when the text cites no section. */
+function citationParts(text: string): { section: string; paras: [string, string][] } | null {
+  const t = text.toLowerCase().replace(/§/g, '').replace(/\s+/g, '')
+  const m = /(\d+(?:-\d+)?\.\d+(?:-\d+(?:\.\d+)?)*)((?:\([a-z0-9]+\)(?:-\([a-z0-9]+\))?)*)/.exec(t)
+  if (!m) return null
+  const paras = [...m[2].matchAll(/\(([a-z0-9]+)\)(?:-\(([a-z0-9]+)\))?/g)].map(
+    (p) => [p[1], p[2] ?? p[1]] as [string, string]
+  )
+  return { section: m[1], paras }
+}
+
+/** Whether a cited section and paragraphs fall within a rule's citation; a citation of the whole section does. */
+function withinCitation(
+  rule: { section: string; paras: [string, string][] },
+  cited: { section: string; paras: [string, string][] }
+): boolean {
+  if (rule.section !== cited.section) {
+    // A range of sections, as "301-10.132-301-10.136".
+    const range = /^(.+)\.(\d+)-\1\.(\d+)$/.exec(rule.section)
+    const one = /^(.+)\.(\d+)$/.exec(cited.section)
+    if (!range || !one || one[1] !== range[1]) return false
+    const n = Number(one[2])
+    return n >= Number(range[2]) && n <= Number(range[3])
+  }
+  for (let i = 0; i < Math.min(rule.paras.length, cited.paras.length); i++) {
+    const [from, to] = rule.paras[i]
+    const want = cited.paras[i][0]
+    if (from === to) {
+      if (want !== from) return false
+      continue
+    }
+    const numeric = [from, to, want].every((v) => /^\d+$/.test(v))
+    if (
+      numeric
+        ? Number(want) < Number(from) || Number(want) > Number(to)
+        : want !== from && want !== to
+    )
+      return false
+  }
+  return true
 }
 
 /**
- * The canonical prior-approval rule id for a waiver the award names: its own id when it is one, else the rule with
- * the same citation section (e.g. "2 CFR 200.439" -> "200.439-equipment-approval"). Null when it is no such rule.
+ * The canonical prior-approval rule id for a waiver the award names: its own id when it is one, else the rule whose
+ * citation the waiver's id or citation falls within, by section and paragraph ("2 CFR § 200.439(b)(2)" ->
+ * "200.439-equipment-approval"; "200.439(b)(7)" is no such rule). Null when it names none.
  */
 export function resolvePriorApprovalId(ruleId: string, citation?: string): string | null {
   const rules = priorApprovalRules()
   const byId = rules.find((r) => r.id === ruleId || logicalRuleId(r.id) === logicalRuleId(ruleId))
   if (byId) return byId.id
-  const section = (c: string) => c.toLowerCase().replace(/\s+/g, '').split('(')[0]
-  if (!citation) return null
-  const want = section(citation)
-  const bySection = rules.find((r) => section(r.citation) === want)
-  return bySection ? bySection.id : null
+  for (const text of [ruleId, citation]) {
+    const cited = text ? citationParts(text) : null
+    if (!cited) continue
+    const hit = rules.find((r) => {
+      const own = citationParts(r.citation)
+      return own !== null && withinCitation(own, cited)
+    })
+    if (hit) return hit.id
+  }
+  return null
 }
 
 /** The version of a rule set in force on a day (yyyy-mm-dd): the latest one that has taken effect by then, or null. */
@@ -936,6 +986,11 @@ export interface AwardTerms {
   customTerms?: AwardTermCustomRule[]
 }
 
+const isBlank = (v: unknown): boolean =>
+  v == null ||
+  (typeof v === 'number' && Number.isNaN(v)) ||
+  (typeof v === 'string' && v.trim() === '')
+
 const cleanStr = (v: unknown, max: number): string | undefined => {
   if (typeof v !== 'string') return undefined
   const t = v.trim().slice(0, max)
@@ -974,7 +1029,8 @@ export function cleanAwardTerms(raw: unknown): AwardTerms {
       if (!item || typeof item !== 'object' || Array.isArray(item)) continue
       const c = item as Record<string, unknown>
       const label = cleanStr(c.label, 120)
-      const amount = Number(c.amount)
+      // Number(null) and Number('') are 0: a cap with no amount is no cap, never a $0 one.
+      const amount = isBlank(c.amount) ? NaN : Number(c.amount)
       const unit = cleanStr(c.unit, 60) ?? 'USD per day'
       if (!label || !Number.isFinite(amount) || amount < 0 || amount >= 1e10) continue
       const id = cleanStr(c.id, 80) ?? `cap-${idx + 1}`
@@ -1024,6 +1080,85 @@ export function cleanAwardTerms(raw: unknown): AwardTerms {
     if (terms.length) out.customTerms = terms
   }
   return out
+}
+
+/** What is wrong with award terms a person entered, by field and row, in the screen's words. */
+export interface AwardTermsProblems {
+  adminCapPct?: string
+  caps: { label?: string; amount?: string }[]
+  custom: { plain?: string }[]
+  count: number
+}
+
+/**
+ * The award terms cleanAwardTerms would drop without a word: a cap with no label or amount, a term with no rule, an
+ * administrative cap outside 0 to 100. A form says each beside its field and the API refuses them, so nothing a
+ * person typed is lost on save. A row with nothing typed in it is no problem: it is left out.
+ */
+export function awardTermsProblems(raw: unknown): AwardTermsProblems {
+  const out: AwardTermsProblems = { caps: [], custom: [], count: 0 }
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out
+  const o = raw as Record<string, unknown>
+  if (!isBlank(o.adminCapPct)) {
+    const n = Number(o.adminCapPct)
+    if (!Number.isFinite(n) || n < 0 || n > 100)
+      out.adminCapPct = 'Enter a percentage from 0 to 100'
+  }
+  const rows = (v: unknown): Record<string, unknown>[] =>
+    Array.isArray(v)
+      ? v.map((x) =>
+          x && typeof x === 'object' && !Array.isArray(x) ? (x as Record<string, unknown>) : {}
+        )
+      : []
+  for (const c of rows(o.dailyCaps)) {
+    const row: AwardTermsProblems['caps'][number] = {}
+    if (!isBlank(c.label) || !isBlank(c.amount) || !isBlank(c.citation)) {
+      if (isBlank(c.label)) row.label = 'Say what it caps'
+      const n = Number(c.amount)
+      if (isBlank(c.amount)) row.amount = 'Enter the most it may be ($0 or more)'
+      else if (!Number.isFinite(n) || n < 0 || n >= 1e10)
+        row.amount = 'Enter an amount of $0 or more'
+    }
+    out.caps.push(row)
+  }
+  for (const t of rows(o.customTerms)) {
+    const row: AwardTermsProblems['custom'][number] = {}
+    if (
+      isBlank(t.plain) &&
+      (!isBlank(t.citation) || !isBlank(t.covers) || !isBlank(t.overridesRuleId))
+    )
+      row.plain = 'Write the rule in one plain sentence'
+    out.custom.push(row)
+  }
+  out.count =
+    (out.adminCapPct ? 1 : 0) +
+    out.caps.reduce((n, r) => n + (r.label ? 1 : 0) + (r.amount ? 1 : 0), 0) +
+    out.custom.reduce((n, r) => n + (r.plain ? 1 : 0), 0)
+  return out
+}
+
+/** A cap's amount as the award writes it: cents always, and a mileage rate's fourth decimal when it has one. */
+const capMoney = (n: number) =>
+  `$${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 4 })}`
+
+/** Short plain-English list of an engagement's own award terms, for summary rows and notices. */
+export function awardTermsSummary(raw: AwardTerms | null | undefined): string[] {
+  const t = cleanAwardTerms(raw)
+  const parts: string[] = []
+  if (t.adminCapPct != null) parts.push(`Admin cap ${t.adminCapPct}%`)
+  if (t.foreignTravelAllowed === false) parts.push('Foreign travel not allowed')
+  if (t.reportingForms) parts.push(`Reports: ${t.reportingForms}`)
+  if (t.waivedApprovals?.length) {
+    const n = t.waivedApprovals.length
+    parts.push(`${n} waived prior ${n === 1 ? 'approval' : 'approvals'}`)
+  }
+  for (const c of t.dailyCaps ?? [])
+    parts.push(`${c.label}: ${capMoney(c.amount)}${c.unit ? ` ${c.unit}` : ''}`)
+  if (t.customTerms?.length) {
+    const n = t.customTerms.length
+    parts.push(`${n} custom ${n === 1 ? 'term' : 'terms'}`)
+  }
+  return parts
 }
 
 export interface EffectiveSharedRule {
@@ -1082,7 +1217,7 @@ export function effectiveRulesForEngagement(
     const label = `Award administrative cost limit (${terms.adminCapPct}%)`
     awardRules.push({
       id: 'award-admin-cap',
-      citation: 'Award terms (Set 7)',
+      citation: 'Award terms',
       covers: 'admin',
       outcome: 'not-allowed',
       plain: `Administrative costs above ${terms.adminCapPct}% are not allowed under this award.`,
@@ -1096,7 +1231,7 @@ export function effectiveRulesForEngagement(
     const label = w.citation ? `Waived in ${w.citation}` : 'Waived in the award terms'
     awardRules.push({
       id: `award-waiver-${w.ruleId}`,
-      citation: w.citation ?? 'Award terms (Set 7)',
+      citation: w.citation ?? 'Award terms',
       covers: 'prior-approval',
       outcome: 'allowed',
       plain: w.note ?? `Prior approval required by ${w.ruleId} is waived under this award.`,
@@ -1108,7 +1243,7 @@ export function effectiveRulesForEngagement(
   if (terms.foreignTravelAllowed === false) {
     awardRules.push({
       id: 'award-no-foreign-travel',
-      citation: 'Award terms (Set 7)',
+      citation: 'Award terms',
       covers: 'travel',
       outcome: 'not-allowed',
       plain: 'Foreign travel is not allowed under this award.',
@@ -1118,7 +1253,7 @@ export function effectiveRulesForEngagement(
   for (const c of terms.dailyCaps ?? []) {
     awardRules.push({
       id: `award-cap-${c.id}`,
-      citation: c.citation ?? 'Award terms (Set 7)',
+      citation: c.citation ?? 'Award terms',
       covers: c.label.toLowerCase(),
       outcome: c.outcome,
       plain: capPlain(c),
@@ -1127,10 +1262,10 @@ export function effectiveRulesForEngagement(
   }
 
   for (const t of terms.customTerms ?? []) {
-    const label = t.citation ? `Award terms (${t.citation})` : 'Award terms (Set 7)'
+    const label = t.citation ? `Award terms (${t.citation})` : 'Award terms'
     awardRules.push({
       id: `award-term-${t.id}`,
-      citation: t.citation ?? 'Award terms (Set 7)',
+      citation: t.citation ?? 'Award terms',
       covers: t.covers,
       outcome: t.outcome,
       plain: t.plain,

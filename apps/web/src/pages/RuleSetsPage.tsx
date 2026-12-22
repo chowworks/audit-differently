@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { useLocation } from 'react-router-dom'
 import {
   RULE_OUTCOMES,
   RULE_OUTCOME_DESCRIPTIONS,
@@ -13,6 +14,7 @@ import {
 import { useApi, useLoad } from '@/hooks/useApi'
 import { shortDate } from '@/lib/format'
 import { HandCard } from '@/components/HandCard'
+import { AdminHow, AdminToolHead } from '@/pages/AdminPage'
 import {
   Button,
   Card,
@@ -116,13 +118,21 @@ function VersionBlock({ v }: { v: RuleSetVersion }) {
 }
 
 /**
- * Read-only reference of the shared rule sets (1–6, 8) and Rule set 7 (the award's own terms).
- * Owners and bookkeepers can submit a request for a new rule set with links to official guidelines.
+ * Read-only reference of the shared rule sets, opened from an engagement or its form; `admin` is the same page as the
+ * Admin tools tile. Owners and bookkeepers can submit a request for a new rule set with links to official guidelines.
  */
-export function RuleSetsPage() {
+export function RuleSetsPage({ admin = false }: { admin?: boolean }) {
   const api = useApi()
+  // The set an engagement's chip links to (/rules#<id>) opens, once the list is in.
+  const { hash } = useLocation()
   const { data, error } = useLoad<RuleSetsResponse>('/rule-sets')
-  const { data: workspaces } = useLoad<WorkspaceDto[]>('/workspaces')
+  const { data: workspaces } = useLoad<WorkspaceDto[]>(admin ? null : '/workspaces')
+  useEffect(() => {
+    const row = data && hash ? document.getElementById(hash.slice(1)) : null
+    if (!(row instanceof HTMLDetailsElement)) return
+    row.open = true
+    row.scrollIntoView({ block: 'start' })
+  }, [data, hash])
   const manageable = (workspaces ?? []).filter(
     (w) => w.myRole === 'owner' || w.myRole === 'bookkeeper'
   )
@@ -180,22 +190,26 @@ export function RuleSetsPage() {
 
   return (
     <>
-      <div className="ad-head">
-        <div>
-          <p className="ad-eyebrow">Compliance reference</p>
-          <h1 className="ad-h1">Rule sets</h1>
-          <p className="ad-sub">
-            The shared regulations the system checks against, plus each engagement’s own award
-            terms. Not legal advice: each rule says what the regulation says and links to its
-            source; a person decides.
-          </p>
+      {admin ? (
+        <AdminToolHead to="/admin/rule-sets" />
+      ) : (
+        <div className="ad-head">
+          <div>
+            <p className="ad-eyebrow">Compliance reference</p>
+            <h1 className="ad-h1">Rule sets</h1>
+            <p className="ad-sub">
+              The shared regulations an engagement can pick from. For reference: no month check
+              reads them yet. Not legal advice: each rule says what the regulation says and links to
+              its source; a person decides.
+            </p>
+          </div>
+          {manageable.length > 0 && (
+            <Button kind="navy" onClick={() => setAskOpen(true)}>
+              Ask for a new rule set
+            </Button>
+          )}
         </div>
-        {manageable.length > 0 && (
-          <Button kind="navy" onClick={() => setAskOpen(true)}>
-            Ask for a new rule set
-          </Button>
-        )}
-      </div>
+      )}
 
       {savedMsg && (
         <Notice tone="ok" fade>
@@ -205,17 +219,19 @@ export function RuleSetsPage() {
       <ErrorNote message={error} />
 
       <div className="rs-grid grid gap-5">
-        <HandCard
-          title="The award's own terms"
-          icon="📄"
-          lead="Your award letter and signed contract live on each engagement—and when they differ from shared regulations, the award's own terms win."
-        >
-          <p>
-            Set the award's own terms during engagement setup or from <b>Edit details</b> on any
-            engagement: administrative cost caps, foreign travel bans, waived prior approvals,
-            per-day or mileage caps, and funder-specific reporting clauses.
-          </p>
-        </HandCard>
+        {!admin && (
+          <HandCard
+            title="The award's own terms"
+            icon="📄"
+            lead="Your award letter and signed contract live on each engagement—and when they differ from shared regulations, the award's own terms win."
+          >
+            <p>
+              Set the award's own terms during engagement setup or from <b>Edit details</b> on any
+              engagement: administrative cost caps, foreign travel bans, waived prior approvals,
+              per-day or mileage caps, and funder-specific reporting clauses.
+            </p>
+          </HandCard>
+        )}
 
         {!data && !error && <Empty>Loading rule sets…</Empty>}
 
@@ -272,6 +288,7 @@ export function RuleSetsPage() {
                 )
               })}
             </div>
+            {admin && <AdminHow to="/admin/rule-sets" />}
           </Card>
         )}
 

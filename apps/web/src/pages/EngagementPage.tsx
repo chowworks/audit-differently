@@ -894,14 +894,7 @@ export function EngagementPage() {
           onSaved={(saved) => {
             setEditing(null)
             setData(saved)
-            const back = saved.backToDraft?.length
-              ? recheckNotice({ backToDraft: saved.backToDraft })
-              : null
-            setNotice({
-              tone: back ? 'danger' : 'ok',
-              text: back ? `Details saved. ${back}` : 'Details saved.',
-              fade: !back,
-            })
+            setNotice({ tone: 'ok', text: 'Details saved.', fade: true })
           }}
         />
       )}

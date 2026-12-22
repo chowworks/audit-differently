@@ -4,7 +4,7 @@ import {
   RULE_OUTCOME_DESCRIPTIONS,
   RULE_OUTCOME_LABELS,
   RULE_SETS,
-  cleanAwardTerms,
+  awardTermsProblems,
   priorApprovalRules,
   type AwardTermCap,
   type AwardTermCustomRule,
@@ -13,7 +13,8 @@ import {
 } from '@ad/types'
 import { MultiSelect, type MultiOption } from '@/components/MultiSelect'
 import { Button, Field, inputClass } from '@/components/ui'
-import { money } from '@/lib/format'
+
+export { awardTermsSummary } from '@ad/types'
 
 const RULE_SET_OPTIONS: MultiOption[] = RULE_SETS.map((s) => ({
   value: s.id,
@@ -25,36 +26,24 @@ const PRIOR_OPTIONS: MultiOption[] = priorApprovalRules().map((r) => ({
   label: `${r.citation} — ${r.plain}`,
 }))
 
+/** A shared rule's citation and what it covers, from any version, or its id when no set carries it. */
+function ruleCitation(id: string): string {
+  for (const s of RULE_SETS)
+    for (const v of s.versions) {
+      const r = v.rules.find((x) => x.id === id)
+      if (r) return `${r.citation} — ${r.covers}`
+    }
+  return id
+}
+
 export function ruleSetLabel(id: string): string {
   const s = RULE_SETS.find((x) => x.id === id)
   return s ? `${s.number}. ${s.name}` : id
 }
 
-/** Short plain-English list of what Rule set 7 holds on an engagement, for summary rows. */
-export function awardTermsSummary(raw: AwardTerms | null | undefined): string[] {
-  const t = cleanAwardTerms(raw)
-  const parts: string[] = []
-  if (t.adminCapPct != null) parts.push(`Admin cap ${t.adminCapPct}%`)
-  if (t.foreignTravelAllowed === false) parts.push('Foreign travel not allowed')
-  if (t.reportingForms) parts.push(`Reports: ${t.reportingForms}`)
-  if (t.waivedApprovals?.length) {
-    const n = t.waivedApprovals.length
-    parts.push(`${n} waived prior ${n === 1 ? 'approval' : 'approvals'}`)
-  }
-  if (t.dailyCaps?.length) {
-    for (const c of t.dailyCaps)
-      parts.push(`${c.label}: ${money(c.amount)}${c.unit ? ` ${c.unit}` : ''}`)
-  }
-  if (t.customTerms?.length) {
-    const n = t.customTerms.length
-    parts.push(`${n} custom ${n === 1 ? 'term' : 'terms'}`)
-  }
-  return parts
-}
-
 /**
- * Picks which shared rule sets (1–6, 8) apply to an engagement and edits Rule set 7 (the award's own terms).
- * Kept compact: core Set 7 terms sit directly below the picker, and waivers / dollar caps / custom terms sit
+ * Picks which shared rule sets apply to an engagement and edits the award's own terms.
+ * Kept compact: the core terms sit directly below the picker, and waivers / dollar caps / custom terms sit
  * in a collapsible details section (open whenever any are entered).
  */
 export function RuleSetsField({
@@ -64,23 +53,34 @@ export function RuleSetsField({
   onAwardTerms,
   aiSuggested,
   disabled,
+  showErrors,
 }: {
   ruleSets: string[]
   onRuleSets: (next: string[]) => void
   awardTerms: AwardTerms
   onAwardTerms: (next: AwardTerms) => void
-  aiSuggested?: boolean
+  /** Which of the two the AI filled from the documents. */
+  aiSuggested?: ('ruleSets' | 'awardTerms')[]
   disabled?: boolean
+  /** Say beside each field what keeps the terms from saving (awardTermsProblems). */
+  showErrors?: boolean
 }) {
   const waived = awardTerms.waivedApprovals ?? []
   const caps = awardTerms.dailyCaps ?? []
   const custom = awardTerms.customTerms ?? []
   const hasExtras = waived.length > 0 || caps.length > 0 || custom.length > 0
+  const problems = showErrors ? awardTermsProblems(awardTerms) : null
 
   const selectedSharedRules = RULE_SETS.filter((s) => ruleSets.includes(s.id)).flatMap((s) => {
     const latest = s.versions[s.versions.length - 1]
     return latest ? latest.rules : []
   })
+
+  // A saved override of a rule whose set is no longer ticked stays listed, so the box never reads "overrides none".
+  const overrideOptions = (saved?: string) =>
+    saved && !selectedSharedRules.some((r) => r.id === saved)
+      ? [{ id: saved, label: `${ruleCitation(saved)} (rule set not selected)` }]
+      : []
 
   // A waiver the award names but no shared rule carries (e.g. one saved from an API call) is still offered, so it can be unticked.
   const waivedOptions = [
@@ -117,7 +117,7 @@ export function RuleSetsField({
         {
           id: `cap-${caps.length + 1}-${Date.now().toString(36)}`,
           label: '',
-          amount: 0,
+          amount: NaN,
           unit: 'per day',
           citation: '',
           outcome: 'needs-approval',
@@ -154,9 +154,15 @@ export function RuleSetsField({
 
   return (
     <div className="grid gap-4 sm:col-span-2">
-      {aiSuggested && (
+      {!!aiSuggested?.length && (
         <p className="text-xs font-semibold text-[#6b3fa0]">
-          ✨ Suggested from your uploaded award/contract documents — confirm or adjust below.
+          ✨{' '}
+          {aiSuggested.length === 2
+            ? 'Rule sets and award terms'
+            : aiSuggested[0] === 'ruleSets'
+              ? 'Rule sets'
+              : 'Award terms'}{' '}
+          suggested from your documents. No page is cited for these: check each against the award.
         </p>
       )}
       <div className="ad-field">
@@ -175,8 +181,8 @@ export function RuleSetsField({
           disabled={disabled}
         />
         <small>
-          Rule sets 1–6 and 8 come from the regulations. Leave blank if only the award’s own terms
-          apply.
+          These come from the regulations and RFP conditions. Leave blank if only the award’s own
+          terms apply.
         </small>
       </div>
 
@@ -191,6 +197,7 @@ export function RuleSetsField({
           <Field
             label="Administrative cost cap (%)"
             hint="The administrative limit. Not an indirect cost rate. Leave blank if none"
+            error={problems?.adminCapPct}
           >
             <input
               type="number"
@@ -305,7 +312,11 @@ export function RuleSetsField({
                   key={i}
                   className="grid gap-2 rounded border border-line bg-surface p-2.5 sm:grid-cols-6"
                 >
-                  <Field label="What it caps" className="sm:col-span-2">
+                  <Field
+                    label="What it caps"
+                    className="sm:col-span-2"
+                    error={problems?.caps[i]?.label}
+                  >
                     <input
                       className={inputClass}
                       disabled={disabled}
@@ -314,15 +325,19 @@ export function RuleSetsField({
                       onChange={(e) => updateCap(i, { label: e.target.value })}
                     />
                   </Field>
-                  <Field label="Max ($)">
+                  <Field label="Max ($)" error={problems?.caps[i]?.amount}>
                     <input
                       type="number"
                       min="0"
                       step="0.0001"
                       className={inputClass}
                       disabled={disabled}
-                      value={cap.amount}
-                      onChange={(e) => updateCap(i, { amount: Number(e.target.value) || 0 })}
+                      value={Number.isFinite(cap.amount) ? cap.amount : ''}
+                      onChange={(e) =>
+                        updateCap(i, {
+                          amount: e.target.value === '' ? NaN : Number(e.target.value),
+                        })
+                      }
                     />
                   </Field>
                   <Field label="Unit">
@@ -425,6 +440,11 @@ export function RuleSetsField({
                       }
                     >
                       <option value="">Additional term (overrides none)</option>
+                      {overrideOptions(rule.overridesRuleId).map((o) => (
+                        <option key={o.id} value={o.id}>
+                          {o.label}
+                        </option>
+                      ))}
                       {selectedSharedRules.map((sr) => (
                         <option key={sr.id} value={sr.id}>
                           {sr.citation} — {sr.covers}
@@ -433,7 +453,11 @@ export function RuleSetsField({
                     </select>
                   </Field>
                   <div className="flex items-end gap-2 sm:col-span-2">
-                    <Field label="Plain-English rule" className="flex-1">
+                    <Field
+                      label="Plain-English rule"
+                      className="flex-1"
+                      error={problems?.custom[i]?.plain}
+                    >
                       <input
                         className={inputClass}
                         disabled={disabled}

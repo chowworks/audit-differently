@@ -63,6 +63,7 @@ const APP_ROUTES: { path: string; element: ReactNode }[] = [
   { path: '/admin/workspaces/:id', element: <AdminOnly page={<AdminWorkspacePage />} /> },
   { path: '/admin/email', element: <AdminOnly page={<AdminEmailPage />} /> },
   { path: '/admin/matching', element: <AdminOnly page={<AdminMatchingPage />} /> },
+  { path: '/admin/rule-sets', element: <AdminOnly page={<RuleSetsPage admin />} /> },
   // The tools File Matching took the place of (2026-10-19): their old addresses open it.
   { path: '/admin/highlights', element: <Navigate to="/admin/matching" replace /> },
   { path: '/admin/payroll-reading', element: <Navigate to="/admin/matching" replace /> },
@@ -165,6 +166,7 @@ function SignedIn() {
           <Route path="/admin/workspaces/:id" element={<AdminWorkspacePage />} />
           <Route path="/admin/email" element={<AdminEmailPage />} />
           <Route path="/admin/matching" element={<AdminMatchingPage />} />
+          <Route path="/admin/rule-sets" element={<RuleSetsPage admin />} />
           <Route path="/admin/highlights" element={<Navigate to="/admin/matching" replace />} />
           <Route
             path="/admin/payroll-reading"

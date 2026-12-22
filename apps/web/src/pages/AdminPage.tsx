@@ -46,6 +46,14 @@ const TOOLS: {
     sub: 'How the matchers run, and how payroll files are read, for every workspace.',
     how: 'Statistics count every payroll and receipt match. The configuration holds for every workspace, and every change is kept in its history.',
   },
+  {
+    to: '/admin/rule-sets',
+    icon: 'clipboard',
+    title: 'Rule sets',
+    text: 'Read the shared regulations every workspace picks from: each rule, its outcome and its source.',
+    sub: 'The shared rules every workspace picks from. Read them here; a change is made in the code.',
+    how: "The platform owns these rule sets, and no workspace has its own: an engagement picks which apply and records its award's own terms. No check reads the rules yet. A correction or a new version is a reviewed change to the code, so earlier dates keep the version that applied to them.",
+  },
 ]
 
 const tool = (to: string) => TOOLS.find((t) => t.to === to)!

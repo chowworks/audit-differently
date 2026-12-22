@@ -181,9 +181,28 @@ describe('engagement request bodies', () => {
         })
       )
     ).toBe(
-      'ruleSets must be a list of text. awardTerms.adminCapPct must be a number. awardTerms.foreignTravelAllowed must be true or false. awardTerms.waivedApprovals[0].ruleId must be text. awardTerms.dailyCaps[0].label must be text'
+      'ruleSets must be a list of text. awardTerms.adminCapPct must be a number. awardTerms.foreignTravelAllowed must be true or false. awardTerms.waivedApprovals[0].ruleId must be text. awardTerms.dailyCaps[0].label must be text. Dollar cap 1: Enter an amount of $0 or more'
     )
     expect(engagements.update).not.toHaveBeenCalled()
+
+    // Terms that would be dropped without a word are refused, every one at once; a row with nothing typed is not.
+    expect(
+      await refusal(() =>
+        c.update('u', 'e-1', {
+          awardTerms: {
+            adminCapPct: 150,
+            dailyCaps: [
+              { label: 'Lodging', amount: null, unit: 'per night' },
+              { label: '', amount: 40, unit: 'per day' },
+              { label: '', amount: null, unit: 'per day' },
+            ],
+            customTerms: [{ citation: 'Sec. 9', covers: 'Match', plain: '' }],
+          },
+        })
+      )
+    ).toBe(
+      'Administrative cost cap: Enter a percentage from 0 to 100. Dollar cap 1: Enter the most it may be ($0 or more). Dollar cap 2: Say what it caps. Award term 1: Write the rule in one plain sentence'
+    )
 
     const valid = {
       ruleSets: ['federal-cost-principles', 'wioa-admin'],

@@ -242,7 +242,7 @@ export function ReviewDetails({
   files = [],
   errors = {},
   numberNote,
-  aiSuggestedRules = false,
+  aiSuggestedRules,
 }: {
   /** Which review subsection to show: the core details, or the documents (proposal + contract). */
   section: 'details' | 'documents'
@@ -267,8 +267,8 @@ export function ReviewDetails({
   >
   /** Under Contract number: the engagement that already uses it (#196). */
   numberNote?: React.ReactNode
-  /** Whether the rule sets or award terms were pre-filled from the uploaded documents. */
-  aiSuggestedRules?: boolean
+  /** Which of the rule sets and award terms were pre-filled from the uploaded documents. */
+  aiSuggestedRules?: ('ruleSets' | 'awardTerms')[]
 }) {
   const hasCustomFields =
     !!kind && !!workspace && (workspace.customFields ?? []).some((f) => f.kinds.includes(kind))
@@ -598,6 +598,7 @@ export function ReviewDetails({
               awardTerms={form.awardTerms ?? {}}
               onAwardTerms={(v) => set('awardTerms', v)}
               aiSuggested={aiSuggestedRules}
+              showErrors
             />
           </div>
         </div>

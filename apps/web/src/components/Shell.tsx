@@ -37,9 +37,6 @@ export function Shell({ children, adminOnly }: { children: React.ReactNode; admi
                     Workspace Manager
                   </NavLink>
                 </li>
-                <li>
-                  <NavLink to="/rules">Rule sets</NavLink>
-                </li>
               </ul>
             )}
           </nav>

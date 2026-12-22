@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import {
+  awardTermsProblems,
   cleanAwardTerms,
   customFieldsFor,
   DEFAULT_ELIGIBILITY_ITEMS,
@@ -11,12 +12,11 @@ import {
   type EngagementInput,
 } from '@ad/types'
 import { useApi } from '@/hooks/useApi'
-import { Button, ErrorNote, Field, Modal, MoneyInput, Notice, inputClass } from '@/components/ui'
+import { Button, ErrorNote, Field, Modal, MoneyInput, inputClass } from '@/components/ui'
 import { TagPicker } from '@/components/Tags'
 import { GraceFields, graceError } from '@/components/AwardWindowNote'
 import { CustomFieldInputs, missingFieldNames, sendableValues } from '@/components/CustomFields'
 import { RuleSetsField } from '@/components/RuleSetsField'
-import { recheckWarning } from '@/lib/budget-recheck'
 
 const day = (iso: string | null) => (iso ? iso.slice(0, 10) : '')
 
@@ -113,11 +113,6 @@ export function EditEngagementModal({
     graceBefore: graceError(form.graceBefore),
     graceAfter: graceError(form.graceAfter),
   }
-  const rulesChanged =
-    JSON.stringify(form.ruleSets ?? []) !== JSON.stringify(c.ruleSets ?? []) ||
-    JSON.stringify(cleanAwardTerms(form.awardTerms)) !==
-      JSON.stringify(cleanAwardTerms(c.awardTerms))
-  const rulesWarning = rulesChanged ? recheckWarning(c) : null
   const save = async (ev: React.FormEvent) => {
     ev.preventDefault()
     const missing = [
@@ -125,6 +120,7 @@ export function EditEngagementModal({
       ...(dateErrors.periodEnd ? ['Ends'] : []),
       ...(dateErrors.graceBefore ? ['Grace days before the start'] : []),
       ...(dateErrors.graceAfter ? ['Grace days after the end'] : []),
+      ...(awardTermsProblems(form.awardTerms).count ? ['the award’s own terms'] : []),
     ]
     if (missing.length) {
       setShowMissing(true)
@@ -323,6 +319,7 @@ export function EditEngagementModal({
             onRuleSets={(v) => set('ruleSets', v)}
             awardTerms={form.awardTerms ?? {}}
             onAwardTerms={(v) => set('awardTerms', v)}
+            showErrors={showMissing}
           />
         )}
         {group(
@@ -466,7 +463,6 @@ export function EditEngagementModal({
             })}
           </div>
         )}
-        {rulesWarning && <Notice tone="warn">{rulesWarning}</Notice>}
         <div className="mt-2 flex justify-end gap-2">
           <Button type="button" onClick={onClose}>
             Cancel

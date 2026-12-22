@@ -58,6 +58,8 @@ const engagement = () => ({
   authorizerOrganization: 'Riverbend Youth Services',
   tracks: ['proposal', 'award-letter', 'contract'],
   waivers: { 'budget-narrative': 'this funder does not use one' },
+  ruleSets: [] as string[],
+  awardTerms: {},
   eligibilityItems: [
     { key: 'enrollment-form', label: 'Enrollment form', required: true },
     { key: 'proof-of-age', label: 'Proof of age', required: true },
@@ -710,6 +712,24 @@ describe('AuditPackageService: the full copy taken before a deletion', () => {
     return {
       ...e,
       kind: 'grant',
+      ruleSets: ['federal-cost-principles'],
+      awardTerms: {
+        adminCapPct: 8,
+        foreignTravelAllowed: false,
+        reportingForms: 'ETA-9130 quarterly',
+        waivedApprovals: [{ ruleId: '2-cfr-200-439-equipment', citation: 'Section 2' }],
+        dailyCaps: [
+          { label: 'Lodging', amount: 150, unit: 'per night', outcome: 'needs-approval' },
+        ],
+        customTerms: [
+          {
+            covers: 'Reporting',
+            plain: 'Send a photo log.',
+            outcome: 'needs-approval',
+            citation: 'Section 4',
+          },
+        ],
+      },
       // The workspace's own facts on it (#95): one filled in, one left empty.
       workspace: {
         ...e.workspace,
@@ -831,6 +851,14 @@ describe('AuditPackageService: the full copy taken before a deletion', () => {
       '"Program officer","Text","Grant","Dana Reyes"',
       '"Insured","Checkbox","Grant","No"',
     ])
+    // Every award term, not a summary: this copy is all that is left after a deletion (#14).
+    const rules = strFromU8(entries[`${root}/Rule sets and award terms.csv`]!).split('\r\n')
+    expect(rules).toHaveLength(8)
+    expect(rules[1]).toContain('"Rule set"')
+    expect(rules[2]).toContain('"Administrative cost cap","8","%"')
+    expect(rules[5]).toContain('2-cfr-200-439-equipment')
+    expect(rules[6]).toContain('"Lodging","150","per night"')
+    expect(rules[7]).toContain('Send a photo log.')
     expect(strFromU8(entries[`${root}/Months.csv`]!)).toContain('Approved by phone')
     expect(strFromU8(entries[`${root}/Index.csv`]!)).toContain('Unfiled records')
     expect(strFromU8(entries[`${root}/README.txt`]!)).toContain('before the engagement was deleted')

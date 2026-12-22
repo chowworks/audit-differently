@@ -9,8 +9,11 @@ import {
   PAYROLL_DOCUMENT_KINDS,
   PERSONAL_DOCUMENT_ROLES,
   REPORT_LINE_LABELS,
+  RULE_OUTCOME_LABELS,
+  cleanAwardTerms,
   customValueText,
   personalRolesFor,
+  ruleSetById,
   type CustomField,
   type DocumentPurpose,
   type EngagementKind,
@@ -135,6 +138,40 @@ type Doc = {
   workspaceId: string
   engagementId: string | null
   sensitivity?: string
+}
+
+/** The rule sets chosen and every one of the award's own terms (#14), a row each, for the copy taken before a deletion. */
+function rulesRows(ruleSets: string[], awardTerms: unknown): string[][] {
+  const t = cleanAwardTerms(awardTerms)
+  const row = (type: string, what: string, more: Partial<Record<number, string>> = {}) =>
+    [type, what, '', '', '', '', '', ''].map((v, i) => more[i] ?? v)
+  return [
+    ...ruleSets.map((id) => row('Rule set', ruleSetById(id)?.name ?? id)),
+    ...(t.adminCapPct != null
+      ? [row('Award term', 'Administrative cost cap', { 2: String(t.adminCapPct), 3: '%' })]
+      : []),
+    ...(t.foreignTravelAllowed === false ? [row('Award term', 'Foreign travel not allowed')] : []),
+    ...(t.reportingForms ? [row('Award term', `Reporting forms: ${t.reportingForms}`)] : []),
+    ...(t.waivedApprovals ?? []).map((w) =>
+      row('Waived prior approval', w.ruleId, { 5: w.citation ?? '', 6: w.note ?? '' })
+    ),
+    ...(t.dailyCaps ?? []).map((c) =>
+      row('Dollar cap', c.label, {
+        2: String(c.amount),
+        3: c.unit ?? '',
+        4: c.outcome ? RULE_OUTCOME_LABELS[c.outcome] : '',
+        5: c.citation ?? '',
+      })
+    ),
+    ...(t.customTerms ?? []).map((x) =>
+      row('Other award term', x.plain, {
+        4: RULE_OUTCOME_LABELS[x.outcome],
+        5: x.citation ?? '',
+        6: x.covers,
+        7: x.overridesRuleId ?? '',
+      })
+    ),
+  ]
 }
 
 /**
@@ -668,6 +705,14 @@ export class AuditPackageService {
             ]),
           ])
         )
+      const rules = rulesRows(c.ruleSets, c.awardTerms)
+      if (rules.length)
+        files[`${root}/Rule sets and award terms.csv`] = strToU8(
+          csv([
+            ['Type', 'What', 'Amount', 'Unit', 'Outcome', 'Clause', 'Note', 'Overrides'],
+            ...rules,
+          ])
+        )
       files[`${root}/Checks.csv`] = strToU8(
         csv([
           ['Month', 'Code', 'Severity', 'Source', 'Message', 'Status', 'Resolution', 'Resolved'],
@@ -750,6 +795,7 @@ export class AuditPackageService {
             '  Unfiled records/         records kept with this engagement that no step above reaches',
             "  Budget.csv, Months.csv, Checks.csv  the approved budget, each month's status and month-end closing,",
             '                           and every check finding with how it was resolved',
+            "  Rule sets and award terms.csv  the rule sets chosen and the award's own terms, when any were set",
             '',
             'This is the full copy taken before the engagement was deleted.',
           ]
