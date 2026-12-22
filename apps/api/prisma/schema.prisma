@@ -220,6 +220,7 @@ model Engagement {
   budgetLines            BudgetLine[]
   budgetFiles            BudgetFile[]
   budgetModifications    BudgetModification[]
+  shareLinks             ShareLink[]
   monthlyReports         MonthlyReport[]
   expenses               Expense[]
   participants           Participant[]
@@ -1055,4 +1056,50 @@ model SavedAwardView {
   createdAt DateTime @default(now())
 
   @@unique([userId, name])
+}
+
+// ── Shared links (#236) ─────────────────────────────────────────────────────
+// Chosen transactions of an engagement's final report, shared with one named person who is not a user. They open it
+// with a code emailed to them. See migration 20261222000100_shared_links: owners make and read links; the request
+// opening one reads its own link and writes nothing but its accesses and access-log lines.
+
+model ShareLink {
+  id                String            @id @default(uuid())
+  workspaceId       String? // set by trigger from the engagement; NOT NULL in the migration
+  engagementId      String
+  tokenHash         String            @unique // SHA-256 of the token in the link's address; the token is never kept
+  recipientName     String
+  recipientEmail    String
+  dateFrom          DateTime          @db.Date
+  dateTo            DateTime          @db.Date
+  items             Json // the chosen transactions as they were: SharedItemSnapshot[]
+  personalDocuments Int               @default(0)
+  createdById       String
+  createdByEmail    String
+  createdAt         DateTime          @default(now())
+  expiresAt         DateTime
+  turnedOffAt       DateTime?
+  turnedOffByEmail  String?
+  engagement        Engagement        @relation(fields: [engagementId], references: [id], onDelete: Cascade)
+  accesses          ShareLinkAccess[]
+
+  @@index([engagementId])
+  @@index([workspaceId])
+}
+
+model ShareLinkAccess {
+  id               String    @id @default(uuid())
+  workspaceId      String? // set by trigger from the link; NOT NULL in the migration
+  linkId           String
+  codeHash         String // SHA-256 of the access id and the emailed code
+  codeExpiresAt    DateTime
+  attempts         Int       @default(0)
+  createdAt        DateTime  @default(now())
+  sessionHash      String?   @unique // SHA-256 of the session token the browser holds once the code is entered
+  sessionStartedAt DateTime?
+  lastSeenAt       DateTime?
+  link             ShareLink @relation(fields: [linkId], references: [id], onDelete: Cascade)
+
+  @@index([linkId, createdAt])
+  @@index([workspaceId])
 }

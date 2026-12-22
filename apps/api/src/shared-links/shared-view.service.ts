@@ -1,0 +1,401 @@
+import {
+  BadRequestException,
+  HttpException,
+  HttpStatus,
+  Injectable,
+  NotFoundException,
+  ServiceUnavailableException,
+  UnauthorizedException,
+} from '@nestjs/common'
+import { randomUUID } from 'node:crypto'
+import { Prisma, type ShareLink } from '@prisma/client'
+import {
+  PAYROLL_DOCUMENT_KINDS,
+  REPORT_LINES,
+  REPORT_LINE_LABELS,
+  SHARED_CODE_MINUTES,
+  SHARED_SESSION_MINUTES,
+  finalReportItems,
+  type ReportItem,
+  type SharedItemSnapshot,
+  type SharedLinkGate,
+  type SharedReport,
+} from '@ad/types'
+import { AccessLogService } from '../core/access-log.service'
+import type { Caller } from '../core/caller'
+import { runAsSharedLink } from '../core/tenant-context'
+import { DocumentsService } from '../documents/documents.service'
+import { zipEntries, type ZipSource } from '../engagements/zip-stream'
+import { PayrollService } from '../payroll/payroll.service'
+import { PrismaService } from '../prisma/prisma.service'
+import { ReportsService } from '../reports/reports.service'
+import { codeHash, emailHint, newCode, newToken, sameHash, sha256, wellFormed } from './secrets'
+import { SharedLinkMail, codeEmail } from './shared-link-mail'
+
+const MINUTE = 60_000
+/** At most this many codes an hour for one link: enough to retry, too few to flood an inbox. */
+export const CODES_PER_HOUR = 5
+/** Wrong tries on one code before it stops working. */
+export const CODE_ATTEMPTS = 5
+
+const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
+const csvCell = (c: string) => (/[",\n]/.test(c) ? `"${c.replace(/"/g, '""')}"` : c)
+/** A text cell a spreadsheet would run as a formula starts with ' so it stays text. */
+const textCell = (c: string) => csvCell(/^[=+\-@\t\r]/.test(c) ? `'${c}` : c)
+/** A name safe in a zip path and a header. */
+const safeName = (s: string) =>
+  s
+    // eslint-disable-next-line no-control-regex -- control characters are what this removes
+    .replace(/[\\/:*?"<>|\x00-\x1f]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 80) || 'file'
+
+/** Whether the link still works: not turned off and not past its end. */
+const active = (l: ShareLink, now = new Date()) => !l.turnedOffAt && l.expiresAt > now
+
+/**
+ * Who the request opening a link acts as (#236): the link's person, read as an auditor of the link's workspace would
+ * be (submitted months only, the records the report cites, personal records as an auditor opens them). They are not a
+ * member and have no account: this lives only for the request, and the access log names them by their email, marked as
+ * a shared link. The database refuses this request's writes (runAsSharedLink).
+ */
+export function linkCaller(l: ShareLink, workspaceName: string): Caller {
+  return {
+    userId: `shared-link:${l.id}`,
+    displayName: l.recipientName,
+    email: `${l.recipientEmail} (shared link)`,
+    memberships: [{ workspaceId: l.workspaceId!, workspaceName, role: 'auditor' }],
+    workspaceIds: [l.workspaceId!],
+  }
+}
+
+/**
+ * The link's chosen transactions that are on a submitted month today, as they are now, newest first. One whose month is
+ * reopened is not shared any more (Chow, 2026-12-22), and is left out.
+ */
+export function scopeItems(snapshots: SharedItemSnapshot[], today: ReportItem[]): ReportItem[] {
+  const chosen = new Set(snapshots.map((s) => s.key))
+  return today
+    .filter((i) => chosen.has(i.key))
+    .sort((a, b) => b.date.localeCompare(a.date) || b.ref.localeCompare(a.ref))
+}
+
+/**
+ * The page a shared link opens (#236), for a person with no account. The link's token finds the link; a code emailed
+ * to the link's person opens a session; the session (sent as a bearer token) reads the chosen transactions, their
+ * documents and the export, and nothing else. Every open is logged in the link's workspace, under the person's email.
+ */
+@Injectable()
+export class SharedViewService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly reports: ReportsService,
+    private readonly documents: DocumentsService,
+    private readonly payroll: PayrollService,
+    private readonly log: AccessLogService,
+    private readonly mail: SharedLinkMail
+  ) {}
+
+  /**
+   * Runs `fn` as the request opening the link the token names. An unknown or malformed token is a 404, a link turned
+   * off or past its end a 410: the same answer for both, so the page says only that the link no longer works.
+   */
+  private async withLink<T>(
+    token: string,
+    fn: (l: ShareLink, workspaceName: string) => Promise<T>
+  ): Promise<T> {
+    if (!wellFormed(token)) throw new NotFoundException()
+    const [found] = await this.prisma.$queryRaw<{ id: string; workspaceId: string }[]>(
+      Prisma.sql`SELECT * FROM "share_link_find"(${sha256(token)})`
+    )
+    if (!found) throw new NotFoundException()
+    return runAsSharedLink(found.workspaceId, found.id, async () => {
+      const l = await this.prisma.shareLink.findUnique({
+        where: { id: found.id },
+        include: { engagement: { select: { workspace: { select: { name: true } } } } },
+      })
+      if (!l) throw new NotFoundException()
+      if (!active(l)) throw new HttpException('This link no longer works', HttpStatus.GONE)
+      return fn(l, l.engagement.workspace.name)
+    })
+  }
+
+  /**
+   * Runs `fn` with the session the bearer token names: opened by a code within SHARED_SESSION_MINUTES. Otherwise 401,
+   * and the page asks for a new code.
+   */
+  private async withSession<T>(
+    token: string,
+    session: string | null,
+    fn: (l: ShareLink, caller: Caller) => Promise<T>
+  ): Promise<T> {
+    return this.withLink(token, async (l, workspaceName) => {
+      if (!wellFormed(session)) throw new UnauthorizedException('Enter the code we email you')
+      const now = new Date()
+      const a = await this.prisma.shareLinkAccess.findFirst({
+        where: { linkId: l.id, sessionHash: sha256(session) },
+      })
+      if (
+        !a?.sessionStartedAt ||
+        now.getTime() - a.sessionStartedAt.getTime() > SHARED_SESSION_MINUTES * MINUTE
+      )
+        throw new UnauthorizedException(
+          'This page closed after an hour. Ask for a new code to open it again.'
+        )
+      await this.prisma.shareLinkAccess.update({ where: { id: a.id }, data: { lastSeenAt: now } })
+      return fn(l, linkCaller(l, workspaceName))
+    })
+  }
+
+  /** Before the code: whose link it is and where the code goes. Nothing of the records, and nothing logged. */
+  async gate(token: string): Promise<SharedLinkGate> {
+    return this.withLink(token, async (l, workspaceName) => ({
+      recipientName: l.recipientName,
+      emailHint: emailHint(l.recipientEmail),
+      workspaceName,
+      expiresAt: l.expiresAt.toISOString(),
+    }))
+  }
+
+  /** Emails a new code to the link's person. The address is the link's own: the request never names one. */
+  async sendCode(token: string): Promise<{ sent: true; minutes: number }> {
+    return this.withLink(token, async (l, workspaceName) => {
+      if (!this.mail.app())
+        throw new ServiceUnavailableException(
+          'Codes cannot be emailed from this system right now. Ask the person who shared this link.'
+        )
+      const recent = await this.prisma.shareLinkAccess.count({
+        where: { linkId: l.id, createdAt: { gt: new Date(Date.now() - 60 * MINUTE) } },
+      })
+      if (recent >= CODES_PER_HOUR)
+        throw new HttpException(
+          'Too many codes were asked for in the last hour. Use the latest one, or try again later.',
+          HttpStatus.TOO_MANY_REQUESTS
+        )
+      const code = newCode()
+      const id = randomUUID()
+      await this.prisma.shareLinkAccess.create({
+        data: {
+          id,
+          linkId: l.id,
+          codeHash: codeHash(id, code),
+          codeExpiresAt: new Date(Date.now() + SHARED_CODE_MINUTES * MINUTE),
+        },
+      })
+      const sent = await this.mail.send(l.recipientEmail, codeEmail(code, workspaceName))
+      if (!sent)
+        throw new ServiceUnavailableException(
+          'The code could not be emailed. Try again in a minute.'
+        )
+      return { sent: true as const, minutes: SHARED_CODE_MINUTES }
+    })
+  }
+
+  /** The code the person typed: right, a session for the page; wrong, one fewer try. Logged once the page opens. */
+  async verify(token: string, code: string): Promise<{ session: string }> {
+    return this.withLink(token, async (l, workspaceName) => {
+      const now = new Date()
+      const a = await this.prisma.shareLinkAccess.findFirst({
+        where: { linkId: l.id, sessionHash: null, codeExpiresAt: { gt: now } },
+        orderBy: { createdAt: 'desc' },
+      })
+      if (!a || a.attempts >= CODE_ATTEMPTS)
+        throw new BadRequestException('That code has expired. Ask for a new one.')
+      if (!sameHash(a.codeHash, codeHash(a.id, code))) {
+        await this.prisma.shareLinkAccess.update({
+          where: { id: a.id },
+          data: { attempts: { increment: 1 } },
+        })
+        const left = CODE_ATTEMPTS - a.attempts - 1
+        throw new BadRequestException(
+          left > 0
+            ? `That code isn't right. ${plural(left, 'try')} left.`.replace('trys', 'tries')
+            : "That code isn't right, and it no longer works. Ask for a new one."
+        )
+      }
+      const session = newToken()
+      await this.prisma.shareLinkAccess.update({
+        where: { id: a.id },
+        data: {
+          sessionHash: sha256(session),
+          sessionStartedAt: now,
+          lastSeenAt: now,
+          codeExpiresAt: now,
+        },
+      })
+      await this.log.log(linkCaller(l, workspaceName), {
+        workspaceId: l.workspaceId!,
+        resource: 'engagement',
+        subjectId: l.engagementId,
+        action: 'read',
+        description: `Opened the shared link with the code emailed to ${l.recipientEmail}`,
+      })
+      return { session }
+    })
+  }
+
+  /** The chosen transactions as they are today, from the engagement's final report. */
+  private async scoped(l: ShareLink, caller: Caller) {
+    const report = await this.reports.finalReport(caller, l.engagementId, { quiet: true })
+    const items = scopeItems(
+      l.items as unknown as SharedItemSnapshot[],
+      report.months.flatMap(finalReportItems)
+    )
+    const last = report.months[report.months.length - 1]
+    return {
+      report,
+      items,
+      lineLabels: REPORT_LINES.map((line) => ({
+        line,
+        label: last?.lines.find((x) => x.line === line)?.label ?? REPORT_LINE_LABELS[line],
+      })),
+    }
+  }
+
+  async report(token: string, session: string | null): Promise<SharedReport> {
+    return this.withSession(token, session, async (l, caller) => {
+      const { report, items, lineLabels } = await this.scoped(l, caller)
+      await this.log.log(caller, {
+        workspaceId: l.workspaceId!,
+        resource: 'engagement',
+        subjectId: l.engagementId,
+        action: 'read',
+        description: `Viewed ${plural(items.length, 'shared transaction')} of ${report.engagement.name} through a shared link`,
+      })
+      return {
+        recipientName: l.recipientName,
+        workspaceName: report.engagement.workspaceName,
+        engagement: {
+          name: report.engagement.name,
+          number: report.engagement.number,
+          funder: report.engagement.funder,
+        },
+        from: l.dateFrom.toISOString().slice(0, 10),
+        to: l.dateTo.toISOString().slice(0, 10),
+        expiresAt: l.expiresAt.toISOString(),
+        lineLabels,
+        items,
+      }
+    })
+  }
+
+  /**
+   * Whether the document proves one of the link's transactions, on a submitted month of the link's engagement: the only
+   * documents a link opens. `item` narrows it to one transaction (its highlighted payroll copy).
+   */
+  private async provesChosen(
+    l: ShareLink,
+    documentId: string,
+    item?: { target: 'expense' | 'wex'; id: string }
+  ): Promise<boolean> {
+    const keys = (l.items as unknown as SharedItemSnapshot[]).map((s) => s.key)
+    const ids = (target: string) =>
+      keys
+        .filter((k) => k.startsWith(`${target}:`))
+        .map((k) => k.slice(target.length + 1))
+        .filter((id) => !item || (item.target === target && item.id === id))
+    const month = { engagementId: l.engagementId, status: 'submitted' }
+    const [e, w] = await Promise.all([
+      this.prisma.expenseDocument.count({
+        where: { documentId, expenseId: { in: ids('expense') }, expense: { monthlyReport: month } },
+      }),
+      this.prisma.wexPaymentDocument.count({
+        where: {
+          documentId,
+          wexPaymentId: { in: ids('wex') },
+          wexPayment: { monthlyReport: month },
+        },
+      }),
+    ])
+    return e + w > 0
+  }
+
+  /** A document behind a chosen transaction, as stored. Logged by the documents service, under the person's email. */
+  async file(token: string, session: string | null, documentId: string) {
+    return this.withSession(token, session, async (l, caller) => {
+      if (!(await this.provesChosen(l, documentId))) throw new NotFoundException()
+      return this.documents.file(caller, documentId)
+    })
+  }
+
+  /** A payroll proof as one chosen transaction's own highlighted copy. Logged as the payroll service logs it. */
+  async proof(
+    token: string,
+    session: string | null,
+    target: 'expense' | 'wex',
+    id: string,
+    documentId: string
+  ) {
+    return this.withSession(token, session, async (l, caller) => {
+      if (!(await this.provesChosen(l, documentId, { target, id }))) throw new NotFoundException()
+      return this.payroll.proofCopy(caller, target, id, documentId)
+    })
+  }
+
+  /**
+   * The export (#236's option, Chow 2026-12-22): one zip with the transactions as a CSV, and a folder per transaction
+   * holding its documents (a payroll proof as that transaction's own highlighted copy). Personal documents are in it:
+   * the link was made for this person by name. One line in the access log for the whole download.
+   */
+  async export(
+    token: string,
+    session: string | null
+  ): Promise<{ fileName: string; chunks: AsyncGenerator<Uint8Array> }> {
+    return this.withSession(token, session, async (l, caller) => {
+      const { report, items, lineLabels } = await this.scoped(l, caller)
+      const label = new Map(lineLabels.map((x) => [x.line, x.label]))
+      const top = safeName(`${report.engagement.name} - shared transactions`)
+      const entries: [string, ZipSource][] = []
+      const folders = items.map(
+        (i, n) => `${top}/${String(n + 1).padStart(3, '0')} ${i.date} ${safeName(i.payee)}`
+      )
+      const csv = [
+        ['Date', 'Paid to', 'Line', 'Month reported', 'Folder', 'Documentation', 'Amount'],
+        ...items.map((i, n) => [
+          i.date,
+          i.payee,
+          label.get(i.line) ?? i.line,
+          i.period,
+          folders[n].slice(top.length + 1),
+          i.documents.map((d) => d.document.fileName).join('; '),
+          i.amount.toFixed(2),
+        ]),
+      ]
+        .map((r) => r.map((c, k) => (k === r.length - 1 ? csvCell(c) : textCell(c))).join(','))
+        .join('\n')
+      entries.push([`${top}/Transactions.csv`, new TextEncoder().encode(csv)])
+      let files = 0
+      items.forEach((i, n) => {
+        const used = new Set<string>()
+        for (const d of i.documents) {
+          const doc = d.document
+          let name = safeName(doc.fileName)
+          for (let k = 2; used.has(name); k++) name = safeName(`${k} ${doc.fileName}`)
+          used.add(name)
+          const payroll = (PAYROLL_DOCUMENT_KINDS as readonly string[]).includes(doc.kind)
+          entries.push([
+            `${folders[n]}/${name}`,
+            // Read when the zip reaches it, after this request's context is gone: so as the link again.
+            () =>
+              runAsSharedLink(l.workspaceId!, l.id, async () =>
+                payroll
+                  ? (await this.payroll.proofCopy(caller, i.target, i.id, doc.id, { quiet: true }))
+                      .bytes
+                  : (await this.documents.file(caller, doc.id, { quiet: true })).bytes
+              ),
+          ])
+          files++
+        }
+      })
+      await this.log.log(caller, {
+        workspaceId: l.workspaceId!,
+        resource: 'export',
+        subjectId: l.engagementId,
+        action: 'download',
+        description: `Downloaded ${plural(items.length, 'shared transaction')} of ${report.engagement.name} with ${plural(files, 'document')} through a shared link`,
+      })
+      return { fileName: `${top}.zip`, chunks: zipEntries(entries) }
+    })
+  }
+}

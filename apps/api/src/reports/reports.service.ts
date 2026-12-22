@@ -219,7 +219,12 @@ export class ReportsService {
    * its own page shows, and the engagement's own records. The auditor lands on it; owners and bookkeepers open the same
    * report read only. One read line for the whole report.
    */
-  async finalReport(caller: Caller, engagementId: string): Promise<Omit<FinalReport, 'package'>> {
+  async finalReport(
+    caller: Caller,
+    engagementId: string,
+    // A shared link (#236) builds its page from the report and writes its own line, naming what it shows.
+    { quiet = false }: { quiet?: boolean } = {}
+  ): Promise<Omit<FinalReport, 'package'>> {
     const c = await this.prisma.engagement.findFirst({
       where: { id: engagementId, ...tenantWhere(caller) },
       include: {
@@ -271,13 +276,14 @@ export class ReportsService {
       })
     }
     const items = months.reduce((t, m) => t + m.expenses.length + m.wexPayments.length, 0)
-    await this.log.log(caller, {
-      workspaceId: c.workspaceId,
-      resource: 'engagement',
-      subjectId: c.id,
-      action: 'read',
-      description: `Viewed the final report of ${c.name}: ${howMany(months.length, 'submitted month')}, ${howMany(items, 'item')}, ${howMany(records.length, 'record')}, ${howMany(c.participants.length, 'participant')}`,
-    })
+    if (!quiet)
+      await this.log.log(caller, {
+        workspaceId: c.workspaceId,
+        resource: 'engagement',
+        subjectId: c.id,
+        action: 'read',
+        description: `Viewed the final report of ${c.name}: ${howMany(months.length, 'submitted month')}, ${howMany(items, 'item')}, ${howMany(records.length, 'record')}, ${howMany(c.participants.length, 'participant')}`,
+      })
     return {
       engagement: {
         id: c.id,

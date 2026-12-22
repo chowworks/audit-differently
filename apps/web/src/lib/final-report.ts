@@ -7,6 +7,8 @@ import {
   type FinalReport,
   type FinalReportMonth,
   type FinalReportPackageFile,
+  finalReportItems,
+  type ReportItem,
   type ReportLine,
 } from '@ad/types'
 
@@ -16,24 +18,8 @@ import {
  * months the API answered, the same lines their own pages and the funder's form show.
  */
 
-/** One thing charged on the report: an expense, or a participant's pay. */
-export interface ReportItem {
-  key: string
-  target: 'expense' | 'wex'
-  id: string
-  period: string
-  line: ReportLine
-  /** YYYY-MM-DD */
-  date: string
-  payee: string
-  /** The expense's item number, or the participant's number. */
-  ref: string
-  what: string
-  amount: number
-  documents: AttachedDocument[]
-  /** A split staff pay line: its pay stub's copy opens with the note of the split first (as on the month page). */
-  noteFirst: boolean
-}
+/** One thing charged on the report: an expense, or a participant's pay (built in `@ad/types`, shared with links, #236). */
+export type { ReportItem }
 
 export interface GridLine {
   line: ReportLine
@@ -68,40 +54,7 @@ export const yearsOf = (months: FinalReportMonth[]) => [
 ]
 
 /** Every item of a month, expenses then participants' pay, each on the form line it counts on. */
-export function itemsOf(m: FinalReportMonth): ReportItem[] {
-  return [
-    ...m.expenses.map((e) => ({
-      key: `expense:${e.id}`,
-      target: 'expense' as const,
-      id: e.id,
-      period: m.period,
-      line: e.reportLine,
-      date: e.date,
-      payee: e.vendor,
-      ref: e.itemNumber,
-      what: e.memo ?? e.budgetLineName ?? REPORT_LINE_LABELS[e.reportLine],
-      amount: e.allocatedAmount,
-      documents: e.documents,
-      noteFirst: !!e.payrollSplit,
-    })),
-    ...(m.participantPayLine
-      ? m.wexPayments.map((w) => ({
-          key: `wex:${w.id}`,
-          target: 'wex' as const,
-          id: w.id,
-          period: m.period,
-          line: m.participantPayLine!,
-          date: w.payPeriodEnd,
-          payee: w.participantName,
-          ref: w.participantNumber,
-          what: `Participant pay, ${w.payPeriodStart} to ${w.payPeriodEnd}`,
-          amount: w.grossAmount,
-          documents: w.documents,
-          noteFirst: false,
-        }))
-      : []),
-  ]
-}
+export const itemsOf = finalReportItems
 
 /** What makes up one number on the form. */
 export const cellItems = (m: FinalReportMonth, line: ReportLine) =>

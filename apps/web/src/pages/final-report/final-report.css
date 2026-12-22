@@ -651,3 +651,8 @@
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
+
+/* Shared links (#236): the owner's tick column in the Transaction view. */
+.fr-tick {
+  width: 2rem;
+}

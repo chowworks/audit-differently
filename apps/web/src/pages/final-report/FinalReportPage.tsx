@@ -18,6 +18,7 @@ import {
   type FinalReport,
   type FinalReportMonth,
   type FinalReportPackageFile,
+  type SharedLinkDto,
   type ReportLine,
 } from '@ad/types'
 import { useApi, useLoad } from '@/hooks/useApi'
@@ -54,6 +55,7 @@ import { DocumentLink } from '@/components/DocumentLink'
 import { DocumentViewer } from '@/components/DocumentViewer'
 import { HandCard } from '@/components/HandCard'
 import { Icon } from '@/components/icons'
+import { ShareModal, SharedLinksCard } from './ShareLinks'
 import '../workspace-payroll-summary.css'
 import './final-report.css'
 
@@ -108,6 +110,11 @@ function Report({ r }: { r: FinalReport }) {
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState<string | null>(null)
   const [failed, setFailed] = useState<string | null>(null)
+  // Shared links (#236), owners only: the transactions ticked to share, the dialog, and links made on this page.
+  const owner = roleIn(memberships, r.engagement.workspaceId) === 'owner'
+  const [ticked, setTicked] = useState<Set<string>>(new Set())
+  const [sharing, setSharing] = useState(false)
+  const [shared, setShared] = useState<SharedLinkDto[]>([])
 
   const e = r.engagement
   const items = useMemo(() => allItems(r), [r])
@@ -126,6 +133,30 @@ function Report({ r }: { r: FinalReport }) {
     () => transactions(items, { from, to, line: onLine, q }),
     [items, from, to, onLine, q]
   )
+  const tickedItems = items.filter((i) => ticked.has(i.key))
+  const allTicked = listed.length > 0 && listed.every((i) => ticked.has(i.key))
+  const tick = (key: string) =>
+    setTicked((was) => {
+      const next = new Set(was)
+      if (next.has(key)) next.delete(key)
+      else next.add(key)
+      return next
+    })
+  const tickAll = () =>
+    setTicked((was) => {
+      const next = new Set(was)
+      for (const i of listed) {
+        if (allTicked) next.delete(i.key)
+        else next.add(i.key)
+      }
+      return next
+    })
+  // The link's dates: the view's own when every ticked transaction is inside them, else the first and last ticked.
+  const tickedDates = tickedItems.map((i) => i.date).sort()
+  const first = tickedDates[0] ?? ''
+  const lastTicked = tickedDates[tickedDates.length - 1] ?? ''
+  const shareFrom = from && from <= first ? from : first
+  const shareTo = to && to >= lastTicked ? to : lastTicked
   const hits = (y: string) => [...lit].filter((c) => c.startsWith(y)).length
   const item = sel ? byKey.get(sel) : undefined
   const isOpen = (key: string) => openQ.has(key)
@@ -364,28 +395,43 @@ function Report({ r }: { r: FinalReport }) {
                     </div>
                   </details>
                 ) : (
-                  <details className="fr-menu">
-                    <summary className="ad-btn-secondary ad-btn-sm">Export this table ▾</summary>
-                    <div className="fr-menu-list">
-                      <button
-                        type="button"
-                        onClick={() =>
-                          download(
-                            `${e.name} - transactions.csv`,
-                            transactionsCsv(
-                              listed,
-                              (l) => lines.find((x) => x.line === l)?.label ?? l
-                            )
-                          )
+                  <>
+                    {owner && (
+                      <Button
+                        kind="navy"
+                        size="sm"
+                        disabled={tickedItems.length === 0}
+                        onClick={() => setSharing(true)}
+                        title={
+                          tickedItems.length ? undefined : 'Tick the transactions to share first'
                         }
                       >
-                        <b>
-                          {listed.length} transaction{listed.length === 1 ? '' : 's'}, as shown
-                        </b>
-                        <small>CSV, opens in Excel or Google Sheets</small>
-                      </button>
-                    </div>
-                  </details>
+                        Share {tickedItems.length || ''} with someone
+                      </Button>
+                    )}
+                    <details className="fr-menu">
+                      <summary className="ad-btn-secondary ad-btn-sm">Export this table ▾</summary>
+                      <div className="fr-menu-list">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            download(
+                              `${e.name} - transactions.csv`,
+                              transactionsCsv(
+                                listed,
+                                (l) => lines.find((x) => x.line === l)?.label ?? l
+                              )
+                            )
+                          }
+                        >
+                          <b>
+                            {listed.length} transaction{listed.length === 1 ? '' : 's'}, as shown
+                          </b>
+                          <small>CSV, opens in Excel or Google Sheets</small>
+                        </button>
+                      </div>
+                    </details>
+                  </>
                 )}
               </div>
             }
@@ -609,6 +655,16 @@ function Report({ r }: { r: FinalReport }) {
                   <table className="ad-table">
                     <thead>
                       <tr>
+                        {owner && (
+                          <th className="fr-tick">
+                            <input
+                              type="checkbox"
+                              checked={allTicked}
+                              onChange={tickAll}
+                              aria-label="Tick every transaction shown"
+                            />
+                          </th>
+                        )}
                         <th>Date</th>
                         <th>Paid to</th>
                         <th>Line</th>
@@ -624,6 +680,16 @@ function Report({ r }: { r: FinalReport }) {
                           className={`fr-row ${sel === i.key ? 'on' : ''}`}
                           onClick={() => openItem(i)}
                         >
+                          {owner && (
+                            <td className="fr-tick" onClick={(ev) => ev.stopPropagation()}>
+                              <input
+                                type="checkbox"
+                                checked={ticked.has(i.key)}
+                                onChange={() => tick(i.key)}
+                                aria-label={`Tick ${i.payee}, ${shortDate(i.date)}, ${money(i.amount)} to share`}
+                              />
+                            </td>
+                          )}
                           <td>{shortDate(i.date)}</td>
                           <td>
                             <Payee i={i} onPick={openItem} />
@@ -638,7 +704,7 @@ function Report({ r }: { r: FinalReport }) {
                       ))}
                       {listed.length === 0 && (
                         <tr>
-                          <td colSpan={6} className="text-soft">
+                          <td colSpan={owner ? 7 : 6} className="text-soft">
                             Nothing matches these dates and words.
                           </td>
                         </tr>
@@ -646,7 +712,7 @@ function Report({ r }: { r: FinalReport }) {
                     </tbody>
                     <tfoot>
                       <tr>
-                        <th colSpan={5}>
+                        <th colSpan={owner ? 6 : 5}>
                           {listed.length} transaction{listed.length === 1 ? '' : 's'}
                         </th>
                         <td className="ad-num">
@@ -659,11 +725,28 @@ function Report({ r }: { r: FinalReport }) {
                 <p className="fr-legend">
                   <span>
                     Every submitted transaction, newest first. Click one for its documents.
+                    {owner && ' Tick some to share them with someone outside the team.'}
                   </span>
                 </p>
               </>
             )}
           </Card>
+          {owner && view === 'transactions' && (
+            <SharedLinksCard engagementId={e.id} added={shared} />
+          )}
+          {sharing && (
+            <ShareModal
+              engagementId={e.id}
+              items={tickedItems}
+              from={shareFrom}
+              to={shareTo}
+              onClose={() => setSharing(false)}
+              onShared={(l) => {
+                setShared((was) => [l, ...was])
+                setTicked(new Set())
+              }}
+            />
+          )}
 
           {view === 'budget' && q.trim() && (
             <Card

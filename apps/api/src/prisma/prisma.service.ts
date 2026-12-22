@@ -91,7 +91,7 @@ function setContext(db: PrismaClient, ctx: TenantContext) {
         : Prisma.sql`''`
   const { system, admin } = contextMarks(ctx)
   return db.$executeRaw(
-    Prisma.sql`SELECT set_config('app.workspace_ids', ${workspaces}, true), set_config('app.user_id', ${ctx.userId ?? ''}, true), set_config('app.system', ${system}, true), set_config('app.admin', ${admin}, true)`
+    Prisma.sql`SELECT set_config('app.workspace_ids', ${workspaces}, true), set_config('app.user_id', ${ctx.userId ?? ''}, true), set_config('app.system', ${system}, true), set_config('app.admin', ${admin}, true), set_config('app.shared_link', ${ctx.userId ? '' : (ctx.sharedLinkId ?? '')}, true)`
   )
 }
 

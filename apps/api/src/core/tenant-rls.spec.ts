@@ -19,19 +19,26 @@ suite('tenant isolation', () => {
 
   /** Runs `fn` as the restricted API role with the given request context. */
   async function as<T>(
-    ctx: { workspaces?: string[]; user?: string; system?: boolean; admin?: boolean },
+    ctx: {
+      workspaces?: string[]
+      user?: string
+      system?: boolean
+      admin?: boolean
+      sharedLink?: string
+    },
     fn: () => Promise<T>
   ): Promise<T> {
     await db.exec('BEGIN')
     try {
       await db.exec('SET LOCAL ROLE ad_app')
       await db.query(
-        `SELECT set_config('app.workspace_ids', $1, true), set_config('app.user_id', $2, true), set_config('app.system', $3, true), set_config('app.admin', $4, true)`,
+        `SELECT set_config('app.workspace_ids', $1, true), set_config('app.user_id', $2, true), set_config('app.system', $3, true), set_config('app.admin', $4, true), set_config('app.shared_link', $5, true)`,
         [
           (ctx.workspaces ?? []).join(','),
           ctx.user ?? '',
           ctx.system ? 'on' : '',
           ctx.admin ? 'on' : '',
+          ctx.sharedLink ?? '',
         ]
       )
       return await fn()
@@ -3209,6 +3216,135 @@ suite('tenant isolation', () => {
             .rows
         ).toBe(1)
       })
+    })
+  })
+
+  describe('shared links (migration 20261222000100, #236)', () => {
+    const hash = (c: string) => c.repeat(64)
+    const link = (id: string, engagement: string, by: string, h: string) =>
+      `INSERT INTO "ShareLink" ("id","engagementId","tokenHash","recipientName","recipientEmail","dateFrom","dateTo",
+         "items","createdById","createdByEmail","expiresAt")
+       VALUES ('${id}','${engagement}','${h}','Pat','pat@example.org','2026-07-01','2026-07-31',
+         '[{"key":"expense:X-W1"}]','${by}','${by}@example.org', now() + interval '7 days')`
+    const access = (id: string, linkId: string) =>
+      `INSERT INTO "ShareLinkAccess" ("id","linkId","codeHash","codeExpiresAt")
+       VALUES ('${id}','${linkId}','${hash('c')}', now() + interval '10 minutes')`
+    beforeAll(async () => {
+      await db.exec(link('SL-W1', 'E-W1', 'owner-W1', hash('a')))
+      await db.exec(link('SL-W2', 'E-W2', 'owner-W2', hash('b')))
+    })
+
+    it('lets owners alone make a link, in their own name, on their own engagement', async () => {
+      await as({ workspaces: ['W1'], user: 'owner-W1' }, async () => {
+        expect((await attempt(link('SL-n1', 'E-W1', 'owner-W1', hash('d')))).rows).toBe(1)
+        expect(await one(`SELECT "workspaceId" FROM "ShareLink" WHERE id = 'SL-n1'`)).toEqual({
+          workspaceId: 'W1',
+        })
+        expect((await attempt(link('SL-n2', 'E-W2', 'owner-W1', hash('e')))).error).toMatch(
+          /row-level security|refers to no/
+        )
+        expect(await ids('ShareLink')).toEqual(['SL-W1', 'SL-n1'])
+      })
+      await as({ workspaces: ['W1'], user: 'book-W1' }, async () => {
+        expect((await attempt(link('SL-n3', 'E-W1', 'book-W1', hash('f')))).error).toMatch(
+          /row-level security/
+        )
+        // A bookkeeper or an auditor does not see the links.
+        expect(await count('ShareLink')).toBe(0)
+      })
+    })
+
+    it('keeps who and what a link is for, and a link turned off stays off', async () => {
+      await as({ workspaces: ['W1'], user: 'owner-W1' }, async () => {
+        expect(
+          (
+            await attempt(
+              `UPDATE "ShareLink" SET "recipientEmail" = 'x@example.org' WHERE id = 'SL-W1'`
+            )
+          ).error
+        ).toMatch(/cannot be changed/)
+        expect(
+          (
+            await attempt(
+              `UPDATE "ShareLink" SET "expiresAt" = now() + interval '9 days' WHERE id = 'SL-W1'`
+            )
+          ).rows
+        ).toBe(1)
+        expect(
+          (await attempt(`UPDATE "ShareLink" SET "turnedOffAt" = now() WHERE id = 'SL-W1'`)).rows
+        ).toBe(1)
+        expect(
+          (await attempt(`UPDATE "ShareLink" SET "turnedOffAt" = NULL WHERE id = 'SL-W1'`)).error
+        ).toMatch(/stays off/)
+        expect((await attempt(`DELETE FROM "ShareLink" WHERE id = 'SL-W1'`)).rows).toBe(0)
+      })
+    })
+
+    it('finds a link by its hash alone, whoever asks', async () => {
+      await as({}, async () => {
+        expect(await one(`SELECT * FROM "share_link_find"('${hash('b')}')`)).toEqual({
+          id: 'SL-W2',
+          workspaceId: 'W2',
+        })
+        expect((await db.query(`SELECT * FROM "share_link_find"('${hash('9')}')`)).rows).toEqual([])
+      })
+    })
+
+    it('lets the request opening a link read its own link, write its accesses and log, and nothing else', async () => {
+      await as({ workspaces: ['W1'], sharedLink: 'SL-W1' }, async () => {
+        expect(await ids('ShareLink')).toEqual(['SL-W1'])
+        expect((await attempt(access('SA-1', 'SL-W1'))).rows).toBe(1)
+        expect(
+          (await attempt(`UPDATE "ShareLinkAccess" SET "attempts" = 1 WHERE id = 'SA-1'`)).rows
+        ).toBe(1)
+        expect((await attempt(access('SA-2', 'SL-W2'))).error).toMatch(
+          /row-level security|refers to no/
+        )
+        expect(
+          (
+            await attempt(
+              `INSERT INTO "DataAccessLog" ("id","workspaceId","actorId","actorName","resource","action")
+               VALUES ('L-sl','W1','shared-link:SL-W1','pat@example.org (shared link)','engagement','read')`
+            )
+          ).rows
+        ).toBe(1)
+        // It reads the workspace's records, which the API narrows to the link's transactions,
+        expect(await ids('Expense')).toEqual(['X-W1'])
+        // and changes none of them.
+        expect((await attempt(`UPDATE "Engagement" SET "name" = 'x' WHERE id = 'E-W1'`)).rows).toBe(
+          0
+        )
+        expect((await attempt(`DELETE FROM "Expense" WHERE id = 'X-W1'`)).rows).toBe(0)
+        expect(
+          (await attempt(`UPDATE "ShareLink" SET "expiresAt" = now() WHERE id = 'SL-W1'`)).rows
+        ).toBe(0)
+        expect(
+          (
+            await attempt(
+              `INSERT INTO "Suggestion" ("id","workspaceId","userId","kind","text") VALUES ('S-sl','W1','owner-W1','x','y')`
+            )
+          ).error
+        ).toMatch(/row-level security|violates|column/)
+      })
+    })
+
+    it('ignores the link mark beside a signed-in person', async () => {
+      await as({ workspaces: ['W1'], user: 'owner-W1', sharedLink: 'SL-W1' }, async () => {
+        expect((await attempt(`UPDATE "Engagement" SET "name" = 'x' WHERE id = 'E-W1'`)).rows).toBe(
+          1
+        )
+        expect((await attempt(access('SA-3', 'SL-W1'))).error).toMatch(/row-level security/)
+      })
+    })
+
+    it('puts the read-only rule on every table with row-level security but the two the request writes', async () => {
+      const r = await db.query<{ tablename: string }>(
+        `SELECT c.relname AS tablename FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+          WHERE n.nspname = 'public' AND c.relkind = 'r' AND c.relrowsecurity
+            AND NOT EXISTS (SELECT 1 FROM pg_policies p WHERE p.tablename = c.relname AND p.policyname = 'shared_link_no_update')
+          ORDER BY 1`
+      )
+      expect(r.rows.map((x) => x.tablename)).toEqual(['DataAccessLog', 'ShareLinkAccess'])
     })
   })
 

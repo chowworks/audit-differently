@@ -4372,3 +4372,133 @@ export interface WorkspaceExpensesSavedDto {
   removed: number
   expenses: WorkspaceExpensesDto
 }
+
+// ── Shared links (#236) ─────────────────────────────────────────────────────
+
+/**
+ * One transaction of the final report, as its Transaction view lists it: an expense, or a participant's pay on the form
+ * line that holds it. The web app's report and a shared link (#236) both build their rows with `finalReportItems`.
+ */
+export interface ReportItem {
+  key: string
+  target: 'expense' | 'wex'
+  id: string
+  period: string
+  line: ReportLine
+  /** YYYY-MM-DD */
+  date: string
+  payee: string
+  /** The expense's item number, or the participant's number. */
+  ref: string
+  what: string
+  amount: number
+  documents: AttachedDocument[]
+  /** A split staff pay line: its pay stub's copy opens with the note of the split first (as on the month page). */
+  noteFirst: boolean
+}
+
+/** Every item of a month, expenses then participants' pay, each on the form line it counts on. */
+export function finalReportItems(m: FinalReportMonth): ReportItem[] {
+  return [
+    ...m.expenses.map((e) => ({
+      key: `expense:${e.id}`,
+      target: 'expense' as const,
+      id: e.id,
+      period: m.period,
+      line: e.reportLine,
+      date: e.date,
+      payee: e.vendor,
+      ref: e.itemNumber,
+      what: e.memo ?? e.budgetLineName ?? REPORT_LINE_LABELS[e.reportLine],
+      amount: e.allocatedAmount,
+      documents: e.documents,
+      noteFirst: !!e.payrollSplit,
+    })),
+    ...(m.participantPayLine
+      ? m.wexPayments.map((w) => ({
+          key: `wex:${w.id}`,
+          target: 'wex' as const,
+          id: w.id,
+          period: m.period,
+          line: m.participantPayLine!,
+          date: w.payPeriodEnd,
+          payee: w.participantName,
+          ref: w.participantNumber,
+          what: `Participant pay, ${w.payPeriodStart} to ${w.payPeriodEnd}`,
+          amount: w.grossAmount,
+          documents: w.documents,
+          noteFirst: false,
+        }))
+      : []),
+  ]
+}
+
+/** How long a shared link lasts from when it is made or extended (Chow, 2026-12-22). */
+export const SHARED_LINK_DAYS = 7
+/** An emailed code works for this long. */
+export const SHARED_CODE_MINUTES = 10
+/** A code opens the shared page for this long in all (Chow, 2026-12-22); then the page asks for a new code. */
+export const SHARED_SESSION_MINUTES = 60
+
+/** A transaction as it was when the link was made: kept on the link as the record of what was shared. */
+export interface SharedItemSnapshot {
+  key: string
+  period: string
+  date: string
+  payee: string
+  ref: string
+  amount: number
+}
+
+/** A shared link, as its owner's list shows it. The link's address is shown once, when it is made. */
+export interface SharedLinkDto {
+  id: string
+  engagementId: string
+  recipientName: string
+  recipientEmail: string
+  /** YYYY-MM-DD: the date range the link was made from. */
+  from: string
+  to: string
+  transactions: number
+  /** How many of its documents are personal (pay stubs, eligibility records). */
+  personalDocuments: number
+  createdByEmail: string
+  createdAt: string
+  expiresAt: string
+  turnedOffAt: string | null
+  /** When its person last opened it, if ever. */
+  lastOpenedAt: string | null
+}
+
+/** A link just made: its address, shown once, and whether it was emailed. */
+export interface SharedLinkCreated {
+  link: SharedLinkDto
+  url: string
+  emailed: boolean
+}
+
+/** What the shared page shows before the code: whose link it is and where the code goes. Nothing of the records. */
+export interface SharedLinkGate {
+  recipientName: string
+  /** The address, partly hidden: "j•••@example.org". */
+  emailHint: string
+  workspaceName: string
+  expiresAt: string
+}
+
+/**
+ * A shared link's page: the chosen transactions that are on a submitted month today, as they are now. One whose month is
+ * reopened is no longer shared (Chow, 2026-12-22): it drops off, unmarked.
+ */
+export interface SharedReport {
+  recipientName: string
+  workspaceName: string
+  engagement: { name: string; number: string | null; funder: string | null }
+  from: string
+  to: string
+  expiresAt: string
+  /** The words for each form line, as the report names them. */
+  lineLabels: { line: ReportLine; label: string }[]
+  /** Newest first. */
+  items: ReportItem[]
+}
