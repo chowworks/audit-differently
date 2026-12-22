@@ -91,13 +91,14 @@ export function ShareModal({
           <ol className="ad-hand-steps">
             <li>When they open it, we email them a code. Nobody else can open it.</li>
             <li>
-              It works until {shortDate(made.link.expiresAt)}. Extend it or turn it off under Shared
-              links.
+              It works until {shortDate(made.link.expiresAt)}. Extend it or turn it off under{' '}
+              <b>Shared links</b>, below the transactions on this page.
             </li>
           </ol>
           <p className="ad-hand-address">
-            <span className="ad-hand-address-label">The link</span>
-            <span className="break-all">{made.url}</span>
+            <span className="ad-mono min-w-0 max-w-full truncate" title={made.url}>
+              {made.url}
+            </span>
             <button
               type="button"
               onClick={() =>
@@ -107,7 +108,7 @@ export function ShareModal({
                   .catch(() => setCopied('no'))
               }
             >
-              {copied === 'yes' ? 'Copied' : 'Copy'}
+              {copied === 'yes' ? 'Copied' : 'Copy link'}
             </button>
           </p>
         </HandCard>
@@ -117,10 +118,24 @@ export function ShareModal({
           </p>
         )}
         <p className="mt-3 text-sm text-soft">
-          This is the only time the link is shown: we keep a fingerprint of it, not the link itself.
+          Copy it now if you need it: we don't keep the link itself, so it can't be taken from our
+          records. It's also in their email.
         </p>
         <div className="mt-4 flex justify-end">
-          <Button kind="navy" onClick={onClose}>
+          <Button
+            kind="navy"
+            onClick={() => {
+              onClose()
+              // Show where the link is kept now.
+              setTimeout(
+                () =>
+                  document
+                    .getElementById('shared-links')
+                    ?.scrollIntoView({ behavior: 'smooth', block: 'start' }),
+                50
+              )
+            }}
+          >
             Done
           </Button>
         </div>
@@ -277,6 +292,7 @@ export function SharedLinksCard({
         : `Works until ${shortDate(l.expiresAt)}`
   return (
     <Card
+      id="shared-links"
       title="Shared links"
       aside={<span>Shared with people outside the team, without an account</span>}
     >
