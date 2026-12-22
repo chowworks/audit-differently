@@ -71,7 +71,13 @@ export function ShareModal({
   const personal = personalKinds(items)
   const wholeRun = wholeRunKinds(items)
   const total = items.reduce((t, i) => t + i.amount, 0)
-  const who = name.trim() || 'They'
+  const person = name.trim() || 'this person'
+  // What the warning names: personal documents, and payroll files that show everyone paid in that run.
+  const sensitive = [
+    personal.total > 0 && personal.words,
+    wholeRun.total > 0 &&
+      `${wholeRun.words}, which list everyone paid in that run, not only these transactions`,
+  ].filter((x): x is string => Boolean(x))
   const problems = {
     name: !name.trim() ? 'Enter their name' : null,
     email: !EMAIL.test(email.trim())
@@ -196,18 +202,25 @@ export function ShareModal({
             />
           </Field>
         </div>
-        {personal.total > 0 && (
-          <div className="mt-4">
-            <HandCard
-              title="Personal documents in this link"
-              icon="⚠️"
-              lead={`${who} will be able to open and download ${personal.words}.`}
-            >
-              <p>
-                They hold people&apos;s pay and identity details. Share them only with the person
-                who asked for them.
-              </p>
-            </HandCard>
+        {/* One warning for everything sensitive in the link (Chow, 2026-12-22): personal documents, and payroll files
+            that list everyone paid in a run. */}
+        <div className="mt-4">
+          <HandCard
+            title="Before you share"
+            icon="⚠️"
+            lead={`This link may hold sensitive and personal information (PII), and only ${person} will see it.`}
+          >
+            <p>
+              The documents are the proof of the transactions you ticked, and only those are shared
+              {sensitive.length > 0 && <>, including {sensitive.join(' and ')}</>}. We send the link
+              to {person} alone when you press Send secure link.
+            </p>
+            <p className="mt-2">
+              To stop their access at any time, press <b>Turn off</b> beside the link under Shared
+              links, below the transactions on this page.
+            </p>
+          </HandCard>
+          {personal.total > 0 && (
             <label className="mt-3 flex items-start gap-2 text-sm">
               <input
                 type="checkbox"
@@ -217,7 +230,7 @@ export function ShareModal({
               />
               <span>
                 <b>
-                  I confirm {name.trim() || 'this person'} may see and download{' '}
+                  I confirm {person} may see and download{' '}
                   {personal.total === 1
                     ? 'this personal document'
                     : `these ${personal.total} personal documents`}
@@ -228,22 +241,8 @@ export function ShareModal({
                 )}
               </span>
             </label>
-          </div>
-        )}
-        {wholeRun.total > 0 && (
-          <div className="mt-4">
-            <HandCard
-              title="Payroll files that show other people's pay"
-              icon="⚠️"
-              lead={`${wholeRun.words} in this link list everyone paid in that run, not only these transactions.`}
-            >
-              <p>
-                {who} will see those other people&apos;s names and pay too. They are the proof of
-                these lines, so they are included.
-              </p>
-            </HandCard>
-          </div>
-        )}
+          )}
+        </div>
         <p className="mt-4 text-sm text-soft">
           The link works for {SHARED_LINK_DAYS} days. Each time they open it, we email them a code.
         </p>
@@ -252,7 +251,7 @@ export function ShareModal({
             Cancel
           </Button>
           <Button kind="navy" type="submit" disabled={busy}>
-            {busy ? 'Sharing…' : 'Share and email the link'}
+            {busy ? 'Sending…' : 'Send secure link'}
           </Button>
         </div>
       </form>
