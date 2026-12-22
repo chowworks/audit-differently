@@ -8,7 +8,7 @@ import {
   type WorkspaceDetail,
 } from '@ad/types'
 import { HandCard } from '@/components/HandCard'
-import { Button, ErrorNote, Field, Modal } from '@/components/ui'
+import { Button, ErrorNote, Field, Modal, inputClass } from '@/components/ui'
 import { useApi } from '@/hooks/useApi'
 import { shortDate } from '@/lib/format'
 
@@ -106,6 +106,7 @@ function RetentionModal({
         >
           <input
             type="number"
+            className={inputClass}
             min={1}
             max={MAX_RETENTION_YEARS}
             step={1}
