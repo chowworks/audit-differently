@@ -158,7 +158,11 @@ export function WorkspaceRetention({
         <HandCard
           icon="🗂️"
           title="Retention period ended"
-          lead={`${w.retentionEnded.length === 1 ? 'One engagement has' : `${w.retentionEnded.length} engagements have`} been kept as long as your setting says.`}
+          lead={
+            w.retentionEnded.length === 1
+              ? 'One engagement is past its retention period.'
+              : `${w.retentionEnded.length} engagements are past their retention period.`
+          }
         >
           <ul className="ad-hand-steps !list-disc">
             {w.retentionEnded.map((e) => (
@@ -207,13 +211,14 @@ export function EngagementRetentionNote({
 }) {
   const api = useApi()
   const [open, setOpen] = useState(false)
-  const whose = r.own ? 'its own setting' : "the workspace's setting"
+  // Only the workspace's is named: a change there changes this engagement too. Its own needs no label.
+  const whose = r.own ? '' : " (the workspace's setting)"
   const line =
     r.years == null
-      ? `Kept indefinitely (${whose}).`
+      ? `Kept indefinitely${whose}.`
       : r.endsOn
-        ? `Kept until ${shortDate(r.endsOn)}: ${retentionWords(r.years)} after the award date (${whose}).`
-        : `Kept ${retentionWords(r.years)} after the award date (${whose}). Add the award letter's date to see when that is.`
+        ? `Kept until ${shortDate(r.endsOn)}: ${retentionWords(r.years)} after the award date${whose}.`
+        : `Kept ${retentionWords(r.years)} after the award date${whose}. Add the award letter's date to see when that is.`
   return (
     <div className="mb-4 grid gap-3">
       {r.ended && owner ? (
@@ -229,7 +234,7 @@ export function EngagementRetentionNote({
             <Link to={`/engagements/${engagementId}#danger-zone`}>Danger zone</Link>.
           </p>
           <p>
-            Kept {retentionWords(r.years)} after the award date ({whose}).{' '}
+            Kept {retentionWords(r.years)} after the award date{whose}.{' '}
             <button
               type="button"
               className="font-semibold text-[var(--brand)] hover:underline"
