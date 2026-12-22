@@ -35,11 +35,6 @@ function kindsOf(
 export const personalKinds = (items: ReportItem[]) =>
   kindsOf(items, (d) => d.sensitivity === 'personal')
 
-/** Payroll files that list a whole pay run, so everyone paid in it, not only the shared transactions' people. */
-const WHOLE_RUN_KINDS: readonly string[] = ['payroll-register', 'bank-statement', 'payroll-details']
-export const wholeRunKinds = (items: ReportItem[]) =>
-  kindsOf(items, (d) => WHOLE_RUN_KINDS.includes(d.kind))
-
 /**
  * Share chosen transactions with one named person who has no account (#236): their name and email, then the link. When
  * the transactions hold personal documents, the owner sees which and how many, and confirms before the link is made.
@@ -69,7 +64,6 @@ export function ShareModal({
   const [made, setMade] = useState<SharedLinkCreated | null>(null)
   const [copied, setCopied] = useState<'yes' | 'no' | null>(null)
   const personal = personalKinds(items)
-  const wholeRun = wholeRunKinds(items)
   const total = items.reduce((t, i) => t + i.amount, 0)
   const person = name.trim() || 'this person'
   // What the warning names: personal documents, and payroll files that show everyone paid in that run.
@@ -197,8 +191,7 @@ export function ShareModal({
             />
           </Field>
         </div>
-        {/* One warning for everything sensitive in the link (Chow, 2026-12-22): personal documents, and payroll files
-            that list everyone paid in a run. */}
+        {/* One general warning for every link (Chow, 2026-12-22), and a tick when it holds personal documents. */}
         <div className="mt-4">
           <HandCard
             title="Before you share"
@@ -206,16 +199,14 @@ export function ShareModal({
             lead="This report contains information that may be sensitive, including PII (Personally Identifiable Information), and will be shared with the named party."
           >
             <ol className="ad-hand-steps">
-              <li>Only the transactions you ticked are shared, with their proof.</li>
-              {personal.total > 0 && <li>It includes {personal.words}.</li>}
-              {wholeRun.total > 0 && (
-                <li>
-                  It includes {wholeRun.words}: they list everyone paid in that run, not only these
-                  transactions.
-                </li>
-              )}
               <li>
-                Stop it any time: <b>Turn off</b>, under Shared links below the transactions.
+                The documents are the proof of the transactions you selected, and only those are
+                shared.
+              </li>
+              <li>We share them only with the named person, after you press Send secure link.</li>
+              <li>
+                You can stop the link at any time: press <b>Turn off</b> beside it under Shared
+                links, below the transactions.
               </li>
             </ol>
           </HandCard>
