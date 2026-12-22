@@ -203,7 +203,7 @@ export function ShareModal({
           <HandCard
             title="Before you share"
             icon="⚠️"
-            lead={`Only ${person} can open it, and it may hold personal information (PII).`}
+            lead="This report contains information that may be sensitive, including PII (Personally Identifiable Information), and will be shared with the named party."
           >
             <ol className="ad-hand-steps">
               <li>Only the transactions you ticked are shared, with their proof.</li>
