@@ -144,12 +144,8 @@ export function WorkspaceRetention({
         <span>
           <span aria-hidden="true">🗂️ </span>
           Documents are kept{' '}
-          <b>
-            {years == null
-              ? 'indefinitely'
-              : `${retentionWords(years)} after each engagement's award date`}
-          </b>
-          , unless an engagement has its own setting.
+          <b>{years == null ? 'indefinitely' : `${retentionWords(years)} after each award date`}</b>
+          . An engagement may have its own.
         </span>
         {w.canManage && (
           <Button kind="navy" size="sm" onClick={() => setOpen(true)}>
