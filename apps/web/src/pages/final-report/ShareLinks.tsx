@@ -234,9 +234,7 @@ export function ShareModal({
             </label>
           )}
         </div>
-        <p className="mt-4 text-sm text-soft">
-          The link works for {SHARED_LINK_DAYS} days. Each time they open it, we email them a code.
-        </p>
+        <p className="mt-4 text-sm text-soft">The link works for {SHARED_LINK_DAYS} days.</p>
         <div className="mt-4 flex justify-end gap-2">
           <Button kind="ghost" onClick={onClose}>
             Cancel
