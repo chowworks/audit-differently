@@ -67,6 +67,9 @@ export class AdminWorkspacesController {
       throw new ForbiddenException(
         "Only the workspace's owners turn on reading emailed documents with AI"
       )
+    // And how long its documents are kept (#238).
+    if (body.retentionYears !== undefined)
+      throw new ForbiddenException("Only the workspace's owners set how long documents are kept")
     // Each card saves its own list: the budget items or the tags.
     if (body.tagTypes !== undefined) await this.workspaces.setTagTypes(admin, id, body.tagTypes)
     return this.workspaces.adminGet(admin, id)

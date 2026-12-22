@@ -32,6 +32,7 @@ import {
   engagementsWithoutProgram,
 } from '@ad/types'
 import { useApi, useLoad } from '@/hooks/useApi'
+import { WorkspaceRetention } from '@/components/Retention'
 import { ApiError } from '@/services/api'
 import {
   StaffReview,
@@ -166,7 +167,12 @@ export function WorkspacePayrollPage() {
   const { id = '' } = useParams()
   const api = useApi()
   const [params, setParams] = useSearchParams()
-  const { data: w, error: wError, status: wStatus } = useLoad<WorkspaceDetail>(`/workspaces/${id}`)
+  const {
+    data: w,
+    error: wError,
+    status: wStatus,
+    setData: setW,
+  } = useLoad<WorkspaceDetail>(`/workspaces/${id}`)
   const {
     data: periods,
     error,
@@ -448,6 +454,8 @@ export function WorkspacePayrollPage() {
       {node}
     </StepRail>
   )
+  // How long documents are kept (#238): the owners' setting, at the top of File Management.
+  const retention = w.canManage ? <WorkspaceRetention workspace={w} onSaved={setW} /> : null
   return (
     <>
       <nav className="ad-crumbs" aria-label="Breadcrumb">
@@ -627,7 +635,13 @@ export function WorkspacePayrollPage() {
                   )}
         </div>
       ) : !period ? (
-        <Empty>No engagement has a month yet. Start one on an engagement&apos;s page first.</Empty>
+        <div className="grid gap-6">
+          <Empty>
+            No engagement has a month yet. Start one on an engagement&apos;s page first.
+          </Empty>
+          {/* How long documents are kept is the workspace's, not a month's (#238). */}
+          {retention && <Card title="File Management">{retention}</Card>}
+        </div>
       ) : (
         // minmax(0, 1fr): the column is the page's width, never the widest thing in it, so the page never scrolls sideways.
         <div className="grid grid-cols-[minmax(0,1fr)] gap-6">
@@ -757,6 +771,21 @@ export function WorkspacePayrollPage() {
               {rowEditing.modals}
             </div>
           )}
+          {owner && !focus && retention && (!saved || shownFiles?.files.length === 0) && (
+            // With no files yet the match shows no File Management card, even once expenses were saved; how long documents
+            // are kept still shows (#238).
+            <div style={{ order: 9 }}>
+              <Card title="File Management">
+                <div className="grid gap-3">
+                  {retention}
+                  <p className="text-sm text-soft">
+                    No files for {periodLabel(period)} yet. They arrive with the month&apos;s
+                    payroll match.
+                  </p>
+                </div>
+              </Card>
+            </div>
+          )}
           {owner ? (
             // The match card is last once the month is matched, and opened from Actions before.
             <div style={{ order: saved && !focus ? 9 : 2 }} hidden={!saved && !focus}>
@@ -774,6 +803,7 @@ export function WorkspacePayrollPage() {
               )}
               <WorkspaceMatch
                 key={`${period}-${matchKey}`}
+                retention={retention}
                 compact={saved && !focus}
                 alone={focus}
                 again={again}
@@ -823,6 +853,7 @@ export function WorkspacePayrollPage() {
               files={shownFiles}
               error={filesError}
               receipts={monthReceipts}
+              retention={retention}
             />
           )}
         </div>
@@ -854,7 +885,10 @@ function WorkspaceMatch({
   manage,
   resumeReview = false,
   onCancel,
+  retention,
 }: {
+  /** How long documents are kept (#238), at the top of File Management: owners only. */
+  retention?: ReactNode
   /** Move and rename in File Management: owners only. */
   manage?: FileChanges
   /** Cancel dropped the upload: the page closes the wizard. */
@@ -1494,6 +1528,7 @@ function WorkspaceMatch({
         error={filesError}
         receipts={receipts}
         manage={manage}
+        retention={retention}
         title="File Management"
         note={
           <>
@@ -1681,6 +1716,7 @@ function WorkspaceMatch({
           error={filesError}
           receipts={receipts}
           manage={manage}
+          retention={retention}
           actions={{
             busy,
             error: fileError,

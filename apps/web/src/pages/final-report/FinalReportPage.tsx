@@ -23,6 +23,7 @@ import {
 import { useApi, useLoad } from '@/hooks/useApi'
 import { useMemberships } from '@/auth/memberships'
 import { auditsIn, roleIn } from '@/lib/auditor'
+import { EngagementRetentionNote } from '@/components/Retention'
 import { money, periodLabel, shortDate } from '@/lib/format'
 import {
   allItems,
@@ -81,13 +82,16 @@ export function FinalReportPage() {
   const { data: r, error } = useLoad<FinalReport>(`/engagements/${id}/final-report`)
   if (error) return <ErrorNote message={error} />
   if (!r) return <Empty>Loading…</Empty>
-  return <Report r={r} />
+  // Keyed by engagement: moving to another one's report starts its state (the retention shown) afresh.
+  return <Report key={r.engagement.id} r={r} />
 }
 
 function Report({ r }: { r: FinalReport }) {
   const api = useApi()
   const memberships = useMemberships()
   const audit = auditsIn(memberships, r.engagement.workspaceId)
+  // How long its documents are kept (#238), as the owner last saved it on this page.
+  const [retention, setRetention] = useState(r.engagement.retention)
   const years = yearsOf(r.months)
   // The years shown, one or more, the latest when the page opens (#214).
   const [picked, setPicked] = useState<Set<string>>(
@@ -732,6 +736,14 @@ function Report({ r }: { r: FinalReport }) {
           title="Engagement Documentation"
           aside={<span>Every document on file, folder by folder</span>}
         >
+          {!audit && (
+            <EngagementRetentionNote
+              engagementId={e.id}
+              retention={retention}
+              owner={roleIn(memberships, e.workspaceId) === 'owner'}
+              onSaved={setRetention}
+            />
+          )}
           <DocTree r={r} onItem={openItem} role={roleIn(memberships, e.workspaceId)} />
         </Card>
       </div>

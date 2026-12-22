@@ -30,6 +30,7 @@ import {
   type WexPaymentInput,
   DOCUMENT_PURPOSE_LABELS,
   WRITE_ROLES,
+  retentionOf,
 } from '@ad/types'
 import { Prisma, type MonthlyReport } from '@prisma/client'
 import { ChecksService } from '../checks/checks.service'
@@ -223,7 +224,7 @@ export class ReportsService {
     const c = await this.prisma.engagement.findFirst({
       where: { id: engagementId, ...tenantWhere(caller) },
       include: {
-        workspace: { select: { name: true } },
+        workspace: { select: { name: true, retentionYears: true } },
         documents: {
           where: { period: null, kind: { in: [...ENGAGEMENT_RECORD_KINDS] } },
           orderBy: { uploadedAt: 'asc' },
@@ -290,6 +291,15 @@ export class ReportsService {
         periodStart: c.periodStart ? c.periodStart.toISOString().slice(0, 10) : null,
         periodEnd: c.periodEnd ? c.periodEnd.toISOString().slice(0, 10) : null,
         awardAmount: c.awardAmount == null ? null : Number(c.awardAmount),
+        retention: retentionOf(
+          {
+            retentionOwn: c.retentionOwn,
+            retentionYears: c.retentionYears,
+            awardedOn: c.awardedOn ? c.awardedOn.toISOString().slice(0, 10) : null,
+          },
+          c.workspace.retentionYears,
+          new Date().toISOString().slice(0, 10)
+        ),
       },
       records: records.map(documentDto),
       waivers: (c.waivers ?? {}) as FinalReport['waivers'],
