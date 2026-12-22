@@ -771,8 +771,9 @@ export function WorkspacePayrollPage() {
               {rowEditing.modals}
             </div>
           )}
-          {owner && !saved && !focus && retention && (
-            // Before a month's match there is no File Management card yet; how long documents are kept still shows (#238).
+          {owner && !focus && retention && (!saved || shownFiles?.files.length === 0) && (
+            // With no files yet the match shows no File Management card, even once expenses were saved; how long documents
+            // are kept still shows (#238).
             <div style={{ order: 9 }}>
               <Card title="File Management">
                 <div className="grid gap-3">
