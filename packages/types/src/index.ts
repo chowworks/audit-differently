@@ -1881,6 +1881,11 @@ export interface WorkspaceDto {
    * section with its proofs as labels, not links to the files. The screen only: the API answers the same data.
    */
   bookkeepersSeeStaffPayroll?: boolean
+  /**
+   * How long the workspace keeps an engagement's documents (#238): this many years after its award date, or null to keep
+   * them indefinitely (the default). Only a reminder when the time is up: nothing is ever deleted on its own.
+   */
+  retentionYears: number | null
 }
 
 /** Body of POST /me/terms: the version being accepted, which must be the current one. */
@@ -1896,6 +1901,71 @@ export const DELETE_PHRASE = 'delete permanently'
 
 /** How long we keep our own copy of the full export taken before a deletion (an R2 lifecycle rule expires it). */
 export const RETAINED_COPY_DAYS = 30
+
+/** The longest retention period an owner may set, in years (#238). */
+export const MAX_RETENTION_YEARS = 50
+
+/**
+ * How long an engagement's documents are kept (#238): the workspace's setting, or the engagement's own, counted from
+ * its award date. When the time is up the screens remind the owner to export and delete it; nothing is deleted on its
+ * own (owner's decision, 2026-12-22).
+ */
+export interface EngagementRetention {
+  /** The engagement has its own setting; false when it follows the workspace's. */
+  own: boolean
+  /** The years in force (its own, else the workspace's); null keeps the documents indefinitely. */
+  years: number | null
+  /** The workspace's setting, for "Use the workspace's setting (…)". */
+  workspaceYears: number | null
+  /** The award letter's date, where the clock starts; null until it is on file. */
+  awardedOn: string | null
+  /** The award date plus the years; null when kept indefinitely or with no award date. */
+  endsOn: string | null
+  /** The period has ended: the owner is reminded to export and delete. */
+  ended: boolean
+}
+
+/** Whole years in 1..MAX_RETENTION_YEARS, or null (indefinitely); anything else is not a retention period. */
+export function retentionError(years: unknown): string | null {
+  if (years === null) return null
+  if (
+    typeof years !== 'number' ||
+    !Number.isInteger(years) ||
+    years < 1 ||
+    years > MAX_RETENTION_YEARS
+  )
+    return `Enter whole years, 1 to ${MAX_RETENTION_YEARS}`
+  return null
+}
+
+/** The day a retention period ends: the award date (YYYY-MM-DD) plus whole years; Feb 29 ends on Mar 1. */
+export function retentionEnd(awardedOn: string | null, years: number | null): string | null {
+  if (!awardedOn || years == null) return null
+  const [y, m, d] = awardedOn.slice(0, 10).split('-').map(Number)
+  return new Date(Date.UTC(y + years, m - 1, d)).toISOString().slice(0, 10)
+}
+
+/** An engagement's retention, from its own setting, the workspace's and its award date, on `today` (YYYY-MM-DD). */
+export function retentionOf(
+  e: { retentionOwn: boolean; retentionYears: number | null; awardedOn: string | null },
+  workspaceYears: number | null,
+  today: string
+): EngagementRetention {
+  const years = e.retentionOwn ? e.retentionYears : workspaceYears
+  const endsOn = retentionEnd(e.awardedOn, years)
+  return {
+    own: e.retentionOwn,
+    years,
+    workspaceYears,
+    awardedOn: e.awardedOn ? e.awardedOn.slice(0, 10) : null,
+    endsOn,
+    ended: !!endsOn && endsOn <= today,
+  }
+}
+
+/** "7 years", "1 year", or "indefinitely": a retention period in words. */
+export const retentionWords = (years: number | null) =>
+  years == null ? 'indefinitely' : `${years} ${years === 1 ? 'year' : 'years'}`
 
 /** What a deletion will remove, in counts, for the confirmation screen. */
 export interface DeletionSummaryDto {
@@ -1994,6 +2064,8 @@ export interface WorkspaceDetail extends WorkspaceDto {
    * value or type is removed (it comes off every one). Empty for anyone but an owner.
    */
   tagUses: TagUses
+  /** Owners only: the engagements whose retention period has ended (#238), oldest first; empty for anyone else. */
+  retentionEnded: { id: string; name: string; endsOn: string }[]
 }
 
 /** How many records of each kind hold each tag. */
@@ -2125,6 +2197,8 @@ export interface FinalReport {
     periodStart: string | null
     periodEnd: string | null
     awardAmount: number | null
+    /** How long its documents are kept, and whether that time is up (#238). */
+    retention: EngagementRetention
   }
   /** The engagement's own records with no month (proposal, award letter, contract, saved modifications' approvals). */
   records: DocumentDto[]

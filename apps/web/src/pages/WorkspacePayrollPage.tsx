@@ -32,6 +32,7 @@ import {
   engagementsWithoutProgram,
 } from '@ad/types'
 import { useApi, useLoad } from '@/hooks/useApi'
+import { WorkspaceRetention } from '@/components/Retention'
 import { ApiError } from '@/services/api'
 import {
   StaffReview,
@@ -166,7 +167,12 @@ export function WorkspacePayrollPage() {
   const { id = '' } = useParams()
   const api = useApi()
   const [params, setParams] = useSearchParams()
-  const { data: w, error: wError, status: wStatus } = useLoad<WorkspaceDetail>(`/workspaces/${id}`)
+  const {
+    data: w,
+    error: wError,
+    status: wStatus,
+    setData: setW,
+  } = useLoad<WorkspaceDetail>(`/workspaces/${id}`)
   const {
     data: periods,
     error,
@@ -448,6 +454,8 @@ export function WorkspacePayrollPage() {
       {node}
     </StepRail>
   )
+  // How long documents are kept (#238): the owners' setting, at the top of File Management.
+  const retention = w.canManage ? <WorkspaceRetention workspace={w} onSaved={setW} /> : null
   return (
     <>
       <nav className="ad-crumbs" aria-label="Breadcrumb">
@@ -774,6 +782,7 @@ export function WorkspacePayrollPage() {
               )}
               <WorkspaceMatch
                 key={`${period}-${matchKey}`}
+                retention={retention}
                 compact={saved && !focus}
                 alone={focus}
                 again={again}
@@ -823,6 +832,7 @@ export function WorkspacePayrollPage() {
               files={shownFiles}
               error={filesError}
               receipts={monthReceipts}
+              retention={retention}
             />
           )}
         </div>
@@ -854,7 +864,10 @@ function WorkspaceMatch({
   manage,
   resumeReview = false,
   onCancel,
+  retention,
 }: {
+  /** How long documents are kept (#238), at the top of File Management: owners only. */
+  retention?: ReactNode
   /** Move and rename in File Management: owners only. */
   manage?: FileChanges
   /** Cancel dropped the upload: the page closes the wizard. */
@@ -1494,6 +1507,7 @@ function WorkspaceMatch({
         error={filesError}
         receipts={receipts}
         manage={manage}
+        retention={retention}
         title="File Management"
         note={
           <>
@@ -1681,6 +1695,7 @@ function WorkspaceMatch({
           error={filesError}
           receipts={receipts}
           manage={manage}
+          retention={retention}
           actions={{
             busy,
             error: fileError,

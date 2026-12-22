@@ -22,6 +22,7 @@ import type {
   AuditPackagePartsDto,
   AwardPrefillResult,
   EngagementDetail,
+  EngagementRetention,
   EngagementInUse,
   EngagementSummary,
   ParticipantDto,
@@ -133,6 +134,29 @@ export class EngagementsController {
     const lost = (body as { lost?: unknown } | null)?.lost
     if (typeof lost !== 'boolean') throw new BadRequestException('Say whether it is lost')
     return this.engagements.setLost(await this.callers.load(userId), id, lost)
+  }
+
+  /**
+   * How long this engagement's documents are kept (#238): `{ own: false }` follows the workspace's setting;
+   * `{ own: true, years }` is its own, whole years or null for indefinitely. Owners only; logged.
+   */
+  @Patch(':id/retention')
+  async setRetention(
+    @UserId() userId: string,
+    @Param('id') id: string,
+    @Body() body: unknown
+  ): Promise<EngagementRetention> {
+    const b = (body ?? {}) as { own?: unknown; years?: unknown }
+    if (typeof b.own !== 'boolean')
+      throw new BadRequestException('Say whether it has its own setting')
+    if (Object.keys(b).some((k) => k !== 'own' && k !== 'years'))
+      throw new BadRequestException('Send only own and years')
+    return this.engagements.setRetention(
+      await this.callers.load(userId),
+      id,
+      b.own,
+      b.years ?? null
+    )
   }
 
   /** "Mark reviewed" on an engagement an email made (#156): the flags shown (`seen`, as listed) are cleared; logged. */

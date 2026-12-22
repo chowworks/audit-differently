@@ -1,4 +1,4 @@
-import { Fragment, useState } from 'react'
+import { Fragment, useEffect, useState } from 'react'
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom'
 import {
   ENGAGEMENT_KIND_LABELS,
@@ -946,9 +946,15 @@ function DangerZone({
 }) {
   const { data } = useLoad<WorkspaceDto[]>('/workspaces')
   const [open, setOpen] = useState(false)
-  if (data?.find((w) => w.id === workspaceId)?.myRole !== 'owner') return null
+  const owner = data?.find((w) => w.id === workspaceId)?.myRole === 'owner'
+  // Reached from a retention reminder (#238): shown once the owner's role is known, so scroll to it then.
+  useEffect(() => {
+    if (owner && window.location.hash === '#danger-zone')
+      document.getElementById('danger-zone')?.scrollIntoView({ behavior: 'smooth' })
+  }, [owner])
+  if (!owner) return null
   return (
-    <div className="mt-8">
+    <div id="danger-zone" className="mt-8 scroll-mt-4">
       <Card eyebrow="Danger zone" title="Delete this engagement">
         <p className="mb-3 text-sm text-soft">
           Deleting is permanent. You download a full export first, and every month, participant and
