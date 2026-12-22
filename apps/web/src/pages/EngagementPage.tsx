@@ -962,9 +962,14 @@ function DangerZone({
     <div id="danger-zone" className="mt-8 scroll-mt-4">
       <Card eyebrow="Danger zone" title="Delete this engagement">
         {retention.ended && (
-          <p className="mb-2 text-sm font-semibold">
-            Its retention period ended {shortDate(retention.endsOn)} (
-            {retentionWords(retention.years)} after the award date).
+          <p className="mb-3 flex flex-wrap items-center gap-2 text-sm">
+            <Chip tone="warn" fill>
+              🗂️ Retention period ended
+            </Chip>
+            <span>
+              <b>{shortDate(retention.endsOn)}</b>, {retentionWords(retention.years)} after the
+              award date. Export and delete it when you are ready.
+            </span>
           </p>
         )}
         <p className="mb-3 text-sm text-soft">
