@@ -87,7 +87,7 @@ export function AwardFilters({
               {accountant &&
                 accountant !== 'none' &&
                 !accountants.some((a) => a.id === accountant) && (
-                  <option value={accountant}>Accountant with no award here</option>
+                  <option value={accountant}>No Visible Awards</option>
                 )}
               {accountants.map((a) => (
                 <option key={a.id} value={a.id}>
