@@ -96,29 +96,21 @@ export function BurnRatePage() {
                 (totals.overRows.length ? 'The rest are on pace' : 'Every award is on pace')
               }
             />
-            {/* Only while an award is over its budget: across the row, every one listed. */}
+            {/* Only while an award is over its budget: one wrapping line across the row, every such award a link. */}
             {totals.overRows.length > 0 && (
-              <div className="fc-over-band">
-                <Tile
-                  label="Awards over budget"
-                  value={
-                    <>
-                      {totals.overRows.length} <small className="fc-tile-word">totaling</small>{' '}
-                      <span className="fc-left over">{money(totals.over)}</span>
-                    </>
-                  }
-                  warn
-                  note={
-                    <span className="fc-over-list">
-                      {totals.overRows.map((r) => (
-                        <Link key={r.f.engagementId} to={burnRateOf(r.f.engagementId)}>
-                          {r.f.name} <b className="fc-left over">{money(-r.left)}</b>
-                        </Link>
-                      ))}
-                    </span>
-                  }
-                />
-              </div>
+              <p className="ad-tile ad-tile-warn fc-over-band">
+                <b className="fc-left over">
+                  ⚠️ {plural(totals.overRows.length, 'award')} over budget, totaling{' '}
+                  {money(totals.over)}:
+                </b>{' '}
+                {totals.overRows.map((r, i) => (
+                  <span key={r.f.engagementId}>
+                    {i > 0 && ', '}
+                    <Link to={burnRateOf(r.f.engagementId)}>{r.f.name}</Link>{' '}
+                    <b className="fc-left over">{money(-r.left)}</b>
+                  </span>
+                ))}
+              </p>
             )}
           </div>
 

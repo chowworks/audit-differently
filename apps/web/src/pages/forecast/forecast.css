@@ -525,23 +525,18 @@
 .fc-table-toggle table {
   margin-top: 8px;
 }
-/* Every award's Awards over budget (#90): shown only while an award is over, across the whole row of tiles. */
-.fc-over-band {
+/* Every award's awards over budget (#90): shown only while an award is over, one wrapping line across the row. */
+.ad-tile.fc-over-band {
   grid-column: 1 / -1;
-  display: grid;
+  display: block;
+  margin: 0;
+  padding: 12px 20px;
+  font-size: 15px;
+  line-height: 1.7;
 }
-.fc-tile-word {
-  font-size: 13px;
-  font-weight: 600;
-  letter-spacing: 0;
-  color: var(--muted);
-}
-.fc-over-list {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 24px;
-  margin-top: 2px;
-}
-.fc-over-list a {
+.ad-tile.fc-over-band a {
   color: var(--navy);
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
