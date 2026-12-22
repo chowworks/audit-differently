@@ -73,11 +73,6 @@ export function ShareModal({
   const total = items.reduce((t, i) => t + i.amount, 0)
   const person = name.trim() || 'this person'
   // What the warning names: personal documents, and payroll files that show everyone paid in that run.
-  const sensitive = [
-    personal.total > 0 && personal.words,
-    wholeRun.total > 0 &&
-      `${wholeRun.words}, which list everyone paid in that run, not only these transactions`,
-  ].filter((x): x is string => Boolean(x))
   const problems = {
     name: !name.trim() ? 'Enter their name' : null,
     email: !EMAIL.test(email.trim())
@@ -208,17 +203,21 @@ export function ShareModal({
           <HandCard
             title="Before you share"
             icon="⚠️"
-            lead={`This link may hold sensitive and personal information (PII), and only ${person} will see it.`}
+            lead={`Only ${person} can open it, and it may hold personal information (PII).`}
           >
-            <p>
-              The documents are the proof of the transactions you ticked, and only those are shared
-              {sensitive.length > 0 && <>, including {sensitive.join(' and ')}</>}. We send the link
-              to {person} alone when you press Send secure link.
-            </p>
-            <p className="mt-2">
-              To stop their access at any time, press <b>Turn off</b> beside the link under Shared
-              links, below the transactions on this page.
-            </p>
+            <ol className="ad-hand-steps">
+              <li>Only the transactions you ticked are shared, with their proof.</li>
+              {personal.total > 0 && <li>It includes {personal.words}.</li>}
+              {wholeRun.total > 0 && (
+                <li>
+                  It includes {wholeRun.words}: they list everyone paid in that run, not only these
+                  transactions.
+                </li>
+              )}
+              <li>
+                Stop it any time: <b>Turn off</b>, under Shared links below the transactions.
+              </li>
+            </ol>
           </HandCard>
           {personal.total > 0 && (
             <label className="mt-3 flex items-start gap-2 text-sm">
