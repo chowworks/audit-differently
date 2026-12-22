@@ -508,7 +508,7 @@
 .fc-switch select {
   width: min(420px, 80vw);
 }
-.fc-switch select.fc-switch-narrow {
+.fc-switch select.ad-select-accountant {
   width: min(280px, 80vw);
 }
 .fc-back {

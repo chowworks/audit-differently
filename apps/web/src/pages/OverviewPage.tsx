@@ -27,6 +27,7 @@ import { CheerCard, HandCard } from '@/components/HandCard'
 import { ForecastChip } from '@/components/ForecastChip'
 import { Icon, type IconName } from '@/components/icons'
 import { burnRateTo } from '@/lib/funds'
+import { AwardFilters, accountantsOf, awardOption } from '@/components/AwardFilters'
 
 /** By the clock on this person's machine. */
 const greeting = (d: Date) => {
@@ -95,11 +96,7 @@ export function OverviewPage() {
     (x) => picked.includes(x.c) && daysUntil(x.d.dueDate, today) <= DUE_DAYS
   )
   const missing = picked.reduce((t, c) => t + missingOf(c, today), 0)
-  const accountants = [
-    ...new Map(
-      working.flatMap((c) => (c.accountant ? [[c.accountant.id, c.accountant]] : []))
-    ).values(),
-  ].sort((a, b) => a.email.localeCompare(b.email))
+  const accountants = accountantsOf(working)
   // Audit readiness of the awards the filters pick, as the tiles beside it count them.
   const pickedFlows = flows.filter((f) => picked.includes(f.c))
   const readiness = pickedFlows.length
@@ -191,47 +188,17 @@ export function OverviewPage() {
         <>
           <p className="ad-eyebrow">Awards by state</p>
           {/* The filters narrow every tile and card below them. */}
-          <div className="ad-filters mb-4">
-            <label>
-              Award Name
-              <select
-                className="ad-input ad-select"
-                value={filter.award}
-                onChange={(e) => setFilter({ ...filter, award: e.target.value })}
-              >
-                <option value="">Every award</option>
-                {working.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name} · {c.number ?? 'no ID'}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              Accountant
-              <select
-                className="ad-input ad-select"
-                value={filter.accountant}
-                onChange={(e) => setFilter({ ...filter, accountant: e.target.value })}
-              >
-                <option value="">Every Accountant</option>
-                <option value="none">Unassigned</option>
-                {accountants.map((a) => (
-                  <option key={a.id} value={a.id}>
-                    {a.email}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <button
-              type="button"
-              className="ad-btn-quiet"
-              onClick={reload}
-              title="Count every tile again"
-            >
-              ↻ Refresh
-            </button>
-          </div>
+          <AwardFilters
+            className="ad-filters mb-4"
+            awards={working.map(awardOption)}
+            award={filter.award}
+            onAward={(award) => setFilter({ ...filter, award })}
+            accountants={accountants}
+            accountant={filter.accountant}
+            onAccountant={(accountant) => setFilter({ ...filter, accountant })}
+            onRefresh={reload}
+            refreshTitle="Count every tile again"
+          />
           <div className="ad-tiles ad-tiles-5">
             <Tile
               label={TILE_LABELS.application}
