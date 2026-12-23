@@ -214,7 +214,7 @@ function CodeStep({
           </p>
         </div>
         <ol className="sh-steps" aria-label="Steps">
-          {['Get a code', 'Enter it', 'See the records'].map((t, n) => (
+          {['Request a code', 'Enter the code here', 'See the records'].map((t, n) => (
             <li
               key={t}
               className={n + 1 < step ? 'done' : n + 1 === step ? 'on' : undefined}
