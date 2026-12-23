@@ -3,10 +3,16 @@ import { describe, expect, it } from 'vitest'
 // browser's globals swapped for stand-ins, so both a current and a too-old browser can be tried.
 import script from '../../public/old-browser.js?raw'
 
-type Root = { innerHTML: string }
+type Root = { innerHTML: string; attrs: Record<string, string> }
 
 function run(missing: Array<'at' | 'findLast' | 'hasOwn' | 'structuredClone'>): Root {
-  const root: Root = { innerHTML: '' }
+  const root: Root & { setAttribute: (k: string, v: string) => void } = {
+    innerHTML: '',
+    attrs: {},
+    setAttribute(k, v) {
+      root.attrs[k] = v
+    },
+  }
   const document = { getElementById: (id: string) => (id === 'root' ? root : null) }
   const proto = {
     at: missing.includes('at') ? undefined : () => undefined,
@@ -26,13 +32,18 @@ function run(missing: Array<'at' | 'findLast' | 'hasOwn' | 'structuredClone'>): 
 
 describe('the too-old browser message', () => {
   it('leaves the page alone on a current browser', () => {
-    expect(run([]).innerHTML).toBe('')
+    const root = run([])
+    expect(root.innerHTML).toBe('')
+    expect(root.attrs).not.toHaveProperty('data-too-old')
   })
 
   it.each(['at', 'findLast', 'hasOwn', 'structuredClone'] as const)(
     'asks to update when %s is missing',
     (feature) => {
-      const html = run([feature]).innerHTML
+      const root = run([feature])
+      // The mark main.tsx reads so it doesn't start the app over the message.
+      expect(root.attrs).toHaveProperty('data-too-old')
+      const html = root.innerHTML
       expect(html).toContain('Please update your browser')
       expect(html).toContain('Safari, Chrome, Edge or Firefox')
     }

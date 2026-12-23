@@ -8,6 +8,8 @@
     typeof structuredClone === 'function'
   if (ok) return
   var root = document.getElementById('root')
+  // src/main.tsx doesn't start the app when this is set, so the message stays.
+  root.setAttribute('data-too-old', '')
   root.innerHTML =
     '<div style="max-width:32rem;margin:15vh auto;padding:0 1.5rem;font-family:Manrope,system-ui,sans-serif;color:#0b1f2e">' +
     '<h1 style="font-size:1.5rem;font-weight:700;margin:0 0 .75rem">Please update your browser</h1>' +
