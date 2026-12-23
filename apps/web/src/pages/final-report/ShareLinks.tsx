@@ -241,6 +241,10 @@ export function ShareModal({
 }
 
 /** The engagement's shared links (#236), owners only: who has each, what it holds, until when; extend, resend or turn off. */
+/** A link's What, in the words of the Shared links table: "3 transactions, Jul 8, 2026 to Aug 28, 2026". */
+export const linkWhat = (l: SharedLinkDto) =>
+  `${l.transactions} transaction${l.transactions === 1 ? '' : 's'}, ${shortDate(l.from)} to ${shortDate(l.to)}`
+
 export function SharedLinksCard({
   engagementId,
   added,
@@ -350,8 +354,7 @@ export function SharedLinksCard({
                     title="Show these transactions in the table above"
                     onClick={() => onShow(l)}
                   >
-                    {l.transactions} transaction{l.transactions === 1 ? '' : 's'},{' '}
-                    {shortDate(l.from)} to {shortDate(l.to)}
+                    {linkWhat(l)}
                   </button>
                   {l.personalDocuments > 0 && (
                     <>

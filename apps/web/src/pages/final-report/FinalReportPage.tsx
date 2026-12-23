@@ -24,7 +24,7 @@ import {
 import { useApi, useLoad } from '@/hooks/useApi'
 import { useMemberships } from '@/auth/memberships'
 import { auditsIn, roleIn } from '@/lib/auditor'
-import { money, periodLabel, shortDate, shortTime } from '@/lib/format'
+import { money, periodLabel, shortDate } from '@/lib/format'
 import {
   allItems,
   awardToDate,
@@ -55,7 +55,7 @@ import { DocumentLink } from '@/components/DocumentLink'
 import { DocumentViewer } from '@/components/DocumentViewer'
 import { HandCard } from '@/components/HandCard'
 import { Icon } from '@/components/icons'
-import { ShareModal, SharedLinksCard } from './ShareLinks'
+import { ShareModal, SharedLinksCard, linkWhat } from './ShareLinks'
 import { SpotlightTip } from './SpotlightTip'
 import '../workspace-payroll-summary.css'
 import './final-report.css'
@@ -121,8 +121,7 @@ function Report({ r }: { r: FinalReport }) {
   const [onlyLink, setOnlyLink] = useState<{
     id: string
     name: string
-    sentAt: string
-    expiresAt: string
+    what: string
     keys: Set<string>
   } | null>(null)
   // The first time someone clicks a link's What, a tip says where its transactions went (Chow, 2026-12-22): once per
@@ -639,10 +638,7 @@ function Report({ r }: { r: FinalReport }) {
                         🔗
                       </span>
                       <span className="fr-shared-text">
-                        <small>
-                          Shared link · sent {shortDate(onlyLink.sentAt)},{' '}
-                          {shortTime(onlyLink.sentAt)} · ends {shortDate(onlyLink.expiresAt)}
-                        </small>
+                        <small>Shared link: {onlyLink.what}</small>
                         <b>What {onlyLink.name} sees</b>
                       </span>
                       <span className="fr-shared-count">
@@ -799,8 +795,7 @@ function Report({ r }: { r: FinalReport }) {
                   setOnlyLink({
                     id: l.id,
                     name: l.recipientName,
-                    sentAt: l.createdAt,
-                    expiresAt: l.expiresAt,
+                    what: linkWhat(l),
                     keys: new Set(l.items.map((x) => x.key)),
                   })
                   if (!localStorage.getItem(WHAT_TIP_KEY)) {
