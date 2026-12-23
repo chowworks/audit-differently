@@ -148,6 +148,7 @@ function Report({ r }: { r: FinalReport }) {
   // Only what is on screen can be ticked: a change to the dates, line or search clears the ticks, so nothing hidden is
   // shared.
   useEffect(() => setTicked(new Set()), [from, to, onLine, q, onlyLink])
+  const linkItems = onlyLink ? items.filter((i) => onlyLink.keys.has(i.key)) : []
   const tickedItems = listed.filter((i) => ticked.has(i.key))
   const allTicked = listed.length > 0 && listed.every((i) => ticked.has(i.key))
   const tick = (key: string) =>
@@ -625,47 +626,6 @@ function Report({ r }: { r: FinalReport }) {
               </>
             ) : (
               <>
-                <div className="fr-tx-tools">
-                  <input
-                    className={`${inputClass} fr-tx-search`}
-                    placeholder={SEARCH_HINT}
-                    value={q}
-                    onChange={(ev) => setQ(ev.target.value)}
-                    aria-label="Search the transactions"
-                  />
-                  <label className="fr-tx-date">
-                    From
-                    <input
-                      type="date"
-                      className={inputClass}
-                      value={from}
-                      onChange={(ev) => setFrom(ev.target.value)}
-                    />
-                  </label>
-                  <label className="fr-tx-date">
-                    To
-                    <input
-                      type="date"
-                      className={inputClass}
-                      value={to}
-                      onChange={(ev) => setTo(ev.target.value)}
-                    />
-                  </label>
-                  <select
-                    className={`${inputClass} ad-select`}
-                    value={onLine}
-                    onChange={(ev) => setOnLine(ev.target.value as ReportLine | '')}
-                    aria-label="Line of the form"
-                  >
-                    <option value="">Every line</option>
-                    {lines.map((l) => (
-                      <option key={l.line} value={l.line}>
-                        {l.label}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <SearchHelp />
                 <div className={onlyLink ? 'fr-shared-view' : undefined}>
                   {onlyLink && (
                     <div className="fr-shared-line">
@@ -677,8 +637,8 @@ function Report({ r }: { r: FinalReport }) {
                         <b>What {onlyLink.name} sees</b>
                       </span>
                       <span className="fr-shared-count">
-                        {listed.length} transaction{listed.length === 1 ? '' : 's'} ·{' '}
-                        {money(listed.reduce((t, i) => t + i.amount, 0))}
+                        {linkItems.length} transaction{linkItems.length === 1 ? '' : 's'} ·{' '}
+                        {money(linkItems.reduce((t, i) => t + i.amount, 0))}
                       </span>
                       <button
                         type="button"
@@ -689,6 +649,51 @@ function Report({ r }: { r: FinalReport }) {
                       </button>
                     </div>
                   )}
+                  <div className="fr-tx-tools">
+                    <input
+                      className={`${inputClass} fr-tx-search`}
+                      placeholder={SEARCH_HINT}
+                      value={q}
+                      onChange={(ev) => setQ(ev.target.value)}
+                      aria-label="Search the transactions"
+                    />
+                    {!onlyLink && (
+                      <>
+                        <label className="fr-tx-date">
+                          From
+                          <input
+                            type="date"
+                            className={inputClass}
+                            value={from}
+                            onChange={(ev) => setFrom(ev.target.value)}
+                          />
+                        </label>
+                        <label className="fr-tx-date">
+                          To
+                          <input
+                            type="date"
+                            className={inputClass}
+                            value={to}
+                            onChange={(ev) => setTo(ev.target.value)}
+                          />
+                        </label>
+                        <select
+                          className={`${inputClass} ad-select`}
+                          value={onLine}
+                          onChange={(ev) => setOnLine(ev.target.value as ReportLine | '')}
+                          aria-label="Line of the form"
+                        >
+                          <option value="">Every line</option>
+                          {lines.map((l) => (
+                            <option key={l.line} value={l.line}>
+                              {l.label}
+                            </option>
+                          ))}
+                        </select>
+                      </>
+                    )}
+                  </div>
+                  <SearchHelp />
                   <div className="fr-tx">
                     <table className="ad-table">
                       <thead>
