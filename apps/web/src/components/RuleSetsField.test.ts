@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { awardTermsSummary, ruleSetLabel } from './RuleSetsField'
+import { RULE_SETS } from '@ad/types'
+import { awardTermsSummary, ruleSetLabel, ruleSetShortLabel } from './RuleSetsField'
 
 describe('RuleSetsField helpers', () => {
   it('formats shared rule set labels with their number', () => {
@@ -7,6 +8,19 @@ describe('RuleSetsField helpers', () => {
       '1. 2 CFR 200: federal cost principles, procurement and subawards'
     )
     expect(ruleSetLabel('unknown-id')).toBe('unknown-id')
+  })
+
+  it('gives every shared rule set a short label, and an unknown one its id', () => {
+    expect(Object.fromEntries(RULE_SETS.map((s) => [s.id, ruleSetShortLabel(s.id)]))).toEqual({
+      'federal-cost-principles': '2 CFR 200',
+      'dol-additions': '2 CFR 2900',
+      'wioa-admin': 'WIOA',
+      'far-31': 'FAR Part 31',
+      'federal-travel-add-ons': 'Federal travel',
+      'delaware-law': 'Delaware law',
+      'other-rfp-conditions': 'Delaware RFP',
+    })
+    expect(ruleSetShortLabel('unknown-id')).toBe('unknown-id')
   })
 
   it('summarizes Rule set 7 award terms cleanly in plain English', () => {

@@ -41,6 +41,22 @@ export function ruleSetLabel(id: string): string {
   return s ? `${s.number}. ${s.name}` : id
 }
 
+const SHORT_LABELS: Record<string, string> = {
+  'federal-cost-principles': '2 CFR 200',
+  'dol-additions': '2 CFR 2900',
+  'wioa-admin': 'WIOA',
+  'far-31': 'FAR Part 31',
+  'federal-travel-add-ons': 'Federal travel',
+  'delaware-law': 'Delaware law',
+  'other-rfp-conditions': 'Delaware RFP',
+}
+
+/** A rule set's name short enough for a chip; a set not listed above goes by its name up to the colon. */
+export function ruleSetShortLabel(id: string): string {
+  const s = RULE_SETS.find((x) => x.id === id)
+  return SHORT_LABELS[id] ?? s?.name.split(':')[0]?.trim() ?? id
+}
+
 /**
  * Picks which shared rule sets apply to an engagement and edits the award's own terms.
  * Kept compact: the core terms sit directly below the picker, and waivers / dollar caps / custom terms sit
