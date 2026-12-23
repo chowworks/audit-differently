@@ -1,0 +1,282 @@
+/* A shared link's page (#236). */
+.sh-head {
+  margin-bottom: 1rem;
+}
+.sh-how {
+  margin: -8px 0 16px;
+}
+.sh-dates {
+  font-size: 0.8em;
+}
+
+/* The code step: a card that says who shared what, the three steps, the code boxes, then the link's facts. */
+.sh-gate {
+  max-width: 34rem;
+  margin: 2.5rem auto 3rem;
+}
+.sh-card {
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: #fff;
+  box-shadow: 0 24px 60px -28px rgba(11, 31, 46, 0.45);
+  animation: sh-rise 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.sh-card-top {
+  position: relative;
+  padding: 30px 30px 26px;
+  color: #fff;
+  text-align: center;
+  background: var(--navy);
+}
+.sh-card-top-off {
+  background:
+    radial-gradient(circle at 50% -40%, rgba(224, 83, 61, 0.4), transparent 60%), var(--navy);
+}
+.sh-seal {
+  display: grid;
+  place-items: center;
+  width: 58px;
+  height: 58px;
+  margin: 0 auto 14px;
+  border: 2px solid rgba(39, 179, 94, 0.55);
+  border-radius: 50%;
+  background: rgba(39, 179, 94, 0.14);
+  color: #8fe0b0;
+}
+.sh-eyebrow {
+  margin: 0 0 6px;
+  color: #8fe0b0;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+.sh-title {
+  margin: 0 0 8px;
+  font-size: 22px;
+  font-weight: 800;
+  line-height: 1.25;
+}
+.sh-hello {
+  margin: 0;
+  color: rgba(255, 255, 255, 0.8);
+  font-size: 14px;
+}
+.sh-steps {
+  display: flex;
+  justify-content: center;
+  gap: 6px;
+  margin: 0;
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--line);
+  background: #f7faf8;
+  list-style: none;
+}
+.sh-steps li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: #8a99a6;
+  font-size: 12.5px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.sh-steps li + li::before {
+  content: '';
+  width: 14px;
+  height: 2px;
+  margin-right: 4px;
+  border-radius: 2px;
+  background: var(--line);
+}
+.sh-steps li span {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--line);
+  color: #5b6b78;
+  font-size: 11px;
+  font-weight: 800;
+}
+.sh-steps li.on {
+  color: var(--navy);
+}
+.sh-steps li.on span {
+  background: var(--navy);
+  color: #fff;
+  box-shadow: 0 0 0 4px rgba(11, 31, 46, 0.12);
+}
+.sh-steps li.done {
+  color: var(--brand);
+}
+.sh-steps li.done span {
+  background: var(--brand);
+  color: #fff;
+}
+.sh-card-body {
+  padding: 24px 30px 22px;
+  text-align: center;
+}
+.sh-lead {
+  margin: 0 0 16px;
+  color: var(--ink);
+  font-size: 15px;
+}
+.sh-to {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: #eef3f6;
+  color: var(--navy);
+  font-weight: 700;
+  white-space: nowrap;
+}
+.sh-go {
+  width: 100%;
+  justify-content: center;
+  padding-top: 12px;
+  padding-bottom: 12px;
+  font-size: 15px;
+}
+.sh-otp {
+  position: relative;
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  margin: 0 0 14px;
+  cursor: text;
+}
+.sh-otp input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  opacity: 0;
+  font-size: 16px;
+}
+.sh-box {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 58px;
+  border: 2px solid var(--line);
+  border-radius: 12px;
+  background: #fff;
+  color: var(--navy);
+  font-size: 26px;
+  font-weight: 800;
+  transition:
+    border-color 0.15s,
+    box-shadow 0.15s,
+    transform 0.15s;
+}
+.sh-box.full {
+  border-color: var(--navy);
+  animation: sh-pop 0.18s ease-out;
+}
+.sh-box.at {
+  border-color: var(--brand);
+  box-shadow: 0 0 0 4px rgba(39, 179, 94, 0.18);
+}
+.sh-box.at:empty::after {
+  content: '';
+  width: 2px;
+  height: 26px;
+  background: var(--brand);
+  animation: sh-blink 1s steps(1) infinite;
+}
+.sh-box.bad {
+  border-color: #d64545;
+}
+.sh-bad {
+  margin: -4px 0 12px;
+  color: #c03030;
+  font-size: 13px;
+  font-weight: 700;
+}
+.sh-again {
+  margin: 14px 0 0;
+  color: #5b6b78;
+  font-size: 13px;
+}
+.sh-link {
+  color: var(--navy);
+  font-weight: 700;
+  text-decoration: underline;
+}
+.sh-facts {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 16px 30px 20px;
+  border-top: 1px solid var(--line);
+  background: #fafbfc;
+  list-style: none;
+}
+.sh-facts li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: #4a5a67;
+  font-size: 13px;
+}
+.sh-facts li svg {
+  flex: none;
+  color: var(--brand);
+}
+.sh-foot {
+  margin: 16px 0 0;
+  color: #7a8994;
+  font-size: 12.5px;
+  text-align: center;
+}
+@keyframes sh-rise {
+  from {
+    opacity: 0;
+    transform: translateY(18px) scale(0.98);
+  }
+}
+@keyframes sh-pop {
+  50% {
+    transform: scale(1.08);
+  }
+}
+@keyframes sh-blink {
+  50% {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sh-card,
+  .sh-box.full,
+  .sh-box.at:empty::after {
+    animation: none;
+  }
+}
+@media (max-width: 480px) {
+  .sh-card-top,
+  .sh-card-body,
+  .sh-facts {
+    padding-left: 20px;
+    padding-right: 20px;
+  }
+  .sh-box {
+    width: 40px;
+    height: 50px;
+  }
+  .sh-steps li + li::before {
+    width: 8px;
+  }
+  /* Only the current step keeps its words; the others show their number. */
+  .sh-steps li:not(.on) {
+    font-size: 0;
+  }
+}
+.sh-resent {
+  margin: -4px 0 12px;
+}

@@ -81,6 +81,18 @@ const PUBLIC = [
   // over the raw body, checked in constant time with a five-minute window; it only queues the email (once per provider
   // id) and answers at once, nothing is read back; throttled to 60 a minute; 404 while the feature is not set up.
   'POST /api/inbound/resend',
+  // A shared link's page (#236), for one named person with no account. The link's token (only its hash is kept) finds
+  // the link; turned off or past its end, nothing. Before a code: the person's name, a hint of their email, the
+  // workspace's name. A code goes only to the link's own email (5 an hour). Everything else needs the session a code
+  // opened (60 minutes in all), reads only the link's transactions and their documents, and is logged; the
+  // database refuses the request's writes but its own codes and log lines (migration 20261222000100). All throttled.
+  'GET /api/shared/:token',
+  'POST /api/shared/:token/code',
+  'POST /api/shared/:token/session',
+  'GET /api/shared/:token/report',
+  'GET /api/shared/:token/documents/:documentId/file',
+  'GET /api/shared/:token/proof/:target/:id/:documentId',
+  'GET /api/shared/:token/export',
 ]
 
 /** The gated routes a person who has not accepted the current Terms may still call: the Terms screen's own. */
@@ -186,6 +198,12 @@ const GATED = [
   'POST /api/engagements/:id/imports/preview',
   'POST /api/engagements/:id/imports',
   'GET /api/engagements/:id/final-report',
+  // Shared links (#236): owners make, list, extend and turn off links to chosen transactions.
+  'POST /api/engagements/:id/shared-links',
+  'GET /api/engagements/:id/shared-links',
+  'POST /api/shared-links/:id/extend',
+  'POST /api/shared-links/:id/resend',
+  'POST /api/shared-links/:id/turn-off',
   'GET /api/reports/:id',
   'GET /api/reports/:id/bundle',
   'POST /api/reports/:id/expenses',
@@ -315,7 +333,7 @@ describe('route gates', () => {
     expect(new Set(all.map((r) => r.route))).toEqual(new Set([...PUBLIC, ...GATED]))
   })
 
-  it('puts AuthenticatedGuard on every route but the four public ones', () => {
+  it('puts AuthenticatedGuard on every route but the public ones', () => {
     expect(
       all
         .filter((r) => !r.gated)

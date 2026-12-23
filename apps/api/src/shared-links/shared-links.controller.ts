@@ -1,0 +1,54 @@
+import { Body, Controller, Get, Param, Post, UseGuards } from '@nestjs/common'
+import type { SharedLinkCreated, SharedLinkDto } from '@ad/types'
+import { AuthenticatedGuard } from '../auth/authenticated.guard'
+import { CallerService, UserId } from '../core/caller'
+import { parseExtendBody, parseSharedLinkBody } from './shared-link-body'
+import { SharedLinksService } from './shared-links.service'
+
+/** Shared links (#236), the owners' side: make, list, extend, resend and turn off. */
+@Controller()
+@UseGuards(AuthenticatedGuard)
+export class SharedLinksController {
+  constructor(
+    private readonly links: SharedLinksService,
+    private readonly callers: CallerService
+  ) {}
+
+  @Post('engagements/:id/shared-links')
+  async create(
+    @UserId() userId: string,
+    @Param('id') id: string,
+    @Body() body: unknown
+  ): Promise<SharedLinkCreated> {
+    const input = parseSharedLinkBody(body)
+    return this.links.create(await this.callers.load(userId), id, input)
+  }
+
+  @Get('engagements/:id/shared-links')
+  async list(@UserId() userId: string, @Param('id') id: string): Promise<SharedLinkDto[]> {
+    return this.links.list(await this.callers.load(userId), id)
+  }
+
+  @Post('shared-links/:id/extend')
+  async extend(
+    @UserId() userId: string,
+    @Param('id') id: string,
+    @Body() body: unknown
+  ): Promise<SharedLinkDto> {
+    const until = parseExtendBody(body)
+    return this.links.extend(await this.callers.load(userId), id, until)
+  }
+
+  @Post('shared-links/:id/resend')
+  async resend(
+    @UserId() userId: string,
+    @Param('id') id: string
+  ): Promise<{ link: SharedLinkDto; emailed: boolean }> {
+    return this.links.resend(await this.callers.load(userId), id)
+  }
+
+  @Post('shared-links/:id/turn-off')
+  async turnOff(@UserId() userId: string, @Param('id') id: string): Promise<SharedLinkDto> {
+    return this.links.turnOff(await this.callers.load(userId), id)
+  }
+}

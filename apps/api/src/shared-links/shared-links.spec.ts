@@ -1,0 +1,195 @@
+import { BadRequestException } from '@nestjs/common'
+import type { AttachedDocument, ReportItem, SharedItemSnapshot } from '@ad/types'
+import { codeHash, emailHint, newCode, newToken, sameHash, sha256, wellFormed } from './secrets'
+import { parseCodeBody, parseExtendBody, parseSharedLinkBody } from './shared-link-body'
+import { codeEmail, linkEmail } from './shared-link-mail'
+import { personalDocumentsOf, snapshotOf } from './shared-links.service'
+import { linkCaller, scopeItems } from './shared-view.service'
+
+const doc = (id: string, sensitivity: 'financial' | 'personal') =>
+  ({
+    purpose: 'proof',
+    document: { id, sensitivity, kind: 'paystub', fileName: `${id}.pdf` },
+  }) as unknown as AttachedDocument
+
+const item = (key: string, date: string, documents: AttachedDocument[] = []): ReportItem => ({
+  key,
+  target: key.startsWith('wex') ? 'wex' : 'expense',
+  id: key.split(':')[1],
+  period: date.slice(0, 7),
+  line: 'program-costs',
+  date,
+  payee: 'Northwind Supply',
+  ref: '1',
+  what: 'Supplies',
+  amount: 12.5,
+  documents,
+  noteFirst: false,
+})
+
+describe('shared link secrets', () => {
+  it('makes tokens the API accepts, and turns away anything else before a lookup', () => {
+    const t = newToken()
+    expect(wellFormed(t)).toBe(true)
+    expect(wellFormed(`${t}x`)).toBe(false)
+    expect(wellFormed("' OR 1=1 --")).toBe(false)
+    expect(wellFormed(null)).toBe(false)
+  })
+
+  it('makes six-digit codes, hashed with their own row so two rows never share a hash', () => {
+    for (let n = 0; n < 50; n++) expect(newCode()).toMatch(/^\d{6}$/)
+    expect(codeHash('a', '123456')).not.toEqual(codeHash('b', '123456'))
+    expect(sameHash(codeHash('a', '123456'), codeHash('a', '123456'))).toBe(true)
+    expect(sameHash(codeHash('a', '123456'), codeHash('a', '123457'))).toBe(false)
+    expect(sameHash(sha256('x'), '')).toBe(false)
+  })
+
+  it('hints at the inbox without showing the address', () => {
+    expect(emailHint('jordan@example.org')).toBe('jor•••@example.org')
+    expect(emailHint('jo@example.org')).toBe('j•••@example.org')
+  })
+})
+
+describe('a new link', () => {
+  const ok = {
+    recipientName: ' Pat Rivera ',
+    recipientEmail: 'Pat@Example.org',
+    from: '2026-07-01',
+    to: '2026-07-31',
+    items: ['expense:X1', 'wex:W1'],
+  }
+  it('reads the person, the dates and the transactions, ending in 7 days unless the owner chose a day', () => {
+    const now = Date.parse('2026-12-22T12:00:00Z')
+    expect(parseSharedLinkBody(ok, now)).toEqual({
+      recipientName: 'Pat Rivera',
+      recipientEmail: 'pat@example.org',
+      from: '2026-07-01',
+      to: '2026-07-31',
+      items: ['expense:X1', 'wex:W1'],
+      confirmPersonal: false,
+      until: new Date(now + 7 * 86_400_000),
+    })
+    const until = '2026-12-31T04:59:59.000Z'
+    expect(parseSharedLinkBody({ ...ok, until }, now).until.toISOString()).toBe(until)
+    expect(() => parseSharedLinkBody({ ...ok, until: '2027-03-01T00:00:00Z' }, now)).toThrow(
+      BadRequestException
+    )
+  })
+  it('refuses a day that is not on the calendar', () => {
+    expect(() => parseSharedLinkBody({ ...ok, from: '2026-13-01' })).toThrow(BadRequestException)
+    expect(() => parseSharedLinkBody({ ...ok, to: '2026-02-30' })).toThrow(BadRequestException)
+  })
+  it('names every problem at once', () => {
+    try {
+      parseSharedLinkBody({
+        recipientEmail: 'nope',
+        from: '2026-08-01',
+        to: '2026-07-01',
+        items: [],
+      })
+      throw new Error('accepted')
+    } catch (e) {
+      expect(e).toBeInstanceOf(BadRequestException)
+      const fields = JSON.stringify((e as BadRequestException).getResponse())
+      for (const f of ['recipientName', 'recipientEmail', 'to', 'items'])
+        expect(fields).toContain(f)
+    }
+  })
+  it('takes only transaction keys the report uses', () => {
+    expect(() => parseSharedLinkBody({ ...ok, items: ['document:D1'] })).toThrow(
+      BadRequestException
+    )
+    expect(() => parseSharedLinkBody({ ...ok, items: ['expense:X1', 'expense:X1'] })).toThrow(
+      BadRequestException
+    )
+  })
+  it('reads a six-digit code, spaces aside', () => {
+    expect(parseCodeBody({ code: '123 456' })).toBe('123456')
+    expect(() => parseCodeBody({ code: '12345' })).toThrow(BadRequestException)
+  })
+  it('counts each personal document once, however many transactions hold it', () => {
+    const items = [
+      item('expense:X1', '2026-07-02', [doc('P1', 'personal'), doc('F1', 'financial')]),
+      item('expense:X2', '2026-07-03', [doc('P1', 'personal'), doc('P2', 'personal')]),
+    ]
+    expect(personalDocumentsOf(items)).toBe(2)
+    expect(snapshotOf(items[0])).toEqual({
+      key: 'expense:X1',
+      period: '2026-07',
+      date: '2026-07-02',
+      payee: 'Northwind Supply',
+      ref: '1',
+      amount: 12.5,
+    })
+  })
+})
+
+describe('the shared page', () => {
+  it("shows only the chosen transactions that are on the report today, newest first; a reopened month's drop off", () => {
+    const snaps = [
+      { key: 'expense:X1' },
+      { key: 'expense:X2' },
+      { key: 'wex:W1' },
+    ] as SharedItemSnapshot[]
+    const today = [
+      item('expense:X1', '2026-07-02'),
+      item('expense:X3', '2026-07-09'),
+      item('wex:W1', '2026-07-15'),
+    ]
+    expect(scopeItems(snaps, today).map((i) => i.key)).toEqual(['wex:W1', 'expense:X1'])
+  })
+
+  it("reads as an auditor of the link's workspace alone, named by the person's email", () => {
+    const c = linkCaller(
+      {
+        id: 'L1',
+        workspaceId: 'W1',
+        recipientEmail: 'pat@example.org',
+        recipientName: 'Pat',
+      } as never,
+      'Harbor Tech'
+    )
+    expect(c.workspaceIds).toEqual(['W1'])
+    expect(c.memberships).toEqual([
+      { workspaceId: 'W1', workspaceName: 'Harbor Tech', role: 'auditor' },
+    ])
+    expect(c.email).toBe('pat@example.org (shared link)')
+  })
+
+  it('emails the link and the code, never a record', () => {
+    const m = linkEmail({
+      to: 'pat@example.org',
+      recipientName: 'Pat',
+      sharedBy: 'owner@example.org',
+      workspaceName: 'Harbor Tech',
+      engagementName: 'Youth Jobs 2026',
+      transactions: 3,
+      url: 'https://app.example.org/shared/abc',
+      expiresAt: new Date('2026-12-29T12:00:00Z'),
+    })
+    expect(m.subject).toBe('Harbor Tech shared 3 transactions with you')
+    expect(m.text).toContain('https://app.example.org/shared/abc')
+    expect(m.text).toContain('December 29, 2026')
+    expect(codeEmail('012345', 'Harbor Tech').text).toContain('012345')
+  })
+})
+
+describe('extending a link', () => {
+  const now = Date.parse('2026-12-22T12:00:00Z')
+  const day = 86_400_000
+
+  it('takes the end the owner chose, up to 30 days ahead', () => {
+    const until = new Date(now + 20 * day).toISOString()
+    expect(parseExtendBody({ until }, now).toISOString()).toBe(until)
+  })
+
+  it('refuses a day that has passed, one too far ahead, or none', () => {
+    for (const until of [
+      new Date(now - day).toISOString(),
+      new Date(now + 40 * day).toISOString(),
+      'soon',
+    ])
+      expect(() => parseExtendBody({ until }, now)).toThrow(BadRequestException)
+    expect(() => parseExtendBody({}, now)).toThrow(BadRequestException)
+  })
+})

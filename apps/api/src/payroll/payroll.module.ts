@@ -29,6 +29,6 @@ import { WorkspacePayrollService } from './workspace-payroll.service'
     PayrollAiService,
     WorkspacePayrollService,
   ],
-  exports: [HighlightSettingsService, PayrollReadingService],
+  exports: [HighlightSettingsService, PayrollReadingService, PayrollService],
 })
 export class PayrollModule {}

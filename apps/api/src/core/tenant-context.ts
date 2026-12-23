@@ -14,6 +14,8 @@ export interface TenantContext {
   fixedWorkspaceIds?: string[]
   /** The platform admin, on a route AdminGuard let through after checking the Clerk role: workspace level only. */
   admin?: boolean
+  /** A request opening a shared link (#236): no person, the link's workspace, and the database refuses its writes. */
+  sharedLinkId?: string
 }
 
 const store = new AsyncLocalStorage<TenantContext>()
@@ -39,6 +41,7 @@ export function identifyCaller(who: { userId: string }): void {
   ctx.allWorkspaces = false
   ctx.fixedWorkspaceIds = undefined
   ctx.admin = false
+  ctx.sharedLinkId = undefined
 }
 
 /**
@@ -60,4 +63,13 @@ export function runAsSystem<T>(fn: () => T): T {
 /** Runs `fn` limited to one workspace, with no signed-in person. */
 export function runAsWorkspace<T>(workspaceId: string, fn: () => T): T {
   return store.run({ fixedWorkspaceIds: [workspaceId] }, fn)
+}
+
+/**
+ * Runs `fn` as the request that opens shared link `linkId` (#236): no person, the link's workspace only, and the
+ * app.shared_link mark, under which the database refuses every write but the link's own accesses and access-log lines
+ * (migration 20261222000100). What it answers is kept to the link's transactions by SharedViewService.
+ */
+export function runAsSharedLink<T>(workspaceId: string, linkId: string, fn: () => T): T {
+  return store.run({ fixedWorkspaceIds: [workspaceId], sharedLinkId: linkId }, fn)
 }

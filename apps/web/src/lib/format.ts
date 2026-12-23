@@ -55,3 +55,13 @@ export const isImage = (f: { contentType?: string; fileName: string }) =>
 /** An xlsx file, by its type or name. */
 export const isXlsx = (f: { contentType?: string; fileName: string }) =>
   /spreadsheetml\.sheet/i.test(f.contentType ?? '') || /\.xlsx$/i.test(f.fileName)
+
+/** "6:33 PM", in the reader's own time zone. */
+export const shortTime = (iso: string) =>
+  new Date(iso).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })
+
+/** A moment's day where the reader is ("Dec 22, 2026"), for times such as when a link ends; shortDate is for calendar dates. */
+export const localDate = (iso: string | null | undefined) =>
+  iso
+    ? new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
+    : ''
