@@ -52,6 +52,9 @@ const safeName = (s: string) =>
     .slice(0, 80) || 'file'
 
 /** Whether the link still works: not turned off and not past its end. */
+/** The most the files of one shared zip may add up to (a plain zip's limit is 4 GB; payroll copies add a little). */
+const EXPORT_LIMIT = 3_000_000_000
+
 const active = (l: ShareLink, now = new Date()) => !l.turnedOffAt && l.expiresAt > now
 
 /**
@@ -386,6 +389,15 @@ export class SharedViewService {
   ): Promise<{ fileName: string; chunks: AsyncGenerator<Uint8Array> }> {
     return this.withSession(token, session, async (l, caller) => {
       const { report, items, lineLabels } = await this.scoped(l, caller)
+      // A plain zip holds at most 4 GB: a bigger selection is opened document by document on the page.
+      const bytes = items.reduce(
+        (t, i) => t + i.documents.reduce((u, d) => u + (d.document.size ?? 0), 0),
+        0
+      )
+      if (bytes > EXPORT_LIMIT)
+        throw new BadRequestException(
+          'These transactions have too many documents to download as one zip. Open them one by one on this page.'
+        )
       const label = new Map(lineLabels.map((x) => [x.line, x.label]))
       const top = safeName(`${report.engagement.name} - shared transactions`)
       const entries: [string, ZipSource][] = []

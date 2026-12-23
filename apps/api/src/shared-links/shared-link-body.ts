@@ -12,7 +12,15 @@ export interface SharedLinkInput {
   until: Date
 }
 
-const DATE = /^\d{4}-\d{2}-\d{2}$/
+const SHAPE = /^\d{4}-\d{2}-\d{2}$/
+/** A real calendar day, written YYYY-MM-DD (not 2026-13-01 or 2026-02-30). */
+const DATE = {
+  test: (d: string) => {
+    if (!SHAPE.test(d)) return false
+    const t = new Date(`${d}T00:00:00Z`)
+    return !Number.isNaN(t.getTime()) && t.toISOString().slice(0, 10) === d
+  },
+}
 // The domain's parts exclude '.', so the match never backtracks (the workspace invitation uses the same pattern).
 const EMAIL = /^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$/
 export const MAX_SHARED_ITEMS = 1000

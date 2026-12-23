@@ -690,6 +690,7 @@ function Report({ r }: { r: FinalReport }) {
                 added={shared}
                 shownId={onlyLink?.id ?? null}
                 onShow={(l) => {
+                  close()
                   setFrom('')
                   setTo('')
                   setOnLine('')

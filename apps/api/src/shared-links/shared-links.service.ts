@@ -3,6 +3,7 @@ import {
   ForbiddenException,
   Injectable,
   NotFoundException,
+  ServiceUnavailableException,
 } from '@nestjs/common'
 import {
   SHARED_LINK_DAYS,
@@ -69,12 +70,21 @@ export class SharedLinksService {
     return e
   }
 
+  /** A link is opened with a code sent by email: with no email set up here, none is made or sent again. */
+  private mailReady() {
+    if (!this.mail.app())
+      throw new ServiceUnavailableException(
+        "Links can't be shared from this system right now: it can't send the email with the code. Try again later."
+      )
+  }
+
   async create(
     caller: Caller,
     engagementId: string,
     input: SharedLinkInput
   ): Promise<SharedLinkCreated> {
     const e = await this.ownedEngagement(caller, engagementId)
+    this.mailReady()
     // What the link holds comes from the final report, as the owner sees it now: submitted months only.
     const report = await this.reports.finalReport(caller, engagementId, { quiet: true })
     const byKey = new Map(report.months.flatMap(finalReportItems).map((i) => [i.key, i]))
@@ -190,6 +200,7 @@ export class SharedLinksService {
     if (l.turnedOffAt)
       throw new BadRequestException('This link was turned off. Share the transactions again.')
     const e = await this.ownedEngagement(caller, l.engagementId)
+    this.mailReady()
     const token = newToken()
     const expiresAt = new Date(Date.now() + SHARED_LINK_DAYS * DAY_MS)
     const updated = await this.log.change(

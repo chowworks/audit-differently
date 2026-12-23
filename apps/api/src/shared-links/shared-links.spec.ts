@@ -75,6 +75,10 @@ describe('a new link', () => {
       BadRequestException
     )
   })
+  it('refuses a day that is not on the calendar', () => {
+    expect(() => parseSharedLinkBody({ ...ok, from: '2026-13-01' })).toThrow(BadRequestException)
+    expect(() => parseSharedLinkBody({ ...ok, to: '2026-02-30' })).toThrow(BadRequestException)
+  })
   it('names every problem at once', () => {
     try {
       parseSharedLinkBody({
