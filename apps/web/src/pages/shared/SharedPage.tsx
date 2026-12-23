@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { useParams } from 'react-router-dom'
+import { useParams, useSearchParams } from 'react-router-dom'
+import { ReviewSwitch } from '@/ReviewSwitch'
 import {
   PAYROLL_DOCUMENT_KINDS,
   SHARED_SESSION_MINUTES,
@@ -17,6 +18,7 @@ import { DocumentViewer } from '@/components/DocumentViewer'
 import { HandCard } from '@/components/HandCard'
 import { Icon } from '@/components/icons'
 import './shared.css'
+import './gate-designs.css'
 
 /**
  * A shared link's page (#236), for one named person with no account. It asks for a code emailed to them, then shows
@@ -186,13 +188,24 @@ function CodeStep({
   }
 
   const digits = code.replace(/\D/g, '').slice(0, 6)
+  // Design experiment (review only): ?design=a|b|c, see gate-designs.css.
+  const [params] = useSearchParams()
+  const design = ['a', 'b', 'c'].includes(params.get('design') ?? '') ? params.get('design') : 'a'
   const step = sent ? 2 : 1
   return (
-    <div className="sh-gate">
+    <div className={`sh-gate sh-${design}`}>
+      <ReviewSwitch
+        param="design"
+        options={[
+          { value: 'a', label: 'A: navy card' },
+          { value: 'b', label: 'B: app card' },
+          { value: 'c', label: 'C: split' },
+        ]}
+      />
       <div className="sh-card">
         <div className="sh-card-top">
           <div className="sh-seal" aria-hidden="true">
-            <Icon name="shield" size={26} />
+            <Icon name="shield" size={design === 'a' ? 26 : 22} />
           </div>
           <p className="sh-eyebrow">Secure shared records</p>
           <h1 className="sh-title">{gate.workspaceName} shared transactions with you</h1>
