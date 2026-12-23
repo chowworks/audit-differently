@@ -4442,15 +4442,6 @@ export const SHARED_CODE_MINUTES = 10
 /** A code opens the shared page for this long in all (Chow, 2026-12-22); then the page asks for a new code. */
 export const SHARED_SESSION_MINUTES = 60
 
-/**
- * A shared link's transactions in one order, newest first (as the final report lists them), and each one's number in
- * it: "001". The page shows it beside each transaction and the zip names each folder with it, so the two match (Chow,
- * 2026-12-22).
- */
-export const sharedOrder = (a: { date: string; ref: string }, b: { date: string; ref: string }) =>
-  b.date.localeCompare(a.date) || b.ref.localeCompare(a.ref)
-export const sharedNumber = (index: number) => String(index + 1).padStart(3, '0')
-
 /** A transaction as it was when the link was made: kept on the link as the record of what was shared. */
 export interface SharedItemSnapshot {
   key: string
