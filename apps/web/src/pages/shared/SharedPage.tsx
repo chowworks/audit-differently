@@ -36,9 +36,7 @@ export function SharedPage() {
     apiFetch<SharedLinkGate>(`/shared/${token}`, null)
       .then(setGate)
       .catch((e) =>
-        e instanceof ApiError && [404, 410].includes(e.status)
-          ? setGone(true)
-          : setFailed(e.message)
+        e instanceof ApiError && [404, 410].includes(e.status) ? setGone(true) : setFailed(said(e))
       )
   }, [token])
 
@@ -132,6 +130,12 @@ function Frame({ children }: { children: React.ReactNode }) {
   )
 }
 
+/** What went wrong, in words for someone outside the team: the browser's own "Failed to fetch" means we were not reached. */
+const said = (e: unknown) =>
+  e instanceof ApiError
+    ? e.message
+    : "We couldn't reach Audit Differently. Check your connection, then try again in a minute."
+
 /** Send a code to the link's own email, then enter it. */
 function CodeStep({
   token,
@@ -161,7 +165,7 @@ function CodeStep({
       setSent(true)
       setCode('')
     } catch (e) {
-      setFailed((e as Error).message)
+      setFailed(said(e))
     } finally {
       setBusy(false)
     }
@@ -332,7 +336,7 @@ function Shared({
       if (e instanceof ApiError && e.status === 401) onLocked(e.message)
       else if (e instanceof ApiError && e.status === 410)
         onLocked('This link no longer works. Ask the person who shared it with you for a new one.')
-      else setFailed((e as Error).message)
+      else setFailed(said(e))
     },
     [onLocked]
   )
