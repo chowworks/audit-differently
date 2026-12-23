@@ -54,6 +54,8 @@ const safeName = (s: string) =>
 /** Whether the link still works: not turned off and not past its end. */
 /** The most the files of one shared zip may add up to (a plain zip's limit is 4 GB; payroll copies add a little). */
 const EXPORT_LIMIT = 3_000_000_000
+/** How long a link's scope is reused for its document opens. */
+const SCOPE_MS = 60_000
 
 const active = (l: ShareLink, now = new Date()) => !l.turnedOffAt && l.expiresAt > now
 
@@ -274,8 +276,28 @@ export class SharedViewService {
     })
   }
 
+  /**
+   * Each link's scope, built once a minute and reused by its document opens and its zip: the same final report the page
+   * shows (one rule, so the two never disagree), not rebuilt on every file. A month reopened shows within a minute.
+   */
+  private readonly recent = new Map<
+    string,
+    { at: number; scope: ReturnType<SharedViewService['build']> }
+  >()
+
+  private scoped(l: ShareLink, caller: Caller, fresh = false) {
+    const now = Date.now()
+    for (const [id, c] of this.recent) if (now - c.at > SCOPE_MS) this.recent.delete(id)
+    const kept = this.recent.get(l.id)
+    if (kept && !fresh) return kept.scope
+    const scope = this.build(l, caller)
+    this.recent.set(l.id, { at: now, scope })
+    scope.catch(() => this.recent.delete(l.id))
+    return scope
+  }
+
   /** The chosen transactions as they are today, from the engagement's final report. */
-  private async scoped(l: ShareLink, caller: Caller) {
+  private async build(l: ShareLink, caller: Caller) {
     const report = await this.reports.finalReport(caller, l.engagementId, { quiet: true })
     const items = scopeItems(
       l.items as unknown as SharedItemSnapshot[],
@@ -294,7 +316,7 @@ export class SharedViewService {
 
   async report(token: string, session: string | null): Promise<SharedReport> {
     return this.withSession(token, session, async (l, caller) => {
-      const { report, items, lineLabels } = await this.scoped(l, caller)
+      const { report, items, lineLabels } = await this.scoped(l, caller, true)
       await this.log.log(caller, {
         workspaceId: l.workspaceId!,
         resource: 'engagement',
@@ -388,7 +410,7 @@ export class SharedViewService {
     session: string | null
   ): Promise<{ fileName: string; chunks: AsyncGenerator<Uint8Array> }> {
     return this.withSession(token, session, async (l, caller) => {
-      const { report, items, lineLabels } = await this.scoped(l, caller)
+      const { report, items, lineLabels } = await this.scoped(l, caller, true)
       // A plain zip holds at most 4 GB: a bigger selection is opened document by document on the page.
       const bytes = items.reduce(
         (t, i) => t + i.documents.reduce((u, d) => u + (d.document.size ?? 0), 0),

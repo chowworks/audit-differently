@@ -124,7 +124,7 @@ function setup(opts: { documents?: string[] } = {}) {
     })
     return id
   }
-  return { service, rows, add, documents, log }
+  return { service, rows, add, documents, log, reports }
 }
 
 const token = newToken()
@@ -168,6 +168,15 @@ describe('a shared link session', () => {
       NotFoundException
     )
     expect(documents.file).toHaveBeenCalledTimes(1)
+  })
+  it('builds the report once for several document opens', async () => {
+    const { service, add, reports } = setup({ documents: ['doc-1'] })
+    const session = newToken()
+    add('0', Date.now() - 5 * MIN, { sessionHash: sha256(session), sessionStartedAt: new Date() })
+    await service.file(token, session, 'doc-1')
+    await service.file(token, session, 'doc-1')
+    await expect(service.file(token, session, 'doc-2')).rejects.toBeInstanceOf(NotFoundException)
+    expect(reports.finalReport).toHaveBeenCalledTimes(1)
   })
   it('closes after the hour', async () => {
     const { service, add } = setup()
