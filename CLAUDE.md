@@ -560,6 +560,51 @@ instruction, 2026-10-16, after several plain boxes that looked bad):
 Keep the words short: one bold line that says the point, then steps as a list, never a paragraph that wraps three
 times. Look at it in the browser at the width it will be used before showing it to the owner.
 
+## Long-running work
+
+Work that can take longer than a person will wait on one screen (reading uploaded files, matching a month, building
+an export) runs the way the payroll match does (`PayrollMatchRun`, `payroll-match.worker.ts`; owner's rule,
+2026-12-23, #119). A new one follows this; it never runs in the browser.
+
+- **The server does the work, not the browser.** The browser sends what the job needs and gets back the job's row;
+  a background worker does the work and writes its progress on that row, and the screen polls it. Closing the screen,
+  the tab or the browser stops nothing.
+- **Coming back picks it up.** Reopening the screen finds the person's open job and shows where it stands: still
+  running, its results, or why it failed. Starting again with the same inputs answers the open job, never a second
+  one, and a file sent again (same sha256) is skipped.
+- **No "job finished" notice** (owner's decision, 2026-12-23): no toast, email or badge. The results wait where the
+  person started the job.
+- **While it runs, the screen says how far it is** in counts the person understands ("3 of 8 files read"), never a
+  bare spinner. A part that fails says why beside that part, and the rest goes on.
+- **Nothing counts until the person saves.** Results are kept on the job only; nothing becomes a record until Save.
+  Discard, or 24 hours unsaved (every job, as the payroll match), removes the job and everything it staged.
+- **A worker has no signed-in caller**, so it is a new `runAsSystem` path: add it to that list in "Tenant isolation",
+  and let the database allow it to change only what the job fills (as migration `20261016001300` does for the match).
+- Short actions keep their feedback from "Messages, tips and notes on screen": a fading `Notice` for a small action,
+  the `ad-done` screen at the end of a flow.
+
+## Changes to many records at once
+
+A safety check against a bad process changing a large swath of records (owner's rule, 2026-12-23). Every new
+feature that can change many records in one go, or runs with no person present, considers it, and its PR says
+what it chose and why: what is the most one run can change, and what stops a wrong one before the damage spreads.
+What fits depends on the feature; these are the patterns already in use (the payroll rollup, the workspace payroll
+save, deletion), not a checklist to apply whole:
+
+- **Show what will change before it is written:** the counts, and by name what a reviewer cares about (engagements,
+  months that go back to draft, lines that move), worked out by the same code that will do the write, so the preview
+  and the save never differ. A rename shows what uses the old name.
+- **The person confirms once,** for the whole change; a closed or submitted month it reopens needs one reason. A
+  change that touches only what the person picked one by one needs no extra confirm: confirms seen often get clicked
+  through.
+- **All or nothing:** the change and its access-log line go in one transaction, so a failure halfway changes nothing.
+- **Update in place,** never delete and recreate (as budget lines are, by name).
+- **Work with no person present** (a worker, a webhook, a job) cannot confirm. The database limits it to what that
+  work fills (as migration `20261016001300` does for the payroll reader), and it never removes a saved record. Where
+  a wrong run could still change many of the records it may touch, give it a ceiling: past the number a normal run
+  reaches, it stops and changes nothing, and the failure is counted for the health checks.
+- A permanent delete keeps its own, stricter order ("Deleting is permanent and owner-only").
+
 ## Design experiments
 
 When the user wants to compare options for how something looks or is laid out, do not pick one alone and do
