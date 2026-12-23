@@ -10,6 +10,7 @@ import {
   isRuleSetDue,
   logicalRuleId,
   priorApprovalRules,
+  resolvePriorApprovalId,
   ruleSetVersionOn,
   type RuleOutcome,
   type RuleSet,
@@ -515,5 +516,14 @@ describe('award terms a person entered (#14 review)', () => {
         ],
       })
     ).toEqual(['Mileage: $0.6725 per mile', 'Lodging: $150.00 per night'])
+  })
+})
+
+describe('matching a cited waiver', () => {
+  it('finds the rule by section and paragraph, and reads a long run of digits without crawling', () => {
+    expect(resolvePriorApprovalId('', '2 CFR § 200.439(b)(2)')).toBe('200.439-equipment-approval')
+    const started = Date.now()
+    expect(resolvePriorApprovalId('0'.repeat(100_000), '0'.repeat(100_000))).toBeNull()
+    expect(Date.now() - started).toBeLessThan(1_000)
   })
 })

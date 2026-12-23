@@ -37,7 +37,11 @@ export function logicalRuleId(id: string): string {
  * { section: '200.439', paras: [['b','b'], ['1','3']] }. Null when the text cites no section. */
 function citationParts(text: string): { section: string; paras: [string, string][] } | null {
   const t = text.toLowerCase().replace(/§/g, '').replace(/\s+/g, '')
-  const m = /(\d+(?:-\d+)?\.\d+(?:-\d+(?:\.\d+)?)*)((?:\([a-z0-9]+\)(?:-\([a-z0-9]+\))?)*)/.exec(t)
+  // Digits and section ranges are bounded, so a long string of digits can't make the match crawl.
+  const m =
+    /(\d{1,6}(?:-\d{1,6})?\.\d{1,6}(?:-\d{1,6}(?:\.\d{1,6})?){0,4})((?:\([a-z0-9]+\)(?:-\([a-z0-9]+\))?)*)/.exec(
+      t
+    )
   if (!m) return null
   const paras = [...m[2].matchAll(/\(([a-z0-9]+)\)(?:-\(([a-z0-9]+)\))?/g)].map(
     (p) => [p[1], p[2] ?? p[1]] as [string, string]
