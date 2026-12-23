@@ -109,8 +109,10 @@ export interface AwardTerms {
 /** What is wrong with award terms a person entered, by field and row, in the screen's words. */
 export interface AwardTermsProblems {
   adminCapPct?: string
-  caps: { label?: string; amount?: string }[]
-  custom: { plain?: string }[]
+  reportingForms?: string
+  waivers: { ruleId?: string; citation?: string; note?: string }[]
+  caps: { label?: string; amount?: string; unit?: string; citation?: string }[]
+  custom: { plain?: string; citation?: string; covers?: string; overridesRuleId?: string }[]
   count: number
 }
 

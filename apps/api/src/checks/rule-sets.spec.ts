@@ -3,6 +3,7 @@ import {
   RULE_OUTCOME_DESCRIPTIONS,
   RULE_OUTCOME_LABELS,
   RULE_SETS,
+  AWARD_TERM_LIMITS,
   awardTermsProblems,
   awardTermsSummary,
   cleanAwardTerms,
@@ -195,9 +196,10 @@ describe('corrections read against the official text on 2026-12-21', () => {
     expect(rule('wioa-admin', '2026-06-15', '683.200-program-income-addition')?.plain).toContain(
       'addition method'
     )
-    expect(rule('wioa-admin', '2026-06-15', '683.215-subrecipient-program-costs')?.citation).toBe(
-      '20 CFR 683.215(c)(1), (c)(4)'
-    )
+    const subrecipients = rule('wioa-admin', '2026-06-15', '683.215-subrecipient-program-costs')!
+    expect(subrecipients.citation).toBe('20 CFR 683.215(a), (c)(1), (c)(4)')
+    // 683.215(c)(4) leaves out the subrecipients paragraph (a) names (#14 review).
+    expect(subrecipients.plain).toContain('local grant subrecipients and local fiscal agents')
     expect(rule('wioa-admin', '2026-06-15', '678.738-infrastructure-cap')?.plain).toContain(
       'not reached'
     )
@@ -243,6 +245,25 @@ describe('corrections read against the official text on 2026-12-21', () => {
     const r = rule('other-rfp-conditions', '2026-06-15', 'de-6960-prevailing-wage-2026')!
     for (const part of ['state-appropriated', 'mechanics or laborers', '$500,000', '$45,000'])
       expect(r.plain).toContain(part)
+    // "Every contract or aggregate of contracts relating to a public works project" (#14 review).
+    expect(r.plain).toContain('all the contracts relating to the same project together')
+  })
+
+  it('says institutions of higher education add program income when the award is silent (2 CFR 200.307(b))', () => {
+    const r = rule('federal-cost-principles', '2026-06-15', '200.307-program-income')!
+    expect(r.plain).toContain(
+      'institutions of higher education and nonprofit research institutions add it'
+    )
+  })
+})
+
+describe('ruleSetVersionOn', () => {
+  it('takes a whole day only, so a month never picks the version before', () => {
+    const travel = RULE_SETS.find((s) => s.id === 'federal-travel-add-ons')!
+    expect(ruleSetVersionOn(travel, '2026-07')).toBeNull()
+    expect(ruleSetVersionOn(travel, '2026-07-01T12:00:00Z')).toBe(
+      ruleSetVersionOn(travel, '2026-07-01')
+    )
   })
 })
 
@@ -366,7 +387,8 @@ describe('Set 7 waiver picker and cap wording (checked 2026-12-21)', () => {
     )!.rules
     expect(r.find((x) => x.id === '683.205-admin-limit')!.limit).toEqual({
       amount: 10,
-      unit: '% of the local allocation (5% of the statewide amount)',
+      // 20 CFR 683.205(a)(1): the State's 5% is of its allotments, not of the statewide reserve (#14 review).
+      unit: '% of the local allocation (State level: 5% of the State’s allotments)',
     })
   })
 
@@ -486,6 +508,7 @@ describe('award terms a person entered (#14 review)', () => {
     })
     expect(p).toEqual({
       adminCapPct: 'Enter a percentage from 0 to 100',
+      waivers: [],
       caps: [
         { amount: 'Enter the most it may be ($0 or more)' },
         { label: 'Say what it caps' },
@@ -496,6 +519,32 @@ describe('award terms a person entered (#14 review)', () => {
       count: 4,
     })
     expect(awardTermsProblems({}).count).toBe(0)
+  })
+
+  it('refuses text longer than its field keeps instead of cutting it short on save', () => {
+    const long = 'x'.repeat(AWARD_TERM_LIMITS.termPlain + 12)
+    const p = awardTermsProblems({
+      reportingForms: 'r'.repeat(AWARD_TERM_LIMITS.reportingForms + 1),
+      waivedApprovals: [{ ruleId: 'a', note: 'n'.repeat(AWARD_TERM_LIMITS.waiverNote + 1) }],
+      dailyCaps: [{ label: 'Lodging', amount: 150, citation: 'c'.repeat(121) }],
+      customTerms: [{ plain: long, citation: 'Sec. 9' }],
+    })
+    expect(p.reportingForms).toBe('Keep it to 300 characters (this is 301)')
+    expect(p.waivers).toEqual([{ note: 'Keep it to 300 characters (this is 301)' }])
+    expect(p.caps).toEqual([{ citation: 'Keep it to 120 characters (this is 121)' }])
+    expect(p.custom).toEqual([{ plain: 'Keep it to 400 characters (this is 412)' }])
+    expect(p.count).toBe(4)
+    // At the limit is fine.
+    expect(awardTermsProblems({ customTerms: [{ plain: 'x'.repeat(400) }] }).count).toBe(0)
+  })
+
+  it('keeps an AI read’s long text whole for the person to see flagged, and a blank cap is no cap', () => {
+    const long = 'x'.repeat(AWARD_TERM_LIMITS.termPlain + 5)
+    expect(cleanAwardTerms({ customTerms: [{ plain: long }] }).customTerms?.[0].plain).toBe(long)
+    expect(cleanAwardTerms({ adminCapPct: '  ' }).adminCapPct).toBeUndefined()
+    expect(
+      awardTermsProblems({ waivedApprovals: [{ ruleId: 'r'.repeat(121) }] }).waivers[0].ruleId
+    ).toBe('Too long to keep as a waiver: untick it and add it as an award term')
   })
 
   it('never turns a blank cap amount into $0', () => {
@@ -520,10 +569,31 @@ describe('award terms a person entered (#14 review)', () => {
 })
 
 describe('matching a cited waiver', () => {
-  it('finds the rule by section and paragraph, and reads a long run of digits without crawling', () => {
-    expect(resolvePriorApprovalId('', '2 CFR § 200.439(b)(2)')).toBe('200.439-equipment-approval')
+  it('finds the rule a citation covers whole, and reads a long run of digits without crawling', () => {
+    expect(resolvePriorApprovalId('', '2 CFR § 200.439')).toBe('200.439-equipment-approval')
+    expect(resolvePriorApprovalId('', '2 CFR 200.439(b)')).toBe('200.439-equipment-approval')
+    expect(resolvePriorApprovalId('', '2 CFR 200.439(b)(1)-(3)')).toBe('200.439-equipment-approval')
     const started = Date.now()
     expect(resolvePriorApprovalId('0'.repeat(100_000), '0'.repeat(100_000))).toBeNull()
     expect(Date.now() - started).toBeLessThan(1_000)
+  })
+
+  it('never widens a waiver of part of a rule to the whole rule (#14 review)', () => {
+    // Special-purpose equipment alone: the rule also covers land, buildings and improvements.
+    expect(resolvePriorApprovalId('', '2 CFR § 200.439(b)(2)')).toBeNull()
+    expect(resolvePriorApprovalId('', '2 CFR 200.439(b)(1)-(2)')).toBeNull()
+    // One section of a rule that cites a range of sections.
+    expect(resolvePriorApprovalId('', '41 CFR 301-10.135')).toBeNull()
+  })
+
+  it('reads the CFR citation before the award’s own numbering, and compares the title', () => {
+    expect(resolvePriorApprovalId('', 'Section 2.3; 2 CFR 200.439')).toBe(
+      '200.439-equipment-approval'
+    )
+    expect(resolvePriorApprovalId('', '20 CFR 200.439')).toBeNull()
+  })
+
+  it('never reads a not-allowed rule’s id as a waiver of the approval rule beside it', () => {
+    expect(resolvePriorApprovalId('200.439-equipment-indirect')).toBeNull()
   })
 })

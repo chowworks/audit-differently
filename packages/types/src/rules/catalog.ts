@@ -33,68 +33,79 @@ export function logicalRuleId(id: string): string {
   return id.replace(/-\d{4}(?:-\d{2})?$/, '')
 }
 
-/** A citation's section and paragraph levels, each level a [from, to] range: "2 CFR § 200.439(b)(1)-(3)" ->
- * { section: '200.439', paras: [['b','b'], ['1','3']] }. Null when the text cites no section. */
-function citationParts(text: string): { section: string; paras: [string, string][] } | null {
+type CitationParts = { title: string | null; section: string; paras: [string, string][] }
+
+// Digits and section ranges are bounded, so a long string of digits can't make the match crawl.
+const SECTION = String.raw`(\d{1,6}(?:-\d{1,6})?\.\d{1,6}(?:-\d{1,6}(?:\.\d{1,6})?){0,4})((?:\([a-z0-9]+\)(?:-\([a-z0-9]+\))?)*)`
+const WITH_TITLE = new RegExp(String.raw`(\d{1,3})c\.?f\.?r\.?` + SECTION)
+const BARE = new RegExp(SECTION)
+
+/**
+ * A citation's CFR title, section and paragraph levels, each level a [from, to] range: "2 CFR § 200.439(b)(1)-(3)" ->
+ * { title: '2', section: '200.439', paras: [['b','b'], ['1','3']] }. A "<title> CFR <section>" is read first, so the
+ * award's own numbering ("Section 2.3; 2 CFR 200.439") is not taken for the regulation. Null when it cites no section.
+ */
+function citationParts(text: string): CitationParts | null {
   const t = text.toLowerCase().replace(/§/g, '').replace(/\s+/g, '')
-  // Digits and section ranges are bounded, so a long string of digits can't make the match crawl.
-  const m =
-    /(\d{1,6}(?:-\d{1,6})?\.\d{1,6}(?:-\d{1,6}(?:\.\d{1,6})?){0,4})((?:\([a-z0-9]+\)(?:-\([a-z0-9]+\))?)*)/.exec(
-      t
-    )
+  const titled = WITH_TITLE.exec(t)
+  const m = titled ? titled.slice(1) : BARE.exec(t)?.slice(1)
   if (!m) return null
-  const paras = [...m[2].matchAll(/\(([a-z0-9]+)\)(?:-\(([a-z0-9]+)\))?/g)].map(
+  const [title, section, rest] = titled ? m : [null, m[0], m[1]]
+  const paras = [...(rest ?? '').matchAll(/\(([a-z0-9]+)\)(?:-\(([a-z0-9]+)\))?/g)].map(
     (p) => [p[1], p[2] ?? p[1]] as [string, string]
   )
-  return { section: m[1], paras }
+  return { title, section, paras }
 }
 
-/** Whether a cited section and paragraphs fall within a rule's citation; a citation of the whole section does. */
-function withinCitation(
-  rule: { section: string; paras: [string, string][] },
-  cited: { section: string; paras: [string, string][] }
-): boolean {
-  if (rule.section !== cited.section) {
-    // A range of sections, as "301-10.132-301-10.136".
-    const range = /^(.+)\.(\d+)-\1\.(\d+)$/.exec(rule.section)
-    const one = /^(.+)\.(\d+)$/.exec(cited.section)
+/**
+ * Whether a citation covers the whole of a rule's citation: every section and paragraph the rule cites. A citation of
+ * part of a rule ("200.439(b)(2)" of a rule citing (b)(1)-(3), one section of a rule citing a range) does not, so a
+ * waiver of part never waives the rest (#14 review). A citation of the whole section covers every rule in it.
+ */
+function coversCitation(cited: CitationParts, rule: CitationParts): boolean {
+  // "20 CFR 200.439" is not 2 CFR 200.439.
+  if (cited.title && rule.title && cited.title !== rule.title) return false
+  if (cited.section !== rule.section) {
+    // A range of sections cited, as "301-10.132-301-10.136", covers a rule citing one section inside it.
+    const range = /^(.+)\.(\d+)-\1\.(\d+)$/.exec(cited.section)
+    const one = /^(.+)\.(\d+)$/.exec(rule.section)
     if (!range || !one || one[1] !== range[1]) return false
     const n = Number(one[2])
-    return n >= Number(range[2]) && n <= Number(range[3])
+    if (n < Number(range[2]) || n > Number(range[3])) return false
   }
-  for (let i = 0; i < Math.min(rule.paras.length, cited.paras.length); i++) {
-    const [from, to] = rule.paras[i]
-    const want = cited.paras[i][0]
-    if (from === to) {
-      if (want !== from) return false
-      continue
-    }
-    const numeric = [from, to, want].every((v) => /^\d+$/.test(v))
-    if (
-      numeric
-        ? Number(want) < Number(from) || Number(want) > Number(to)
-        : want !== from && want !== to
-    )
-      return false
+  for (let i = 0; i < cited.paras.length; i++) {
+    // The rule cites the whole of this level, the citation only part of it.
+    if (i >= rule.paras.length) return false
+    const [from, to] = cited.paras[i]
+    const inside = (v: string) =>
+      [from, to, v].every((x) => /^\d+$/.test(x))
+        ? Number(v) >= Number(from) && Number(v) <= Number(to)
+        : v >= from && v <= to
+    if (!inside(rule.paras[i][0]) || !inside(rule.paras[i][1])) return false
   }
   return true
 }
 
 /**
  * The canonical prior-approval rule id for a waiver the award names: its own id when it is one, else the rule whose
- * citation the waiver's id or citation falls within, by section and paragraph ("2 CFR § 200.439(b)(2)" ->
- * "200.439-equipment-approval"; "200.439(b)(7)" is no such rule). Null when it names none.
+ * citation the waiver's id or citation covers whole, by section and paragraph ("2 CFR § 200.439" or "200.439(b)" ->
+ * "200.439-equipment-approval"). A citation of only part of a rule ("200.439(b)(2)") names none. Null when it names
+ * none: the waiver is kept as written for a person to keep or remove.
  */
 export function resolvePriorApprovalId(ruleId: string, citation?: string): string | null {
   const rules = priorApprovalRules()
   const byId = rules.find((r) => r.id === ruleId || logicalRuleId(r.id) === logicalRuleId(ruleId))
   if (byId) return byId.id
-  for (const text of [ruleId, citation]) {
+  // The id of a shared rule that needs no approval (a not-allowed rule) names that rule: never read it as a citation.
+  const sharedId = RULE_SETS.some((s) =>
+    s.versions.some((v) => v.rules.some((r) => logicalRuleId(r.id) === logicalRuleId(ruleId)))
+  )
+  for (const text of sharedId ? [citation] : [ruleId, citation]) {
     const cited = text ? citationParts(text) : null
     if (!cited) continue
     const hit = rules.find((r) => {
       const own = citationParts(r.citation)
-      return own !== null && withinCitation(own, cited)
+      return own !== null && coversCitation(cited, own)
     })
     if (hit) return hit.id
   }
@@ -103,6 +114,9 @@ export function resolvePriorApprovalId(ruleId: string, citation?: string): strin
 
 /** The version of a rule set in force on a day (yyyy-mm-dd): the latest one that has taken effect by then, or null. */
 export function ruleSetVersionOn(set: RuleSet, day: string): RuleSetVersion | null {
+  // A whole day only: "2026-07" compares before "2026-07-01" and would pick the version before.
+  if (!/^\d{4}-\d{2}-\d{2}/.test(day)) return null
+  day = day.slice(0, 10)
   let found: RuleSetVersion | null = null
   for (const v of set.versions) {
     if (v.effectiveFrom <= day && (!found || v.effectiveFrom > found.effectiveFrom)) found = v

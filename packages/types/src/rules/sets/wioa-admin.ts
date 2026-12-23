@@ -22,9 +22,12 @@ export const wioaAdmin: RuleSet = {
           covers: 'admin',
           outcome: 'not-allowed',
           plain:
-            'Local-area administrative spending under WIOA formula grants is limited to 10% of the local allocation (5% of the statewide amount at State level), and limits on discretionary grants are set in the grant agreement.',
+            'Local-area administrative spending under WIOA formula grants is limited to 10% of the local area’s adult, dislocated worker and youth allocation (at State level, 5% of the State’s adult, dislocated worker and youth allotments), and limits on discretionary grants are set in the grant agreement.',
           url: ECFR_URL('20', '683.205'),
-          limit: { amount: 10, unit: '% of the local allocation (5% of the statewide amount)' },
+          limit: {
+            amount: 10,
+            unit: '% of the local allocation (State level: 5% of the State’s allotments)',
+          },
         },
         {
           id: '683.205-mou-excluded',
@@ -46,11 +49,11 @@ export const wioaAdmin: RuleSet = {
         },
         {
           id: '683.215-subrecipient-program-costs',
-          citation: '20 CFR 683.215(c)(1), (c)(4)',
+          citation: '20 CFR 683.215(a), (c)(1), (c)(4)',
           covers: 'admin',
           outcome: 'needs-proof',
           plain:
-            'Costs of subrecipients and contractors are program costs, except an award that is solely for administrative functions, which counts as administration.',
+            'Costs of subrecipients and contractors are program costs, except an award that is solely for administrative functions, which counts as administration, and except the subrecipients 683.215(a) names (local grant subrecipients and local fiscal agents among them), whose administrative costs count against the admin limit.',
           url: ECFR_URL('20', '683.215'),
         },
         {

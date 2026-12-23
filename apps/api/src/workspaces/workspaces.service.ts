@@ -397,29 +397,8 @@ export class WorkspacesService {
       )
       return this.get(caller, id)
     }
-    const name = input.name.trim()
-    if (!name) throw new BadRequestException('Name the rule set to add')
-    if (name.length > 150)
-      throw new BadRequestException('Keep the rule set name under 150 characters')
-    const links = input.links.map((l) => l.trim()).filter(Boolean)
-    if (links.length === 0)
-      throw new BadRequestException('Add at least one link to the official document or guidelines')
-    if (links.length > 10) throw new BadRequestException('At most 10 links per request')
-    for (const l of links) {
-      let ok = false
-      try {
-        const u = new URL(l)
-        ok = u.protocol === 'https:' || u.protocol === 'http:'
-      } catch {
-        ok = false
-      }
-      if (!ok)
-        throw new BadRequestException(
-          `Every link must be a web address (http:// or https://): ${l}`
-        )
-    }
-    const text = `${name} — ${links.join(', ')}`
-    if (text.length > 1000) throw new BadRequestException('Keep the request under 1000 characters')
+    // parseSuggestionBody checked the name and every link, and the whole request's length.
+    const text = `${input.name} — ${input.links.join(', ')}`
     await this.log.change(
       caller,
       (tx) =>

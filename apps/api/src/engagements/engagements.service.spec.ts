@@ -853,14 +853,9 @@ describe('EngagementsService', () => {
     ])
   })
 
-  it('validates ruleSets and awardTerms and leaves every month as it is, as no check reads them yet (#14)', async () => {
+  it('saves ruleSets and awardTerms and leaves every month as it is, as no check reads them yet (#14)', async () => {
     const { service: s, prisma, checks, log } = service()
-    await expect(s.update(member('owner'), 'e-1', { ruleSets: ['not-a-set'] })).rejects.toThrow(
-      BadRequestException
-    )
-    await expect(
-      s.update(member('owner'), 'e-1', { awardTerms: { adminCapPct: 120 } })
-    ).rejects.toThrow(BadRequestException)
+    // An unknown rule set or an out-of-range cap is refused by the body reader (engagement-body.spec.ts).
 
     // Saving unchanged ruleSets / awardTerms writes nothing.
     await s.update(member('owner'), 'e-1', { ruleSets: [], awardTerms: {} })

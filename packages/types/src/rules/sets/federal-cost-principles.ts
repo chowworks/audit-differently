@@ -186,7 +186,7 @@ export const federalCostPrinciples: RuleSet = {
           covers: 'program-income',
           outcome: 'needs-proof',
           plain:
-            'Program income must be spent on the award’s purpose before more federal funds are drawn, and it is deducted from allowable costs unless the award names another method, and adding it or using it as cost sharing needs prior approval when the award is silent (WIOA grants always add it).',
+            'Program income must be spent on the award’s purpose before more federal funds are drawn, and when the award names no method it is deducted from allowable costs, and adding it or using it as cost sharing needs prior approval, except that institutions of higher education and nonprofit research institutions add it (WIOA grants always add it).',
           url: ECFR_URL('2', '200.307'),
         },
       ],

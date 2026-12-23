@@ -40,7 +40,7 @@ function dePrevailingWageRule(id: string): RuleEntry {
     covers: 'public-works-wages',
     outcome: 'needs-proof',
     plain:
-      'A public works contract to which the State or a subdivision is a party, paid in part with state-appropriated funds and employing mechanics or laborers, must set prevailing wages and require weekly sworn payroll reports when it exceeds $500,000 for new construction or $45,000 for alteration or repair.',
+      'A public works contract to which the State or a subdivision is a party, paid in part with state-appropriated funds and employing mechanics or laborers, must set prevailing wages and require weekly sworn payroll reports when it, or all the contracts relating to the same project together, exceed $500,000 for new construction or $45,000 for alteration or repair.',
     url: DE_CH69_SC4_URL,
     limit: { amount: 45000, unit: 'USD alteration threshold ($500,000 new construction)' },
   }

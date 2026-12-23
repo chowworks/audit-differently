@@ -903,29 +903,14 @@ export class EngagementsService {
       }
       out.waivers = clean
     }
+    // The body reader refuses an unknown rule set and the award-term values cleanAwardTerms would drop
+    // (parseEngagementBody); an emailed award (inbound) sends neither.
     if (has('ruleSets') && input.ruleSets !== undefined) {
       const list = input.ruleSets ?? []
-      if (
-        !Array.isArray(list) ||
-        list.some((s) => !(RULE_SET_IDS as readonly string[]).includes(s))
-      )
-        throw bad('ruleSets may hold only known rule set IDs')
       out.ruleSets = RULE_SET_IDS.filter((id) => list.includes(id))
     }
     if (has('awardTerms') && input.awardTerms !== undefined) {
       const rawTerms = input.awardTerms
-      if (rawTerms != null) {
-        const cap = rawTerms.adminCapPct
-        if (cap !== undefined && cap !== null) {
-          const n = Number(cap)
-          if (!Number.isFinite(n) || n < 0 || n > 100)
-            throw bad('Admin cap percentage must be from 0 to 100')
-        }
-        for (const c of rawTerms.dailyCaps ?? []) {
-          const n = Number(c.amount)
-          if (!Number.isFinite(n) || n < 0) throw bad('Each dollar cap amount must be 0 or more')
-        }
-      }
       out.awardTerms = cleanAwardTerms(rawTerms) as unknown as Prisma.InputJsonValue
     }
     return out

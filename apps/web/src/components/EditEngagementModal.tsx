@@ -1,6 +1,5 @@
 import { useState } from 'react'
 import {
-  awardTermsProblems,
   cleanAwardTerms,
   customFieldsFor,
   DEFAULT_ELIGIBILITY_ITEMS,
@@ -16,7 +15,7 @@ import { Button, ErrorNote, Field, Modal, MoneyInput, inputClass } from '@/compo
 import { TagPicker } from '@/components/Tags'
 import { GraceFields, graceError } from '@/components/AwardWindowNote'
 import { CustomFieldInputs, missingFieldNames, sendableValues } from '@/components/CustomFields'
-import { RuleSetsField } from '@/components/RuleSetsField'
+import { RuleSetsField, awardTermsFieldNames } from '@/components/RuleSetsField'
 
 const day = (iso: string | null) => (iso ? iso.slice(0, 10) : '')
 
@@ -46,14 +45,7 @@ export function EditEngagementModal({
   engagement: EngagementDetail
   /** Which group to open on, e.g. 'award-letter' when the missing record was the award amount. */
   focus?:
-    | 'proposal'
-    | 'award-letter'
-    | 'contract'
-    | 'rules'
-    | 'reporting'
-    | 'participants'
-    | 'waivers'
-    | 'custom'
+    'proposal' | 'award-letter' | 'contract' | 'reporting' | 'participants' | 'waivers' | 'custom'
   onClose: () => void
   /** Gets the engagement as saved, so the page shows it without fetching it again. */
   onSaved: (saved: EngagementDetail) => void
@@ -120,7 +112,7 @@ export function EditEngagementModal({
       ...(dateErrors.periodEnd ? ['Ends'] : []),
       ...(dateErrors.graceBefore ? ['Grace days before the start'] : []),
       ...(dateErrors.graceAfter ? ['Grace days after the end'] : []),
-      ...(awardTermsProblems(form.awardTerms).count ? ['the award’s own terms'] : []),
+      ...awardTermsFieldNames(form.awardTerms),
     ]
     if (missing.length) {
       setShowMissing(true)

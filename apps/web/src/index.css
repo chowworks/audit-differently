@@ -1033,6 +1033,10 @@
   .ad-field:has(.ad-field-error) .ad-input {
     border-color: var(--danger);
   }
+  /* A group of boxes under one heading (a rule-set request's links): only the box with the problem is red. */
+  .ad-field-group:has(.ad-field-error) .ad-input:not([aria-invalid='true']) {
+    border-color: var(--muted);
+  }
   /* A problem under a box in a table cell, as a field shows one (budget modifications, #93). */
   td small.ad-field-error {
     display: block;
@@ -3747,45 +3751,3 @@
   color: var(--warn);
 }
 /* ─── end #113 prefill warn banner ──────────────────────────────────── */
-
-/* Closed "How to …?" disclosure under controls: navy info circle, left border, click-only. */
-.ss-help {
-  margin: -8px 0 16px;
-  font-size: 13px;
-}
-.ss-help summary {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  color: var(--navy);
-  font-weight: 700;
-  cursor: pointer;
-  list-style: none;
-}
-.ss-help summary::-webkit-details-marker {
-  display: none;
-}
-.ss-help ul {
-  display: grid;
-  gap: 4px;
-  margin-top: 8px;
-  padding: 10px 14px 10px 32px;
-  list-style: disc;
-  border-left: 3px solid var(--line);
-  color: var(--muted);
-}
-.ss-help b {
-  color: var(--ink);
-}
-.ss-help-i {
-  display: inline-grid;
-  place-items: center;
-  width: 24px;
-  height: 24px;
-  border-radius: 999px;
-  background: var(--navy);
-  color: var(--on-dark);
-}
-.ss-help-i svg {
-  stroke-width: 3;
-}

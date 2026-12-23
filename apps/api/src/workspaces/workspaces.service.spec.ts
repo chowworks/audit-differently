@@ -1195,20 +1195,7 @@ describe('WorkspacesService', () => {
           links: ['https://example.org/rules.pdf'],
         })
       ).rejects.toThrow(ForbiddenException)
-      await expect(
-        s.suggest(member('owner'), W, {
-          kind: 'rule-set',
-          name: ' ',
-          links: ['https://example.org/rules.pdf'],
-        })
-      ).rejects.toThrow(BadRequestException)
-      await expect(
-        s.suggest(member('owner'), W, {
-          kind: 'rule-set',
-          name: 'Local Grant Rules',
-          links: ['not-a-url'],
-        })
-      ).rejects.toThrow(BadRequestException)
+      // A blank name or a link that is not a web address is refused by the body reader (workspace-body.spec.ts).
       expect(prisma.suggestion.create).not.toHaveBeenCalled()
 
       await s.suggest(member('bookkeeper'), W, {

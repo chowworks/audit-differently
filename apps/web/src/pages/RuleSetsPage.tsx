@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useId, useState } from 'react'
 import { useLocation } from 'react-router-dom'
 import {
   RULE_OUTCOMES,
@@ -14,6 +14,7 @@ import {
 import { useApi, useLoad } from '@/hooks/useApi'
 import { shortDate } from '@/lib/format'
 import { HandCard } from '@/components/HandCard'
+import { AdminHow, AdminToolHead } from '@/pages/AdminPage'
 import {
   Button,
   Card,
@@ -116,12 +117,50 @@ function VersionBlock({ v }: { v: RuleSetVersion }) {
   )
 }
 
+/** A web address the server takes for a rule-set request: http:// or https:// only. */
+function isWebLink(text: string): boolean {
+  try {
+    const u = new URL(text)
+    return u.protocol === 'https:' || u.protocol === 'http:'
+  } catch {
+    return false
+  }
+}
+
+/**
+ * Every problem with a rule-set request at once, as the server checks it (workspaces.service.ts `suggest`): the name,
+ * each link by its place in the list, and the whole request's length.
+ */
+function requestProblems(
+  name: string,
+  links: string[]
+): { name?: string; links: (string | undefined)[]; all?: string } {
+  const cleanName = name.trim()
+  const cleanLinks = links.map((l) => l.trim()).filter(Boolean)
+  const out: { name?: string; links: (string | undefined)[]; all?: string } = {
+    links: links.map((l) =>
+      l.trim() && !isWebLink(l.trim())
+        ? 'Enter a web address that starts with http:// or https://'
+        : undefined
+    ),
+  }
+  if (!cleanName) out.name = 'Name the rule set to request'
+  else if (cleanName.length > 150)
+    out.name = `Keep it to 150 characters (this is ${cleanName.length})`
+  if (cleanLinks.length === 0)
+    out.links[0] = 'Add at least one link to the official document or guidelines'
+  const text = `${cleanName} — ${cleanLinks.join(', ')}`
+  if (text.length > 1000)
+    out.all = `Keep the name and links to 1000 characters in all (this is ${text.length})`
+  return out
+}
+
 /**
  * Read-only reference of the shared rule sets, one page for everyone: opened from the account menu, an engagement, its
  * form or the Admin tools tile. Owners and bookkeepers can submit a request for a new rule set with links to official
- * guidelines.
+ * guidelines. `admin` shows it in the Admin tools frame (/admin/rule-sets).
  */
-export function RuleSetsPage() {
+export function RuleSetsPage({ admin = false }: { admin?: boolean }) {
   const api = useApi()
   // The set an engagement's chip links to (/rule-sets#<id>) opens, once the list is in.
   const { hash } = useLocation()
@@ -153,19 +192,33 @@ export function RuleSetsPage() {
   const [formError, setFormError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [savedMsg, setSavedMsg] = useState<string | null>(null)
+  // Set once Submit found a problem: each is then shown beside its field, and updates as the person types.
+  const [showProblems, setShowProblems] = useState(false)
+  const linksId = useId()
+  const problems = requestProblems(name, links)
+  const toFix = [
+    ...(problems.name ? ['Rule set name'] : []),
+    ...problems.links.flatMap((p, i) => (p ? [`Link ${i + 1}`] : [])),
+    ...(problems.all ? ['the length of the request'] : []),
+  ]
+  const shown = showProblems ? problems : { links: [] as (string | undefined)[] }
+
+  const openAsk = () => {
+    // Cleared so a second request in the same visit shows its own confirmation.
+    setSavedMsg(null)
+    setFormError(null)
+    setShowProblems(false)
+    setAskOpen(true)
+  }
 
   const submitRequest = async (ev: React.FormEvent) => {
     ev.preventDefault()
+    if (toFix.length) {
+      setShowProblems(true)
+      return
+    }
     const cleanName = name.trim()
     const cleanLinks = links.map((l) => l.trim()).filter(Boolean)
-    if (!cleanName) {
-      setFormError('Name the rule set to request.')
-      return
-    }
-    if (cleanLinks.length === 0) {
-      setFormError('Add at least one link to the official document or guidelines.')
-      return
-    }
     setBusy(true)
     setFormError(null)
     try {
@@ -177,6 +230,7 @@ export function RuleSetsPage() {
       setWsDetail(updated)
       setName('')
       setLinks([''])
+      setShowProblems(false)
       setAskOpen(false)
       setSavedMsg(
         'Rule set request saved. Platform admins review requests before adding a new set.'
@@ -188,24 +242,33 @@ export function RuleSetsPage() {
     }
   }
 
+  const askButton = manageable.length > 0 && (
+    <Button kind="navy" onClick={openAsk}>
+      Ask for a new rule set
+    </Button>
+  )
+
   return (
     <>
-      <div className="ad-head">
-        <div>
-          <p className="ad-eyebrow">Compliance reference</p>
-          <h1 className="ad-h1">Rule sets</h1>
-          <p className="ad-sub">
-            The shared regulations an engagement can pick from. For reference: no month check reads
-            them yet. Not legal advice: each rule says what the regulation says and links to its
-            source; a person decides.
-          </p>
+      {admin ? (
+        <>
+          <AdminToolHead to="/admin/rule-sets" />
+          {askButton && <div className="mb-4 flex justify-end">{askButton}</div>}
+        </>
+      ) : (
+        <div className="ad-head">
+          <div>
+            <p className="ad-eyebrow">Compliance reference</p>
+            <h1 className="ad-h1">Rule sets</h1>
+            <p className="ad-sub">
+              The shared regulations an engagement can pick from. For reference: no month check
+              reads them yet. Not legal advice: each rule says what the regulation says and links to
+              its source; a person decides.
+            </p>
+          </div>
+          {askButton}
         </div>
-        {manageable.length > 0 && (
-          <Button kind="navy" onClick={() => setAskOpen(true)}>
-            Ask for a new rule set
-          </Button>
-        )}
-      </div>
+      )}
 
       {savedMsg && (
         <Notice tone="ok" fade>
@@ -215,17 +278,20 @@ export function RuleSetsPage() {
       <ErrorNote message={error} />
 
       <div className="rs-grid grid gap-5">
-        <HandCard
-          title="The award's own terms"
-          icon="📄"
-          lead="Your award letter and signed contract live on each engagement—and when they differ from shared regulations, the award's own terms win."
-        >
-          <p>
-            Set the award's own terms during engagement setup or from <b>Edit details</b> on any
-            engagement: administrative cost caps, foreign travel bans, waived prior approvals,
-            per-day or mileage caps, and funder-specific reporting clauses.
-          </p>
-        </HandCard>
+        {/* Admin tools put no directions above the work; the admin frame says it under How this works. */}
+        {!admin && (
+          <HandCard
+            title="The award's own terms"
+            icon="📄"
+            lead="Your award letter and signed contract live on each engagement—and when they differ from shared regulations, the award's own terms win."
+          >
+            <p>
+              Set the award's own terms during engagement setup or from <b>Edit details</b> on any
+              engagement: administrative cost caps, foreign travel bans, waived prior approvals,
+              per-day or mileage caps, and funder-specific reporting clauses.
+            </p>
+          </HandCard>
+        )}
 
         {!data && !error && <Empty>Loading rule sets…</Empty>}
 
@@ -282,6 +348,7 @@ export function RuleSetsPage() {
                 )
               })}
             </div>
+            {admin && <AdminHow to="/admin/rule-sets" />}
           </Card>
         )}
 
@@ -308,8 +375,13 @@ export function RuleSetsPage() {
 
       {askOpen && (
         <Modal title="Ask for a new rule set" onClose={() => setAskOpen(false)}>
-          <form onSubmit={submitRequest} className="grid gap-4">
+          <form onSubmit={submitRequest} className="grid gap-4" noValidate>
             <ErrorNote message={formError} />
+            {showProblems && toFix.length > 0 && (
+              <p className="ad-field-error-sum" role="status">
+                Fill in or fix {toFix.join(', ')}
+              </p>
+            )}
             {manageable.length > 1 ? (
               <Field label="Workspace">
                 <select
@@ -335,42 +407,53 @@ export function RuleSetsPage() {
               label="Rule set name"
               required
               hint="e.g. Delaware Department of Labor Youth Guidelines"
+              error={shown.name}
             >
               <input
                 className={inputClass}
                 value={name}
-                maxLength={150}
+                aria-invalid={!!shown.name}
                 onChange={(e) => setName(e.target.value)}
-                required
               />
             </Field>
-            <Field
-              label="Links to official documents or guidelines"
-              required
-              hint="Paste one or more web links (http:// or https://) to the official text."
-            >
+            {/* A group, not a <label>: each link is named on its own, and the buttons sit outside any label. */}
+            <div className="ad-field ad-field-group" role="group" aria-labelledby={linksId}>
+              <span id={linksId}>
+                Links to official documents or guidelines
+                <i className="ad-req" aria-label="required">
+                  *
+                </i>
+              </span>
               <div className="grid gap-2">
                 {links.map((link, i) => (
-                  <div key={i} className="flex items-center gap-2">
-                    <input
-                      type="url"
-                      className={inputClass}
-                      placeholder="https://..."
-                      value={link}
-                      onChange={(e) =>
-                        setLinks((prev) => prev.map((x, j) => (j === i ? e.target.value : x)))
-                      }
-                      required={i === 0}
-                    />
-                    {links.length > 1 && (
-                      <Button
-                        kind="ghost"
-                        size="sm"
-                        className="text-danger"
-                        onClick={() => setLinks((prev) => prev.filter((_, j) => j !== i))}
-                      >
-                        Remove
-                      </Button>
+                  <div key={i} className="grid gap-1">
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="url"
+                        className={inputClass}
+                        placeholder="https://..."
+                        aria-label={`Link ${i + 1}`}
+                        aria-invalid={!!shown.links[i]}
+                        value={link}
+                        onChange={(e) =>
+                          setLinks((prev) => prev.map((x, j) => (j === i ? e.target.value : x)))
+                        }
+                      />
+                      {links.length > 1 && (
+                        <Button
+                          kind="ghost"
+                          size="sm"
+                          className="text-danger"
+                          onClick={() => setLinks((prev) => prev.filter((_, j) => j !== i))}
+                        >
+                          Remove
+                        </Button>
+                      )}
+                    </div>
+                    {shown.links[i] && (
+                      <small className="ad-field-error" role="alert">
+                        {shown.links[i]}
+                      </small>
                     )}
                   </div>
                 ))}
@@ -382,7 +465,16 @@ export function RuleSetsPage() {
                   </div>
                 )}
               </div>
-            </Field>
+              {shown.all ? (
+                <small className="ad-field-error" role="alert">
+                  {shown.all}
+                </small>
+              ) : (
+                <small>
+                  Paste one or more web links (http:// or https://) to the official text.
+                </small>
+              )}
+            </div>
             <div className="flex justify-end gap-2">
               <Button kind="ghost" onClick={() => setAskOpen(false)} disabled={busy}>
                 Cancel

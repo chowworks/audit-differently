@@ -504,16 +504,17 @@ describe('aiReadAward rule sets and award terms (#14)', () => {
     })
   })
 
-  it('files a waiver under the shared rule its section and paragraph name, in either field', async () => {
+  it('files a waiver under the shared rule its citation covers whole, in either field', async () => {
     mockCreate.mockResolvedValueOnce(
       answer(
         JSON.stringify({
           name: 'Workforce Grant',
           awardTerms: {
             waivedApprovals: [
-              { ruleId: 'equipment', citation: '2 CFR § 200.439(b)(2)', note: 'Section sign' },
+              { ruleId: 'equipment', citation: '2 CFR § 200.439(b)', note: 'Section sign' },
               { ruleId: '2 C.F.R. 200.439', citation: 'Special Condition 4', note: 'Swapped' },
-              { ruleId: 'x', citation: '41 CFR 301-10.135', note: 'Within a range' },
+              { ruleId: 'x', citation: '41 CFR 301-10.132-301-10.136', note: 'The whole range' },
+              { ruleId: 'part', citation: '2 CFR 200.439(b)(2)', note: 'Part of a rule' },
               { ruleId: 'y', citation: '2 CFR 200.439(b)(7)', note: 'Another paragraph' },
               { ruleId: 'made-up', citation: '2 CFR 999.1', note: 'Nothing' },
             ],
@@ -526,6 +527,7 @@ describe('aiReadAward rule sets and award terms (#14)', () => {
       '200.439-equipment-approval',
       '200.439-equipment-approval',
       'fly-america-ftr-2026-07',
+      'part',
       'y',
       'made-up',
     ])

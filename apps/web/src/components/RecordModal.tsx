@@ -115,10 +115,10 @@ export function RecordModal({
           </p>
           {(kind === 'award-letter' || kind === 'contract') && (
             <p className="text-sm text-soft">
-              Uploading files the {kind === 'award-letter' ? 'award letter' : 'signed contract'}{' '}
-              only. Enter the caps, waived prior approvals and reporting forms it states in Edit
-              details, under Rule sets & award’s own terms: where they differ from shared
-              regulations, the award’s own terms win.
+              This files the {kind === 'award-letter' ? 'award letter' : 'signed contract'} only.
+              Enter the caps, waived prior approvals and reporting forms it states in Edit details,
+              under Rule sets & award’s own terms: where they differ from shared regulations, the
+              award’s own terms win.
             </p>
           )}
           <Field label="File" hint="PDF, PNG, JPG, XLSX or DOCX, up to 25 MB" required>

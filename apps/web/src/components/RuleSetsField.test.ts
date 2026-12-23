@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest'
-import { RULE_SETS } from '@ad/types'
-import { awardTermsSummary, ruleSetLabel, ruleSetShortLabel } from './RuleSetsField'
+import { RULE_SETS, logicalRuleId, priorApprovalRules } from '@ad/types'
+import {
+  awardTermsFieldNames,
+  awardTermsSummary,
+  overrideOptions,
+  ruleSetLabel,
+  ruleSetOptions,
+  ruleSetShortLabel,
+  waiverOptions,
+} from './RuleSetsField'
 
 describe('RuleSetsField helpers', () => {
   it('formats shared rule set labels with their number', () => {
@@ -58,5 +66,51 @@ describe('RuleSetsField helpers', () => {
       'Lodging: $150.00 per night',
       '1 custom term',
     ])
+  })
+
+  it('names the award terms fields still to fix as the form labels them', () => {
+    expect(awardTermsFieldNames({})).toEqual([])
+    expect(
+      awardTermsFieldNames({
+        adminCapPct: 120,
+        reportingForms: 'x'.repeat(301),
+        waivedApprovals: [{ ruleId: 'a', note: 'x'.repeat(301) }],
+        dailyCaps: [
+          { label: 'Lodging', amount: 150 },
+          { label: 'Meals', amount: '' },
+        ],
+        customTerms: [{ citation: 'Sec 9', plain: '' }],
+      })
+    ).toEqual([
+      'Administrative cost cap (%)',
+      'Reporting forms & cadence',
+      'waived approval 1’s Note',
+      'dollar cap 2’s Max ($)',
+      'award term 1’s Plain-English rule',
+    ])
+  })
+
+  it('offers a saved rule set that is no longer offered, so it can be unticked', () => {
+    const opts = ruleSetOptions(['federal-cost-principles', 'retired-set'])
+    expect(opts.filter((o) => o.value === 'federal-cost-principles')).toHaveLength(1)
+    expect(opts.at(-1)).toEqual({ value: 'retired-set', label: 'retired-set (no longer offered)' })
+  })
+
+  it('matches a waiver or override saved against another version of the same rule, keeping its id', () => {
+    const rule = priorApprovalRules()[0]!
+    const older = `${logicalRuleId(rule.id)}-2001-01`
+    const waivers = waiverOptions([older])
+    expect(waivers.find((o) => o.value === older)?.label).toBe(`${rule.citation} — ${rule.plain}`)
+    expect(waivers.some((o) => o.value === rule.id)).toBe(false)
+    expect(waivers.some((o) => o.label.includes('(not a shared rule)'))).toBe(false)
+    expect(waiverOptions(['made-up']).at(-1)).toEqual({
+      value: 'made-up',
+      label: 'made-up (not a shared rule)',
+    })
+
+    const shared = [{ id: rule.id, citation: 'C', covers: 'Travel' }]
+    expect(overrideOptions(shared, older)).toEqual([{ id: older, label: 'C — Travel' }])
+    expect(overrideOptions(shared)).toEqual([{ id: rule.id, label: 'C — Travel' }])
+    expect(overrideOptions([], older)[0]?.label).toMatch(/^Set not ticked: /)
   })
 })

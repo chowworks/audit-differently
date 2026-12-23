@@ -1,4 +1,4 @@
-import { awardTermsProblems, type EngagementInput } from '@ad/types'
+import { awardTermsProblems, RULE_SET_IDS, type EngagementInput } from '@ad/types'
 import { BodyReader } from '../core/body'
 
 const TEXT_FIELDS = [
@@ -48,7 +48,12 @@ export function parseEngagementBody(body: unknown, partial: boolean): Partial<En
   // cleanTags checks that each tag is one of the workspace's; here only that it is a list of text (null clears).
   if (r.has('tags')) out.tags = r.strings('tags', optional)
   if (r.has('eligibilityItems')) out.eligibilityItems = checklist(r)
-  if (r.has('ruleSets')) out.ruleSets = r.strings('ruleSets', optional)
+  if (r.has('ruleSets')) {
+    const sets = r.strings('ruleSets', optional)
+    if (sets?.some((s) => !(RULE_SET_IDS as readonly string[]).includes(s)))
+      r.problem('ruleSets', 'Choose rule sets from the list')
+    out.ruleSets = sets
+  }
   if (r.has('awardTerms')) out.awardTerms = awardTermsBody(r)
   // Checked against the workspace's fields (cleanCustomValues); left out, a change keeps the values it has.
   if (r.has('customValues')) out.customValues = r.any('customValues')
@@ -146,6 +151,12 @@ function awardTermsBody(r: BodyReader): unknown {
   )
     r.problem('awardTerms.reportingForms', 'awardTerms.reportingForms must be text')
 
+  // cleanAwardTerms keeps the first 50 rows of each list; more is refused rather than dropped.
+  const most = {
+    waivedApprovals: 'waived approvals',
+    dailyCaps: 'dollar caps',
+    customTerms: 'award terms',
+  }
   const checkList = (key: 'waivedApprovals' | 'dailyCaps' | 'customTerms') => {
     const val = o[key]
     if (val === undefined || val === null) return
@@ -153,6 +164,7 @@ function awardTermsBody(r: BodyReader): unknown {
       r.problem(`awardTerms.${key}`, `awardTerms.${key} must be a list`)
       return
     }
+    if (val.length > 50) r.problem(`awardTerms.${key}`, `At most 50 ${most[key]}`)
     val.forEach((item: unknown, i) => {
       const at = `awardTerms.${key}[${i}]`
       if (typeof item !== 'object' || item === null || Array.isArray(item)) {
@@ -162,6 +174,12 @@ function awardTermsBody(r: BodyReader): unknown {
       const e = item as Record<string, unknown>
       if (key === 'waivedApprovals') {
         if (typeof e.ruleId !== 'string') r.problem(`${at}.ruleId`, `${at}.ruleId must be text`)
+        // cleanAwardTerms skips a waiver with no rule, and its citation and note with it.
+        else if (
+          e.ruleId.trim() === '' &&
+          [e.citation, e.note].some((v) => typeof v === 'string' && v.trim() !== '')
+        )
+          r.problem(`${at}.ruleId`, `Waived approval ${i + 1}: choose the rule it waives`)
         for (const k of ['citation', 'note'] as const)
           if (e[k] !== undefined && e[k] !== null && typeof e[k] !== 'string')
             r.problem(`${at}.${k}`, `${at}.${k} must be text`)
@@ -197,12 +215,16 @@ function awardTermsBody(r: BodyReader): unknown {
   const p = awardTermsProblems(raw)
   if (p.adminCapPct)
     r.problem('awardTerms.adminCapPct', `Administrative cost cap: ${p.adminCapPct}`)
-  p.caps.forEach((c, i) => {
-    if (c.label) r.problem(`awardTerms.dailyCaps[${i}].label`, `Dollar cap ${i + 1}: ${c.label}`)
-    if (c.amount) r.problem(`awardTerms.dailyCaps[${i}].amount`, `Dollar cap ${i + 1}: ${c.amount}`)
-  })
-  p.custom.forEach((t, i) => {
-    if (t.plain) r.problem(`awardTerms.customTerms[${i}].plain`, `Award term ${i + 1}: ${t.plain}`)
-  })
+  if (p.reportingForms)
+    r.problem('awardTerms.reportingForms', `Reporting forms & cadence: ${p.reportingForms}`)
+  // Each row's problems, field by field, in the form's words.
+  const each = (list: Record<string, string | undefined>[], key: string, name: string) =>
+    list.forEach((row, i) => {
+      for (const [field, message] of Object.entries(row))
+        if (message) r.problem(`awardTerms.${key}[${i}].${field}`, `${name} ${i + 1}: ${message}`)
+    })
+  each(p.waivers, 'waivedApprovals', 'Waived approval')
+  each(p.caps, 'dailyCaps', 'Dollar cap')
+  each(p.custom, 'customTerms', 'Award term')
   return raw
 }

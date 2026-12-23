@@ -61,7 +61,7 @@ import { auditsIn, onFile } from '@/lib/auditor'
 import { awardTermsSummary, ruleSetLabel, ruleSetShortLabel } from '@/components/RuleSetsField'
 
 type Upload = { kind: DocumentKind; period: string | null; title: string }
-type Focus = 'proposal' | 'award-letter' | 'contract' | 'rules' | 'waivers'
+type Focus = 'proposal' | 'award-letter' | 'contract' | 'waivers'
 /** The kinds that have a step of their own; everything else at engagement level is "other records". */
 const STEP_KINDS: DocumentKind[] = ['proposal', 'award-letter', 'budget-narrative', 'contract']
 const OTHER_KINDS: DocumentKind[] = [
@@ -526,11 +526,9 @@ export function EngagementPage() {
                   </span>
                 )}
                 {c.canManage && (
-                  <>
-                    <Button kind="ghost" size="sm" onClick={() => setEditing('all')}>
-                      Edit details
-                    </Button>
-                  </>
+                  <Button kind="ghost" size="sm" onClick={() => setEditing('all')}>
+                    Edit details
+                  </Button>
                 )}
                 {/* A proposal that was not funded (#89): marked lost by hand, and undone the same way. */}
                 {c.canManage && (c.status === 'proposed' || c.status === 'lost') && (

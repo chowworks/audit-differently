@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
   RULE_OUTCOMES,
@@ -5,10 +6,12 @@ import {
   RULE_OUTCOME_LABELS,
   RULE_SETS,
   awardTermsProblems,
+  logicalRuleId,
   priorApprovalRules,
   type AwardTermCap,
   type AwardTermCustomRule,
   type AwardTerms,
+  type RuleEntry,
   type RuleOutcome,
 } from '@ad/types'
 import { MultiSelect, type MultiOption } from '@/components/MultiSelect'
@@ -21,10 +24,90 @@ const RULE_SET_OPTIONS: MultiOption[] = RULE_SETS.map((s) => ({
   label: `${s.number}. ${s.name}`,
 }))
 
-const PRIOR_OPTIONS: MultiOption[] = priorApprovalRules().map((r) => ({
-  value: r.id,
-  label: `${r.citation} — ${r.plain}`,
-}))
+/** The rule sets on offer, plus any saved one no longer offered, so its chip can still be unticked. */
+export function ruleSetOptions(saved: string[]): MultiOption[] {
+  return [
+    ...RULE_SET_OPTIONS,
+    ...saved
+      .filter((id) => !RULE_SET_OPTIONS.some((o) => o.value === id))
+      .map((id) => ({ value: id, label: `${id} (no longer offered)` })),
+  ]
+}
+
+/** Two ids of the same shared rule, whatever their versions (`fly-america-ftr-2025-12` and `-2026-01`). */
+const sameRule = (a: string, b: string) => logicalRuleId(a) === logicalRuleId(b)
+
+/**
+ * The prior approvals a waiver can name, each with the latest version's words. A waiver saved against another version
+ * of the same rule keeps its saved id as the option's value, so nothing saved is rewritten unless the person changes
+ * it; one no shared rule carries is still offered, so it can be unticked.
+ */
+export function waiverOptions(savedIds: string[]): MultiOption[] {
+  const rules = priorApprovalRules()
+  return [
+    ...rules.map((r) => ({
+      value: savedIds.find((id) => sameRule(id, r.id)) ?? r.id,
+      label: `${r.citation} — ${r.plain}`,
+    })),
+    ...savedIds
+      .filter((id) => !rules.some((r) => sameRule(id, r.id)))
+      .map((id) => ({ value: id, label: `${id} (not a shared rule)` })),
+  ]
+}
+
+/**
+ * What an award term can override: the ticked sets' latest rules. A saved override of another version of one of them
+ * keeps its saved id on that rule's line; one whose set is no longer ticked stays listed first, so the box never reads
+ * "overrides none".
+ */
+export function overrideOptions(
+  rules: Pick<RuleEntry, 'id' | 'citation' | 'covers'>[],
+  saved?: string
+): { id: string; label: string }[] {
+  const match = saved ? rules.find((r) => sameRule(saved, r.id)) : undefined
+  return [
+    ...(saved && !match ? [{ id: saved, label: `Set not ticked: ${ruleCitation(saved)}` }] : []),
+    ...rules.map((r) => ({
+      id: r === match ? saved! : r.id,
+      label: `${r.citation} — ${r.covers}`,
+    })),
+  ]
+}
+
+// Each row's fields as the form labels them; '' is the row itself (a waiver's rule, which has no field of its own).
+const WAIVER_FIELDS = {
+  ruleId: '',
+  citation: 'Where in the award (section/page)',
+  note: 'Note',
+}
+const CAP_FIELDS = { label: 'What it caps', amount: 'Max ($)', unit: 'Unit', citation: 'Clause' }
+const TERM_FIELDS = {
+  citation: 'Clause / section',
+  covers: 'Covers',
+  overridesRuleId: 'Overrides shared rule',
+  plain: 'Plain-English rule',
+}
+
+/**
+ * The award terms' fields still to fix, named as the form shows them ("dollar cap 2’s Max ($)"), for the one line at
+ * the top of the New engagement and Edit details forms.
+ */
+export function awardTermsFieldNames(raw: unknown): string[] {
+  const p = awardTermsProblems(raw)
+  const names: string[] = []
+  if (p.adminCapPct) names.push('Administrative cost cap (%)')
+  if (p.reportingForms) names.push('Reporting forms & cadence')
+  const rows = (list: object[], fields: Record<string, string>, what: string) =>
+    list.forEach((row, i) => {
+      const r = row as Record<string, unknown>
+      for (const [key, label] of Object.entries(fields))
+        if (r[key]) names.push(label ? `${what} ${i + 1}’s ${label}` : `${what} ${i + 1}`)
+    })
+  rows(p.waivers, WAIVER_FIELDS, 'waived approval')
+  rows(p.caps, CAP_FIELDS, 'dollar cap')
+  rows(p.custom, TERM_FIELDS, 'award term')
+  return names
+}
 
 /** A shared rule's citation and what it covers, from any version, or its id when no set carries it. */
 function ruleCitation(id: string): string {
@@ -85,6 +168,11 @@ export function RuleSetsField({
   const caps = awardTerms.dailyCaps ?? []
   const custom = awardTerms.customTerms ?? []
   const hasExtras = waived.length > 0 || caps.length > 0 || custom.length > 0
+  // Opens when something is entered (here or by the AI), and never snaps shut when the last row is removed.
+  const [extrasOpen, setExtrasOpen] = useState(hasExtras)
+  useEffect(() => {
+    if (hasExtras) setExtrasOpen(true)
+  }, [hasExtras])
   const problems = showErrors ? awardTermsProblems(awardTerms) : null
 
   const selectedSharedRules = RULE_SETS.filter((s) => ruleSets.includes(s.id)).flatMap((s) => {
@@ -92,19 +180,7 @@ export function RuleSetsField({
     return latest ? latest.rules : []
   })
 
-  // A saved override of a rule whose set is no longer ticked stays listed, so the box never reads "overrides none".
-  const overrideOptions = (saved?: string) =>
-    saved && !selectedSharedRules.some((r) => r.id === saved)
-      ? [{ id: saved, label: `Set not ticked: ${ruleCitation(saved)}` }]
-      : []
-
-  // A waiver the award names but no shared rule carries (e.g. one saved from an API call) is still offered, so it can be unticked.
-  const waivedOptions = [
-    ...PRIOR_OPTIONS,
-    ...waived
-      .filter((w) => !PRIOR_OPTIONS.some((o) => o.value === w.ruleId))
-      .map((w) => ({ value: w.ruleId, label: `${w.citation || w.ruleId} (not a shared rule)` })),
-  ]
+  const waivedOptions = waiverOptions(waived.map((w) => w.ruleId))
 
   const setWaivedIds = (ids: string[]) => {
     const next = ids.map(
@@ -190,7 +266,7 @@ export function RuleSetsField({
         </span>
         <MultiSelect
           label="Applicable rule sets"
-          options={RULE_SET_OPTIONS}
+          options={ruleSetOptions(ruleSets)}
           value={ruleSets}
           onChange={onRuleSets}
           placeholder="Choose the rule sets that apply to this award"
@@ -248,7 +324,11 @@ export function RuleSetsField({
               <option value="false">Not allowed by this award</option>
             </select>
           </Field>
-          <Field label="Reporting forms & cadence" hint="e.g. ETA-9130 quarterly">
+          <Field
+            label="Reporting forms & cadence"
+            hint="e.g. ETA-9130 quarterly"
+            error={problems?.reportingForms}
+          >
             <input
               className={inputClass}
               disabled={disabled}
@@ -260,7 +340,11 @@ export function RuleSetsField({
           </Field>
         </div>
 
-        <details className="mt-3" open={hasExtras}>
+        <details
+          className="mt-3"
+          open={extrasOpen}
+          onToggle={(e) => setExtrasOpen(e.currentTarget.open)}
+        >
           <summary className="cursor-pointer text-xs font-semibold text-navy">
             Waived prior approvals, dollar caps, and other award terms
             {hasExtras ? ` (${waived.length + caps.length + custom.length} set)` : ' (optional)'}
@@ -279,8 +363,9 @@ export function RuleSetsField({
               />
               {waived.length > 0 && (
                 <div className="mt-2 grid gap-2">
-                  {waived.map((w) => {
-                    const rule = priorApprovalRules().find((r) => r.id === w.ruleId)
+                  {waived.map((w, i) => {
+                    const rule = priorApprovalRules().find((r) => sameRule(r.id, w.ruleId))
+                    const idError = problems?.waivers[i]?.ruleId
                     return (
                       <div
                         key={w.ruleId}
@@ -288,8 +373,16 @@ export function RuleSetsField({
                       >
                         <div className="text-xs font-semibold text-navy sm:col-span-2">
                           {rule ? `${rule.citation} — ${rule.plain}` : w.ruleId}
+                          {idError && (
+                            <small className="ad-field-error mt-0.5 block" role="alert">
+                              {idError}
+                            </small>
+                          )}
                         </div>
-                        <Field label="Where in the award (section/page)">
+                        <Field
+                          label="Where in the award (section/page)"
+                          error={problems?.waivers[i]?.citation}
+                        >
                           <input
                             className={inputClass}
                             disabled={disabled}
@@ -298,7 +391,7 @@ export function RuleSetsField({
                             onChange={(e) => updateWaived(w.ruleId, { citation: e.target.value })}
                           />
                         </Field>
-                        <Field label="Note">
+                        <Field label="Note" error={problems?.waivers[i]?.note}>
                           <input
                             className={inputClass}
                             disabled={disabled}
@@ -356,7 +449,7 @@ export function RuleSetsField({
                       }
                     />
                   </Field>
-                  <Field label="Unit">
+                  <Field label="Unit" error={problems?.caps[i]?.unit}>
                     <input
                       className={inputClass}
                       disabled={disabled}
@@ -379,7 +472,7 @@ export function RuleSetsField({
                     </select>
                   </Field>
                   <div className="flex items-end gap-2 sm:col-span-6">
-                    <Field label="Clause" className="flex-1">
+                    <Field label="Clause" className="flex-1" error={problems?.caps[i]?.citation}>
                       <input
                         className={inputClass}
                         disabled={disabled}
@@ -414,7 +507,7 @@ export function RuleSetsField({
                   key={rule.id || i}
                   className="grid gap-2 rounded border border-line bg-surface p-2.5 sm:grid-cols-2"
                 >
-                  <Field label="Clause / section">
+                  <Field label="Clause / section" error={problems?.custom[i]?.citation}>
                     <input
                       className={inputClass}
                       disabled={disabled}
@@ -423,7 +516,7 @@ export function RuleSetsField({
                       onChange={(e) => updateCustom(i, { citation: e.target.value })}
                     />
                   </Field>
-                  <Field label="Covers">
+                  <Field label="Covers" error={problems?.custom[i]?.covers}>
                     <input
                       className={inputClass}
                       disabled={disabled}
@@ -446,7 +539,10 @@ export function RuleSetsField({
                       ))}
                     </select>
                   </Field>
-                  <Field label="Overrides shared rule (optional)">
+                  <Field
+                    label="Overrides shared rule (optional)"
+                    error={problems?.custom[i]?.overridesRuleId}
+                  >
                     <select
                       className={inputClass}
                       disabled={disabled}
@@ -456,14 +552,9 @@ export function RuleSetsField({
                       }
                     >
                       <option value="">Additional term (overrides none)</option>
-                      {overrideOptions(rule.overridesRuleId).map((o) => (
+                      {overrideOptions(selectedSharedRules, rule.overridesRuleId).map((o) => (
                         <option key={o.id} value={o.id}>
                           {o.label}
-                        </option>
-                      ))}
-                      {selectedSharedRules.map((sr) => (
-                        <option key={sr.id} value={sr.id}>
-                          {sr.citation} — {sr.covers}
                         </option>
                       ))}
                     </select>

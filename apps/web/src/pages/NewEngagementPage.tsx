@@ -5,7 +5,6 @@ import {
   ENGAGEMENT_KIND_LABELS,
   ENGAGEMENT_TRACKS,
   ENGAGEMENT_TRACK_LABELS,
-  awardTermsProblems,
   cleanAwardTerms,
   tagValueLabel,
   type AwardTerms,
@@ -50,7 +49,12 @@ import {
 } from '@/components/AwardPrefill'
 import { TagPicker } from '@/components/Tags'
 import { CustomFieldInputs, missingFieldNames, sendableValues } from '@/components/CustomFields'
-import { RuleSetsField, awardTermsSummary, ruleSetLabel } from '@/components/RuleSetsField'
+import {
+  RuleSetsField,
+  awardTermsFieldNames,
+  awardTermsSummary,
+  ruleSetLabel,
+} from '@/components/RuleSetsField'
 
 // #113 prefill — placeholder document types until the AI classifier is wired; it will discern each file's
 // type and pre-fill these (the person only corrects them). Cycled just so the demo shows distinct types.
@@ -599,11 +603,8 @@ export function NewEngagementPage() {
     (graceErrors.graceBefore || graceErrors.graceAfter)
   )
     problems.push('the grace period')
-  if (
-    (stepKey === 'contract' || stepKey === 'review-docs') &&
-    awardTermsProblems(form.awardTerms).count
-  )
-    problems.push('the award’s own terms')
+  if (stepKey === 'contract' || stepKey === 'review-docs')
+    problems.push(...awardTermsFieldNames(form.awardTerms))
   // The same problems beside their fields on the AI review (the manual steps name them in the footer).
   const reviewErrors = {
     kind: !kind ? 'Choose a kind' : undefined,
