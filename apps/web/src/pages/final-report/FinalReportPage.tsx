@@ -673,7 +673,7 @@ function Report({ r }: { r: FinalReport }) {
                         🔗
                       </span>
                       <span className="fr-shared-text">
-                        <small>Viewing as the link&apos;s person</small>
+                        <small>Shared link</small>
                         <b>What {onlyLink.name} sees</b>
                       </span>
                       <span className="fr-shared-count">
