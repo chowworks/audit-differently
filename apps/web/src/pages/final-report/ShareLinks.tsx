@@ -443,14 +443,16 @@ function ExtendModal({
   onExtend: (days: number) => Promise<void>
 }) {
   const [days, setDays] = useState<number>(SHARED_LINK_DAYS)
-  const until = new Date(Date.now() + days * 24 * 60 * 60 * 1000).toISOString()
+  // Added to the link's current end (from today once it has passed), as the server does.
+  const base = Math.max(new Date(link.expiresAt).getTime(), Date.now())
+  const until = new Date(base + days * 24 * 60 * 60 * 1000).toISOString()
   return (
     <Modal title={`Extend the link shared with ${link.recipientName}`} onClose={onClose}>
       <p className="text-sm">
         It now ends {shortDate(link.expiresAt)}. The same link keeps working; nothing is emailed.
       </p>
       <fieldset className="mt-4 flex flex-col gap-2">
-        <legend className="mb-1 text-sm font-bold">How long, from today</legend>
+        <legend className="mb-1 text-sm font-bold">How much longer</legend>
         {SHARED_LINK_EXTEND_DAYS.map((d) => (
           <label key={d} className="flex items-center gap-2 text-sm">
             <input
@@ -459,7 +461,7 @@ function ExtendModal({
               checked={days === d}
               onChange={() => setDays(d)}
             />
-            {d} days
+            {d} more days
           </label>
         ))}
       </fieldset>

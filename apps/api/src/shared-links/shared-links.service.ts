@@ -161,12 +161,13 @@ export class SharedLinksService {
     )
   }
 
-  /** The link works `days` from now (one of SHARED_LINK_EXTEND_DAYS): the same address keeps working. */
+  /** The link works `days` more (one of SHARED_LINK_EXTEND_DAYS), past its end: the same address keeps working. */
   async extend(caller: Caller, id: string, days = SHARED_LINK_DAYS): Promise<SharedLinkDto> {
     const l = await this.ownedLink(caller, id)
     if (l.turnedOffAt)
       throw new BadRequestException('This link was turned off. Share the transactions again.')
-    const expiresAt = new Date(Date.now() + days * DAY_MS)
+    // Added to the link's current end, or to now once that has passed: "7 more days" means seven more.
+    const expiresAt = new Date(Math.max(l.expiresAt.getTime(), Date.now()) + days * DAY_MS)
     const updated = await this.log.change(
       caller,
       (tx) => tx.shareLink.update({ where: { id }, data: { expiresAt } }),
