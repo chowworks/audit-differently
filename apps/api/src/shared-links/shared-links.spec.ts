@@ -58,15 +58,22 @@ describe('a new link', () => {
     to: '2026-07-31',
     items: ['expense:X1', 'wex:W1'],
   }
-  it('reads the person, the dates and the transactions', () => {
-    expect(parseSharedLinkBody(ok)).toEqual({
+  it('reads the person, the dates and the transactions, ending in 7 days unless the owner chose a day', () => {
+    const now = Date.parse('2026-12-22T12:00:00Z')
+    expect(parseSharedLinkBody(ok, now)).toEqual({
       recipientName: 'Pat Rivera',
       recipientEmail: 'pat@example.org',
       from: '2026-07-01',
       to: '2026-07-31',
       items: ['expense:X1', 'wex:W1'],
       confirmPersonal: false,
+      until: new Date(now + 7 * 86_400_000),
     })
+    const until = '2026-12-31T04:59:59.000Z'
+    expect(parseSharedLinkBody({ ...ok, until }, now).until.toISOString()).toBe(until)
+    expect(() => parseSharedLinkBody({ ...ok, until: '2027-03-01T00:00:00Z' }, now)).toThrow(
+      BadRequestException
+    )
   })
   it('names every problem at once', () => {
     try {

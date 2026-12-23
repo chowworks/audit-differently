@@ -96,7 +96,7 @@ export class SharedLinksService {
         `These transactions hold ${plural(personal, 'personal document')} (pay stubs or eligibility records). Confirm that ${input.recipientName} may see and download them.`
       )
     const token = newToken()
-    const expiresAt = new Date(Date.now() + SHARED_LINK_DAYS * DAY_MS)
+    const expiresAt = input.until
     const link = await this.log.change(
       caller,
       (tx) =>

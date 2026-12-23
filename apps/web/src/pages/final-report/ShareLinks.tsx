@@ -17,6 +17,48 @@ const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
  * Share chosen transactions with one named person who has no account (#236): their name and email, a warning, and a
  * confirm tick before the link is made.
  */
+/** "2026-12-29" in the person's own time zone. */
+const day = (d: Date) =>
+  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+
+/** The days a link may end on: tomorrow to SHARED_LINK_MAX_DAYS ahead, and the default SHARED_LINK_DAYS ahead. */
+const endRange = () => {
+  const now = Date.now()
+  return {
+    min: day(new Date(now + 86_400_000)),
+    max: day(new Date(now + SHARED_LINK_MAX_DAYS * 86_400_000)),
+    usual: day(new Date(now + SHARED_LINK_DAYS * 86_400_000)),
+  }
+}
+
+/** The end of that day where the owner is, as the API takes it. */
+const endOfDay = (d: string) => new Date(`${d}T23:59:59`).toISOString()
+
+/** A "Works until" field (Chow, 2026-12-22: the owner sets how long). */
+function UntilField({
+  value,
+  onChange,
+  error,
+}: {
+  value: string
+  onChange: (v: string) => void
+  error: string | null
+}) {
+  const { min, max } = endRange()
+  return (
+    <Field label="Works until" hint={`Up to ${SHARED_LINK_MAX_DAYS} days from today`} error={error}>
+      <input
+        type="date"
+        className={inputClass}
+        min={min}
+        max={max}
+        value={value}
+        onChange={(ev) => onChange(ev.target.value)}
+      />
+    </Field>
+  )
+}
+
 export function ShareModal({
   engagementId,
   items,
@@ -36,6 +78,7 @@ export function ShareModal({
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
   const [confirm, setConfirm] = useState(false)
+  const [until, setUntil] = useState(() => endRange().usual)
   const [tried, setTried] = useState(false)
   const [busy, setBusy] = useState(false)
   const [failed, setFailed] = useState<string | null>(null)
@@ -49,6 +92,10 @@ export function ShareModal({
       ? 'Enter their email: the code to open the link goes there'
       : null,
     confirm: !confirm ? 'Tick this to share' : null,
+    until:
+      !until || until < endRange().min || until > endRange().max
+        ? `Choose a day from tomorrow to ${shortDate(endRange().max)}`
+        : null,
   }
   const missing = Object.values(problems).filter(Boolean).length
 
@@ -66,6 +113,7 @@ export function ShareModal({
         to,
         items: items.map((i) => i.key),
         confirmPersonal: confirm,
+        until: endOfDay(until),
       })
       setMade(r)
       onShared(r.link)
@@ -159,6 +207,7 @@ export function ShareModal({
             message={`Still to fix: ${[
               problems.name && 'their name',
               problems.email && 'their email',
+              problems.until && 'the end date',
               problems.confirm && 'the confirm tick',
             ]
               .filter(Boolean)
@@ -188,6 +237,7 @@ export function ShareModal({
               onChange={(e) => setEmail(e.target.value)}
             />
           </Field>
+          <UntilField value={until} onChange={setUntil} error={tried ? problems.until : null} />
         </div>
         {/* One general warning and one confirm tick for every link (Chow, 2026-12-22). */}
         <div className="mt-4">
@@ -226,7 +276,6 @@ export function ShareModal({
             </span>
           </label>
         </div>
-        <p className="mt-4 text-sm text-soft">The link works for {SHARED_LINK_DAYS} days.</p>
         <div className="mt-4 flex justify-end gap-2">
           <Button kind="ghost" onClick={onClose}>
             Cancel
@@ -430,10 +479,6 @@ export function SharedLinksCard({
   )
 }
 
-/** "2026-12-29" in the person's own time zone. */
-const day = (d: Date) =>
-  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
-
 /**
  * Extend a link to a day the owner picks (Chow, 2026-12-22: "let them set how long"), at most SHARED_LINK_MAX_DAYS from
  * today. It works through the end of that day; the same address keeps working.
@@ -449,9 +494,7 @@ function ExtendModal({
   onClose: () => void
   onExtend: (until: string) => Promise<void>
 }) {
-  const today = new Date()
-  const min = day(new Date(today.getTime() + 86_400_000))
-  const max = day(new Date(today.getTime() + SHARED_LINK_MAX_DAYS * 86_400_000))
+  const { min, max } = endRange()
   const current = day(new Date(link.expiresAt))
   const [until, setUntil] = useState(current > min && current < max ? current : min)
   const [error, setError] = useState<string | null>(null)
@@ -460,8 +503,7 @@ function ExtendModal({
       setError(`Choose a day from tomorrow to ${shortDate(max)}`)
       return
     }
-    // The end of the chosen day, where the owner is.
-    void onExtend(new Date(`${until}T23:59:59`).toISOString())
+    void onExtend(endOfDay(until))
   }
   return (
     <Modal title={`Extend the link shared with ${link.recipientName}`} onClose={onClose}>
@@ -469,23 +511,14 @@ function ExtendModal({
         It now ends {shortDate(link.expiresAt)}. The same link keeps working; nothing is emailed.
       </p>
       <div className="mt-4 max-w-[16rem]">
-        <Field
-          label="Works until"
-          hint={`Up to ${SHARED_LINK_MAX_DAYS} days from today`}
+        <UntilField
+          value={until}
+          onChange={(v) => {
+            setUntil(v)
+            setError(null)
+          }}
           error={error}
-        >
-          <input
-            type="date"
-            className={inputClass}
-            min={min}
-            max={max}
-            value={until}
-            onChange={(ev) => {
-              setUntil(ev.target.value)
-              setError(null)
-            }}
-          />
-        </Field>
+        />
       </div>
       <div className="mt-4 flex justify-end gap-2">
         <Button kind="ghost" onClick={onClose}>
