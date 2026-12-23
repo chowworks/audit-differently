@@ -125,7 +125,7 @@ function Frame({ children }: { children: React.ReactNode }) {
           </span>
         </header>
       </div>
-      <main className="ad-wrap ad-main flex-1">{children}</main>
+      <main className="ad-wrap ad-main w-full min-w-0 flex-1">{children}</main>
     </div>
   )
 }
