@@ -37,6 +37,11 @@
   </head>
   <body>
     <div id="root"></div>
+    <!-- The build targets browsers from late 2022 on (vite 7's default: Safari 16, Chrome and Edge
+    107, Firefox 104). On an older one the app's code can't run, so it could never show this itself:
+    this plain script (public/old-browser.js, a file rather than inline so a strict script policy can
+    still allow it) checks for features those browsers lack and puts the message in the page. -->
+    <script src="/old-browser.js"></script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

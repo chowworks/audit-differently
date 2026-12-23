@@ -8,15 +8,21 @@ import { ThemeProvider } from './theme'
 import './index.css'
 import './themes.css'
 
-ReactDOM.createRoot(document.getElementById('root')!).render(
-  <React.StrictMode>
-    <ThemeProvider>
-      <SessionProvider>
-        <BrowserRouter>
-          <App />
-          <EnvironmentBanner />
-        </BrowserRouter>
-      </SessionProvider>
-    </ThemeProvider>
-  </React.StrictMode>
-)
+const root = document.getElementById('root')!
+
+// public/old-browser.js marks the page when this browser is too old and shows "Please update your
+// browser" there; starting the app would replace that message with a page that can't work.
+if (!root.hasAttribute('data-too-old')) {
+  ReactDOM.createRoot(root).render(
+    <React.StrictMode>
+      <ThemeProvider>
+        <SessionProvider>
+          <BrowserRouter>
+            <App />
+            <EnvironmentBanner />
+          </BrowserRouter>
+        </SessionProvider>
+      </ThemeProvider>
+    </React.StrictMode>
+  )
+}
