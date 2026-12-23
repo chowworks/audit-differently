@@ -516,7 +516,7 @@ function ExtendModal({
 }) {
   const { min, max } = endRange()
   const current = day(new Date(link.expiresAt))
-  const [until, setUntil] = useState(current > min && current < max ? current : min)
+  const [until, setUntil] = useState(current >= min && current <= max ? current : min)
   const [error, setError] = useState<string | null>(null)
   const save = () => {
     if (!until || until < min || until > max) {

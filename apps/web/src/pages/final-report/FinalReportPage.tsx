@@ -827,6 +827,7 @@ function Report({ r }: { r: FinalReport }) {
         <ReportEvidence
           r={r}
           item={item}
+          only={onlyLink ? linkItems : undefined}
           step={step}
           onStep={setStep}
           onPick={(i) => {
@@ -1095,9 +1096,12 @@ function ReportEvidence({
   onStep,
   onPick,
   onClose,
+  only,
 }: {
   r: FinalReport
   item: ReportItem
+  /** What a shared link's person sees: only its transactions and their own documents, no signed report. */
+  only?: ReportItem[]
   step: number
   onStep: (n: number) => void
   onPick: (i: ReportItem) => void
@@ -1106,6 +1110,33 @@ function ReportEvidence({
   const m = r.months.find((x) => x.period === item.period)!
   const label = gridLines(r.months).find((l) => l.line === item.line)?.label ?? item.line
   const its = cellItems(m, item.line)
+  const proofs = item.documents.map((d) => ({
+    title: proofLabel(d),
+    doc: d.document,
+    src: proofSrc(item, d),
+    page: pageOf(d, item.noteFirst),
+  }))
+  if (only)
+    return (
+      <Evidence
+        head={`${item.payee}, ${shortDate(item.date)}: ${money(item.amount)}`}
+        list={only}
+        item={item}
+        facts={[
+          ['Date', shortDate(item.date)],
+          ['Paid to', item.payee],
+          ['Line', label],
+          ['Month reported', periodLabel(m.period)],
+          ['Charged to the grant', money(item.amount)],
+          ['What', item.what],
+        ]}
+        steps={proofs}
+        step={Math.max(step - 1, 0)}
+        onStep={(n) => onStep(n + 1)}
+        onPick={onPick}
+        onClose={onClose}
+      />
+    )
   return (
     <Evidence
       head={`${periodLabel(m.period)} · ${label}: ${money(cellTotal(m, item.line))}`}
@@ -1124,12 +1155,7 @@ function ReportEvidence({
           doc: m.signedCopy,
           src: m.signedCopy ? `/documents/${m.signedCopy.id}/file` : null,
         },
-        ...item.documents.map((d) => ({
-          title: proofLabel(d),
-          doc: d.document,
-          src: proofSrc(item, d),
-          page: pageOf(d, item.noteFirst),
-        })),
+        ...proofs,
       ]}
       step={step}
       onStep={onStep}

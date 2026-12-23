@@ -60,7 +60,8 @@ export function SpotlightTip({
   const left = Math.max(16, Math.min(hole.left + 24, window.innerWidth - 400))
   const bubble: React.CSSProperties = above
     ? { left, bottom: window.innerHeight - hole.top + 18 }
-    : { left, top: hole.top + hole.height + 18 }
+    : // Kept on screen when the lit element runs past the bottom of the window.
+      { left, top: Math.max(16, Math.min(hole.top + hole.height + 18, window.innerHeight - 240)) }
 
   // Drawn on the body: a parent with a transform (the page's entrance) would hold a fixed layer inside itself.
   return createPortal(

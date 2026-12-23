@@ -61,6 +61,34 @@ export function SharedPage() {
     return () => clearTimeout(t)
   }, [session, key, lock])
 
+  // A link turned off, resent or past its day closes an open page too: asked again each minute and on return to the
+  // tab (the link's own check, which reads no records and logs nothing), and at the link's end.
+  useEffect(() => {
+    if (!session) return
+    const check = () =>
+      apiFetch<SharedLinkGate>(`/shared/${token}`, null)
+        .then(setGate)
+        .catch((e) => {
+          if (e instanceof ApiError && [404, 410].includes(e.status)) {
+            lock('This link no longer works.')
+            setGone(true)
+          }
+        })
+    const every = setInterval(check, 60_000)
+    const back = () => document.visibilityState === 'visible' && void check()
+    document.addEventListener('visibilitychange', back)
+    const ends = gate ? new Date(gate.expiresAt).getTime() - Date.now() : null
+    const end =
+      ends !== null && ends < 2 ** 31 - 1
+        ? setTimeout(() => void check(), Math.max(ends, 0) + 1000)
+        : null
+    return () => {
+      clearInterval(every)
+      document.removeEventListener('visibilitychange', back)
+      if (end) clearTimeout(end)
+    }
+  }, [session, token, gate, lock])
+
   const open = (s: string) => {
     sessionStorage.setItem(`${key}:at`, String(Date.now()))
     sessionStorage.setItem(key, s)

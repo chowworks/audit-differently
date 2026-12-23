@@ -200,12 +200,13 @@ export class SharedViewService {
   async verify(token: string, code: string): Promise<{ session: string }> {
     return this.withLink(token, async (l, workspaceName) => {
       const now = new Date()
+      // Only the newest code counts: once it is used, spent or expired, an earlier one never opens the page again.
       const a = await this.prisma.shareLinkAccess.findFirst({
-        where: { linkId: l.id, sessionHash: null, codeExpiresAt: { gt: now } },
+        where: { linkId: l.id },
         orderBy: { createdAt: 'desc' },
       })
       const expired = () => new BadRequestException('That code has expired. Ask for a new one.')
-      if (!a) throw expired()
+      if (!a || a.sessionHash || a.codeExpiresAt <= now) throw expired()
       // A try is taken before the code is compared, in one statement: guesses sent at once each take their own, and
       // none is compared once CODE_ATTEMPTS are used.
       const claimed = await this.prisma.shareLinkAccess.updateMany({
