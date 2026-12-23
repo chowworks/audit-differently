@@ -7,7 +7,7 @@ import {
   type SharedLinkDto,
 } from '@ad/types'
 import { useApi, useLoad } from '@/hooks/useApi'
-import { money, shortDate, shortTime } from '@/lib/format'
+import { localDate, money, shortDate, shortTime } from '@/lib/format'
 import { Button, Card, ErrorNote, Field, Modal, Notice, inputClass } from '@/components/ui'
 import { HandCard } from '@/components/HandCard'
 
@@ -140,7 +140,7 @@ export function ShareModal({
           <ol className="ad-hand-steps">
             <li>When they open it, we email them a code. Nobody else can open it.</li>
             <li>
-              It works until {shortDate(made.link.expiresAt)}. Extend it or turn it off under{' '}
+              It works until {localDate(made.link.expiresAt)}. Extend it or turn it off under{' '}
               <b>Shared links</b>, below the transactions on this page.
             </li>
           </ol>
@@ -346,9 +346,9 @@ export function SharedLinksCard({
       else
         setNotice(
           what === 'extend'
-            ? `Extended until ${shortDate(updated.expiresAt)}.`
+            ? `Extended until ${localDate(updated.expiresAt)}.`
             : what === 'resend'
-              ? `Sent ${l.recipientName} a new link, until ${shortDate(updated.expiresAt)}. The old link no longer works.`
+              ? `Sent ${l.recipientName} a new link, until ${localDate(updated.expiresAt)}. The old link no longer works.`
               : `Turned off. ${l.recipientName} can no longer open it.`
         )
     } catch (e) {
@@ -410,13 +410,13 @@ export function SharedLinksCard({
                   )}
                 </td>
                 <td>
-                  {shortDate(l.createdAt)}, {shortTime(l.createdAt)}
+                  {localDate(l.createdAt)}, {shortTime(l.createdAt)}
                   <br />
                   <small className="text-soft">by {l.createdByName}</small>
                 </td>
-                <td>{l.lastOpenedAt ? shortDate(l.lastOpenedAt) : 'Not yet'}</td>
+                <td>{l.lastOpenedAt ? localDate(l.lastOpenedAt) : 'Not yet'}</td>
                 <td>
-                  {shortDate(l.turnedOffAt ?? l.expiresAt)}
+                  {localDate(l.turnedOffAt ?? l.expiresAt)}
                   {l.turnedOffAt && (
                     <>
                       <br />
@@ -528,7 +528,7 @@ function ExtendModal({
   return (
     <Modal title={`Extend the link shared with ${link.recipientName}`} onClose={onClose}>
       <p className="text-sm">
-        It now ends {shortDate(link.expiresAt)}. The same link keeps working; nothing is emailed.
+        It now ends {localDate(link.expiresAt)}. The same link keeps working; nothing is emailed.
       </p>
       <div className="mt-4 max-w-[16rem]">
         <UntilField

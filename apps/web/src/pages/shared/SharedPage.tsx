@@ -11,7 +11,7 @@ import {
 import { ApiTokenProvider } from '@/hooks/useApi'
 import { ApiError, apiDownload, apiFetch } from '@/services/api'
 import { proofLabel, transactions } from '@/lib/final-report'
-import { money, periodLabel, shortDate } from '@/lib/format'
+import { localDate, money, periodLabel, shortDate } from '@/lib/format'
 import { Button, Card, Empty, ErrorNote, Notice, Tile } from '@/components/ui'
 import { Evidence, TransactionView, pageOf } from '../final-report/TransactionView'
 import { Icon } from '@/components/icons'
@@ -292,7 +292,7 @@ function CodeStep({
         <ul className="sh-facts">
           <li>
             <Icon name="calendar" size={15} />
-            This link works until {shortDate(gate.expiresAt)}
+            This link works until {localDate(gate.expiresAt)}
           </li>
           <li>
             <Icon name="key" size={15} />A code opens it for {SHARED_SESSION_MINUTES} minutes
@@ -401,7 +401,7 @@ function Shared({
             transaction.
           </li>
           <li>
-            The link works until {shortDate(r.expiresAt)}. Every data access is logged for{' '}
+            The link works until {localDate(r.expiresAt)}. Every data access is logged for{' '}
             {r.workspaceName}.
           </li>
         </ol>

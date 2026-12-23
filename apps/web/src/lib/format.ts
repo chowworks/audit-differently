@@ -59,3 +59,9 @@ export const isXlsx = (f: { contentType?: string; fileName: string }) =>
 /** "6:33 PM", in the reader's own time zone. */
 export const shortTime = (iso: string) =>
   new Date(iso).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })
+
+/** A moment's day where the reader is ("Dec 22, 2026"), for times such as when a link ends; shortDate is for calendar dates. */
+export const localDate = (iso: string | null | undefined) =>
+  iso
+    ? new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
+    : ''
