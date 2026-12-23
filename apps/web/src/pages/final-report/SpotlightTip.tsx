@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useState } from 'react'
+import { createPortal } from 'react-dom'
 
 /**
  * A one-time spotlight (#236, Chow, 2026-12-22): the page dims except the element `target` names, which glows, and a
@@ -61,7 +62,8 @@ export function SpotlightTip({
     ? { left, bottom: window.innerHeight - hole.top + 18 }
     : { left, top: hole.top + hole.height + 18 }
 
-  return (
+  // Drawn on the body: a parent with a transform (the page's entrance) would hold a fixed layer inside itself.
+  return createPortal(
     <div className="sp-layer" role="dialog" aria-modal="true" aria-label={title}>
       <button type="button" className="sp-catch" aria-label="Close" onClick={onDone} />
       {/* Four dimmed panes around the lit element (a huge box-shadow is not drawn by every browser). */}
@@ -92,6 +94,7 @@ export function SpotlightTip({
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   )
 }
