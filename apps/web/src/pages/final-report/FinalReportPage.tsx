@@ -118,7 +118,13 @@ function Report({ r }: { r: FinalReport }) {
   const owner = roleIn(memberships, r.engagement.workspaceId) === 'owner'
   const [ticked, setTicked] = useState<Set<string>>(new Set())
   // A shared link's transactions, shown in the table from Shared links' What (Chow, 2026-12-22): what its person sees.
-  const [onlyLink, setOnlyLink] = useState<{ name: string; keys: Set<string> } | null>(null)
+  const [onlyLink, setOnlyLink] = useState<{
+    id: string
+    name: string
+    sentAt: string
+    expiresAt: string
+    keys: Set<string>
+  } | null>(null)
   // The first time someone clicks a link's What, a tip says where its transactions went (Chow, 2026-12-22): once per
   // browser.
   const [whatTip, setWhatTip] = useState(false)
@@ -633,7 +639,10 @@ function Report({ r }: { r: FinalReport }) {
                         🔗
                       </span>
                       <span className="fr-shared-text">
-                        <small>Shared link</small>
+                        <small>
+                          Shared link · sent {shortDate(onlyLink.sentAt)} · ends{' '}
+                          {shortDate(onlyLink.expiresAt)}
+                        </small>
                         <b>What {onlyLink.name} sees</b>
                       </span>
                       <span className="fr-shared-count">
@@ -781,12 +790,19 @@ function Report({ r }: { r: FinalReport }) {
               <SharedLinksCard
                 engagementId={e.id}
                 added={shared}
+                shownId={onlyLink?.id ?? null}
                 onShow={(l) => {
                   setFrom('')
                   setTo('')
                   setOnLine('')
                   setQ('')
-                  setOnlyLink({ name: l.recipientName, keys: new Set(l.items.map((x) => x.key)) })
+                  setOnlyLink({
+                    id: l.id,
+                    name: l.recipientName,
+                    sentAt: l.createdAt,
+                    expiresAt: l.expiresAt,
+                    keys: new Set(l.items.map((x) => x.key)),
+                  })
                   if (!localStorage.getItem(WHAT_TIP_KEY)) {
                     localStorage.setItem(WHAT_TIP_KEY, '1')
                     setTimeout(() => setWhatTip(true), 600)

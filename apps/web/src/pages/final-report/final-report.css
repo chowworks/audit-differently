@@ -856,3 +856,10 @@
     animation: none;
   }
 }
+/* The link whose transactions the table above shows. */
+.fr-link-shown > td {
+  background: var(--pale, #e8f4ec);
+}
+.fr-link-shown > td:first-child {
+  box-shadow: inset 4px 0 0 var(--brand, #27b35e);
+}

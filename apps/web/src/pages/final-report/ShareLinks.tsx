@@ -244,11 +244,14 @@ export function ShareModal({
 export function SharedLinksCard({
   engagementId,
   added,
+  shownId,
   onShow,
 }: {
   engagementId: string
   /** Links made on this page since it opened, newest first. */
   added: SharedLinkDto[]
+  /** The link whose transactions the table above shows, if any: its row is marked. */
+  shownId: string | null
   /** Shows the link's transactions in the table above: what its person sees. */
   onShow: (l: SharedLinkDto) => void
 }) {
@@ -334,7 +337,7 @@ export function SharedLinksCard({
           {links.map((l) => {
             const live = !l.turnedOffAt && new Date(l.expiresAt) > new Date()
             return (
-              <tr key={l.id}>
+              <tr key={l.id} className={l.id === shownId ? 'fr-link-shown' : undefined}>
                 <td>
                   <b>{l.recipientName}</b>
                   <br />
