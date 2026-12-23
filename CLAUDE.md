@@ -560,6 +560,29 @@ instruction, 2026-10-16, after several plain boxes that looked bad):
 Keep the words short: one bold line that says the point, then steps as a list, never a paragraph that wraps three
 times. Look at it in the browser at the width it will be used before showing it to the owner.
 
+## Long-running work
+
+Work that can take longer than a person will wait on one screen (reading uploaded files, matching a month, building
+an export) runs the way the payroll match does (`PayrollMatchRun`, `payroll-match.worker.ts`; owner's rule,
+2026-12-23, #119). A new one follows this; it never runs in the browser.
+
+- **The server does the work, not the browser.** The browser sends what the job needs and gets back the job's row;
+  a background worker does the work and writes its progress on that row, and the screen polls it. Closing the screen,
+  the tab or the browser stops nothing.
+- **Coming back picks it up.** Reopening the screen finds the person's open job and shows where it stands: still
+  running, its results, or why it failed. Starting again with the same inputs answers the open job, never a second
+  one, and a file sent again (same sha256) is skipped.
+- **No "job finished" notice** (owner's decision, 2026-12-23): no toast, email or badge. The results wait where the
+  person started the job.
+- **While it runs, the screen says how far it is** in counts the person understands ("3 of 8 files read"), never a
+  bare spinner. A part that fails says why beside that part, and the rest goes on.
+- **Nothing counts until the person saves.** Results are kept on the job only; nothing becomes a record until Save.
+  Discard, or 24 hours unsaved (every job, as the payroll match), removes the job and everything it staged.
+- **A worker has no signed-in caller**, so it is a new `runAsSystem` path: add it to that list in "Tenant isolation",
+  and let the database allow it to change only what the job fills (as migration `20261016001300` does for the match).
+- Short actions keep their feedback from "Messages, tips and notes on screen": a fading `Notice` for a small action,
+  the `ad-done` screen at the end of a flow.
+
 ## Design experiments
 
 When the user wants to compare options for how something looks or is laid out, do not pick one alone and do
