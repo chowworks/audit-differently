@@ -56,6 +56,7 @@ import { DocumentViewer } from '@/components/DocumentViewer'
 import { HandCard } from '@/components/HandCard'
 import { Icon } from '@/components/icons'
 import { ShareModal, SharedLinksCard } from './ShareLinks'
+import { SpotlightTip } from './SpotlightTip'
 import '../workspace-payroll-summary.css'
 import './final-report.css'
 
@@ -665,88 +666,91 @@ function Report({ r }: { r: FinalReport }) {
                   </select>
                 </div>
                 <SearchHelp />
-                {onlyLink && (
-                  <p className="my-2 text-sm">
-                    Showing the transactions shared with <b>{onlyLink.name}</b>, as they see them.{' '}
-                    <button
-                      type="button"
-                      className="fr-tlink font-bold"
-                      onClick={() => setOnlyLink(null)}
-                    >
-                      Show all
-                    </button>
-                  </p>
-                )}
-                <div className="fr-tx">
-                  <table className="ad-table">
-                    <thead>
-                      <tr>
-                        {owner && (
-                          <th className="fr-tick">
-                            <input
-                              type="checkbox"
-                              checked={allTicked}
-                              onChange={tickAll}
-                              aria-label="Tick every transaction shown"
-                            />
-                          </th>
-                        )}
-                        <th>Date</th>
-                        <th>Paid to</th>
-                        <th>Line</th>
-                        <th>Month reported</th>
-                        <th>Documentation</th>
-                        <th className="ad-num">Amount</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {listed.map((i) => (
-                        <tr
-                          key={i.key}
-                          className={`fr-row ${sel === i.key ? 'on' : ''}`}
-                          onClick={() => openItem(i)}
-                        >
+                <div className={onlyLink ? 'fr-shared-view' : undefined}>
+                  {onlyLink && (
+                    <p className="fr-shared-line text-sm">
+                      Showing the transactions shared with <b>{onlyLink.name}</b>, as they see them.{' '}
+                      <button
+                        type="button"
+                        className="fr-tlink font-bold"
+                        onClick={() => setOnlyLink(null)}
+                      >
+                        Show all
+                      </button>
+                    </p>
+                  )}
+                  <div className="fr-tx">
+                    <table className="ad-table">
+                      <thead>
+                        <tr>
                           {owner && (
-                            <td className="fr-tick" onClick={(ev) => ev.stopPropagation()}>
+                            <th className="fr-tick">
                               <input
                                 type="checkbox"
-                                checked={ticked.has(i.key)}
-                                onChange={() => tick(i.key)}
-                                aria-label={`Tick ${i.payee}, ${shortDate(i.date)}, ${money(i.amount)} to share`}
+                                checked={allTicked}
+                                onChange={tickAll}
+                                aria-label="Tick every transaction shown"
                               />
-                            </td>
+                            </th>
                           )}
-                          <td className="whitespace-nowrap">{shortDate(i.date)}</td>
-                          <td>
-                            <Payee i={i} onPick={openItem} />
-                          </td>
-                          <td>{lines.find((l) => l.line === i.line)?.label ?? i.line}</td>
-                          <td>{short(i.period)}</td>
-                          <td>
-                            <DocChips i={i} onPick={openItem} />
-                          </td>
-                          <td className="ad-num font-semibold">{money(i.amount)}</td>
+                          <th>Date</th>
+                          <th>Paid to</th>
+                          <th>Line</th>
+                          <th>Month reported</th>
+                          <th>Documentation</th>
+                          <th className="ad-num">Amount</th>
                         </tr>
-                      ))}
-                      {listed.length === 0 && (
+                      </thead>
+                      <tbody>
+                        {listed.map((i, n) => (
+                          <tr
+                            key={onlyLink ? `shared:${i.key}` : i.key}
+                            className={`fr-row ${sel === i.key ? 'on' : ''} ${onlyLink ? 'fr-row-in' : ''}`}
+                            style={onlyLink ? { animationDelay: `${0.15 + n * 0.08}s` } : undefined}
+                            onClick={() => openItem(i)}
+                          >
+                            {owner && (
+                              <td className="fr-tick" onClick={(ev) => ev.stopPropagation()}>
+                                <input
+                                  type="checkbox"
+                                  checked={ticked.has(i.key)}
+                                  onChange={() => tick(i.key)}
+                                  aria-label={`Tick ${i.payee}, ${shortDate(i.date)}, ${money(i.amount)} to share`}
+                                />
+                              </td>
+                            )}
+                            <td className="whitespace-nowrap">{shortDate(i.date)}</td>
+                            <td>
+                              <Payee i={i} onPick={openItem} />
+                            </td>
+                            <td>{lines.find((l) => l.line === i.line)?.label ?? i.line}</td>
+                            <td>{short(i.period)}</td>
+                            <td>
+                              <DocChips i={i} onPick={openItem} />
+                            </td>
+                            <td className="ad-num font-semibold">{money(i.amount)}</td>
+                          </tr>
+                        ))}
+                        {listed.length === 0 && (
+                          <tr>
+                            <td colSpan={owner ? 7 : 6} className="text-soft">
+                              Nothing matches these dates and words.
+                            </td>
+                          </tr>
+                        )}
+                      </tbody>
+                      <tfoot>
                         <tr>
-                          <td colSpan={owner ? 7 : 6} className="text-soft">
-                            Nothing matches these dates and words.
+                          <th colSpan={owner ? 6 : 5}>
+                            {listed.length} transaction{listed.length === 1 ? '' : 's'}
+                          </th>
+                          <td className="ad-num">
+                            {money(cents(listed.reduce((t, i) => t + i.amount, 0)))}
                           </td>
                         </tr>
-                      )}
-                    </tbody>
-                    <tfoot>
-                      <tr>
-                        <th colSpan={owner ? 6 : 5}>
-                          {listed.length} transaction{listed.length === 1 ? '' : 's'}
-                        </th>
-                        <td className="ad-num">
-                          {money(cents(listed.reduce((t, i) => t + i.amount, 0)))}
-                        </td>
-                      </tr>
-                    </tfoot>
-                  </table>
+                      </tfoot>
+                    </table>
+                  </div>
                 </div>
                 <p className="fr-legend">
                   <span>
@@ -784,25 +788,19 @@ function Report({ r }: { r: FinalReport }) {
             </div>
           )}
           {whatTip && onlyLink && (
-            <Modal title="Shown above" className="fr-tip" onClose={() => setWhatTip(false)}>
-              <HandCard
-                title="These are the transactions they see"
-                icon="👆"
-                lead={`The table above now lists only what ${onlyLink.name} can open, with the same documents.`}
-              >
-                <ol className="ad-hand-steps">
-                  <li>Click a row to open its documents, as they would.</li>
-                  <li>
-                    <b>Show all</b>, above the table, brings back every transaction.
-                  </li>
-                </ol>
-              </HandCard>
-              <div className="mt-4 flex justify-end">
-                <Button kind="navy" onClick={() => setWhatTip(false)}>
-                  Got it
-                </Button>
-              </div>
-            </Modal>
+            <SpotlightTip
+              target=".fr-shared-view"
+              title={`This is what ${onlyLink.name} sees`}
+              onDone={() => setWhatTip(false)}
+            >
+              <p>
+                The table now lists only the transactions shared with them, with the same documents.
+                Click a row to open its proof as they would.
+              </p>
+              <p className="mt-2">
+                <b>Show all</b> brings back every transaction.
+              </p>
+            </SpotlightTip>
           )}
           {sharing && (
             <ShareModal
