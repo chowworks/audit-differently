@@ -2,11 +2,11 @@
 .sh-head {
   margin-bottom: 1rem;
 }
-.sh-hand {
-  margin-bottom: 1rem;
+.sh-how {
+  margin: -8px 0 16px;
 }
-.sh-viewer {
-  height: min(78vh, 60rem);
+.sh-dates {
+  font-size: 0.8em;
 }
 
 /* The code step: a card that says who shared what, the three steps, the code boxes, then the link's facts. */

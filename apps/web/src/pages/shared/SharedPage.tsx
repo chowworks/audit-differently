@@ -3,19 +3,19 @@ import { useParams } from 'react-router-dom'
 import {
   PAYROLL_DOCUMENT_KINDS,
   SHARED_SESSION_MINUTES,
-  type AttachedDocument,
   type ReportItem,
+  type ReportLine,
   type SharedLinkGate,
   type SharedReport,
 } from '@ad/types'
 import { ApiTokenProvider } from '@/hooks/useApi'
 import { ApiError, apiDownload, apiFetch } from '@/services/api'
-import { proofLabel } from '@/lib/final-report'
+import { proofLabel, transactions } from '@/lib/final-report'
 import { money, periodLabel, shortDate } from '@/lib/format'
-import { Button, Card, Empty, ErrorNote, Modal, Notice } from '@/components/ui'
-import { DocumentViewer } from '@/components/DocumentViewer'
-import { HandCard } from '@/components/HandCard'
+import { Button, Card, Empty, ErrorNote, Notice, Tile } from '@/components/ui'
+import { Evidence, TransactionView, pageOf } from '../final-report/TransactionView'
 import { Icon } from '@/components/icons'
+import '../final-report/final-report.css'
 import './shared.css'
 
 /**
@@ -304,10 +304,6 @@ function CodeStep({
   )
 }
 
-/** The page a payroll proof opens at: its highlight's. */
-const pageOf = (d: AttachedDocument, noteFirst: boolean) =>
-  noteFirst && d.document.kind === 'paystub' ? undefined : (d.mark?.page ?? d.marks?.[0]?.page)
-
 function Shared({
   token,
   session,
@@ -320,6 +316,15 @@ function Shared({
   const [r, setR] = useState<SharedReport | null>(null)
   const [failed, setFailed] = useState<string | null>(null)
   const [open, setOpen] = useState<{ item: ReportItem; at: number } | null>(null)
+  const [q, setQ] = useState('')
+  const [from, setFrom] = useState('')
+  const [to, setTo] = useState('')
+  const [onLine, setOnLine] = useState<ReportLine | ''>('')
+  const listed = useMemo(
+    () => (r ? transactions(r.items, { from, to, line: onLine, q }) : []),
+    [r, from, to, onLine, q]
+  )
+  const docs = r ? new Set(r.items.flatMap((i) => i.documents.map((d) => d.document.id))).size : 0
   const [busy, setBusy] = useState(false)
 
   const onError = useCallback(
@@ -357,7 +362,7 @@ function Shared({
   }
 
   return (
-    <>
+    <div className={open ? 'fr-room' : undefined}>
       <div className="sh-head">
         <p className="ad-eyebrow">Shared by {r.workspaceName}</p>
         <h1 className="ad-h1">{r.engagement.name}</h1>
@@ -365,28 +370,38 @@ function Shared({
           {[r.engagement.funder, r.engagement.number].filter(Boolean).join(' · ')}
         </p>
       </div>
-      <div className="sh-hand">
-        <HandCard
-          title="What you can see here"
-          icon="🔗"
-          lead={`${r.items.length} transaction${r.items.length === 1 ? '' : 's'} from ${shortDate(r.from)} to ${shortDate(r.to)}, shared with ${r.recipientName}.`}
-        >
-          <ol className="ad-hand-steps">
-            <li>
-              Click a document to open it here; a payroll file opens highlighted for its
-              transaction.
-            </li>
-            <li>
-              Download all gives the list as a spreadsheet and every document, one folder per
-              transaction.
-            </li>
-            <li>
-              The link works until {shortDate(r.expiresAt)}. Every open is recorded for the team
-              that shared it.
-            </li>
-          </ol>
-        </HandCard>
+      <div className="ad-tiles">
+        <Tile label="Transactions" value={r.items.length} />
+        <Tile label="Total" value={money(total)} />
+        <Tile label="Documents" value={docs} />
+        <Tile
+          label="Dates"
+          value={<span className="sh-dates">{shortDate(r.from)}</span>}
+          note={`to ${shortDate(r.to)}`}
+        />
       </div>
+      <details className="ss-help sh-how">
+        <summary>
+          <span className="ss-help-i">
+            <Icon name="info" size={20} />
+          </span>
+          How to use this page?
+        </summary>
+        <ol>
+          <li>
+            Click a payee or a document: it opens below, with every document of that transaction.
+          </li>
+          <li>A payroll file opens highlighted on its transaction's line.</li>
+          <li>
+            Download all gives the list as a spreadsheet and every document, one folder per
+            transaction.
+          </li>
+          <li>
+            The link works until {shortDate(r.expiresAt)}. Every data access is logged for{' '}
+            {r.workspaceName}.
+          </li>
+        </ol>
+      </details>
       <ErrorNote message={failed} />
       <Card
         title="Transactions"
@@ -396,119 +411,46 @@ function Shared({
           </Button>
         }
       >
-        <div className="fr-tx">
-          <table className="ad-table">
-            <thead>
-              <tr>
-                <th>Date</th>
-                <th>Paid to</th>
-                <th>Line</th>
-                <th>Month reported</th>
-                <th>Documentation</th>
-                <th className="ad-num">Amount</th>
-              </tr>
-            </thead>
-            <tbody>
-              {r.items.map((i) => (
-                <tr key={i.key}>
-                  <td>{shortDate(i.date)}</td>
-                  <td>{i.payee}</td>
-                  <td>{label.get(i.line) ?? i.line}</td>
-                  <td>{periodLabel(i.period)}</td>
-                  <td>
-                    {i.documents.length ? (
-                      <span className="fr-docs">
-                        {i.documents.map((d, k) => (
-                          <button
-                            key={`${d.document.id}-${k}`}
-                            type="button"
-                            className="fr-doc"
-                            onClick={() => setOpen({ item: i, at: k })}
-                            title={d.document.fileName}
-                          >
-                            <Icon name="file" size={14} />
-                            {proofLabel(d)}
-                          </button>
-                        ))}
-                      </span>
-                    ) : (
-                      <span className="text-sm text-soft">None</span>
-                    )}
-                  </td>
-                  <td className="ad-num font-semibold">{money(i.amount)}</td>
-                </tr>
-              ))}
-              {r.items.length === 0 && (
-                <tr>
-                  <td colSpan={6} className="text-soft">
-                    None of the shared transactions is on the report right now.
-                  </td>
-                </tr>
-              )}
-            </tbody>
-            <tfoot>
-              <tr>
-                <th colSpan={5}>
-                  {r.items.length} transaction{r.items.length === 1 ? '' : 's'}
-                </th>
-                <td className="ad-num">{money(total)}</td>
-              </tr>
-            </tfoot>
-          </table>
-        </div>
-      </Card>
-      {open && <Proofs token={token} item={open.item} at={open.at} onClose={() => setOpen(null)} />}
-    </>
-  )
-}
-
-/** One transaction's documents, as tabs over the app's viewer. */
-function Proofs({
-  token,
-  item,
-  at,
-  onClose,
-}: {
-  token: string
-  item: ReportItem
-  at: number
-  onClose: () => void
-}) {
-  const [shown, setShown] = useState(at)
-  const d = item.documents[shown]
-  const src = (PAYROLL_DOCUMENT_KINDS as readonly string[]).includes(d.document.kind)
-    ? `/shared/${token}/proof/${item.target}/${item.id}/${d.document.id}`
-    : `/shared/${token}/documents/${d.document.id}/file`
-  return (
-    <Modal
-      title={`${item.payee}, ${shortDate(item.date)}: ${money(item.amount)}`}
-      onClose={onClose}
-      full
-    >
-      <div className="fr-tabs" role="tablist" aria-label="The documents">
-        {item.documents.map((x, k) => (
-          <button
-            key={`${x.document.id}-${k}`}
-            type="button"
-            role="tab"
-            aria-selected={k === shown}
-            className={k === shown ? 'on' : ''}
-            onClick={() => setShown(k)}
-          >
-            {proofLabel(x)}
-          </button>
-        ))}
-      </div>
-      <p className="text-sm text-soft my-2">{d.document.fileName}</p>
-      <div className="sh-viewer">
-        <DocumentViewer
-          key={src}
-          file={d.document}
-          doc={d.document}
-          src={src}
-          page={pageOf(d, item.noteFirst)}
+        <TransactionView
+          items={listed}
+          lines={r.lineLabels}
+          q={q}
+          setQ={setQ}
+          filters={{ from, setFrom, to, setTo, line: onLine, setLine: setOnLine }}
+          sel={open?.item.key ?? null}
+          onPick={(i, at) => setOpen({ item: i, at: at ? at - 1 : 0 })}
         />
-      </div>
-    </Modal>
+        <p className="fr-legend">
+          <span>Click a transaction for its documents. They open below.</span>
+        </p>
+      </Card>
+      {open && (
+        <Evidence
+          head={`${open.item.payee}, ${shortDate(open.item.date)}: ${money(open.item.amount)}`}
+          list={listed.length ? listed : r.items}
+          item={open.item}
+          facts={[
+            ['Date', shortDate(open.item.date)],
+            ['Paid to', open.item.payee],
+            ['Line', label.get(open.item.line) ?? open.item.line],
+            ['Month reported', periodLabel(open.item.period)],
+            ['Charged to the grant', money(open.item.amount)],
+            ['What', open.item.what],
+          ]}
+          steps={open.item.documents.map((d) => ({
+            title: proofLabel(d),
+            doc: d.document,
+            src: (PAYROLL_DOCUMENT_KINDS as readonly string[]).includes(d.document.kind)
+              ? `/shared/${token}/proof/${open.item.target}/${open.item.id}/${d.document.id}`
+              : `/shared/${token}/documents/${d.document.id}/file`,
+            page: pageOf(d, open.item.noteFirst),
+          }))}
+          step={open.at}
+          onStep={(n) => setOpen({ item: open.item, at: n })}
+          onPick={(i) => setOpen({ item: i, at: 0 })}
+          onClose={() => setOpen(null)}
+        />
+      )}
+    </div>
   )
 }
