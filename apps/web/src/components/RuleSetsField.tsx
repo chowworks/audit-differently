@@ -184,8 +184,8 @@ export function RuleSetsField({
       <div className="ad-field">
         <span className="flex flex-wrap items-center justify-between gap-2">
           <span>Applicable rule sets (regulations & RFP conditions)</span>
-          <Link to="/rules" target="_blank" className="text-xs font-semibold underline">
-            Browse all rule sets
+          <Link to="/rule-sets" target="_blank" className="text-xs font-semibold underline">
+            Browse or request rule sets
           </Link>
         </span>
         <MultiSelect

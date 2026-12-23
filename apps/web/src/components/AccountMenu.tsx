@@ -6,11 +6,12 @@ import { useRole } from '@/hooks/useRole'
 
 /**
  * The account control at the right of the header, in the shape of Learn Differently's: an avatar that
- * opens a short menu. Navigation lives in the top bar, so the menu holds only who you are, Admin tools for a
- * platform admin (as in Learn Differently), the colour theme and Sign out. The release notes, privacy page and
- * contact are in the site footer.
+ * opens a short menu. Navigation lives in the top bar, so the menu holds only who you are, the shared rule sets (a
+ * reference no workspace owns), Admin tools for a platform admin (as in Learn Differently), the colour theme and
+ * Sign out. The release notes, privacy page and contact are in the site footer. `adminOnly` is a platform admin in no
+ * workspace: they open the rule sets from Admin tools.
  */
-export function AccountMenu() {
+export function AccountMenu({ adminOnly }: { adminOnly?: boolean }) {
   const { user } = useUser()
   const { signOut } = useClerk()
   const { isAdmin } = useRole()
@@ -21,13 +22,18 @@ export function AccountMenu() {
       detail={email}
       imageUrl={user?.hasImage ? user.imageUrl : undefined}
       extra={
-        isAdmin && (
-          <div className="ad-account-group">
+        <div className="ad-account-group">
+          {!adminOnly && (
+            <Link to="/rule-sets" className="ad-account-link">
+              Rule sets
+            </Link>
+          )}
+          {isAdmin && (
             <Link to="/admin" className="ad-account-link">
               Admin tools
             </Link>
-          </div>
-        )
+          )}
+        </div>
       }
       footer={
         <button type="button" onClick={() => void signOut()}>
@@ -97,7 +103,7 @@ function Menu({
             <strong>{name}</strong>
             <span>{detail}</span>
           </div>
-          {/* A choice made here (Admin tools) closes the menu. */}
+          {/* A choice made here (Rule sets, Admin tools) closes the menu. */}
           {extra && <div onClick={() => setOpen(false)}>{extra}</div>}
           <ThemeOptions />
           <div className="ad-account-out">{footer}</div>

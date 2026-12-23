@@ -473,7 +473,7 @@ export function EngagementPage() {
                   {c.ruleSets.map((id) => (
                     <Link
                       key={id}
-                      to={`/rules#${id}`}
+                      to={`/rule-sets#${id}`}
                       title={ruleSetLabel(id)}
                       className="no-underline hover:opacity-80"
                     >

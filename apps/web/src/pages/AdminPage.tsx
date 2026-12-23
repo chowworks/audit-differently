@@ -4,15 +4,16 @@ import { Icon, type IconName } from '@/components/icons'
 /**
  * The tools, in the order the landing page shows them. Each tool's page reads its header from here (AdminToolHead):
  * the tile's icon and title, `sub` (one line: what to do here) and `how` (the longer explanation, behind "How this
- * works"). A new tool adds an entry here and uses AdminToolHead and AdminHow (CLAUDE.md, "Admin tools").
+ * works"). A new tool adds an entry here and uses AdminToolHead and AdminHow (CLAUDE.md, "Admin tools"). Rule sets
+ * opens the page everyone reads (/rule-sets), which has its own header, so it has neither.
  */
 const TOOLS: {
   to: string
   icon: IconName
   title: string
   text: string
-  sub: string
-  how: string
+  sub?: string
+  how?: string
 }[] = [
   {
     to: '/admin/admins',
@@ -47,12 +48,10 @@ const TOOLS: {
     how: 'Statistics count every payroll and receipt match. The configuration holds for every workspace, and every change is kept in its history.',
   },
   {
-    to: '/admin/rule-sets',
+    to: '/rule-sets',
     icon: 'clipboard',
     title: 'Rule sets',
     text: 'Read the shared regulations every workspace picks from: each rule, its outcome and its source.',
-    sub: 'The shared rules every workspace picks from. Read them here; a change is made in the code.',
-    how: "The platform owns these rule sets, and no workspace has its own: an engagement picks which apply and records its award's own terms. No check reads the rules yet. A correction or a new version is a reviewed change to the code, so earlier dates keep the version that applied to them.",
   },
 ]
 
