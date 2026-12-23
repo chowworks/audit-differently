@@ -332,8 +332,9 @@ export function gridCsv(months: FinalReportMonth[]): string {
 /** The transaction view as shown (#214): one row per transaction, its documents' file names, and the total. */
 export function transactionsCsv(items: ReportItem[], lineLabel: (l: ReportLine) => string): string {
   const rows: string[][] = [
-    ['Date', 'Paid to', 'Line', 'Month reported', 'Documentation', 'Amount'],
+    ['No.', 'Date', 'Paid to', 'Line', 'Month reported', 'Documentation', 'Amount'],
     ...items.map((i) => [
+      i.ref,
       i.date,
       i.payee,
       lineLabel(i.line),
@@ -341,7 +342,7 @@ export function transactionsCsv(items: ReportItem[], lineLabel: (l: ReportLine) 
       i.documents.map((d) => d.document.fileName).join('; '),
       i.amount.toFixed(2),
     ]),
-    ['Total', '', '', '', '', cents(items.reduce((t, i) => t + i.amount, 0)).toFixed(2)],
+    ['Total', '', '', '', '', '', cents(items.reduce((t, i) => t + i.amount, 0)).toFixed(2)],
   ]
   // The amount is a number, never guarded: a refund's minus sign is its value.
   return rows

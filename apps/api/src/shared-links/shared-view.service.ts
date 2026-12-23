@@ -388,12 +388,20 @@ export class SharedViewService {
       const label = new Map(lineLabels.map((x) => [x.line, x.label]))
       const top = safeName(`${report.engagement.name} - shared transactions`)
       const entries: [string, ZipSource][] = []
-      const folders = items.map(
-        (i, n) => `${top}/${String(n + 1).padStart(3, '0')} ${i.date} ${safeName(i.payee)}`
-      )
+      // Each folder by the transaction's own number (its item or participant number, the page's No.), its date and
+      // payee; "(2)" only when two would share a name.
+      const taken = new Set<string>()
+      const folders = items.map((i) => {
+        const base = safeName([i.ref, i.date, i.payee].filter(Boolean).join(' '))
+        let name = base
+        for (let k = 2; taken.has(name); k++) name = `${base} (${k})`
+        taken.add(name)
+        return `${top}/${name}`
+      })
       const csv = [
-        ['Date', 'Paid to', 'Line', 'Month reported', 'Folder', 'Documentation', 'Amount'],
+        ['No.', 'Date', 'Paid to', 'Line', 'Month reported', 'Folder', 'Documentation', 'Amount'],
         ...items.map((i, n) => [
+          i.ref,
           i.date,
           i.payee,
           label.get(i.line) ?? i.line,

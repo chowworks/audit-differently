@@ -144,6 +144,7 @@ export function TransactionView({
                   />
                 </th>
               )}
+              <th>No.</th>
               <th>Date</th>
               <th>Paid to</th>
               <th>Line</th>
@@ -170,6 +171,7 @@ export function TransactionView({
                     />
                   </td>
                 )}
+                <td className="whitespace-nowrap text-soft">{i.ref}</td>
                 <td className="whitespace-nowrap">{shortDate(i.date)}</td>
                 <td>
                   <Payee i={i} onPick={onPick} />
@@ -184,7 +186,7 @@ export function TransactionView({
             ))}
             {items.length === 0 && (
               <tr>
-                <td colSpan={tick ? 7 : 6} className="text-soft">
+                <td colSpan={tick ? 8 : 7} className="text-soft">
                   Nothing matches these dates and words.
                 </td>
               </tr>
@@ -192,7 +194,7 @@ export function TransactionView({
           </tbody>
           <tfoot>
             <tr>
-              <th colSpan={tick ? 6 : 5}>
+              <th colSpan={tick ? 7 : 6}>
                 {items.length} transaction{items.length === 1 ? '' : 's'}
               </th>
               <td className="ad-num">{money(cents(items.reduce((t, i) => t + i.amount, 0)))}</td>
