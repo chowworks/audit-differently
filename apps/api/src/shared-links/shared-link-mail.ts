@@ -130,7 +130,7 @@ export function linkEmail(e: LinkEmail): Mail {
 /** The code, and nothing of the records. */
 export function codeEmail(code: string, workspaceName: string): Mail {
   return {
-    subject: `Your code to open what ${workspaceName} shared`,
+    subject: `Your code to access ${workspaceName} shared documents`,
     text: [
       `Your code is ${code}.`,
       '',
@@ -144,7 +144,7 @@ export function codeEmail(code: string, workspaceName: string): Mail {
       // Never the code itself: the preview shows on lock screens and notifications.
       preheader: `Your one-time code works for ${SHARED_CODE_MINUTES} minutes.`,
       eyebrow: 'Secure shared records',
-      title: `Your code to open what ${workspaceName} shared`,
+      title: `Your code to access ${workspaceName} shared documents`,
       body: `
         <p style="margin:0 0 16px;font-size:15px;line-height:1.55;color:${INK};text-align:center">Enter this code on the page you opened:</p>
         <table role="presentation" cellpadding="0" cellspacing="0" border="0" align="center" style="margin:0 auto"><tr><td style="padding:14px 26px;border:2px solid ${LINE};border-radius:12px;background:#f7faf8;font-family:Menlo,Consolas,monospace;font-size:34px;font-weight:700;letter-spacing:10px;color:${NAVY}">${esc(code)}</td></tr></table>
