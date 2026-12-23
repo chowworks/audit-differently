@@ -13,7 +13,8 @@ export interface SharedLinkInput {
 }
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/
-const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+// The domain's parts exclude '.', so the match never backtracks (the workspace invitation uses the same pattern).
+const EMAIL = /^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$/
 export const MAX_SHARED_ITEMS = 1000
 
 /** A new link: who it is for, the date range and the transactions chosen. Every problem in one 400. */
@@ -28,7 +29,7 @@ export function parseSharedLinkBody(body: unknown, now = Date.now()): SharedLink
   if (!recipientName)
     r.problem('recipientName', 'Enter the name of the person you are sharing with')
   else if (recipientName.length > 200) r.problem('recipientName', 'Keep the name to 200 characters')
-  if (!EMAIL.test(recipientEmail) || recipientEmail.length > 320)
+  if (recipientEmail.length > 320 || !EMAIL.test(recipientEmail))
     r.problem('recipientEmail', 'Enter their email address: the code to open the link goes there')
   if (!DATE.test(from)) r.problem('from', 'Choose the first date')
   if (!DATE.test(to)) r.problem('to', 'Choose the last date')
