@@ -868,3 +868,9 @@
 .fr-link-shown > td:first-child {
   box-shadow: inset 4px 0 0 var(--brand, #27b35e);
 }
+/* Each link on one line where the page is wide enough. */
+@media (min-width: 1200px) {
+  .ad-table.fr-links-table td {
+    white-space: nowrap;
+  }
+}
