@@ -7,7 +7,7 @@ import {
   type SharedLinkDto,
 } from '@ad/types'
 import { useApi, useLoad } from '@/hooks/useApi'
-import { money, shortDate } from '@/lib/format'
+import { money, shortDate, shortTime } from '@/lib/format'
 import { Button, Card, ErrorNote, Field, Modal, Notice, inputClass } from '@/components/ui'
 import { HandCard } from '@/components/HandCard'
 
@@ -364,7 +364,7 @@ export function SharedLinksCard({
                   )}
                 </td>
                 <td>
-                  {shortDate(l.createdAt)}
+                  {shortDate(l.createdAt)}, {shortTime(l.createdAt)}
                   <br />
                   <small className="text-soft">by {l.createdByName}</small>
                 </td>

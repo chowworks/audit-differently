@@ -24,7 +24,7 @@ import {
 import { useApi, useLoad } from '@/hooks/useApi'
 import { useMemberships } from '@/auth/memberships'
 import { auditsIn, roleIn } from '@/lib/auditor'
-import { money, periodLabel, shortDate } from '@/lib/format'
+import { money, periodLabel, shortDate, shortTime } from '@/lib/format'
 import {
   allItems,
   awardToDate,
@@ -640,8 +640,8 @@ function Report({ r }: { r: FinalReport }) {
                       </span>
                       <span className="fr-shared-text">
                         <small>
-                          Shared link · sent {shortDate(onlyLink.sentAt)} · ends{' '}
-                          {shortDate(onlyLink.expiresAt)}
+                          Shared link · sent {shortDate(onlyLink.sentAt)},{' '}
+                          {shortTime(onlyLink.sentAt)} · ends {shortDate(onlyLink.expiresAt)}
                         </small>
                         <b>What {onlyLink.name} sees</b>
                       </span>
