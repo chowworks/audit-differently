@@ -59,6 +59,9 @@ import { ShareModal, SharedLinksCard } from './ShareLinks'
 import '../workspace-payroll-summary.css'
 import './final-report.css'
 
+/** Kept in the browser once the tip on a shared link's What has been shown. */
+const WHAT_TIP_KEY = 'ad.shared-links.what-tip'
+
 const SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 const short = (period: string) => `${SHORT[Number(period.slice(5, 7)) - 1]} ${period.slice(0, 4)}`
 
@@ -115,6 +118,9 @@ function Report({ r }: { r: FinalReport }) {
   const [ticked, setTicked] = useState<Set<string>>(new Set())
   // A shared link's transactions, shown in the table from Shared links' What (Chow, 2026-12-22): what its person sees.
   const [onlyLink, setOnlyLink] = useState<{ name: string; keys: Set<string> } | null>(null)
+  // The first time someone clicks a link's What, a tip says where its transactions went (Chow, 2026-12-22): once per
+  // browser.
+  const [whatTip, setWhatTip] = useState(false)
   const [sharing, setSharing] = useState(false)
   const [shared, setShared] = useState<SharedLinkDto[]>([])
 
@@ -762,6 +768,10 @@ function Report({ r }: { r: FinalReport }) {
                   setOnLine('')
                   setQ('')
                   setOnlyLink({ name: l.recipientName, keys: new Set(l.items.map((x) => x.key)) })
+                  if (!localStorage.getItem(WHAT_TIP_KEY)) {
+                    localStorage.setItem(WHAT_TIP_KEY, '1')
+                    setTimeout(() => setWhatTip(true), 600)
+                  }
                   setTimeout(
                     () =>
                       document
@@ -772,6 +782,27 @@ function Report({ r }: { r: FinalReport }) {
                 }}
               />
             </div>
+          )}
+          {whatTip && onlyLink && (
+            <Modal title="Shown above" className="fr-tip" onClose={() => setWhatTip(false)}>
+              <HandCard
+                title="These are the transactions they see"
+                icon="👆"
+                lead={`The table above now lists only what ${onlyLink.name} can open, with the same documents.`}
+              >
+                <ol className="ad-hand-steps">
+                  <li>Click a row to open its documents, as they would.</li>
+                  <li>
+                    <b>Show all</b>, above the table, brings back every transaction.
+                  </li>
+                </ol>
+              </HandCard>
+              <div className="mt-4 flex justify-end">
+                <Button kind="navy" onClick={() => setWhatTip(false)}>
+                  Got it
+                </Button>
+              </div>
+            </Modal>
           )}
           {sharing && (
             <ShareModal

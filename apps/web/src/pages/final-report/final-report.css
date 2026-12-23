@@ -656,3 +656,30 @@
 .fr-tick {
   width: 2rem;
 }
+
+/* The one-time tip after a shared link's What (#236): fades and rises in over a faint backdrop. */
+.ad-backdrop:has(> .fr-tip) {
+  background: rgba(11, 31, 46, 0.18);
+  animation: fr-tip-fade 0.35s ease-out;
+}
+.fr-tip {
+  max-width: 30rem;
+  animation: fr-tip-in 0.45s ease-out;
+}
+@keyframes fr-tip-fade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes fr-tip-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ad-backdrop:has(> .fr-tip),
+  .fr-tip {
+    animation: none;
+  }
+}
