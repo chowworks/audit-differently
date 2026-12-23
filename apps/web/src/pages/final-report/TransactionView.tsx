@@ -173,11 +173,11 @@ export function TransactionView({
                 )}
                 <td className="whitespace-nowrap text-soft">{i.ref}</td>
                 <td className="whitespace-nowrap">{shortDate(i.date)}</td>
-                <td>
+                <td className="whitespace-nowrap">
                   <Payee i={i} onPick={onPick} />
                 </td>
-                <td>{label(i.line)}</td>
-                <td>{short(i.period)}</td>
+                <td className="whitespace-nowrap">{label(i.line)}</td>
+                <td className="whitespace-nowrap">{short(i.period)}</td>
                 <td>
                   <DocChips i={i} onPick={onPick} />
                 </td>
