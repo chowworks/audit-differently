@@ -64,6 +64,23 @@ export function SpotlightTip({
   return (
     <div className="sp-layer" role="dialog" aria-modal="true" aria-label={title}>
       <button type="button" className="sp-catch" aria-label="Close" onClick={onDone} />
+      {/* Four dimmed panes around the lit element (a huge box-shadow is not drawn by every browser). */}
+      <div
+        className="sp-dim"
+        style={{ top: 0, left: 0, right: 0, height: Math.max(0, hole.top) }}
+      />
+      <div
+        className="sp-dim"
+        style={{ top: hole.top + hole.height, left: 0, right: 0, bottom: 0 }}
+      />
+      <div
+        className="sp-dim"
+        style={{ top: hole.top, left: 0, width: Math.max(0, hole.left), height: hole.height }}
+      />
+      <div
+        className="sp-dim"
+        style={{ top: hole.top, left: hole.left + hole.width, right: 0, height: hole.height }}
+      />
       <div className="sp-hole" style={hole} aria-hidden="true" />
       <div className={`sp-bubble ${above ? 'sp-above' : 'sp-below'}`} style={bubble}>
         <span className="sp-pointer" aria-hidden="true" />

@@ -670,21 +670,18 @@
   background: transparent;
   cursor: default;
 }
+.sp-dim {
+  position: fixed;
+  background: rgba(11, 31, 46, 0.62);
+  pointer-events: none;
+  animation: sp-dim 0.5s ease-out both;
+}
 .sp-hole {
   position: fixed;
   border-radius: 14px;
   pointer-events: none;
-  box-shadow:
-    0 0 0 3px var(--brand, #27b35e),
-    0 0 0 9999px rgba(11, 31, 46, 0.62);
-  transition:
-    top 0.2s ease,
-    left 0.2s ease,
-    width 0.2s ease,
-    height 0.2s ease;
-  animation:
-    sp-dim 0.5s ease-out both,
-    sp-glow 1.8s ease-in-out 0.5s infinite;
+  box-shadow: 0 0 0 3px var(--brand, #27b35e);
+  animation: sp-glow 1.8s ease-in-out 0.5s infinite;
 }
 .sp-bubble {
   position: fixed;
@@ -752,16 +749,14 @@
 }
 @keyframes sp-dim {
   from {
-    box-shadow:
-      0 0 0 3px transparent,
-      0 0 0 9999px rgba(11, 31, 46, 0);
+    opacity: 0;
   }
 }
 @keyframes sp-glow {
   50% {
     box-shadow:
       0 0 0 6px rgba(39, 179, 94, 0.55),
-      0 0 0 9999px rgba(11, 31, 46, 0.62);
+      0 0 24px 8px rgba(39, 179, 94, 0.45);
   }
 }
 @keyframes sp-pop {
@@ -771,6 +766,7 @@
   }
 }
 @media (prefers-reduced-motion: reduce) {
+  .sp-dim,
   .sp-hole,
   .sp-bubble {
     animation: none;
