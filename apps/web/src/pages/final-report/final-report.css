@@ -860,6 +860,11 @@
 .fr-link-shown > td {
   background: var(--pale, #e8f4ec);
 }
+/* Room for the shown link's green edge, so its text never touches it. */
+.fr-links-table th:first-child,
+.fr-links-table td:first-child {
+  padding-left: 16px;
+}
 .fr-link-shown > td:first-child {
   box-shadow: inset 4px 0 0 var(--brand, #27b35e);
 }

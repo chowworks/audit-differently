@@ -322,7 +322,7 @@ export function SharedLinksCard({
           {notice}
         </Notice>
       )}
-      <table className="ad-table">
+      <table className="ad-table fr-links-table">
         <thead>
           <tr>
             <th>Shared with</th>
