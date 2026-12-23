@@ -668,16 +668,26 @@ function Report({ r }: { r: FinalReport }) {
                 <SearchHelp />
                 <div className={onlyLink ? 'fr-shared-view' : undefined}>
                   {onlyLink && (
-                    <p className="fr-shared-line text-sm">
-                      Showing the transactions shared with <b>{onlyLink.name}</b>, as they see them.{' '}
+                    <div className="fr-shared-line">
+                      <span className="fr-shared-icon" aria-hidden="true">
+                        🔗
+                      </span>
+                      <span className="fr-shared-text">
+                        <small>Viewing as the link&apos;s person</small>
+                        <b>What {onlyLink.name} sees</b>
+                      </span>
+                      <span className="fr-shared-count">
+                        {listed.length} transaction{listed.length === 1 ? '' : 's'} ·{' '}
+                        {money(listed.reduce((t, i) => t + i.amount, 0))}
+                      </span>
                       <button
                         type="button"
-                        className="fr-tlink font-bold"
+                        className="fr-shared-all"
                         onClick={() => setOnlyLink(null)}
                       >
-                        Show all
+                        Show all ✕
                       </button>
-                    </p>
+                    </div>
                   )}
                   <div className="fr-tx">
                     <table className="ad-table">
