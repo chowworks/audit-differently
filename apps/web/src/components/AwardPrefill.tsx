@@ -29,6 +29,7 @@ import { TagPicker } from '@/components/Tags'
 import { CustomFieldInputs } from '@/components/CustomFields'
 import { AwardSource, BudgetDraftReview } from '@/components/award-budget'
 import { GraceFields } from '@/components/AwardWindowNote'
+import { RuleSetsField } from '@/components/RuleSetsField'
 
 /** The sources each prefilled value was read from, keyed by field (#113). */
 export type AwardSources = Partial<Record<AwardField, AwardCite>>
@@ -241,6 +242,7 @@ export function ReviewDetails({
   files = [],
   errors = {},
   numberNote,
+  aiSuggestedRules,
 }: {
   /** Which review subsection to show: the core details, or the documents (proposal + contract). */
   section: 'details' | 'documents'
@@ -265,6 +267,8 @@ export function ReviewDetails({
   >
   /** Under Contract number: the engagement that already uses it (#196). */
   numberNote?: React.ReactNode
+  /** Which of the rule sets and award terms were pre-filled from the uploaded documents. */
+  aiSuggestedRules?: ('ruleSets' | 'awardTerms')[]
 }) {
   const hasCustomFields =
     !!kind && !!workspace && (workspace.customFields ?? []).some((f) => f.kinds.includes(kind))
@@ -588,6 +592,14 @@ export function ReviewDetails({
                 unsure={unsure.includes('indirectTerms')}
               />
             </Field>
+            <RuleSetsField
+              ruleSets={form.ruleSets ?? []}
+              onRuleSets={(v) => set('ruleSets', v)}
+              awardTerms={form.awardTerms ?? {}}
+              onAwardTerms={(v) => set('awardTerms', v)}
+              aiSuggested={aiSuggestedRules}
+              showErrors
+            />
           </div>
         </div>
       )}

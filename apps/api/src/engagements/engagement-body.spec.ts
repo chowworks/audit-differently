@@ -165,4 +165,98 @@ describe('engagement request bodies', () => {
       })
     ).toEqual({ participantId: '1', displayName: 'A', enrollmentStatus: undefined, tags: ['t'] })
   })
+
+  it('checks ruleSets and awardTerms shapes in one pass (#14)', async () => {
+    const { controller: c, engagements } = controller()
+    expect(
+      await refusal(() =>
+        c.update('u', 'e-1', {
+          ruleSets: [123],
+          awardTerms: {
+            adminCapPct: true,
+            foreignTravelAllowed: 'no',
+            waivedApprovals: [{ ruleId: 9 }],
+            dailyCaps: [{ amount: 'bad', label: 12 }],
+          },
+        })
+      )
+    ).toBe(
+      'ruleSets must be a list of text. awardTerms.adminCapPct must be a number. awardTerms.foreignTravelAllowed must be true or false. awardTerms.waivedApprovals[0].ruleId must be text. awardTerms.dailyCaps[0].label must be text. Dollar cap 1: Enter an amount of $0 or more'
+    )
+    expect(engagements.update).not.toHaveBeenCalled()
+
+    // Terms that would be dropped without a word are refused, every one at once; a row with nothing typed is not.
+    expect(
+      await refusal(() =>
+        c.update('u', 'e-1', {
+          awardTerms: {
+            adminCapPct: 150,
+            dailyCaps: [
+              { label: 'Lodging', amount: null, unit: 'per night' },
+              { label: '', amount: 40, unit: 'per day' },
+              { label: '', amount: null, unit: 'per day' },
+            ],
+            customTerms: [{ citation: 'Sec. 9', covers: 'Match', plain: '' }],
+          },
+        })
+      )
+    ).toBe(
+      'Administrative cost cap: Enter a percentage from 0 to 100. Dollar cap 1: Enter the most it may be ($0 or more). Dollar cap 2: Say what it caps. Award term 1: Write the rule in one plain sentence'
+    )
+
+    const valid = {
+      ruleSets: ['federal-cost-principles', 'wioa-admin'],
+      awardTerms: {
+        adminCapPct: 10,
+        foreignTravelAllowed: false,
+        waivedApprovals: [{ ruleId: '2cfr-200-313', citation: 'Section 14', note: 'Pre-approved' }],
+        dailyCaps: [{ label: 'Meals', amount: 65, unit: 'per day', outcome: 'not-allowed' }],
+      },
+    }
+    expect(parseEngagementBody(valid, true)).toEqual(valid)
+  })
+
+  it('refuses an unknown rule set with the award-term problems, in one answer (#14)', async () => {
+    const { controller: c, engagements } = controller()
+    expect(
+      await refusal(() =>
+        c.update('u', 'e-1', {
+          ruleSets: ['federal-cost-principles', 'made-up'],
+          awardTerms: { adminCapPct: 150 },
+        })
+      )
+    ).toBe(
+      'Choose rule sets from the list. Administrative cost cap: Enter a percentage from 0 to 100'
+    )
+    expect(engagements.update).not.toHaveBeenCalled()
+    // null clears the list.
+    expect(parseEngagementBody({ ruleSets: null }, true)).toEqual({ ruleSets: null })
+  })
+
+  it('refuses more than 50 rows, and a waiver with words but no rule, rather than drop them (#14)', async () => {
+    const { controller: c, engagements } = controller()
+    const caps = Array.from({ length: 51 }, (_, i) => ({ label: `Cap ${i}`, amount: 10 }))
+    const terms = Array.from({ length: 51 }, () => ({ plain: 'No first-class airfare' }))
+    expect(
+      await refusal(() =>
+        c.update('u', 'e-1', {
+          awardTerms: {
+            waivedApprovals: [
+              { ruleId: '  ', citation: 'Section 14' },
+              { ruleId: '', note: '' },
+            ],
+            dailyCaps: caps,
+            customTerms: terms,
+          },
+        })
+      )
+    ).toBe(
+      'Waived approval 1: choose the rule it waives. At most 50 dollar caps. At most 50 award terms'
+    )
+    expect(engagements.update).not.toHaveBeenCalled()
+    // Exactly 50 rows is fine.
+    expect(() =>
+      parseEngagementBody({ awardTerms: { dailyCaps: caps.slice(0, 50) } }, true)
+    ).not.toThrow()
+  })
 })

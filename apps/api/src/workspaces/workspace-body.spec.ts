@@ -136,4 +136,89 @@ describe('workspace request bodies', () => {
       ForbiddenException
     )
   })
+
+  it('checks rule-set request bodies (#14)', async () => {
+    const { owner, workspaces } = controllers()
+    expect(
+      await refusal(() =>
+        owner.suggest('u', 'w-1', { kind: 'rule-set', name: 7, links: 'https://ecfr.gov' })
+      )
+    ).toBe('name must be text. links must be a list of text')
+    expect(workspaces.suggest).not.toHaveBeenCalled()
+    await owner.suggest('u', 'w-1', {
+      kind: 'rule-set',
+      name: 'WIOA Local Policy',
+      links: ['https://www.dol.gov/agencies/eta/wioa'],
+    })
+    expect(workspaces.suggest).toHaveBeenCalledWith({}, 'w-1', {
+      kind: 'rule-set',
+      name: 'WIOA Local Policy',
+      links: ['https://www.dol.gov/agencies/eta/wioa'],
+    })
+  })
+
+  it('names every problem of a rule set request at once, by field (#14)', async () => {
+    const { owner, workspaces } = controllers()
+    const res = async (body: unknown) => {
+      try {
+        await owner.suggest('u', 'w-1', body)
+      } catch (e) {
+        return (e as BadRequestException).getResponse() as {
+          message: string
+          problems: { field: string }[]
+        }
+      }
+      throw new Error('the body was not refused')
+    }
+    const blank = await res({
+      kind: 'rule-set',
+      name: '  ',
+      links: ['ftp://x.org', 'not a link', ' '],
+    })
+    expect(blank.message).toBe(
+      'Name the rule set to add. Every link must be a web address (http:// or https://): ftp://x.org. Every link must be a web address (http:// or https://): not a link'
+    )
+    expect(blank.problems.map((p) => p.field)).toEqual(['name', 'links[0]', 'links[1]'])
+    const long = await res({ kind: 'rule-set', name: 'x'.repeat(151), links: [] })
+    expect(long.problems).toEqual([
+      { field: 'name', message: 'Keep the rule set name under 150 characters' },
+      { field: 'links', message: 'Add at least one link to the official document or guidelines' },
+    ])
+    const many = await res({
+      kind: 'rule-set',
+      name: 'Local policy',
+      links: Array.from({ length: 11 }, (_, i) => `https://ecfr.gov/${i}`),
+    })
+    expect(many.problems).toEqual([{ field: 'links', message: 'At most 10 links per request' }])
+    const wordy = await res({
+      kind: 'rule-set',
+      name: 'Local policy',
+      links: Array.from({ length: 5 }, () => `https://ecfr.gov/${'a'.repeat(200)}`),
+    })
+    expect(wordy.problems).toEqual([
+      { field: 'links', message: 'Keep the request under 1000 characters' },
+    ])
+    expect(workspaces.suggest).not.toHaveBeenCalled()
+    // Trimmed, blank links left out.
+    await owner.suggest('u', 'w-1', {
+      kind: 'rule-set',
+      name: ' Local policy ',
+      links: [' https://ecfr.gov ', ''],
+    })
+    expect(workspaces.suggest).toHaveBeenCalledWith({}, 'w-1', {
+      kind: 'rule-set',
+      name: 'Local policy',
+      links: ['https://ecfr.gov'],
+    })
+  })
+
+  it('refuses a suggestion of an unknown kind rather than file it as a list suggestion', async () => {
+    const { owner, workspaces } = controllers()
+    expect(await refusal(() => owner.suggest('u', 'w-1', { kind: 'ruleset', text: 'WIOA' }))).toBe(
+      'Choose what to suggest: an addition to the lists or a new rule set'
+    )
+    expect(workspaces.suggest).not.toHaveBeenCalled()
+    await owner.suggest('u', 'w-1', { kind: 'list', text: 'a fund' })
+    expect(workspaces.suggest).toHaveBeenCalledWith({}, 'w-1', 'a fund')
+  })
 })

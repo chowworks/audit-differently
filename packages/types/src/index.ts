@@ -1,6 +1,8 @@
 // Shared vocabulary for the API and the web app. Statuses and kinds are strings (not database enums) so
 // adding one needs no migration; the allowed values are listed here once.
 
+import type { AwardTerms } from './rule-sets'
+
 // ── Monthly financial report lines ──────────────────────────────────────────
 // The seven lines of the agency's monthly financial report, in the order they appear on the form.
 
@@ -1041,6 +1043,10 @@ export interface AwardPrefillResult {
    * field no document read a usable value for.
    */
   rejected?: Partial<Record<AwardField, AwardCite & { value: string }>>
+  /** Shared rule sets suggested from the award or contract documents (#14); confirmed by a person before saving. */
+  suggestedRuleSets?: string[]
+  /** Award-specific terms (rule set 7) read from the documents (#14); confirmed by a person before saving. */
+  suggestedAwardTerms?: AwardTerms | null
 }
 export const ENGAGEMENT_KIND_LABELS: Record<EngagementKind, string> = {
   grant: 'Grant',
@@ -1714,6 +1720,10 @@ export interface EngagementSummary {
   customValues: CustomValues
   /** The workspace's custom fields, every kind's: a page shows those of the engagement's kind. */
   customFields: CustomField[]
+  /** Which shared rule sets apply to this engagement (#14), ids from RULE_SETS. */
+  ruleSets: string[]
+  /** The award's own terms (rule set 7, #14): waivers, caps, admin cost limit, reporting forms. */
+  awardTerms: AwardTerms
 }
 
 export interface EngagementDetail extends EngagementSummary {
@@ -1847,6 +1857,10 @@ export interface EngagementInput {
   eligibilityItems?: EligibilityItemDef[]
   /** Every value of the workspace's custom fields, by field key; what it leaves out is cleared. */
   customValues?: CustomValues
+  /** Shared rule sets that apply to this engagement (#14), ids from RULE_SETS. */
+  ruleSets?: string[]
+  /** The award's own terms (rule set 7, #14). */
+  awardTerms?: AwardTerms | null
 }
 
 /** A workspace: the team's container for its engagements, people and lists. */
@@ -2036,6 +2050,7 @@ export interface ActivityEntry {
 
 export interface SuggestionDto {
   id: string
+  kind: 'list' | 'rule-set'
   text: string
   by: string
   createdAt: string
@@ -4585,3 +4600,5 @@ export interface SharedReport {
   /** Newest first. */
   items: ReportItem[]
 }
+
+export * from './rule-sets'

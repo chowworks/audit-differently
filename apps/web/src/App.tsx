@@ -35,11 +35,13 @@ import { EngagementStaffingPage } from '@/pages/staffing/EngagementStaffingPage'
 import { WorkspacePayrollPage } from '@/pages/WorkspacePayrollPage'
 import { MembershipsProvider, useMemberships } from '@/auth/memberships'
 import { auditorOnly, auditsIn } from '@/lib/auditor'
+import { RuleSetsPage } from '@/pages/RuleSetsPage'
 import { Button, Empty, ErrorNote } from '@/components/ui'
 
 /** The app's own addresses: signed in, each renders its page; signed out, each asks for sign-in. */
 const APP_ROUTES: { path: string; element: ReactNode }[] = [
   { path: '/overview', element: <OverviewPage /> },
+  { path: '/rule-sets', element: <RuleSetsPage /> },
   { path: '/workspaces', element: <WorkspacesPage /> },
   { path: '/workspaces/:id', element: <WorkspacePage /> },
   // Engagement staffing: who works on which engagement (GitHub issue #22).
@@ -62,6 +64,7 @@ const APP_ROUTES: { path: string; element: ReactNode }[] = [
   { path: '/admin/workspaces/:id', element: <AdminOnly page={<AdminWorkspacePage />} /> },
   { path: '/admin/email', element: <AdminOnly page={<AdminEmailPage />} /> },
   { path: '/admin/matching', element: <AdminOnly page={<AdminMatchingPage />} /> },
+  { path: '/admin/rule-sets', element: <AdminOnly page={<RuleSetsPage admin />} /> },
   // The tools File Matching took the place of (2026-10-19): their old addresses open it.
   { path: '/admin/highlights', element: <Navigate to="/admin/matching" replace /> },
   { path: '/admin/payroll-reading', element: <Navigate to="/admin/matching" replace /> },
@@ -171,6 +174,8 @@ function SignedIn() {
           <Route path="/admin/workspaces/:id" element={<AdminWorkspacePage />} />
           <Route path="/admin/email" element={<AdminEmailPage />} />
           <Route path="/admin/matching" element={<AdminMatchingPage />} />
+          <Route path="/admin/rule-sets" element={<RuleSetsPage admin />} />
+          <Route path="/rule-sets" element={<RuleSetsPage />} />
           <Route path="/admin/highlights" element={<Navigate to="/admin/matching" replace />} />
           <Route
             path="/admin/payroll-reading"

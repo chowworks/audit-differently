@@ -130,6 +130,7 @@ function service() {
   return {
     service: new EngagementsService(prisma as never, checks as never, log as never),
     prisma,
+    checks,
     log,
     writes,
   }
@@ -850,5 +851,30 @@ describe('EngagementsService', () => {
       [W, 'engagement', 'list', 'Viewed the list of engagements: 2 engagements, 3 records'],
       [OTHER, 'engagement', 'list', 'Viewed the list of engagements: 1 engagement, 0 records'],
     ])
+  })
+
+  it('saves ruleSets and awardTerms and leaves every month as it is, as no check reads them yet (#14)', async () => {
+    const { service: s, prisma, checks, log } = service()
+    // An unknown rule set or an out-of-range cap is refused by the body reader (engagement-body.spec.ts).
+
+    // Saving unchanged ruleSets / awardTerms writes nothing.
+    await s.update(member('owner'), 'e-1', { ruleSets: [], awardTerms: {} })
+    expect(prisma.engagement.update).not.toHaveBeenCalled()
+    expect(checks.refresh).not.toHaveBeenCalled()
+
+    await s.update(member('owner'), 'e-1', {
+      ruleSets: ['wioa-admin', 'federal-cost-principles'],
+      awardTerms: { adminCapPct: 10, foreignTravelAllowed: false, reportingForms: 'Secret note' },
+    })
+    expect(prisma.engagement.update).toHaveBeenCalledWith({
+      where: { id: 'e-1' },
+      data: expect.objectContaining({
+        ruleSets: ['federal-cost-principles', 'wioa-admin'],
+        awardTerms: { adminCapPct: 10, foreignTravelAllowed: false, reportingForms: 'Secret note' },
+      }),
+    })
+    // Closed and submitted months keep their approval and signature (owner's decision, 2026-12-22, until #116).
+    expect(checks.refresh).not.toHaveBeenCalled()
+    expectNoneOf(log.entries, ['Secret note'])
   })
 })

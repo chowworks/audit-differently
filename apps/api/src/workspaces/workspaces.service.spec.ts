@@ -1184,4 +1184,36 @@ describe('WorkspacesService', () => {
       expect(prisma.workspace.update).not.toHaveBeenCalled()
     })
   })
+
+  describe('rule-set requests (#14)', () => {
+    it('stores a rule-set request with official links from an owner/bookkeeper and blocks auditors', async () => {
+      const { service: s, prisma, log } = service()
+      await expect(
+        s.suggest(member('auditor'), W, {
+          kind: 'rule-set',
+          name: 'Local Grant Rules',
+          links: ['https://example.org/rules.pdf'],
+        })
+      ).rejects.toThrow(ForbiddenException)
+      // A blank name or a link that is not a web address is refused by the body reader (workspace-body.spec.ts).
+      expect(prisma.suggestion.create).not.toHaveBeenCalled()
+
+      await s.suggest(member('bookkeeper'), W, {
+        kind: 'rule-set',
+        name: 'Delaware State Plan',
+        links: ['https://example.gov/plan.pdf'],
+      })
+      expect(prisma.suggestion.create).toHaveBeenCalledWith({
+        data: {
+          workspaceId: W,
+          userId: 'u-bookkeeper-ws-1',
+          kind: 'rule-set',
+          text: 'Delaware State Plan — https://example.gov/plan.pdf',
+        },
+      })
+      expect(log.entries.map((e) => [e.description, e.changes])).toEqual([
+        ['Requested a new rule set', [{ field: 'Rule set request' }]],
+      ])
+    })
+  })
 })

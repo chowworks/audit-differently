@@ -367,27 +367,51 @@ export class WorkspacesService {
     }))
   }
 
-  /** A member asks for something to be added to a list. Kept; later sent on. An auditor changes nothing. */
-  async suggest(caller: Caller, id: string, text: string): Promise<WorkspaceDetail> {
+  /** A member asks for something to be added to a list, or asks for a new rule set (#14). Kept; later sent on. An auditor changes nothing. */
+  async suggest(
+    caller: Caller,
+    id: string,
+    input: string | { kind: 'rule-set'; name: string; links: string[] }
+  ): Promise<WorkspaceDetail> {
     await this.load(caller, id)
     allow(workspaceRole(caller, id, WRITE_ROLES), 'Only an owner or bookkeeper suggests')
-    const clean = text?.trim()
-    if (!clean) throw new BadRequestException('Say what to add')
-    if (clean.length > 300) throw new BadRequestException('Keep it under 300 characters')
+    if (typeof input === 'string') {
+      const clean = input?.trim()
+      if (!clean) throw new BadRequestException('Say what to add')
+      if (clean.length > 300) throw new BadRequestException('Keep it under 300 characters')
+      await this.log.change(
+        caller,
+        (tx) =>
+          tx.suggestion.create({
+            data: { workspaceId: id, userId: caller.userId, kind: 'list', text: clean },
+          }),
+        (made) => ({
+          workspaceId: made.workspaceId,
+          resource: 'workspace',
+          subjectId: made.id,
+          action: 'create',
+          // The form sits in the "More lists" card, under "Missing something today? Say so."
+          description: 'Suggested an addition to the lists',
+          changes: [{ field: 'Suggestion' }],
+        })
+      )
+      return this.get(caller, id)
+    }
+    // parseSuggestionBody checked the name and every link, and the whole request's length.
+    const text = `${input.name} — ${input.links.join(', ')}`
     await this.log.change(
       caller,
       (tx) =>
         tx.suggestion.create({
-          data: { workspaceId: id, userId: caller.userId, kind: 'list', text: clean },
+          data: { workspaceId: id, userId: caller.userId, kind: 'rule-set', text },
         }),
       (made) => ({
         workspaceId: made.workspaceId,
         resource: 'workspace',
         subjectId: made.id,
         action: 'create',
-        // The form sits in the "More lists" card, under "Missing something today? Say so."
-        description: 'Suggested an addition to the lists',
-        changes: [{ field: 'Suggestion' }],
+        description: 'Requested a new rule set',
+        changes: [{ field: 'Rule set request' }],
       })
     )
     return this.get(caller, id)
@@ -875,11 +899,12 @@ function adminDto(w: {
 /** Suggestions name who made them by the members' display names; someone no longer a member is "someone who left". */
 function suggestionDtos(
   members: WorkspaceMemberDto[],
-  rows: { id: string; text: string; userId: string; createdAt: Date }[]
+  rows: { id: string; kind?: string; text: string; userId: string; createdAt: Date }[]
 ): SuggestionDto[] {
   const names = new Map(members.map((m) => [m.userId, m.displayName]))
   return rows.map((x) => ({
     id: x.id,
+    kind: x.kind === 'rule-set' ? 'rule-set' : 'list',
     text: x.text,
     by: names.get(x.userId) ?? 'someone who left',
     createdAt: x.createdAt.toISOString(),

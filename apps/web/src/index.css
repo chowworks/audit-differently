@@ -1033,6 +1033,10 @@
   .ad-field:has(.ad-field-error) .ad-input {
     border-color: var(--danger);
   }
+  /* A group of boxes under one heading (a rule-set request's links): only the box with the problem is red. */
+  .ad-field-group:has(.ad-field-error) .ad-input:not([aria-invalid='true']) {
+    border-color: var(--muted);
+  }
   /* A problem under a box in a table cell, as a field shows one (budget modifications, #93). */
   td small.ad-field-error {
     display: block;

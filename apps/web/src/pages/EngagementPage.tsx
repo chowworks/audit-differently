@@ -58,6 +58,7 @@ import { RecordModal } from '@/components/RecordModal'
 import { CustomFieldPills } from '@/components/CustomFields'
 import { useMemberships } from '@/auth/memberships'
 import { auditsIn, onFile } from '@/lib/auditor'
+import { awardTermsSummary, ruleSetLabel, ruleSetShortLabel } from '@/components/RuleSetsField'
 
 type Upload = { kind: DocumentKind; period: string | null; title: string }
 type Focus = 'proposal' | 'award-letter' | 'contract' | 'waivers'
@@ -105,6 +106,8 @@ export function EngagementPage() {
   const [participantsOpen, setParticipantsOpen] = useState<{ fileFor?: string } | null>(null)
   const [monthsOpen, setMonthsOpen] = useState<'ledger' | 'submission' | null>(null)
   const [importing, setImporting] = useState(false)
+  // The award's own terms, listed under the rule-set chips.
+  const [termsOpen, setTermsOpen] = useState(false)
   // Manage Budget is open.
   const [managing, setManaging] = useState(false)
   // The budget upload and the budget history (GitHub issue #98), drafting the budget from a document (#113), and a
@@ -203,6 +206,7 @@ export function EngagementPage() {
   const billedPct = c.awardAmount ? Math.min(100, (c.cumulativeBilled / c.awardAmount) * 100) : 0
   const editFor = (key: StepKey): Focus =>
     key === 'proposal' ? 'proposal' : key === 'award-letter' ? 'award-letter' : 'contract'
+  const terms = awardTermsSummary(c.awardTerms)
   const facts = [
     c.funder ? `Funded by ${c.funder}` : 'Funder not named yet',
     c.tags.length ? c.tags.map((t) => tagValueLabel(c.tagTypes, t)).join(', ') : null,
@@ -464,6 +468,44 @@ export function EngagementPage() {
               <h1 className="ad-h1">{c.name}</h1>
               <p className="ad-sub">{facts.join(' · ')}</p>
               <CustomFieldPills fields={c.customFields} kind={c.kind} values={c.customValues} />
+              {(c.ruleSets.length > 0 || terms.length > 0) && (
+                <div className="mt-2 flex flex-wrap items-center gap-1.5 text-xs">
+                  {c.ruleSets.map((id) => (
+                    <Link
+                      key={id}
+                      to={`/rule-sets#${id}`}
+                      title={ruleSetLabel(id)}
+                      className="no-underline hover:opacity-80"
+                    >
+                      <Chip tone="info">{ruleSetShortLabel(id)}</Chip>
+                    </Link>
+                  ))}
+                  {terms.length > 0 && (
+                    <button
+                      type="button"
+                      className="ad-chip cursor-pointer normal-case tracking-normal hover:bg-[var(--surface-alt)]"
+                      aria-expanded={termsOpen}
+                      aria-controls="award-terms"
+                      onClick={() => setTermsOpen(!termsOpen)}
+                    >
+                      {terms.length} award {terms.length === 1 ? 'term' : 'terms'}
+                      <span aria-hidden="true">{termsOpen ? '▴' : '▾'}</span>
+                    </button>
+                  )}
+                </div>
+              )}
+              {terms.length > 0 && (
+                <ul
+                  id="award-terms"
+                  hidden={!termsOpen}
+                  aria-label="Award terms"
+                  className="mt-2 list-disc pl-5 text-sm text-soft"
+                >
+                  {terms.map((term, i) => (
+                    <li key={i}>{term}</li>
+                  ))}
+                </ul>
+              )}
               <p className="mt-3 flex flex-wrap items-center gap-2 text-sm">
                 <Chip
                   tone={
@@ -880,6 +922,7 @@ export function EngagementPage() {
           onSaved={(saved) => {
             setEditing(null)
             setData(saved)
+            setNotice({ tone: 'ok', text: 'Details saved.', fade: true })
           }}
         />
       )}

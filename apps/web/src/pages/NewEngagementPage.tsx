@@ -5,7 +5,9 @@ import {
   ENGAGEMENT_KIND_LABELS,
   ENGAGEMENT_TRACKS,
   ENGAGEMENT_TRACK_LABELS,
+  cleanAwardTerms,
   tagValueLabel,
+  type AwardTerms,
   type DocumentDto,
   type DocumentKind,
   type EngagementDetail,
@@ -47,6 +49,12 @@ import {
 } from '@/components/AwardPrefill'
 import { TagPicker } from '@/components/Tags'
 import { CustomFieldInputs, missingFieldNames, sendableValues } from '@/components/CustomFields'
+import {
+  RuleSetsField,
+  awardTermsFieldNames,
+  awardTermsSummary,
+  ruleSetLabel,
+} from '@/components/RuleSetsField'
 
 // #113 prefill — placeholder document types until the AI classifier is wired; it will discern each file's
 // type and pre-fill these (the person only corrects them). Cycled just so the demo shows distinct types.
@@ -141,14 +149,14 @@ const STEPS: { key: StepKey; title: string; blurb: string; help: string; later: 
     key: 'award',
     title: 'The award',
     blurb: 'What the award letter says: how much, dated when.',
-    help: 'The letter names the amount; the contract number usually comes later, with the contract. If the letter came by email, save the email as a PDF too.',
+    help: 'The letter names the amount and may state special conditions or waived approvals; the contract number usually comes later. If the letter came by email, save the email as a PDF too.',
     later: 'Later, when the award letter arrives.',
   },
   {
     key: 'contract',
     title: 'The contract and reporting',
-    blurb: 'The contract number and dates, then when the monthly report is due.',
-    help: 'Nothing can be spent before the agreement is fully executed, so the start date is the date that matters. Reports are usually due on the 12th.',
+    blurb: 'The contract number, dates, reporting schedule, and the rules that apply.',
+    help: 'Nothing can be spent before the agreement is fully executed, so the start date is the date that matters. Pick the rule sets that apply and add any terms from the contract that override them.',
     later: 'Later, when the contract is signed.',
   },
   {
@@ -238,6 +246,7 @@ export function engagementBody(
     requestedAmount: form.requestedAmount || null,
     awardAmount: form.awardAmount || null,
     reportDueDay: Number(form.reportDueDay),
+    ...(form.awardTerms !== undefined ? { awardTerms: cleanAwardTerms(form.awardTerms) } : {}),
   }
   if (!tracks.includes('proposal')) {
     delete body.solicitation
@@ -288,6 +297,8 @@ export function NewEngagementPage() {
     preparerName: '',
     authorizerName: '',
     customValues: {},
+    ruleSets: [],
+    awardTerms: {},
   })
   const [files, setFiles] = useState<Files>({})
   // The workspace's budget items this engagement does not use; every item is ticked to start with.
@@ -306,6 +317,12 @@ export function NewEngagementPage() {
   const [processed, setProcessed] = useState(false)
   // The reader's result: the merged header fields, applied to the form at the processing step.
   const [fields, setFields] = useState<AwardPrefillRead | null>(null)
+  const [suggestedRules, setSuggestedRules] = useState<{
+    ruleSets: string[]
+    awardTerms: AwardTerms
+  } | null>(null)
+  // What the reader filled of the two, so only that is marked, and only that goes when the files change.
+  const [aiSuggestedRules, setAiSuggestedRules] = useState<('ruleSets' | 'awardTerms')[]>([])
   // Where each prefilled value was read from (the ✨ sources beside the fields).
   const [sources, setSources] = useState<AwardPrefillResult['sources']>({})
   // The budget drafted from the documents (A-05), editable on the budget step and saved on Create.
@@ -321,6 +338,7 @@ export function NewEngagementPage() {
   const edit = <K extends keyof EngagementInput>(k: K, v: EngagementInput[K]) => {
     edited.current.add(k)
     set(k, v)
+    if (k === 'ruleSets' || k === 'awardTerms') setAiSuggestedRules((a) => a.filter((x) => x !== k))
     setUnsure((u) => (u.includes(k as AwardField) ? u.filter((f) => f !== k) : u))
   }
   const editKind = (k: EngagementKind) => {
@@ -353,6 +371,10 @@ export function NewEngagementPage() {
     setReadError(null)
     setProcessed(false)
     setFields(null)
+    setSuggestedRules(null)
+    if (aiSuggestedRules.includes('ruleSets')) set('ruleSets', [])
+    if (aiSuggestedRules.includes('awardTerms')) set('awardTerms', {})
+    setAiSuggestedRules([])
     setSources({})
     setUnsure([])
     setNotFound([])
@@ -383,6 +405,14 @@ export function NewEngagementPage() {
         })
       )
       setFields(res.fields)
+      setSuggestedRules(
+        res.suggestedRuleSets?.length || Object.keys(res.suggestedAwardTerms ?? {}).length
+          ? {
+              ruleSets: res.suggestedRuleSets ?? [],
+              awardTerms: res.suggestedAwardTerms ?? {},
+            }
+          : null
+      )
       setSources(res.sources)
       setUnsure(res.unsure)
       const ff = res.fields
@@ -423,6 +453,18 @@ export function NewEngagementPage() {
     fill('reportTo', f.reportTo)
     fill('preparerName', f.preparerName)
     fill('authorizerName', f.authorizerName)
+    if (suggestedRules) {
+      const filled: ('ruleSets' | 'awardTerms')[] = []
+      if (suggestedRules.ruleSets.length && !edited.current.has('ruleSets')) {
+        set('ruleSets', suggestedRules.ruleSets)
+        filled.push('ruleSets')
+      }
+      if (Object.keys(suggestedRules.awardTerms).length && !edited.current.has('awardTerms')) {
+        set('awardTerms', suggestedRules.awardTerms)
+        filled.push('awardTerms')
+      }
+      setAiSuggestedRules(filled)
+    }
   }
   useEffect(() => {
     // One workspace: no choice to make. Several: the person picks, unless the link named one.
@@ -561,6 +603,8 @@ export function NewEngagementPage() {
     (graceErrors.graceBefore || graceErrors.graceAfter)
   )
     problems.push('the grace period')
+  if (stepKey === 'contract' || stepKey === 'review-docs')
+    problems.push(...awardTermsFieldNames(form.awardTerms))
   // The same problems beside their fields on the AI review (the manual steps name them in the footer).
   const reviewErrors = {
     kind: !kind ? 'Choose a kind' : undefined,
@@ -881,13 +925,14 @@ export function NewEngagementPage() {
                   <b>Read my documents for me</b>
                   <span>
                     Upload the award letter, proposal or contract. The system fills in the award,
-                    drafts the budget, and shows where each value came from. You review everything
+                    drafts the budget, and shows where the award’s details came from. It may also
+                    suggest rule sets and award terms, which carry no source. You review everything
                     before it is created.
                   </span>
                   <span className="ad-pathcard-points" aria-hidden="true">
                     <span className="ad-pathcard-point">Fills the award</span>
                     <span className="ad-pathcard-point">Drafts the budget</span>
-                    <span className="ad-pathcard-point">Cites every source</span>
+                    <span className="ad-pathcard-point">Cites the award details</span>
                   </span>
                 </label>
               )}
@@ -1020,6 +1065,7 @@ export function NewEngagementPage() {
               files={docs.map((d) => d.file)}
               errors={reviewErrors}
               numberNote={numberNote}
+              aiSuggestedRules={aiSuggestedRules}
             />
           )}
 
@@ -1167,7 +1213,11 @@ export function NewEngagementPage() {
                   onChange={(e) => set('awardedOn', e.target.value)}
                 />
               </Field>
-              {fileField('award-letter', 'Award letter', 'PDF, PNG, JPG or DOCX.')}
+              {fileField(
+                'award-letter',
+                'Award letter',
+                'PDF, PNG, JPG or DOCX. Note any caps, waived prior approvals or reporting forms it states: you enter them on the next step, The contract and reporting, under Rule sets & award’s own terms.'
+              )}
             </div>
           )}
 
@@ -1226,8 +1276,18 @@ export function NewEngagementPage() {
                 fileField(
                   'contract',
                   'Signed contract',
-                  'PDF or DOCX. Optional now; it is step 4 of the workflow.'
+                  'PDF or DOCX. Optional now; it is step 4 of the workflow. Where contract terms differ from shared regulations, the contract wins.'
                 )}
+              <p className="ad-group-title sm:col-span-2 !mb-0 mt-2">
+                Rule sets & award’s own terms
+              </p>
+              <RuleSetsField
+                ruleSets={form.ruleSets ?? []}
+                onRuleSets={(v) => edit('ruleSets', v)}
+                awardTerms={form.awardTerms ?? {}}
+                onAwardTerms={(v) => edit('awardTerms', v)}
+                showErrors
+              />
               <p className="ad-group-title sm:col-span-2 !mb-0 mt-2">Reporting</p>
               <Field
                 label="Monthly report due on day"
@@ -1335,6 +1395,14 @@ export function NewEngagementPage() {
                       .join(' · ')
                   : 'later, when it is signed'}
               </dd>
+              <dt>Rule sets</dt>
+              <dd>
+                {form.ruleSets?.length
+                  ? form.ruleSets.map(ruleSetLabel).join(', ')
+                  : 'none selected yet'}
+              </dd>
+              <dt>Award’s own terms</dt>
+              <dd>{awardTermsSummary(form.awardTerms).join(' · ') || 'none set'}</dd>
             </dl>
           )}
 

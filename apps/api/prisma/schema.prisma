@@ -219,6 +219,10 @@ model Engagement {
   // The owner or bookkeeper who keeps this award's books (#89): an owner sets it on the award's page; null is unassigned.
   accountantId           String?
   accountant             User?                @relation("EngagementAccountant", fields: [accountantId], references: [id], onDelete: SetNull)
+  // Which shared rule sets apply to this engagement (#14), ids from RULE_SETS in packages/types.
+  ruleSets               String[]             @default([])
+  // The award's own terms (rule set 7, #14): waivers, daily caps, admin cap %, reporting forms.
+  awardTerms             Json                 @default("{}")
   createdAt              DateTime             @default(now())
   updatedAt              DateTime             @updatedAt
   workspace              Workspace            @relation(fields: [workspaceId], references: [id], onDelete: Restrict)

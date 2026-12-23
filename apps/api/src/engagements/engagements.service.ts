@@ -7,10 +7,13 @@ import {
   ENGAGEMENT_KINDS,
   ENGAGEMENT_TRACK_LABELS,
   ENGAGEMENT_TRACKS,
+  RULE_SETS,
+  RULE_SET_IDS,
   WRITE_ROLES,
   inUseWords,
   MAX_GRACE_DAYS,
   awardWindow,
+  cleanAwardTerms,
   retentionError,
   retentionOf,
   retentionWords,
@@ -88,6 +91,10 @@ const WAIVER_WORDS: Partial<Record<DocumentKind, string>> = {
 }
 const waiverWord = (k: DocumentKind) => WAIVER_WORDS[k] ?? DOCUMENT_KIND_LABELS[k]
 
+const RULE_SET_LABELS: Record<string, string> = Object.fromEntries(
+  RULE_SETS.map((s) => [s.id, `${s.number}. ${s.name}`])
+)
+
 /** An engagement's status as its chip on the engagement page shows it. */
 const STATUS_WORDS: Record<EngagementStatus, string> = {
   proposed: 'proposed',
@@ -130,6 +137,8 @@ const ENGAGEMENT_FIELDS: Fields = {
   authorizerName: { label: 'Authorized by' },
   authorizerOrganization: { label: 'Authorizer organization' },
   eligibilityItems: { label: 'Participant files' },
+  ruleSets: { label: 'Rule sets', show: 'list', labels: RULE_SET_LABELS },
+  awardTerms: { label: "Award's own terms" },
   ...Object.fromEntries(
     DOCUMENT_KINDS.map((k) => [`waiver:${k}`, { label: `No ${waiverWord(k)}` }])
   ),
@@ -185,6 +194,10 @@ function loggable(
   }
   if ('eligibilityItems' in rest && rest.eligibilityItems !== undefined)
     rest.eligibilityItems = eligibilityItemsOf({ eligibilityItems: rest.eligibilityItems })
+  if ('awardTerms' in rest && rest.awardTerms !== undefined) {
+    const clean = cleanAwardTerms(rest.awardTerms)
+    rest.awardTerms = Object.keys(clean).length ? clean : null
+  }
   if (waivers === undefined) return rest
   const w = (waivers ?? {}) as Record<string, string>
   for (const k of all ? DOCUMENT_KINDS : Object.keys(w)) rest[`waiver:${k}`] = w[k] ?? null
@@ -427,8 +440,18 @@ export class EngagementsService {
         subjectId: null,
         description: `Read ${readable.length} document${readable.length === 1 ? '' : 's'} with AI ${purpose}`,
       })
-    const { fields, sources, unsure, rejected } = mergeAwardReads(results)
-    return { documents, fields, sources, unsure, budget: bestBudget(budgets), rejected }
+    const { fields, sources, unsure, rejected, suggestedRuleSets, suggestedAwardTerms } =
+      mergeAwardReads(results)
+    return {
+      documents,
+      fields,
+      sources,
+      unsure,
+      budget: bestBudget(budgets),
+      rejected,
+      ...(suggestedRuleSets.length ? { suggestedRuleSets } : {}),
+      ...(Object.keys(suggestedAwardTerms).length ? { suggestedAwardTerms } : {}),
+    }
   }
 
   async detail(caller: Caller, id: string): Promise<EngagementDetail> {
@@ -880,6 +903,16 @@ export class EngagementsService {
       }
       out.waivers = clean
     }
+    // The body reader refuses an unknown rule set and the award-term values cleanAwardTerms would drop
+    // (parseEngagementBody); an emailed award (inbound) sends neither.
+    if (has('ruleSets') && input.ruleSets !== undefined) {
+      const list = input.ruleSets ?? []
+      out.ruleSets = RULE_SET_IDS.filter((id) => list.includes(id))
+    }
+    if (has('awardTerms') && input.awardTerms !== undefined) {
+      const rawTerms = input.awardTerms
+      out.awardTerms = cleanAwardTerms(rawTerms) as unknown as Prisma.InputJsonValue
+    }
     return out
   }
 
@@ -1011,6 +1044,18 @@ export class EngagementsService {
       JSON.stringify(data.eligibilityItems) === JSON.stringify(eligibilityItemsOf(c))
     )
       delete data.eligibilityItems
+    if (
+      data.ruleSets !== undefined &&
+      JSON.stringify(data.ruleSets) ===
+        JSON.stringify((c as { ruleSets?: string[] }).ruleSets ?? [])
+    )
+      delete data.ruleSets
+    if (
+      data.awardTerms !== undefined &&
+      JSON.stringify(data.awardTerms) ===
+        JSON.stringify(cleanAwardTerms((c as { awardTerms?: unknown }).awardTerms))
+    )
+      delete data.awardTerms
     if (this.changeOf(c, data, fields).changes.length === 0) return this.detail(caller, id)
     try {
       await this.log.change(
@@ -1059,8 +1104,9 @@ export class EngagementsService {
         throw new BadRequestException(duplicateWords(e, input))
       throw e
     }
-    // The award's dates decide what is outside them (#92): a change to them or to the grace period checks every month
-    // again, closed and submitted ones included, so no month keeps a flag the new dates lift or misses one they add.
+    // The award's dates decide what is outside them (#92): a change checks every month again, closed and submitted ones
+    // included, so no month keeps a flag lifted or misses one added. Rule sets and award terms do not: no check reads
+    // them until #116, which must then re-check the months and send the closed ones back, as a budget change does (#14).
     const dated = ['periodStart', 'periodEnd', 'graceBefore', 'graceAfter'] as const
     if (dated.some((k) => data[k] !== undefined && String(data[k]) !== String(c[k]))) {
       const months = await this.prisma.monthlyReport.findMany({
@@ -1214,6 +1260,8 @@ export class EngagementsService {
       waivers: unknown
       eligibilityItems: unknown
       customValues: unknown
+      ruleSets?: string[]
+      awardTerms?: unknown
       workspace: { name: string; featuredDemo: boolean; customFields?: unknown }
       monthlyReports: Parameters<EngagementsService['reportSummary']>[0][]
       documents: (Parameters<typeof documentDto>[0] & {
@@ -1282,6 +1330,8 @@ export class EngagementsService {
       participantsComplete,
       customValues: customValuesOf(c),
       customFields: customFieldsOf(c.workspace),
+      ruleSets: c.ruleSets ?? [],
+      awardTerms: cleanAwardTerms(c.awardTerms),
     }
   }
 

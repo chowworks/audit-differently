@@ -1341,6 +1341,11 @@ function MoreLists({ w, onChange }: { w: WorkspaceDetail; onChange: () => Promis
         <ul className="mt-3 grid gap-1 text-sm">
           {w.suggestions.map((s) => (
             <li key={s.id}>
+              {s.kind === 'rule-set' && (
+                <>
+                  <Chip tone="info">Rule set</Chip>{' '}
+                </>
+              )}
               <b>{s.text}</b>
               <span className="opacity-75">
                 {' '}

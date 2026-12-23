@@ -4,12 +4,18 @@ import {
   ENGAGEMENT_KINDS,
   REPORT_LINES,
   REPORT_LINE_LABELS,
+  RULE_SETS,
+  RULE_SET_IDS,
+  cleanAwardTerms,
+  priorApprovalRules,
+  resolvePriorApprovalId,
   type AwardBudgetDraft,
   type AwardBudgetLine,
   type AwardBudgetUnplaced,
   type AwardCite,
   type AwardField,
   type AwardPrefillRead,
+  type AwardTerms,
   type BudgetModificationRead,
   type DocumentKind,
   type EngagementKind,
@@ -75,6 +81,54 @@ function validAmount(v: unknown): number | null {
   const n = Number(v)
   return v != null && Number.isFinite(n) && n >= 0 && n < 1e10 ? Math.round(n * 100) / 100 : null
 }
+/**
+ * Files each waiver under the shared prior-approval rule it names, by id or by the section and paragraph in either
+ * field (#14). One that names no shared rule is kept as the reader wrote it: the person sees it marked "not a shared
+ * rule" in the picker and decides, never a waiver lost without a word.
+ */
+function resolveWaivers(terms: AwardTerms): AwardTerms {
+  if (!terms.waivedApprovals) return terms
+  return {
+    ...terms,
+    waivedApprovals: terms.waivedApprovals.map((w) => {
+      const id = resolvePriorApprovalId(w.ruleId, w.citation)
+      return id ? { ...w, ruleId: id } : w
+    }),
+  }
+}
+
+/** The reader's figures as numbers when it wrote them as text ("10%", "$1,250.00"), so they are not lost. */
+function plainFigures(raw: unknown): unknown {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return raw
+  const figure = (v: unknown) => (typeof v === 'string' ? v.replace(/[$,%\s]/g, '') : v)
+  const o = raw as Record<string, unknown>
+  return {
+    ...o,
+    adminCapPct: figure(o.adminCapPct),
+    dailyCaps: Array.isArray(o.dailyCaps)
+      ? o.dailyCaps.map((c: unknown) =>
+          c && typeof c === 'object' && 'amount' in c ? { ...c, amount: figure(c.amount) } : c
+        )
+      : o.dailyCaps,
+  }
+}
+
+/** The first of each, by key: the award letter and the contract often state the same term (#14). */
+function firstOfEach<T>(items: T[], key: (item: T) => string): T[] {
+  const seen = new Set<string>()
+  return items.filter((item) => {
+    const k = key(item).toLowerCase()
+    if (seen.has(k)) return false
+    seen.add(k)
+    return true
+  })
+}
+
+/** The prior approvals an award may waive, for the reader to name by id. */
+const WAIVABLE = priorApprovalRules()
+  .map((r) => `"${r.id}" (${r.citation})`)
+  .join(', ')
+
 function validStr(v: unknown): string | null {
   return typeof v === 'string' && v.trim() ? v.trim().slice(0, 300) : null
 }
@@ -283,6 +337,8 @@ const EXTRACT_PROMPT =
   '"reportTo": who monthly reports are submitted to (the contract specialist, name and email), ' +
   '"preparerName": the person who prepares and signs the report for the grantee organization, ' +
   '"authorizerName": the person authorized to sign for the grantee organization, ' +
+  `"ruleSets": an array of matching IDs from [${RULE_SET_IDS.map((id) => `"${id}"`).join(', ')}] ONLY when explicitly named or cited (2 CFR 200 -> "federal-cost-principles", 2 CFR 2900 -> "dol-additions", WIOA / 20 CFR 678/683 -> "wioa-admin", FAR Part 31 -> "far-31", Fly America / GSA mileage or per diem / 41 CFR 301 -> "federal-travel-add-ons", 29 Del. C. -> "delaware-law", Delaware prevailing wage / drug testing / auto insurance / Executive Order -> "other-rfp-conditions"), ` +
+  `"awardTerms": {"adminCapPct": number or null if the agreement caps administrative costs, "foreignTravelAllowed": false or null if foreign travel is expressly prohibited, "reportingForms": the report form names or numbers the award requires and how often, as short text (e.g. "ETA-9130 quarterly"), or null, "waivedApprovals": [{"ruleId": the matching ID from [${WAIVABLE}], else the regulation as the award cites it, "citation": the award's own clause, "note": string}] ONLY if the award expressly waives a federal prior-approval requirement, "dailyCaps": [{"label": string, "amount": number, "unit": string, "citation": string, "outcome": "needs-approval"|"not-allowed"}] for any dollar cap per day/trip/mile}, ` +
   '"sources": an object mapping each field you filled to {"page": the 1-based page it is on as a number, ' +
   '"quote": the exact short phrase you read it from}, ' +
   '"unsure": an array of the field names above that you filled but are not fully confident are correct}. ' +
@@ -299,6 +355,10 @@ export interface AwardReadResult {
   unsure: AwardField[]
   /** Values given but not usable (a due day of 31, an amount that is not one), as written; their cites are kept (#156). */
   rejected?: Partial<Record<AwardField, string>>
+  /** Rule set IDs invoked in this document (#14). */
+  suggestedRuleSets?: string[]
+  /** Award-specific rules/waivers/caps stated in this document (#14). */
+  suggestedAwardTerms?: AwardTerms
 }
 
 /** Reads the engagement header fields from one document with Claude. Null when nothing could be read. */
@@ -311,7 +371,7 @@ export async function aiReadAward(
   const content = await headerContent(buffer, contentType, EXTRACT_PROMPT)
   if (!content) return null
   // Room for every field with its page and quote: at 700 a document stating most of them was cut off and lost (#156).
-  const raw = await askJson(content, env, 2000, noAnswer)
+  const raw = await askJson(content, env, 2400, noAnswer)
   if (!raw) return null
   const day = Number(raw.reportDueDay)
   const read: AwardPrefillRead = {
@@ -337,6 +397,11 @@ export async function aiReadAward(
     preparerName: validStr(raw.preparerName),
     authorizerName: validStr(raw.authorizerName),
   }
+  const rawRuleSets = Array.isArray(raw.ruleSets)
+    ? raw.ruleSets.filter((x): x is string => typeof x === 'string')
+    : []
+  const suggestedRuleSets = RULE_SET_IDS.filter((id) => rawRuleSets.includes(id))
+  const suggestedAwardTerms = resolveWaivers(cleanAwardTerms(plainFigures(raw.awardTerms)))
   // A value given but refused above is kept as written, so the person sees it flagged instead of lost (#156).
   const rejected: Partial<Record<AwardField, string>> = {}
   for (const f of FIELDS) {
@@ -344,7 +409,12 @@ export async function aiReadAward(
     const t = typeof v === 'string' || typeof v === 'number' ? String(v).trim() : ''
     if (read[f] == null && t && !NOT_STATED.test(t)) rejected[f] = t.slice(0, 300)
   }
-  if (!FIELDS.some((f) => read[f] != null || rejected[f] != null)) return null
+  if (
+    !FIELDS.some((f) => read[f] != null || rejected[f] != null) &&
+    suggestedRuleSets.length === 0 &&
+    Object.keys(suggestedAwardTerms).length === 0
+  )
+    return null
   const rawSources =
     raw.sources && typeof raw.sources === 'object' ? (raw.sources as Record<string, unknown>) : {}
   const cites: FieldCites = {}
@@ -359,19 +429,28 @@ export async function aiReadAward(
   // Only fields the model actually filled can be "unsure" — a flag on a blank field would be noise.
   const rawUnsure = Array.isArray(raw.unsure) ? raw.unsure : []
   const unsure = FIELDS.filter((f) => read[f] != null && rawUnsure.includes(f))
-  return { read, cites, unsure, rejected }
+  return {
+    read,
+    cites,
+    unsure,
+    rejected,
+    ...(suggestedRuleSets.length ? { suggestedRuleSets } : {}),
+    ...(Object.keys(suggestedAwardTerms).length ? { suggestedAwardTerms } : {}),
+  }
 }
 
 /**
  * Merges several documents' header reads into one: the first document with a non-null value wins each field, its
  * source names that document (its index), the page and the exact words, and the field is flagged unsure when the
- * winning document was unsure of it.
+ * winning document was unsure of it. Rule sets union across documents; award terms merge in document order.
  */
 export function mergeAwardReads(results: (AwardReadResult | null)[]): {
   fields: AwardPrefillRead
   sources: Partial<Record<AwardField, AwardCite>>
   unsure: AwardField[]
   rejected: Partial<Record<AwardField, AwardCite & { value: string }>>
+  suggestedRuleSets: string[]
+  suggestedAwardTerms: AwardTerms
 } {
   const sources: Partial<Record<AwardField, AwardCite>> = {}
   const unsure: AwardField[] = []
@@ -413,7 +492,36 @@ export function mergeAwardReads(results: (AwardReadResult | null)[]): {
     const c = r.cites[f]
     rejected[f] = { value: r.rejected![f]!, doc: i, page: c?.page ?? null, quote: c?.quote ?? null }
   }
-  return { fields, sources, unsure, rejected }
+  const setIds = new Set<string>()
+  const mergedTerms: AwardTerms = {}
+  for (const r of results) {
+    if (!r) continue
+    for (const id of r.suggestedRuleSets ?? []) setIds.add(id)
+    const t = r.suggestedAwardTerms
+    if (!t) continue
+    if (mergedTerms.adminCapPct == null && t.adminCapPct != null)
+      mergedTerms.adminCapPct = t.adminCapPct
+    if (t.foreignTravelAllowed === false) mergedTerms.foreignTravelAllowed = false
+    if (!mergedTerms.reportingForms && t.reportingForms)
+      mergedTerms.reportingForms = t.reportingForms
+    if (t.waivedApprovals?.length)
+      mergedTerms.waivedApprovals = firstOfEach(
+        [...(mergedTerms.waivedApprovals ?? []), ...t.waivedApprovals],
+        (w) => w.ruleId
+      )
+    if (t.dailyCaps?.length)
+      mergedTerms.dailyCaps = firstOfEach([...(mergedTerms.dailyCaps ?? []), ...t.dailyCaps], (c) =>
+        JSON.stringify([c.label, c.amount, c.unit, c.outcome])
+      )
+    if (t.customTerms?.length)
+      mergedTerms.customTerms = firstOfEach(
+        [...(mergedTerms.customTerms ?? []), ...t.customTerms],
+        (x) => x.plain
+      )
+  }
+  const suggestedRuleSets = RULE_SETS.map((s) => s.id).filter((id) => setIds.has(id))
+  const suggestedAwardTerms = cleanAwardTerms(mergedTerms)
+  return { fields, sources, unsure, rejected, suggestedRuleSets, suggestedAwardTerms }
 }
 
 /** The report lines a budget line can roll up to, with their labels, for the budget prompt. */
