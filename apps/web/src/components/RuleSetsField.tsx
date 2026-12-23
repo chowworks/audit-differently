@@ -79,7 +79,7 @@ export function RuleSetsField({
   // A saved override of a rule whose set is no longer ticked stays listed, so the box never reads "overrides none".
   const overrideOptions = (saved?: string) =>
     saved && !selectedSharedRules.some((r) => r.id === saved)
-      ? [{ id: saved, label: `${ruleCitation(saved)} (rule set not selected)` }]
+      ? [{ id: saved, label: `Set not ticked: ${ruleCitation(saved)}` }]
       : []
 
   // A waiver the award names but no shared rule carries (e.g. one saved from an API call) is still offered, so it can be unticked.
@@ -349,7 +349,7 @@ export function RuleSetsField({
                       onChange={(e) => updateCap(i, { unit: e.target.value })}
                     />
                   </Field>
-                  <Field label="Above cap">
+                  <Field label="Above cap" className="sm:col-span-2">
                     <select
                       className={inputClass}
                       disabled={disabled}
@@ -362,7 +362,7 @@ export function RuleSetsField({
                       <option value="not-allowed">Not allowed</option>
                     </select>
                   </Field>
-                  <div className="flex items-end justify-between gap-2">
+                  <div className="flex items-end gap-2 sm:col-span-6">
                     <Field label="Clause" className="flex-1">
                       <input
                         className={inputClass}
