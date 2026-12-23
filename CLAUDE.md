@@ -585,19 +585,24 @@ an export) runs the way the payroll match does (`PayrollMatchRun`, `payroll-matc
 
 ## Changes to many records at once
 
-One action that changes, moves, reopens or removes records the person did not each pick on screen (an upload, a
-replace, a mapping or rollup change, a re-match, a rename others use) is a bulk change. It follows the pattern the
-payroll rollup, the workspace payroll save and deletion already use (owner's rule, 2026-12-23):
+A safety check against a bad process changing a large swath of records (owner's rule, 2026-12-23). Every new
+feature that can change many records in one go, or runs with no person present, considers it, and its PR says
+what it chose and why: what is the most one run can change, and what stops a wrong one before the damage spreads.
+What fits depends on the feature; these are the patterns already in use (the payroll rollup, the workspace payroll
+save, deletion), not a checklist to apply whole:
 
 - **Show what will change before it is written:** the counts, and by name what a reviewer cares about (engagements,
   months that go back to draft, lines that move), worked out by the same code that will do the write, so the preview
   and the save never differ. A rename shows what uses the old name.
-- **Nothing until the person confirms.** One confirm for the whole change; a closed or submitted month it reopens
-  needs one reason. A change that touches only what the person picked one by one needs no extra confirm.
+- **The person confirms once,** for the whole change; a closed or submitted month it reopens needs one reason. A
+  change that touches only what the person picked one by one needs no extra confirm: confirms seen often get clicked
+  through.
 - **All or nothing:** the change and its access-log line go in one transaction, so a failure halfway changes nothing.
-- **Never delete and recreate to update:** a bulk change updates rows in place (as budget lines are, by name).
-- **Work with no person present** (a worker, a webhook, a job) cannot confirm, so the database limits it to what that
-  work fills (as migration `20261016001300` does for the payroll reader), and it never removes a saved record.
+- **Update in place,** never delete and recreate (as budget lines are, by name).
+- **Work with no person present** (a worker, a webhook, a job) cannot confirm. The database limits it to what that
+  work fills (as migration `20261016001300` does for the payroll reader), and it never removes a saved record. Where
+  a wrong run could still change many of the records it may touch, give it a ceiling: past the number a normal run
+  reaches, it stops and changes nothing, and the failure is counted for the health checks.
 - A permanent delete keeps its own, stricter order ("Deleting is permanent and owner-only").
 
 ## Design experiments
