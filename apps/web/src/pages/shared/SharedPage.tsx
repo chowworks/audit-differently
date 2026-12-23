@@ -3,6 +3,8 @@ import { useParams } from 'react-router-dom'
 import {
   PAYROLL_DOCUMENT_KINDS,
   SHARED_SESSION_MINUTES,
+  sharedNumber,
+  sharedOrder,
   type ReportItem,
   type ReportLine,
   type SharedLinkGate,
@@ -324,6 +326,10 @@ function Shared({
   const [from, setFrom] = useState('')
   const [to, setTo] = useState('')
   const [onLine, setOnLine] = useState<ReportLine | ''>('')
+  const numbers = useMemo(
+    () => new Map([...(r?.items ?? [])].sort(sharedOrder).map((i, n) => [i.key, sharedNumber(n)])),
+    [r]
+  )
   const listed = useMemo(
     () => (r ? transactions(r.items, { from, to, line: onLine, q }) : []),
     [r, from, to, onLine, q]
@@ -421,11 +427,15 @@ function Shared({
           q={q}
           setQ={setQ}
           filters={{ from, setFrom, to, setTo, line: onLine, setLine: setOnLine }}
+          numbers={numbers}
           sel={open?.item.key ?? null}
           onPick={(i, at) => setOpen({ item: i, at: at ? at - 1 : 0 })}
         />
         <p className="fr-legend">
-          <span>Click a transaction for its documents. They open below.</span>
+          <span>
+            Click a transaction for its documents. They open below. The # is its folder's number in
+            the zip.
+          </span>
         </p>
       </Card>
       {open && (

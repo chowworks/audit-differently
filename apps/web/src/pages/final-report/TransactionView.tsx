@@ -65,6 +65,7 @@ export function TransactionView({
   tick,
   banner,
   animate = false,
+  numbers,
   className,
 }: {
   items: ReportItem[]
@@ -79,6 +80,8 @@ export function TransactionView({
   banner?: React.ReactNode
   /** Rows slide in, one after another. */
   animate?: boolean
+  /** A "#" column: each transaction's number, the one its folder in a shared link's zip carries. */
+  numbers?: Map<string, string>
   className?: string
 }) {
   const label = (l: ReportLine) => lines.find((x) => x.line === l)?.label ?? l
@@ -144,7 +147,7 @@ export function TransactionView({
                   />
                 </th>
               )}
-              <th>No.</th>
+              {numbers && <th>#</th>}
               <th>Date</th>
               <th>Paid to</th>
               <th>Line</th>
@@ -171,7 +174,7 @@ export function TransactionView({
                     />
                   </td>
                 )}
-                <td className="whitespace-nowrap text-soft">{i.ref}</td>
+                {numbers && <td className="text-soft">{numbers.get(i.key)}</td>}
                 <td className="whitespace-nowrap">{shortDate(i.date)}</td>
                 <td className="whitespace-nowrap">
                   <Payee i={i} onPick={onPick} />
@@ -186,7 +189,7 @@ export function TransactionView({
             ))}
             {items.length === 0 && (
               <tr>
-                <td colSpan={tick ? 8 : 7} className="text-soft">
+                <td colSpan={(tick ? 7 : 6) + (numbers ? 1 : 0)} className="text-soft">
                   Nothing matches these dates and words.
                 </td>
               </tr>
@@ -194,7 +197,7 @@ export function TransactionView({
           </tbody>
           <tfoot>
             <tr>
-              <th colSpan={tick ? 7 : 6}>
+              <th colSpan={(tick ? 6 : 5) + (numbers ? 1 : 0)}>
                 {items.length} transaction{items.length === 1 ? '' : 's'}
               </th>
               <td className="ad-num">{money(cents(items.reduce((t, i) => t + i.amount, 0)))}</td>

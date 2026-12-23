@@ -15,6 +15,8 @@ import {
   REPORT_LINE_LABELS,
   SHARED_CODE_MINUTES,
   SHARED_SESSION_MINUTES,
+  sharedNumber,
+  sharedOrder,
   finalReportItems,
   type ReportItem,
   type SharedItemSnapshot,
@@ -384,24 +386,20 @@ export class SharedViewService {
     session: string | null
   ): Promise<{ fileName: string; chunks: AsyncGenerator<Uint8Array> }> {
     return this.withSession(token, session, async (l, caller) => {
-      const { report, items, lineLabels } = await this.scoped(l, caller)
+      const scoped = await this.scoped(l, caller)
+      const { report, lineLabels } = scoped
+      // In the page's order, so each folder's number is the # the page shows beside its transaction.
+      const items = [...scoped.items].sort(sharedOrder)
       const label = new Map(lineLabels.map((x) => [x.line, x.label]))
       const top = safeName(`${report.engagement.name} - shared transactions`)
       const entries: [string, ZipSource][] = []
-      // Each folder by the transaction's own number (its item or participant number, the page's No.), its date and
-      // payee; "(2)" only when two would share a name.
-      const taken = new Set<string>()
-      const folders = items.map((i) => {
-        const base = safeName([i.ref, i.date, i.payee].filter(Boolean).join(' '))
-        let name = base
-        for (let k = 2; taken.has(name); k++) name = `${base} (${k})`
-        taken.add(name)
-        return `${top}/${name}`
-      })
+      const folders = items.map(
+        (i, n) => `${top}/${sharedNumber(n)} ${i.date} ${safeName(i.payee)}`
+      )
       const csv = [
-        ['No.', 'Date', 'Paid to', 'Line', 'Month reported', 'Folder', 'Documentation', 'Amount'],
+        ['#', 'Date', 'Paid to', 'Line', 'Month reported', 'Folder', 'Documentation', 'Amount'],
         ...items.map((i, n) => [
-          i.ref,
+          sharedNumber(n),
           i.date,
           i.payee,
           label.get(i.line) ?? i.line,
