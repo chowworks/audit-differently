@@ -224,10 +224,27 @@ export class SharedViewService {
       })
       if (!sameHash(a.codeHash, codeHash(a.id, code))) {
         const left = CODE_ATTEMPTS - (tried?.attempts ?? CODE_ATTEMPTS)
+        // An earlier email's code (a new one replaces it): say so, so the person looks for the newest email. It still
+        // takes a try, and it opens nothing.
+        const earlier = await this.prisma.shareLinkAccess.findMany({
+          where: {
+            linkId: l.id,
+            id: { not: a.id },
+            sessionHash: null,
+            createdAt: { gt: new Date(now.getTime() - 60 * MINUTE) },
+          },
+          select: { id: true, codeHash: true },
+        })
+        const old = earlier.some((e) => sameHash(e.codeHash, codeHash(e.id, code)))
         throw new BadRequestException(
-          left > 0
-            ? `That code isn't right. ${plural(left, 'try')} left.`.replace('trys', 'tries')
-            : "That code isn't right, and it no longer works. Ask for a new one."
+          left <= 0
+            ? "That code isn't right, and it no longer works. Ask for a new one."
+            : old
+              ? `That code is from an earlier email. Use the code in the newest one. ${plural(left, 'try')} left.`.replace(
+                  'trys',
+                  'tries'
+                )
+              : `That code isn't right. ${plural(left, 'try')} left.`.replace('trys', 'tries')
         )
       }
       const session = newToken()
