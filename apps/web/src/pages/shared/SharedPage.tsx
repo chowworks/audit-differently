@@ -12,7 +12,7 @@ import { ApiTokenProvider } from '@/hooks/useApi'
 import { ApiError, apiDownload, apiFetch } from '@/services/api'
 import { proofLabel } from '@/lib/final-report'
 import { money, periodLabel, shortDate } from '@/lib/format'
-import { Button, Card, Empty, ErrorNote, Modal } from '@/components/ui'
+import { Button, Card, Empty, ErrorNote, Modal, Notice } from '@/components/ui'
 import { DocumentViewer } from '@/components/DocumentViewer'
 import { HandCard } from '@/components/HandCard'
 import { Icon } from '@/components/icons'
@@ -150,12 +150,14 @@ function CodeStep({
   const [failed, setFailed] = useState<string | null>(locked)
   const [codeError, setCodeError] = useState<string | null>(null)
   const [focused, setFocused] = useState(false)
+  const [resent, setResent] = useState(0)
 
   const send = async () => {
     setBusy(true)
     setFailed(null)
     try {
       await apiFetch(`/shared/${token}/code`, null, { method: 'POST' })
+      setResent((n) => (sent ? n + 1 : n))
       setSent(true)
       setCode('')
     } catch (e) {
@@ -263,6 +265,13 @@ function CodeStep({
                 ))}
               </label>
               {codeError && <p className="sh-bad">{codeError}</p>}
+              {resent > 0 && (
+                <div className="sh-resent" key={resent}>
+                  <Notice tone="ok" fade>
+                    ✓ A new code is on its way. Use the newest one.
+                  </Notice>
+                </div>
+              )}
               <Button kind="navy" type="submit" className="sh-go" disabled={busy}>
                 {busy ? 'Checking…' : 'Open the records'}
               </Button>
