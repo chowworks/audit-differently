@@ -1,0 +1,198 @@
+import { BadRequestException, NotFoundException, UnauthorizedException } from '@nestjs/common'
+import type { FinalReport } from '@ad/types'
+import { codeHash, newToken, sha256 } from './secrets'
+import { SharedViewService } from './shared-view.service'
+
+/** The access gates of a shared link's page, on a small in-memory stand-in for the database (fictional data only). */
+const MIN = 60_000
+const link = {
+  id: 'link-1',
+  workspaceId: 'ws-1',
+  engagementId: 'e-1',
+  recipientName: 'Pat Rivera',
+  recipientEmail: 'pat@example.org',
+  expiresAt: new Date(Date.now() + 7 * 24 * 60 * MIN),
+  turnedOffAt: null as Date | null,
+  items: [{ key: 'expense:X1' }],
+  dateFrom: new Date('2026-07-01'),
+  dateTo: new Date('2026-07-31'),
+  engagement: { workspace: { name: 'Riverbend Youth Services' } },
+}
+
+type Access = {
+  id: string
+  linkId: string
+  codeHash: string
+  codeExpiresAt: Date
+  attempts: number
+  sessionHash: string | null
+  sessionStartedAt: Date | null
+  lastSeenAt: Date | null
+  createdAt: Date
+}
+
+function setup(opts: { documents?: string[] } = {}) {
+  const rows: Access[] = []
+  const matches = (r: Access, w: Record<string, unknown>) =>
+    Object.entries(w).every(([k, v]) => {
+      const have = (r as unknown as Record<string, unknown>)[k]
+      if (v && typeof v === 'object' && !(v instanceof Date)) {
+        const o = v as { gt?: Date; lt?: number; not?: string }
+        if (o.gt !== undefined) return (have as Date) > o.gt
+        if (o.lt !== undefined) return (have as number) < o.lt
+        if (o.not !== undefined) return have !== o.not
+      }
+      return have === v
+    })
+  const access = {
+    findFirst: jest.fn(
+      async ({ where }: { where: Record<string, unknown> }) =>
+        [...rows].sort((a, b) => +b.createdAt - +a.createdAt).find((r) => matches(r, where)) ?? null
+    ),
+    findMany: jest.fn(async ({ where }: { where: Record<string, unknown> }) =>
+      rows.filter((r) => matches(r, where))
+    ),
+    findUnique: jest.fn(
+      async ({ where }: { where: { id: string } }) => rows.find((r) => r.id === where.id) ?? null
+    ),
+    updateMany: jest.fn(
+      async ({
+        where,
+        data,
+      }: {
+        where: Record<string, unknown>
+        data: Record<string, unknown>
+      }) => {
+        const hit = rows.filter((r) => matches(r, where))
+        for (const r of hit)
+          for (const [k, v] of Object.entries(data))
+            (r as unknown as Record<string, unknown>)[k] =
+              v && typeof v === 'object' && 'increment' in v
+                ? (r as unknown as Record<string, number>)[k] +
+                  (v as { increment: number }).increment
+                : v
+        return { count: hit.length }
+      }
+    ),
+    update: jest.fn(async () => ({})),
+  }
+  const prisma = {
+    $queryRaw: jest.fn(async () => [{ id: link.id, workspaceId: link.workspaceId }]),
+    shareLink: { findUnique: jest.fn(async () => link) },
+    shareLinkAccess: access,
+  }
+  const expense = {
+    id: 'X1',
+    reportLine: 'program-costs',
+    date: '2026-07-10',
+    vendor: 'Northwind Supply',
+    itemNumber: 'RYS-1',
+    allocatedAmount: 12.5,
+    documents: (opts.documents ?? ['doc-1']).map((id) => ({ document: { id } })),
+  }
+  const reports = {
+    finalReport: jest.fn(
+      async () =>
+        ({
+          months: [{ period: '2026-07', expenses: [expense], wexPayments: [], lines: [] }],
+        }) as unknown as FinalReport
+    ),
+  }
+  const documents = { file: jest.fn(async () => ({ bytes: new Uint8Array() })) }
+  const log = { log: jest.fn(async () => undefined) }
+  const service = new SharedViewService(
+    prisma as never,
+    reports as never,
+    documents as never,
+    {} as never,
+    log as never,
+    {} as never
+  )
+  const add = (code: string, at: number, extra: Partial<Access> = {}) => {
+    const id = `a-${rows.length + 1}`
+    rows.push({
+      id,
+      linkId: link.id,
+      codeHash: codeHash(id, code),
+      codeExpiresAt: new Date(Date.now() + 10 * MIN),
+      attempts: 0,
+      sessionHash: null,
+      sessionStartedAt: null,
+      lastSeenAt: null,
+      createdAt: new Date(at),
+      ...extra,
+    })
+    return id
+  }
+  return { service, rows, add, documents, log, reports }
+}
+
+const token = newToken()
+
+describe('a shared link code', () => {
+  it('opens the page with the newest code, once', async () => {
+    const { service, add } = setup()
+    add('111111', Date.now() - 2 * MIN)
+    add('222222', Date.now() - MIN)
+    await expect(service.verify(token, '222222')).resolves.toHaveProperty('session')
+    await expect(service.verify(token, '222222')).rejects.toBeInstanceOf(BadRequestException)
+  })
+  it('never lets an earlier code open the page once a newer one was used', async () => {
+    const { service, add } = setup()
+    add('111111', Date.now() - 2 * MIN)
+    add('222222', Date.now() - MIN)
+    await service.verify(token, '222222')
+    await expect(service.verify(token, '111111')).rejects.toBeInstanceOf(BadRequestException)
+  })
+  it('names an earlier email’s code and opens nothing', async () => {
+    const { service, add } = setup()
+    add('111111', Date.now() - 2 * MIN)
+    add('222222', Date.now() - MIN)
+    await expect(service.verify(token, '111111')).rejects.toThrow('earlier email')
+  })
+  it('stops comparing after five tries', async () => {
+    const { service, add } = setup()
+    add('222222', Date.now() - MIN, { attempts: 5 })
+    await expect(service.verify(token, '222222')).rejects.toThrow('expired')
+  })
+})
+
+describe('a shared link session', () => {
+  it('opens only the documents of the chosen transactions', async () => {
+    const { service, add, documents } = setup({ documents: ['doc-1'] })
+    const session = newToken()
+    add('0', Date.now() - 5 * MIN, { sessionHash: sha256(session), sessionStartedAt: new Date() })
+    await expect(service.file(token, session, 'doc-1')).resolves.toBeDefined()
+    expect(documents.file).toHaveBeenCalledTimes(1)
+    await expect(service.file(token, session, 'doc-elsewhere')).rejects.toBeInstanceOf(
+      NotFoundException
+    )
+    expect(documents.file).toHaveBeenCalledTimes(1)
+  })
+  it('builds the report once for several document opens', async () => {
+    const { service, add, reports } = setup({ documents: ['doc-1'] })
+    const session = newToken()
+    add('0', Date.now() - 5 * MIN, { sessionHash: sha256(session), sessionStartedAt: new Date() })
+    await service.file(token, session, 'doc-1')
+    await service.file(token, session, 'doc-1')
+    await expect(service.file(token, session, 'doc-2')).rejects.toBeInstanceOf(NotFoundException)
+    expect(reports.finalReport).toHaveBeenCalledTimes(1)
+  })
+  it('closes after the hour', async () => {
+    const { service, add } = setup()
+    const session = newToken()
+    add('0', Date.now() - 90 * MIN, {
+      sessionHash: sha256(session),
+      sessionStartedAt: new Date(Date.now() - 61 * MIN),
+    })
+    await expect(service.file(token, session, 'doc-1')).rejects.toBeInstanceOf(
+      UnauthorizedException
+    )
+  })
+  it('refuses a session the link never opened', async () => {
+    const { service } = setup()
+    await expect(service.file(token, newToken(), 'doc-1')).rejects.toBeInstanceOf(
+      UnauthorizedException
+    )
+  })
+})

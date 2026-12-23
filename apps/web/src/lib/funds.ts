@@ -54,18 +54,41 @@ export function awardRows(funds: AwardFunds[]): AwardRow[] {
     .sort((a, b) => a.left - b.left || a.f.name.localeCompare(b.f.name))
 }
 
-/** The Awards to watch tile: every award off an even pace, by the rule its row's words use. */
+/**
+ * The tiles' money across awards (#90): what is left is added up only on the awards still under budget, and what is
+ * spent past a budget only on the awards over it, never one netted against the other (one award's money can't cover
+ * another's overspending). `overRows` are the awards over budget, the most over first.
+ */
+export function awardTotals(rows: AwardRow[]): {
+  spent: number
+  budget: number
+  remaining: number
+  over: number
+  overRows: AwardRow[]
+} {
+  const add = (xs: number[]) => cents(xs.reduce((t, n) => t + n, 0))
+  const overRows = rows
+    .filter((r) => r.left < 0)
+    .sort((a, b) => a.left - b.left || a.f.name.localeCompare(b.f.name))
+  return {
+    spent: add(rows.map((r) => r.spent)),
+    budget: add(rows.map((r) => r.f.budget)),
+    remaining: add(rows.map((r) => Math.max(0, r.left))),
+    over: add(overRows.map((r) => -r.left)),
+    overRows,
+  }
+}
+
+/** The Awards to watch tile: every award off an even pace. One over budget is on its own tile, so not counted here. */
 export function watchCounts(rows: AwardRow[]): {
   total: number
-  over: number
   ahead: number
   behind: number
 } {
   const n = (k: AwardRow['watch']) => rows.filter((r) => r.watch === k).length
-  const over = n('over')
   const ahead = n('ahead')
   const behind = n('behind')
-  return { total: over + ahead + behind, over, ahead, behind }
+  return { total: ahead + behind, ahead, behind }
 }
 
 /**

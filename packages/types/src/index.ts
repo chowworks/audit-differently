@@ -1727,6 +1727,8 @@ export interface EngagementSummary {
 }
 
 export interface EngagementDetail extends EngagementSummary {
+  /** How long its documents are kept, and whether that time is up (#238): the Danger zone says so. */
+  retention: EngagementRetention
   /** Who an owner may name as its Accountant: the workspace's owners and bookkeepers. Null for anyone else. */
   accountantOptions: { id: string; email: string }[] | null
   funderContact: string | null
@@ -1895,6 +1897,11 @@ export interface WorkspaceDto {
    * section with its proofs as labels, not links to the files. The screen only: the API answers the same data.
    */
   bookkeepersSeeStaffPayroll?: boolean
+  /**
+   * How long the workspace keeps an engagement's documents (#238): this many years after its award date, or null to keep
+   * them indefinitely (the default). Only a reminder when the time is up: nothing is ever deleted on its own.
+   */
+  retentionYears: number | null
 }
 
 /** Body of POST /me/terms: the version being accepted, which must be the current one. */
@@ -1910,6 +1917,71 @@ export const DELETE_PHRASE = 'delete permanently'
 
 /** How long we keep our own copy of the full export taken before a deletion (an R2 lifecycle rule expires it). */
 export const RETAINED_COPY_DAYS = 30
+
+/** The longest retention period an owner may set, in years (#238). */
+export const MAX_RETENTION_YEARS = 50
+
+/**
+ * How long an engagement's documents are kept (#238): the workspace's setting, or the engagement's own, counted from
+ * its award date. When the time is up the screens remind the owner to export and delete it; nothing is deleted on its
+ * own (owner's decision, 2026-12-22).
+ */
+export interface EngagementRetention {
+  /** The engagement has its own setting; false when it follows the workspace's. */
+  own: boolean
+  /** The years in force (its own, else the workspace's); null keeps the documents indefinitely. */
+  years: number | null
+  /** The workspace's setting, for "Use the workspace's setting (…)". */
+  workspaceYears: number | null
+  /** The award letter's date, where the clock starts; null until it is on file. */
+  awardedOn: string | null
+  /** The award date plus the years; null when kept indefinitely or with no award date. */
+  endsOn: string | null
+  /** The period has ended: the owner is reminded to export and delete. */
+  ended: boolean
+}
+
+/** Whole years in 1..MAX_RETENTION_YEARS, or null (indefinitely); anything else is not a retention period. */
+export function retentionError(years: unknown): string | null {
+  if (years === null) return null
+  if (
+    typeof years !== 'number' ||
+    !Number.isInteger(years) ||
+    years < 1 ||
+    years > MAX_RETENTION_YEARS
+  )
+    return `Enter whole years, 1 to ${MAX_RETENTION_YEARS}`
+  return null
+}
+
+/** The day a retention period ends: the award date (YYYY-MM-DD) plus whole years; Feb 29 ends on Mar 1. */
+export function retentionEnd(awardedOn: string | null, years: number | null): string | null {
+  if (!awardedOn || years == null) return null
+  const [y, m, d] = awardedOn.slice(0, 10).split('-').map(Number)
+  return new Date(Date.UTC(y + years, m - 1, d)).toISOString().slice(0, 10)
+}
+
+/** An engagement's retention, from its own setting, the workspace's and its award date, on `today` (YYYY-MM-DD). */
+export function retentionOf(
+  e: { retentionOwn: boolean; retentionYears: number | null; awardedOn: string | null },
+  workspaceYears: number | null,
+  today: string
+): EngagementRetention {
+  const years = e.retentionOwn ? e.retentionYears : workspaceYears
+  const endsOn = retentionEnd(e.awardedOn, years)
+  return {
+    own: e.retentionOwn,
+    years,
+    workspaceYears,
+    awardedOn: e.awardedOn ? e.awardedOn.slice(0, 10) : null,
+    endsOn,
+    ended: !!endsOn && endsOn <= today,
+  }
+}
+
+/** "7 years", "1 year", or "indefinitely": a retention period in words. */
+export const retentionWords = (years: number | null) =>
+  years == null ? 'indefinitely' : `${years} ${years === 1 ? 'year' : 'years'}`
 
 /** What a deletion will remove, in counts, for the confirmation screen. */
 export interface DeletionSummaryDto {
@@ -2009,6 +2081,8 @@ export interface WorkspaceDetail extends WorkspaceDto {
    * value or type is removed (it comes off every one). Empty for anyone but an owner.
    */
   tagUses: TagUses
+  /** Owners only: the engagements whose retention period has ended (#238), oldest first; empty for anyone else. */
+  retentionEnded: { id: string; name: string; endsOn: string }[]
 }
 
 /** How many records of each kind hold each tag. */
@@ -2140,6 +2214,8 @@ export interface FinalReport {
     periodStart: string | null
     periodEnd: string | null
     awardAmount: number | null
+    /** How long its documents are kept, and whether that time is up (#238). */
+    retention: EngagementRetention
   }
   /** The engagement's own records with no month (proposal, award letter, contract, saved modifications' approvals). */
   records: DocumentDto[]
@@ -4386,6 +4462,143 @@ export interface WorkspaceExpensesSavedDto {
   updated: number
   removed: number
   expenses: WorkspaceExpensesDto
+}
+
+// ── Shared links (#236) ─────────────────────────────────────────────────────
+
+/**
+ * One transaction of the final report, as its Transaction view lists it: an expense, or a participant's pay on the form
+ * line that holds it. The web app's report and a shared link (#236) both build their rows with `finalReportItems`.
+ */
+export interface ReportItem {
+  key: string
+  target: 'expense' | 'wex'
+  id: string
+  period: string
+  line: ReportLine
+  /** YYYY-MM-DD */
+  date: string
+  payee: string
+  /** The expense's item number, or the participant's number. */
+  ref: string
+  what: string
+  amount: number
+  documents: AttachedDocument[]
+  /** A split staff pay line: its pay stub's copy opens with the note of the split first (as on the month page). */
+  noteFirst: boolean
+}
+
+/** Every item of a month, expenses then participants' pay, each on the form line it counts on. */
+export function finalReportItems(m: FinalReportMonth): ReportItem[] {
+  return [
+    ...m.expenses.map((e) => ({
+      key: `expense:${e.id}`,
+      target: 'expense' as const,
+      id: e.id,
+      period: m.period,
+      line: e.reportLine,
+      date: e.date,
+      payee: e.vendor,
+      ref: e.itemNumber,
+      what: e.memo ?? e.budgetLineName ?? REPORT_LINE_LABELS[e.reportLine],
+      amount: e.allocatedAmount,
+      documents: e.documents,
+      noteFirst: !!e.payrollSplit,
+    })),
+    ...(m.participantPayLine
+      ? m.wexPayments.map((w) => ({
+          key: `wex:${w.id}`,
+          target: 'wex' as const,
+          id: w.id,
+          period: m.period,
+          line: m.participantPayLine!,
+          date: w.payPeriodEnd,
+          payee: w.participantName,
+          ref: w.participantNumber,
+          what: `Participant pay, ${w.payPeriodStart} to ${w.payPeriodEnd}`,
+          amount: w.grossAmount,
+          documents: w.documents,
+          noteFirst: false,
+        }))
+      : []),
+  ]
+}
+
+/** How long a shared link lasts from when it is made or sent again (Chow, 2026-12-22). */
+export const SHARED_LINK_DAYS = 7
+
+/** How far ahead an owner may set a shared link's end, from today (Chow, 2026-12-22: the owner sets how long). */
+export const SHARED_LINK_MAX_DAYS = 30
+/** An emailed code works for this long. */
+export const SHARED_CODE_MINUTES = 10
+/** A code opens the shared page for this long in all (Chow, 2026-12-22); then the page asks for a new code. */
+export const SHARED_SESSION_MINUTES = 60
+
+/** A transaction as it was when the link was made: kept on the link as the record of what was shared. */
+export interface SharedItemSnapshot {
+  key: string
+  period: string
+  date: string
+  payee: string
+  ref: string
+  amount: number
+}
+
+/** A shared link, as its owner's list shows it. The link's address is shown once, when it is made. */
+export interface SharedLinkDto {
+  id: string
+  engagementId: string
+  recipientName: string
+  recipientEmail: string
+  /** YYYY-MM-DD: the date range the link was made from. */
+  from: string
+  to: string
+  transactions: number
+  /** The transactions it was made with, as they were then. */
+  items: SharedItemSnapshot[]
+  /** How many of its documents are personal (pay stubs, eligibility records). */
+  personalDocuments: number
+  createdByEmail: string
+  /** Who made it, by their name in the app (their email when they have none). */
+  createdByName: string
+  createdAt: string
+  expiresAt: string
+  turnedOffAt: string | null
+  /** When its person last opened it, if ever. */
+  lastOpenedAt: string | null
+}
+
+/** A link just made: its address, shown once, and whether it was emailed. */
+export interface SharedLinkCreated {
+  link: SharedLinkDto
+  url: string
+  emailed: boolean
+}
+
+/** What the shared page shows before the code: whose link it is and where the code goes. Nothing of the records. */
+export interface SharedLinkGate {
+  recipientName: string
+  /** The address, partly hidden: "j•••@example.org". */
+  emailHint: string
+  workspaceName: string
+  expiresAt: string
+}
+
+/**
+ * A shared link's page: the chosen transactions that are on a submitted month today, as they are now. One whose month is
+ * reopened is no longer shared (Chow, 2026-12-22): it drops off, unmarked.
+ */
+export interface SharedReport {
+  recipientName: string
+  workspaceName: string
+  engagement: { name: string; number: string | null; funder: string | null }
+  from: string
+  to: string
+  expiresAt: string
+  /** The words for each form line, as the report names them. */
+  lineLabels: { line: ReportLine; label: string }[]
+  /** Newest first. */
+  items: ReportItem[]
 }
 
 export * from './rule-sets'

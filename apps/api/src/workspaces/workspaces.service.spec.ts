@@ -972,6 +972,65 @@ describe('WorkspacesService', () => {
     })
   })
 
+  describe('how long documents are kept (#238)', () => {
+    const kept = (retentionYears: number | null) => ({ ...workspace(), retentionYears })
+
+    it('an owner sets years after the award date, or back to indefinitely, each logged in the words of the screen', async () => {
+      const { service: s, prisma, log } = service()
+      prisma.workspace.findFirst.mockResolvedValueOnce(kept(null) as never)
+      await s.setRetentionYears(member('owner'), W, 7)
+      expect(prisma.workspace.update).toHaveBeenCalledWith({
+        where: { id: W },
+        data: { retentionYears: 7 },
+      })
+      prisma.workspace.findFirst.mockResolvedValueOnce(kept(7) as never)
+      await s.setRetentionYears(member('owner'), W, null)
+      expect(log.entries).toEqual([
+        expect.objectContaining({
+          description: 'Set how long documents are kept: 7 years after the award date',
+          changes: [
+            {
+              field: 'Keep documents',
+              before: 'Indefinitely',
+              after: '7 years after the award date',
+            },
+          ],
+        }),
+        expect.objectContaining({
+          description: 'Set how long documents are kept: indefinitely',
+          changes: [
+            {
+              field: 'Keep documents',
+              before: '7 years after the award date',
+              after: 'Indefinitely',
+            },
+          ],
+        }),
+      ])
+    })
+
+    it('changes nothing when it already says so, and refuses part years, 0, over 50 and words', async () => {
+      const { service: s, prisma, log } = service()
+      prisma.workspace.findFirst.mockResolvedValue(kept(3) as never)
+      await s.setRetentionYears(member('owner'), W, 3)
+      for (const bad of [2.5, 0, 51, '3', undefined])
+        await expect(s.setRetentionYears(member('owner'), W, bad)).rejects.toThrow(
+          BadRequestException
+        )
+      expect(prisma.workspace.update).not.toHaveBeenCalled()
+      expect(log.entries).toEqual([])
+    })
+
+    it('refuses a bookkeeper, an auditor and the platform admin (403), and a stranger (404)', async () => {
+      const { service: s, prisma } = service()
+      prisma.workspace.findFirst.mockResolvedValue(kept(null) as never)
+      for (const who of [member('bookkeeper'), member('auditor'), admin(), admin(member('owner'))])
+        await expect(s.setRetentionYears(who, W, 5)).rejects.toThrow(ForbiddenException)
+      await expect(s.setRetentionYears(stranger(), W, 5)).rejects.toThrow(NotFoundException)
+      expect(prisma.workspace.update).not.toHaveBeenCalled()
+    })
+  })
+
   describe('the custom fields (#95)', () => {
     const region = {
       key: 'region-c3d4',

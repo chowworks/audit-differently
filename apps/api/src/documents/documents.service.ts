@@ -651,17 +651,20 @@ export class DocumentsService {
    */
   async file(
     caller: Caller,
-    id: string
+    id: string,
+    // A shared link's export (#236) writes one line for every file it holds.
+    { quiet = false }: { quiet?: boolean } = {}
   ): Promise<{ bytes: Uint8Array; contentType: string; fileName: string }> {
     const { doc } = await this.openable(caller, id)
     const bytes = await this.storage.read(doc.storageKey)
-    await this.log.log(caller, {
-      workspaceId: doc.workspaceId,
-      resource: 'document',
-      subjectId: doc.id,
-      action: 'read',
-      description: `Opened ${describe(doc)}`,
-    })
+    if (!quiet)
+      await this.log.log(caller, {
+        workspaceId: doc.workspaceId,
+        resource: 'document',
+        subjectId: doc.id,
+        action: 'read',
+        description: `Opened ${describe(doc)}`,
+      })
     return { bytes, contentType: doc.contentType, fileName: doc.fileName }
   }
 

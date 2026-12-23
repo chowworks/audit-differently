@@ -33,6 +33,9 @@ export const TENANT_TABLES: ReadonlySet<string> = new Set([
   'PayrollMatchFile',
   // One finished match run, for Admin tools → Matching statistics (migration 20261016001500): counts only.
   'MatchRunStat',
+  // Shared links (migration 20261222000100, #236): owners make them; the request opening one reads its own.
+  'ShareLink',
+  'ShareLinkAccess',
   'DataAccessLog',
   'Suggestion',
   'ImportMapping',

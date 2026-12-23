@@ -4,12 +4,11 @@
  * under the form, with each item's proof in the viewer. Built from the submitted months only. Owners and bookkeepers
  * open the same report, read only, as a preview of what the auditor sees.
  */
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import {
   DOCUMENT_KIND_LABELS,
   personalRolesFor,
-  type AttachedDocument,
   type AuditPackagePartsDto,
   type DocumentDto,
   type DocumentKind,
@@ -18,11 +17,13 @@ import {
   type FinalReport,
   type FinalReportMonth,
   type FinalReportPackageFile,
+  type SharedLinkDto,
   type ReportLine,
 } from '@ad/types'
 import { useApi, useLoad } from '@/hooks/useApi'
 import { useMemberships } from '@/auth/memberships'
 import { auditsIn, roleIn } from '@/lib/auditor'
+import { EngagementRetentionNote } from '@/components/Retention'
 import { money, periodLabel, shortDate } from '@/lib/format'
 import {
   allItems,
@@ -51,21 +52,26 @@ import {
 } from '@/lib/final-report'
 import { Button, Card, Empty, ErrorNote, Modal, Notice, inputClass } from '@/components/ui'
 import { DocumentLink } from '@/components/DocumentLink'
-import { DocumentViewer } from '@/components/DocumentViewer'
 import { HandCard } from '@/components/HandCard'
 import { Icon } from '@/components/icons'
+import { ShareModal, SharedLinksCard, linkWhat } from './ShareLinks'
+import { SpotlightTip } from './SpotlightTip'
+import {
+  DocChips,
+  Evidence,
+  Payee,
+  SEARCH_HINT,
+  SearchHelp,
+  TransactionView,
+  pageOf,
+  SHORT_MONTHS,
+  short,
+} from './TransactionView'
 import '../workspace-payroll-summary.css'
 import './final-report.css'
 
-const SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
-const short = (period: string) => `${SHORT[Number(period.slice(5, 7)) - 1]} ${period.slice(0, 4)}`
-
-/**
- * The page a proof opens at: its highlight's. A split staff line's pay stub opens at its first page, the note of the
- * split the API puts before the stub (as the month page's `firstPage`).
- */
-const pageOf = (d: AttachedDocument, noteFirst: boolean) =>
-  noteFirst && d.document.kind === 'paystub' ? undefined : (d.mark?.page ?? d.marks?.[0]?.page)
+/** Kept in the browser once the tip on a shared link's What has been shown. */
+const WHAT_TIP_KEY = 'ad.shared-links.what-tip'
 
 function download(name: string, text: string) {
   const url = URL.createObjectURL(new Blob([text], { type: 'text/csv;charset=utf-8' }))
@@ -81,13 +87,16 @@ export function FinalReportPage() {
   const { data: r, error } = useLoad<FinalReport>(`/engagements/${id}/final-report`)
   if (error) return <ErrorNote message={error} />
   if (!r) return <Empty>Loading…</Empty>
-  return <Report r={r} />
+  // Keyed by engagement: moving to another one's report starts its state (the retention shown) afresh.
+  return <Report key={r.engagement.id} r={r} />
 }
 
 function Report({ r }: { r: FinalReport }) {
   const api = useApi()
   const memberships = useMemberships()
   const audit = auditsIn(memberships, r.engagement.workspaceId)
+  // How long its documents are kept (#238), as the owner last saved it on this page.
+  const [retention, setRetention] = useState(r.engagement.retention)
   const years = yearsOf(r.months)
   // The years shown, one or more, the latest when the page opens (#214).
   const [picked, setPicked] = useState<Set<string>>(
@@ -108,6 +117,21 @@ function Report({ r }: { r: FinalReport }) {
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState<string | null>(null)
   const [failed, setFailed] = useState<string | null>(null)
+  // Shared links (#236), owners only: the transactions ticked to share, the dialog, and links made on this page.
+  const owner = roleIn(memberships, r.engagement.workspaceId) === 'owner'
+  const [ticked, setTicked] = useState<Set<string>>(new Set())
+  // A shared link's transactions, shown in the table from Shared links' What (Chow, 2026-12-22): what its person sees.
+  const [onlyLink, setOnlyLink] = useState<{
+    id: string
+    name: string
+    what: string
+    keys: Set<string>
+  } | null>(null)
+  // The first time someone clicks a link's What, a tip says where its transactions went (Chow, 2026-12-22): once per
+  // browser.
+  const [whatTip, setWhatTip] = useState(false)
+  const [sharing, setSharing] = useState(false)
+  const [shared, setShared] = useState<SharedLinkDto[]>([])
 
   const e = r.engagement
   const items = useMemo(() => allItems(r), [r])
@@ -123,9 +147,40 @@ function Report({ r }: { r: FinalReport }) {
   const figures = useMemo(() => searchFigures(r, q), [r, q])
   const lit = useMemo(() => searchCells(r, q), [r, q])
   const listed = useMemo(
-    () => transactions(items, { from, to, line: onLine, q }),
-    [items, from, to, onLine, q]
+    () =>
+      transactions(items, { from, to, line: onLine, q }).filter(
+        (i) => !onlyLink || onlyLink.keys.has(i.key)
+      ),
+    [items, from, to, onLine, q, onlyLink]
   )
+  // Only what is on screen can be ticked: a change to the dates, line or search clears the ticks, so nothing hidden is
+  // shared.
+  useEffect(() => setTicked(new Set()), [from, to, onLine, q, onlyLink])
+  const linkItems = onlyLink ? items.filter((i) => onlyLink.keys.has(i.key)) : []
+  const tickedItems = listed.filter((i) => ticked.has(i.key))
+  const allTicked = listed.length > 0 && listed.every((i) => ticked.has(i.key))
+  const tick = (key: string) =>
+    setTicked((was) => {
+      const next = new Set(was)
+      if (next.has(key)) next.delete(key)
+      else next.add(key)
+      return next
+    })
+  const tickAll = () =>
+    setTicked((was) => {
+      const next = new Set(was)
+      for (const i of listed) {
+        if (allTicked) next.delete(i.key)
+        else next.add(i.key)
+      }
+      return next
+    })
+  // The link's dates: the view's own when every ticked transaction is inside them, else the first and last ticked.
+  const tickedDates = tickedItems.map((i) => i.date).sort()
+  const first = tickedDates[0] ?? ''
+  const lastTicked = tickedDates[tickedDates.length - 1] ?? ''
+  const shareFrom = from && from <= first ? from : first
+  const shareTo = to && to >= lastTicked ? to : lastTicked
   const hits = (y: string) => [...lit].filter((c) => c.startsWith(y)).length
   const item = sel ? byKey.get(sel) : undefined
   const isOpen = (key: string) => openQ.has(key)
@@ -222,9 +277,9 @@ function Report({ r }: { r: FinalReport }) {
       {/* The download beside what it holds (#214): the zip's own folders, every one closed. */}
       <section className="fr-dl my-5">
         <HandCard
-          title="Download all artifacts"
+          title="Option 1: Download all the artifacts"
           icon="📦"
-          lead="One zip of everything this report rests on."
+          lead="Drive your own analysis: one zip of everything this report rests on."
         >
           <p>
             The signed report of each submitted month, every transaction with its proof, and the
@@ -283,9 +338,9 @@ function Report({ r }: { r: FinalReport }) {
       </section>
       <div className="my-5">
         <HandCard
-          title="How to read this report"
+          title="Option 2: Inspect specific transactions"
           icon="?"
-          lead="Two ways into the numbers, and every one leads to its documents."
+          lead="Read the report here: two ways into the numbers, each leading to its documents."
         >
           <ol className="ad-hand-steps">
             <li>
@@ -364,28 +419,43 @@ function Report({ r }: { r: FinalReport }) {
                     </div>
                   </details>
                 ) : (
-                  <details className="fr-menu">
-                    <summary className="ad-btn-secondary ad-btn-sm">Export this table ▾</summary>
-                    <div className="fr-menu-list">
-                      <button
-                        type="button"
-                        onClick={() =>
-                          download(
-                            `${e.name} - transactions.csv`,
-                            transactionsCsv(
-                              listed,
-                              (l) => lines.find((x) => x.line === l)?.label ?? l
-                            )
-                          )
+                  <>
+                    {owner && (
+                      <Button
+                        kind="navy"
+                        size="sm"
+                        disabled={tickedItems.length === 0}
+                        onClick={() => setSharing(true)}
+                        title={
+                          tickedItems.length ? undefined : 'Tick the transactions to share first'
                         }
                       >
-                        <b>
-                          {listed.length} transaction{listed.length === 1 ? '' : 's'}, as shown
-                        </b>
-                        <small>CSV, opens in Excel or Google Sheets</small>
-                      </button>
-                    </div>
-                  </details>
+                        Share {tickedItems.length || ''} with someone
+                      </Button>
+                    )}
+                    <details className="fr-menu">
+                      <summary className="ad-btn-secondary ad-btn-sm">Export this table ▾</summary>
+                      <div className="fr-menu-list">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            download(
+                              `${e.name} - transactions.csv`,
+                              transactionsCsv(
+                                listed,
+                                (l) => lines.find((x) => x.line === l)?.label ?? l
+                              )
+                            )
+                          }
+                        >
+                          <b>
+                            {listed.length} transaction{listed.length === 1 ? '' : 's'}, as shown
+                          </b>
+                          <small>CSV, opens in Excel or Google Sheets</small>
+                        </button>
+                      </div>
+                    </details>
+                  </>
                 )}
               </div>
             }
@@ -461,8 +531,8 @@ function Report({ r }: { r: FinalReport }) {
                               </button>
                               <span className="fr-qsub">
                                 {months.length === 1
-                                  ? SHORT[Number(months[0].period.slice(5, 7)) - 1]
-                                  : `${SHORT[Number(months[0].period.slice(5, 7)) - 1]}–${SHORT[Number(months[months.length - 1].period.slice(5, 7)) - 1]}`}
+                                  ? SHORT_MONTHS[Number(months[0].period.slice(5, 7)) - 1]
+                                  : `${SHORT_MONTHS[Number(months[0].period.slice(5, 7)) - 1]}–${SHORT_MONTHS[Number(months[months.length - 1].period.slice(5, 7)) - 1]}`}
                               </span>
                             </th>
                           )
@@ -564,106 +634,116 @@ function Report({ r }: { r: FinalReport }) {
               </>
             ) : (
               <>
-                <div className="fr-tx-tools">
-                  <input
-                    className={`${inputClass} fr-tx-search`}
-                    placeholder={SEARCH_HINT}
-                    value={q}
-                    onChange={(ev) => setQ(ev.target.value)}
-                    aria-label="Search the transactions"
-                  />
-                  <label className="fr-tx-date">
-                    From
-                    <input
-                      type="date"
-                      className={inputClass}
-                      value={from}
-                      onChange={(ev) => setFrom(ev.target.value)}
-                    />
-                  </label>
-                  <label className="fr-tx-date">
-                    To
-                    <input
-                      type="date"
-                      className={inputClass}
-                      value={to}
-                      onChange={(ev) => setTo(ev.target.value)}
-                    />
-                  </label>
-                  <select
-                    className={`${inputClass} ad-select`}
-                    value={onLine}
-                    onChange={(ev) => setOnLine(ev.target.value as ReportLine | '')}
-                    aria-label="Line of the form"
-                  >
-                    <option value="">Every line</option>
-                    {lines.map((l) => (
-                      <option key={l.line} value={l.line}>
-                        {l.label}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <SearchHelp />
-                <div className="fr-tx">
-                  <table className="ad-table">
-                    <thead>
-                      <tr>
-                        <th>Date</th>
-                        <th>Paid to</th>
-                        <th>Line</th>
-                        <th>Month reported</th>
-                        <th>Documentation</th>
-                        <th className="ad-num">Amount</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {listed.map((i) => (
-                        <tr
-                          key={i.key}
-                          className={`fr-row ${sel === i.key ? 'on' : ''}`}
-                          onClick={() => openItem(i)}
+                <TransactionView
+                  className={onlyLink ? 'fr-shared-view' : undefined}
+                  banner={
+                    onlyLink && (
+                      <div className="fr-shared-line">
+                        <span className="fr-shared-icon" aria-hidden="true">
+                          🔗
+                        </span>
+                        <span className="fr-shared-text">
+                          <small>Shared link: {onlyLink.what}</small>
+                          <b>What {onlyLink.name} sees</b>
+                        </span>
+                        <span className="fr-shared-count">
+                          {linkItems.length} transaction{linkItems.length === 1 ? '' : 's'} ·{' '}
+                          {money(linkItems.reduce((t, i) => t + i.amount, 0))}
+                        </span>
+                        <button
+                          type="button"
+                          className="fr-shared-all"
+                          onClick={() => setOnlyLink(null)}
                         >
-                          <td>{shortDate(i.date)}</td>
-                          <td>
-                            <Payee i={i} onPick={openItem} />
-                          </td>
-                          <td>{lines.find((l) => l.line === i.line)?.label ?? i.line}</td>
-                          <td>{short(i.period)}</td>
-                          <td>
-                            <DocChips i={i} onPick={openItem} />
-                          </td>
-                          <td className="ad-num font-semibold">{money(i.amount)}</td>
-                        </tr>
-                      ))}
-                      {listed.length === 0 && (
-                        <tr>
-                          <td colSpan={6} className="text-soft">
-                            Nothing matches these dates and words.
-                          </td>
-                        </tr>
-                      )}
-                    </tbody>
-                    <tfoot>
-                      <tr>
-                        <th colSpan={5}>
-                          {listed.length} transaction{listed.length === 1 ? '' : 's'}
-                        </th>
-                        <td className="ad-num">
-                          {money(cents(listed.reduce((t, i) => t + i.amount, 0)))}
-                        </td>
-                      </tr>
-                    </tfoot>
-                  </table>
-                </div>
+                          Show all ✕
+                        </button>
+                      </div>
+                    )
+                  }
+                  items={listed}
+                  lines={lines}
+                  q={q}
+                  setQ={setQ}
+                  filters={
+                    onlyLink ? null : { from, setFrom, to, setTo, line: onLine, setLine: setOnLine }
+                  }
+                  sel={sel}
+                  onPick={openItem}
+                  tick={
+                    owner ? { ticked, all: allTicked, onTick: tick, onTickAll: tickAll } : undefined
+                  }
+                  animate={!!onlyLink}
+                />
                 <p className="fr-legend">
                   <span>
                     Every submitted transaction, newest first. Click one for its documents.
+                    {owner && ' Tick some to share them with someone outside the team.'}
                   </span>
                 </p>
               </>
             )}
           </Card>
+          {owner && view === 'transactions' && (
+            <div className="mt-4">
+              <SharedLinksCard
+                engagementId={e.id}
+                added={shared}
+                shownId={onlyLink?.id ?? null}
+                onShow={(l) => {
+                  close()
+                  setFrom('')
+                  setTo('')
+                  setOnLine('')
+                  setQ('')
+                  setOnlyLink({
+                    id: l.id,
+                    name: l.recipientName,
+                    what: linkWhat(l),
+                    keys: new Set(l.items.map((x) => x.key)),
+                  })
+                  if (!localStorage.getItem(WHAT_TIP_KEY)) {
+                    localStorage.setItem(WHAT_TIP_KEY, '1')
+                    setTimeout(() => setWhatTip(true), 600)
+                  }
+                  setTimeout(
+                    () =>
+                      document
+                        .querySelector('.fr-tx')
+                        ?.scrollIntoView({ behavior: 'smooth', block: 'center' }),
+                    50
+                  )
+                }}
+              />
+            </div>
+          )}
+          {whatTip && onlyLink && (
+            <SpotlightTip
+              target=".fr-shared-view"
+              title={`This is what ${onlyLink.name} sees`}
+              onDone={() => setWhatTip(false)}
+            >
+              <p>
+                The table now lists only the transactions shared with them, with the same documents.
+                Click a row to open its proof as they would.
+              </p>
+              <p className="mt-2">
+                <b>Show all</b> brings back every transaction.
+              </p>
+            </SpotlightTip>
+          )}
+          {sharing && (
+            <ShareModal
+              engagementId={e.id}
+              items={tickedItems}
+              from={shareFrom}
+              to={shareTo}
+              onClose={() => setSharing(false)}
+              onShared={(l) => {
+                setShared((was) => [l, ...was])
+                setTicked(new Set())
+              }}
+            />
+          )}
 
           {view === 'budget' && q.trim() && (
             <Card
@@ -732,14 +812,23 @@ function Report({ r }: { r: FinalReport }) {
           title="Engagement Documentation"
           aside={<span>Every document on file, folder by folder</span>}
         >
+          {!audit && (
+            <EngagementRetentionNote
+              engagementId={e.id}
+              retention={retention}
+              owner={roleIn(memberships, e.workspaceId) === 'owner'}
+              onSaved={setRetention}
+            />
+          )}
           <DocTree r={r} onItem={openItem} role={roleIn(memberships, e.workspaceId)} />
         </Card>
       </div>
 
       {item && (
-        <Evidence
+        <ReportEvidence
           r={r}
           item={item}
+          only={onlyLink ? linkItems : undefined}
           step={step}
           onStep={setStep}
           onPick={(i) => {
@@ -761,82 +850,6 @@ function Report({ r }: { r: FinalReport }) {
 }
 
 const cents = (n: number) => Math.round(n * 100) / 100
-
-const SEARCH_HINT = 'An amount, a date, a month, a payee or a file name'
-
-/** "How to search?" under each search box (#214): what the search understands, closed until asked for. */
-function SearchHelp() {
-  return (
-    <details className="ss-help fr-search-help">
-      <summary>
-        <span className="ss-help-i">
-          <Icon name="info" size={20} />
-        </span>
-        How to search?
-      </summary>
-      <ul>
-        <li>
-          <b>An amount</b> finds every figure within $1 of it:{' '}
-          <span className="ad-mono">1240.50</span> or <span className="ad-mono">$1,240</span>.
-        </li>
-        <li>
-          <b>A date</b> finds what is dated that day: <span className="ad-mono">9/12/26</span>.
-        </li>
-        <li>
-          <b>A month or a year</b> narrows to it: <span className="ad-mono">Sep 2026</span>,{' '}
-          <span className="ad-mono">2026</span>.
-        </li>
-        <li>
-          <b>Words</b> find a payee or a file name: <span className="ad-mono">northwind</span>.
-        </li>
-        <li>
-          Put them together to narrow further: <span className="ad-mono">northwind Sep 2026</span>.
-        </li>
-      </ul>
-    </details>
-  )
-}
-
-/** The payee, as a button too, so the keyboard opens the item as a click on its row does. */
-function Payee({ i, onPick }: { i: ReportItem; onPick: (i: ReportItem) => void }) {
-  return (
-    <button
-      type="button"
-      className="fr-ref"
-      onClick={(ev) => {
-        ev.stopPropagation()
-        onPick(i)
-      }}
-      aria-label={`Open ${i.payee}, ${shortDate(i.date)}, ${money(i.amount)}`}
-    >
-      {i.payee}
-    </button>
-  )
-}
-
-/** An item's documents, each opening the drawer at that document (#214). */
-function DocChips({ i, onPick }: { i: ReportItem; onPick: (i: ReportItem, at?: number) => void }) {
-  if (!i.documents.length) return <span className="text-sm text-soft">None</span>
-  return (
-    <span className="fr-docs">
-      {i.documents.map((d, k) => (
-        <button
-          key={`${d.document.id}-${k}`}
-          type="button"
-          className="fr-doc"
-          onClick={(ev) => {
-            ev.stopPropagation()
-            onPick(i, k + 1)
-          }}
-          title={d.document.fileName}
-        >
-          <Icon name="file" size={14} />
-          {proofLabel(d)}
-        </button>
-      ))}
-    </span>
-  )
-}
 
 /** One folder of a tree, closed until opened (#214), as File Management's on Month End Close. */
 function Folder({
@@ -1077,16 +1090,19 @@ function ItemTable({
  * The drawer under the form (#214): what makes up the number opened, and the steps from the signed report to each
  * proof of the item chosen, on the viewer they switch.
  */
-function Evidence({
+function ReportEvidence({
   r,
   item,
   step,
   onStep,
   onPick,
   onClose,
+  only,
 }: {
   r: FinalReport
   item: ReportItem
+  /** What a shared link's person sees: only its transactions and their own documents, no signed report. */
+  only?: ReportItem[]
   step: number
   onStep: (n: number) => void
   onPick: (i: ReportItem) => void
@@ -1095,186 +1111,59 @@ function Evidence({
   const m = r.months.find((x) => x.period === item.period)!
   const label = gridLines(r.months).find((l) => l.line === item.line)?.label ?? item.line
   const its = cellItems(m, item.line)
-  const steps: { title: string; doc: DocumentDto | null; src: string | null; page?: number }[] = [
-    {
-      title: 'Signed report',
-      doc: m.signedCopy,
-      src: m.signedCopy ? `/documents/${m.signedCopy.id}/file` : null,
-    },
-    ...item.documents.map((d) => ({
-      title: proofLabel(d),
-      doc: d.document,
-      src: proofSrc(item, d),
-      page: pageOf(d, item.noteFirst),
-    })),
-  ]
-  const shown = Math.min(step, steps.length - 1)
-  const at = steps[shown]
-  // The document opened full screen, in a dialog over the page (the drawer is too short to read a page well).
-  const [big, setBig] = useState(false)
+  const proofs = item.documents.map((d) => ({
+    title: proofLabel(d),
+    doc: d.document,
+    src: proofSrc(item, d),
+    page: pageOf(d, item.noteFirst),
+  }))
+  if (only)
+    return (
+      <Evidence
+        head={`${item.payee}, ${shortDate(item.date)}: ${money(item.amount)}`}
+        list={only}
+        item={item}
+        facts={[
+          ['Date', shortDate(item.date)],
+          ['Paid to', item.payee],
+          ['Line', label],
+          ['Month reported', periodLabel(m.period)],
+          ['Charged to the grant', money(item.amount)],
+          ['What', item.what],
+        ]}
+        steps={proofs}
+        step={Math.max(step - 1, 0)}
+        onStep={(n) => onStep(n + 1)}
+        onPick={onPick}
+        onClose={onClose}
+      />
+    )
   return (
-    <>
-      <div className="fr-pin" role="region" aria-label="The evidence">
-        <div className="fr-pin-wrap">
-          <div className="fr-pin-head">
-            <b>
-              {periodLabel(m.period)} · {label}: {money(cellTotal(m, item.line))}
-            </b>
-            <button
-              type="button"
-              className="fr-x"
-              onClick={onClose}
-              aria-label="Close the evidence"
-            >
-              ×
-            </button>
-          </div>
-          <div className="fr-split">
-            <div className="fr-split-list">
-              <table className="ad-table">
-                <tbody>
-                  {its.map((x) => (
-                    <tr
-                      key={x.key}
-                      className={`fr-row ${x.key === item.key ? 'on' : ''}`}
-                      onClick={() => onPick(x)}
-                    >
-                      <td>
-                        <button
-                          type="button"
-                          className="fr-ref"
-                          aria-pressed={x.key === item.key}
-                          onClick={(ev) => {
-                            ev.stopPropagation()
-                            onPick(x)
-                          }}
-                          aria-label={`Show ${x.payee}, ${shortDate(x.date)}, ${money(x.amount)}`}
-                        >
-                          {x.payee}
-                        </button>
-                      </td>
-                      <td className="ad-num">{money(x.amount)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-              <p className="fr-tie">
-                These {its.length} total {money(its.reduce((t, x) => t + x.amount, 0))} · {label} on
-                the signed report: {money(cellTotal(m, item.line))}
-              </p>
-              <dl className="fr-facts">
-                <dt>Date</dt>
-                <dd>{shortDate(item.date)}</dd>
-                <dt>Paid to</dt>
-                <dd>{item.payee}</dd>
-                <dt>Charged to the grant</dt>
-                <dd>{money(item.amount)}</dd>
-                <dt>What</dt>
-                <dd>{item.what}</dd>
-              </dl>
-            </div>
-            <div className="fr-split-view">
-              {/* The documents as tabs over the viewer, with Previous and Next (#214, option D of the mock). */}
-              <div
-                className="fr-tabs"
-                role="tablist"
-                aria-label="The documents"
-                onKeyDown={(ev) => {
-                  // The arrow keys move along the tabs, focus following, as a tab list does.
-                  const k =
-                    ev.key === 'ArrowRight' ? shown + 1 : ev.key === 'ArrowLeft' ? shown - 1 : -1
-                  if (k < 0 || k >= steps.length) return
-                  onStep(k)
-                  ;(ev.currentTarget.children[k] as HTMLElement | undefined)?.focus()
-                }}
-              >
-                {steps.map((s, k) => (
-                  <button
-                    key={`${s.title}-${k}`}
-                    type="button"
-                    role="tab"
-                    aria-selected={k === shown}
-                    tabIndex={k === shown ? 0 : -1}
-                    className={`${k === shown ? 'on' : ''} ${k === 0 ? 'fr-tab-report' : ''}`}
-                    onClick={() => onStep(k)}
-                  >
-                    {s.title}
-                  </button>
-                ))}
-              </div>
-              <div className="fr-tabs-bar">
-                <span className="fr-tabs-count">
-                  {shown + 1} of {steps.length}
-                </span>
-                <Button
-                  size="sm"
-                  kind="ghost"
-                  onClick={() => onStep(shown - 1)}
-                  disabled={shown === 0}
-                  aria-label="Previous document"
-                >
-                  ‹ Previous
-                </Button>
-                <Button
-                  size="sm"
-                  kind="ghost"
-                  onClick={() => onStep(shown + 1)}
-                  disabled={shown === steps.length - 1}
-                  aria-label="Next document"
-                >
-                  Next ›
-                </Button>
-                {at?.doc && <span className="fr-tabs-file">{at.doc.fileName}</span>}
-              </div>
-              <div className="fr-viewer">
-                {at?.doc && at.src ? (
-                  <>
-                    <DocumentViewer
-                      key={at.src}
-                      file={at.doc}
-                      doc={at.doc}
-                      src={at.src}
-                      page={at.page}
-                    />
-                    <button
-                      type="button"
-                      className="fr-full"
-                      onClick={() => setBig(true)}
-                      aria-label={`View ${at.doc.fileName} full screen`}
-                      title="Full screen"
-                    >
-                      <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
-                        <path
-                          d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"
-                          fill="none"
-                          stroke="currentColor"
-                          strokeWidth="2.2"
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                        />
-                      </svg>
-                    </button>
-                  </>
-                ) : (
-                  <p className="text-sm text-soft">No file for this step.</p>
-                )}
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-      {/* Beside the drawer, not in it: the drawer's transform would hold a fixed dialog inside its own box. */}
-      {big && at?.doc && at.src && (
-        <Modal
-          title={`${at.title}: ${at.doc.fileName}`}
-          onClose={() => setBig(false)}
-          full
-          className="fr-doc-modal"
-        >
-          <DocumentViewer key={at.src} file={at.doc} doc={at.doc} src={at.src} page={at.page} />
-        </Modal>
-      )}
-    </>
+    <Evidence
+      head={`${periodLabel(m.period)} · ${label}: ${money(cellTotal(m, item.line))}`}
+      list={its}
+      tie={`These ${its.length} total ${money(its.reduce((t, x) => t + x.amount, 0))} · ${label} on the signed report: ${money(cellTotal(m, item.line))}`}
+      item={item}
+      facts={[
+        ['Date', shortDate(item.date)],
+        ['Paid to', item.payee],
+        ['Charged to the grant', money(item.amount)],
+        ['What', item.what],
+      ]}
+      steps={[
+        {
+          title: 'Signed report',
+          doc: m.signedCopy,
+          src: m.signedCopy ? `/documents/${m.signedCopy.id}/file` : null,
+        },
+        ...proofs,
+      ]}
+      step={step}
+      onStep={onStep}
+      onPick={onPick}
+      onClose={onClose}
+      reportFirst
+    />
   )
 }
 

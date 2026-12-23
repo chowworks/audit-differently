@@ -20,6 +20,7 @@ import { AwardsPage } from '@/pages/AwardsPage'
 import { ReportPage } from '@/pages/ReportPage'
 import { ReportFormPage } from '@/pages/ReportFormPage'
 import { HomePage } from '@/home/HomePage'
+import { SharedPage } from '@/pages/shared/SharedPage'
 import { ContactPage } from '@/pages/ContactPage'
 import { NotFoundPage } from '@/pages/NotFoundPage'
 import { AdminPage } from '@/pages/AdminPage'
@@ -78,6 +79,13 @@ const APP_ROUTES: { path: string; element: ReactNode }[] = [
 export default function App() {
   const session = useSession()
   const { pathname } = useLocation()
+  // A shared link's page (#236): for a person with no account, the same whether anyone is signed in here or not.
+  if (pathname.startsWith('/shared/'))
+    return (
+      <Routes>
+        <Route path="/shared/:token" element={<SharedPage />} />
+      </Routes>
+    )
   if (!session.ready) return <Empty>Loading…</Empty>
   // The public homepage is / for everyone, outside the app's frame; the app starts at /overview.
   if (pathname === '/') return <HomePage />

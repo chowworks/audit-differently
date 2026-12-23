@@ -14,6 +14,10 @@ import {
   MAX_GRACE_DAYS,
   awardWindow,
   cleanAwardTerms,
+  retentionError,
+  retentionOf,
+  retentionWords,
+  type EngagementRetention,
   type AwardBudgetDraft,
   type AwardPrefillResult,
   type DocumentKind,
@@ -569,6 +573,15 @@ export class EngagementsService {
       ).map(participantDto),
       canManage: workspaceRole(caller, c.workspaceId, WRITE_ROLES),
       aiAvailable: aiConfigured(),
+      retention: retentionOf(
+        {
+          retentionOwn: c.retentionOwn,
+          retentionYears: c.retentionYears,
+          awardedOn: c.awardedOn ? c.awardedOn.toISOString().slice(0, 10) : null,
+        },
+        c.workspace.retentionYears,
+        new Date().toISOString().slice(0, 10)
+      ),
       // Owners and bookkeepers only: working records, not part of what an auditor reads.
       setupReview:
         Array.isArray(c.setupReview) && workspaceRole(caller, c.workspaceId, WRITE_ROLES)
@@ -652,6 +665,67 @@ export class EngagementsService {
       })
     )
     return this.detail(caller, c.id)
+  }
+
+  /**
+   * How long this engagement's documents are kept (#238): the workspace's setting (`own` false), or its own, whole years
+   * after its award date or null for indefinitely. Owners only, as they set the workspace's; logged. A reminder only:
+   * nothing is deleted when the time is up.
+   */
+  async setRetention(
+    caller: Caller,
+    id: string,
+    own: boolean,
+    given: unknown
+  ): Promise<EngagementRetention> {
+    const c = await this.prisma.engagement.findFirst({
+      where: { id, ...tenantWhere(caller) },
+      include: { workspace: { select: { retentionYears: true } } },
+    })
+    if (!c) throw new NotFoundException()
+    allow(
+      workspaceRole(caller, c.workspaceId, ['owner']),
+      'Only an owner sets how long documents are kept'
+    )
+    const years = own ? (given as number | null) : null
+    const problem = own ? retentionError(given) : null
+    if (problem) throw new BadRequestException(problem)
+    const words = (o: boolean, n: number | null) =>
+      o
+        ? n == null
+          ? 'Indefinitely'
+          : `${retentionWords(n)} after the award date`
+        : "The workspace's setting"
+    const result = () =>
+      retentionOf(
+        {
+          retentionOwn: own,
+          retentionYears: years,
+          awardedOn: c.awardedOn ? c.awardedOn.toISOString().slice(0, 10) : null,
+        },
+        c.workspace.retentionYears,
+        new Date().toISOString().slice(0, 10)
+      )
+    if (own === c.retentionOwn && years === c.retentionYears) return result()
+    const before = words(c.retentionOwn, c.retentionYears)
+    const after = words(own, years)
+    await this.log.change(
+      caller,
+      (tx) =>
+        tx.engagement.update({
+          where: { id: c.id },
+          data: { retentionOwn: own, retentionYears: years },
+        }),
+      () => ({
+        workspaceId: c.workspaceId,
+        resource: 'engagement',
+        subjectId: c.id,
+        action: 'update',
+        description: `Set how long the documents of ${c.name} are kept: ${after.toLowerCase()}`,
+        changes: [{ field: 'Keep documents', before, after }],
+      })
+    )
+    return result()
   }
 
   /**

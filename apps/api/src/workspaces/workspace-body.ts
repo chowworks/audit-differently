@@ -38,6 +38,8 @@ interface ListsBody {
   customFieldsClears?: unknown
   receiptsAddress?: string | null
   readEmailedReceiptsWithAi?: boolean
+  /** How long documents are kept (#238): whole years, or null for indefinitely; checked by the service. */
+  retentionYears?: unknown
 }
 
 /**
@@ -55,6 +57,7 @@ export function parseListsBody(body: unknown): ListsBody {
   if (r.has('receiptsAddress')) out.receiptsAddress = r.string('receiptsAddress', optional)
   if (r.has('readEmailedReceiptsWithAi'))
     out.readEmailedReceiptsWithAi = r.boolean('readEmailedReceiptsWithAi') as boolean
+  if (r.has('retentionYears')) out.retentionYears = r.any('retentionYears')
   r.done()
   return out
 }

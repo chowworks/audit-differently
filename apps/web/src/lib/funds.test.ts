@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import type { AwardFunds } from '@ad/types'
-import { awardPace, awardRows, burnRateTo, byAccountant, lineSeries, watchCounts } from './funds'
+import {
+  awardPace,
+  awardRows,
+  awardTotals,
+  burnRateTo,
+  byAccountant,
+  lineSeries,
+  watchCounts,
+} from './funds'
 
 /** Fictional awards only (#90). Each has up to three counted months of a twelve-month period. */
 const award = (
@@ -49,7 +57,7 @@ describe('the burn rate, every award (#90)', () => {
     expect(awardPace(award('x', 100, [], { periodStart: null }))).toBe(0)
   })
 
-  it('counts every award off an even pace, an overspent one once, as the rows say', () => {
+  it('counts every award off an even pace, an overspent one on its own tile, as the rows say', () => {
     const rows = awardRows(all)
     expect(Object.fromEntries(rows.map((r) => [r.f.engagementId, r.watch]))).toEqual({
       over: 'over',
@@ -57,7 +65,16 @@ describe('the burn rate, every award (#90)', () => {
       on: 'on',
       behind: 'behind',
     })
-    expect(watchCounts(rows)).toEqual({ total: 3, over: 1, ahead: 1, behind: 1 })
+    expect(watchCounts(rows)).toEqual({ total: 2, ahead: 1, behind: 1 })
+  })
+
+  it('adds up what is left and what is over apart, never one against the other', () => {
+    // $5,000 left on one award and $5,000 over on another once showed $0.00 left.
+    const t = awardTotals(
+      awardRows([award('a', 10000, [5000]), award('b', 10000, [15000]), award('c', 1000, [1200])])
+    )
+    expect([t.spent, t.budget, t.remaining, t.over]).toEqual([21200, 21000, 5000, 5200])
+    expect(t.overRows.map((r) => r.f.engagementId)).toEqual(['b', 'c'])
   })
 
   it('draws every dated award, and every award added up by month first', () => {

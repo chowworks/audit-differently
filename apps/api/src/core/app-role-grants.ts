@@ -22,6 +22,9 @@ export const APP_ROLE_FUNCTIONS: readonly string[] = [
   'app_staff_workspace_ids()',
   // The QuickBooks names list (migration 20261127000100): the workspaces whose list the caller keeps (owners, bookkeepers).
   'app_writer_workspace_ids()',
+  // Shared links (migration 20261222000100, #236): the link a request opens, and finding a link by its token's hash.
+  'app_shared_link_id()',
+  'share_link_find(text)',
 ]
 
 /** SQL that gives `role` its table access and exactly the functions above, and nothing else. `role` is a plain identifier. */
