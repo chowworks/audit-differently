@@ -53,6 +53,8 @@ model Workspace {
   // "Bookkeepers see staff payroll" (migrations 20261017000500, renamed in 20261018000300): the owners' setting, on by
   // default. Off, a bookkeeper's month page shows the payroll proofs as labels, not links; the screen only.
   bookkeepersSeeStaffPayroll Boolean                  @default(true)
+  // Years an engagement's documents are kept after its award date (#238); null keeps them indefinitely. A reminder only.
+  retentionYears             Int?
   // Program names (migration 20261101000100): each program's names in the books and the payroll company's files
   // ({ names, engagementId }[], ProgramNames in packages/types), merged from the payroll zip's "Program names" folder.
   programNames               Json                     @default("[]")
@@ -181,6 +183,9 @@ model Engagement {
   // award's, 0 to 90 each (MAX_GRACE_DAYS). 0 is none. It adds no month.
   graceBefore            Int                  @default(0)
   graceAfter             Int                  @default(0)
+  // Its own retention setting (#238): when retentionOwn, retentionYears (null: indefinitely) wins over the workspace's.
+  retentionOwn           Boolean              @default(false)
+  retentionYears         Int?
   tags                   String[]             @default([]) // `<type key>:<value key>`, of the types that apply to engagements
   customValues           Json                 @default("{}") // the workspace's custom fields' values, by field key (#95)
   // Day of the following month the monthly report is due (the form says the 12th); a month can override it.

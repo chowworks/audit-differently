@@ -182,6 +182,7 @@ const GATED = [
   'GET /api/forecasts/funds',
   'PATCH /api/engagements/:id/accountant',
   'POST /api/engagements/:id/lost',
+  'PATCH /api/engagements/:id/retention',
   'GET /api/award-views',
   'POST /api/award-views',
   'DELETE /api/award-views/:id',

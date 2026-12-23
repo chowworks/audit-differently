@@ -63,6 +63,8 @@ export class WorkspacesController {
     // Each card saves its own list: the budget items, the tags, or the receipts address (and its AI setting).
     if (body.readEmailedReceiptsWithAi !== undefined)
       await this.workspaces.setReadEmailedReceiptsWithAi(caller, id, body.readEmailedReceiptsWithAi)
+    if (body.retentionYears !== undefined)
+      await this.workspaces.setRetentionYears(caller, id, body.retentionYears)
     if (body.tagTypes !== undefined) await this.workspaces.setTagTypes(caller, id, body.tagTypes)
     if (body.customFields !== undefined)
       await this.workspaces.setCustomFields(
