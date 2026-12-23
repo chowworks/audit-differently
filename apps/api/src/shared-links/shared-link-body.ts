@@ -1,4 +1,4 @@
-import { SHARED_LINK_EXTEND_DAYS } from '@ad/types'
+import { SHARED_LINK_MAX_DAYS } from '@ad/types'
 import { BodyReader } from '../core/body'
 
 export interface SharedLinkInput {
@@ -53,13 +53,20 @@ export function parseCodeBody(body: unknown): string {
   return code
 }
 
-/** How many days to extend a link by: one of SHARED_LINK_EXTEND_DAYS (7 when not given). */
-export function parseExtendBody(body: unknown): number {
+/**
+ * The new end of a link the owner extends: the moment it stops working (the end of the day they chose, in their own
+ * time zone), after now and at most SHARED_LINK_MAX_DAYS ahead.
+ */
+export function parseExtendBody(body: unknown, now = Date.now()): Date {
   const r = new BodyReader(body ?? {})
-  const raw = r.numberLike('days', { optional: true })
-  const days = raw === undefined || raw === null ? 7 : Number(raw)
-  if (!(SHARED_LINK_EXTEND_DAYS as readonly number[]).includes(days))
-    r.problem('days', `Choose ${SHARED_LINK_EXTEND_DAYS.join(', ')} days`)
+  const raw = r.string('until', { optional: true })
+  const until = raw ? new Date(raw) : null
+  if (!until || Number.isNaN(until.getTime()))
+    r.problem('until', 'Choose the day the link stops working')
+  else if (until.getTime() <= now) r.problem('until', 'Choose a day after today')
+  // A day's grace on the limit, for the end of the chosen day in any time zone.
+  else if (until.getTime() > now + (SHARED_LINK_MAX_DAYS + 1) * 86_400_000)
+    r.problem('until', `Choose a day at most ${SHARED_LINK_MAX_DAYS} days from today`)
   r.done()
-  return days
+  return until!
 }

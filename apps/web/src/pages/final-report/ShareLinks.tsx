@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import {
   SHARED_LINK_DAYS,
-  SHARED_LINK_EXTEND_DAYS,
+  SHARED_LINK_MAX_DAYS,
   type ReportItem,
   type SharedLinkCreated,
   type SharedLinkDto,
@@ -275,7 +275,7 @@ export function SharedLinksCard({
       </Card>
     )
   if (links.length === 0) return null
-  const run = async (l: SharedLinkDto, what: 'extend' | 'resend' | 'turn-off', days?: number) => {
+  const run = async (l: SharedLinkDto, what: 'extend' | 'resend' | 'turn-off', until?: string) => {
     if (
       what === 'turn-off' &&
       !confirm(
@@ -288,7 +288,7 @@ export function SharedLinksCard({
     try {
       const answer = await api.post<SharedLinkDto | { link: SharedLinkDto; emailed: boolean }>(
         `/shared-links/${l.id}/${what}`,
-        what === 'extend' ? { days } : undefined
+        what === 'extend' ? { until } : undefined
       )
       const updated = 'link' in answer ? answer.link : answer
       setData(
@@ -420,8 +420,8 @@ export function SharedLinksCard({
           link={extending}
           busy={busy}
           onClose={() => setExtending(null)}
-          onExtend={async (days) => {
-            await run(extending, 'extend', days)
+          onExtend={async (until) => {
+            await run(extending, 'extend', until)
             setExtending(null)
           }}
         />
@@ -430,7 +430,14 @@ export function SharedLinksCard({
   )
 }
 
-/** Extend a link by one of SHARED_LINK_EXTEND_DAYS, counted from today: the same address keeps working. */
+/** "2026-12-29" in the person's own time zone. */
+const day = (d: Date) =>
+  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+
+/**
+ * Extend a link to a day the owner picks (Chow, 2026-12-22: "let them set how long"), at most SHARED_LINK_MAX_DAYS from
+ * today. It works through the end of that day; the same address keeps working.
+ */
 function ExtendModal({
   link,
   busy,
@@ -440,39 +447,51 @@ function ExtendModal({
   link: SharedLinkDto
   busy: boolean
   onClose: () => void
-  onExtend: (days: number) => Promise<void>
+  onExtend: (until: string) => Promise<void>
 }) {
-  const [days, setDays] = useState<number>(SHARED_LINK_DAYS)
-  // Added to the link's current end (from today once it has passed), as the server does.
-  const base = Math.max(new Date(link.expiresAt).getTime(), Date.now())
-  const until = new Date(base + days * 24 * 60 * 60 * 1000).toISOString()
+  const today = new Date()
+  const min = day(new Date(today.getTime() + 86_400_000))
+  const max = day(new Date(today.getTime() + SHARED_LINK_MAX_DAYS * 86_400_000))
+  const current = day(new Date(link.expiresAt))
+  const [until, setUntil] = useState(current > min && current < max ? current : min)
+  const [error, setError] = useState<string | null>(null)
+  const save = () => {
+    if (!until || until < min || until > max) {
+      setError(`Choose a day from tomorrow to ${shortDate(max)}`)
+      return
+    }
+    // The end of the chosen day, where the owner is.
+    void onExtend(new Date(`${until}T23:59:59`).toISOString())
+  }
   return (
     <Modal title={`Extend the link shared with ${link.recipientName}`} onClose={onClose}>
       <p className="text-sm">
         It now ends {shortDate(link.expiresAt)}. The same link keeps working; nothing is emailed.
       </p>
-      <fieldset className="mt-4 flex flex-col gap-2">
-        <legend className="mb-1 text-sm font-bold">How much longer</legend>
-        {SHARED_LINK_EXTEND_DAYS.map((d) => (
-          <label key={d} className="flex items-center gap-2 text-sm">
-            <input
-              type="radio"
-              name="extend-days"
-              checked={days === d}
-              onChange={() => setDays(d)}
-            />
-            {d} more days
-          </label>
-        ))}
-      </fieldset>
-      <p className="mt-3 text-sm">
-        It will end <b>{shortDate(until)}</b>.
-      </p>
+      <div className="mt-4 max-w-[16rem]">
+        <Field
+          label="Works until"
+          hint={`Up to ${SHARED_LINK_MAX_DAYS} days from today`}
+          error={error}
+        >
+          <input
+            type="date"
+            className={inputClass}
+            min={min}
+            max={max}
+            value={until}
+            onChange={(ev) => {
+              setUntil(ev.target.value)
+              setError(null)
+            }}
+          />
+        </Field>
+      </div>
       <div className="mt-4 flex justify-end gap-2">
         <Button kind="ghost" onClick={onClose}>
           Cancel
         </Button>
-        <Button kind="navy" disabled={busy} onClick={() => void onExtend(days)}>
+        <Button kind="navy" disabled={busy} onClick={save}>
           Extend
         </Button>
       </div>

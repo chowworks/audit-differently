@@ -35,8 +35,8 @@ export class SharedLinksController {
     @Param('id') id: string,
     @Body() body: unknown
   ): Promise<SharedLinkDto> {
-    const days = parseExtendBody(body)
-    return this.links.extend(await this.callers.load(userId), id, days)
+    const until = parseExtendBody(body)
+    return this.links.extend(await this.callers.load(userId), id, until)
   }
 
   @Post('shared-links/:id/resend')

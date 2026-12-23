@@ -1,7 +1,7 @@
 import { BadRequestException } from '@nestjs/common'
 import type { AttachedDocument, ReportItem, SharedItemSnapshot } from '@ad/types'
 import { codeHash, emailHint, newCode, newToken, sameHash, sha256, wellFormed } from './secrets'
-import { parseCodeBody, parseSharedLinkBody } from './shared-link-body'
+import { parseCodeBody, parseExtendBody, parseSharedLinkBody } from './shared-link-body'
 import { codeEmail, linkEmail } from './shared-link-mail'
 import { personalDocumentsOf, snapshotOf } from './shared-links.service'
 import { linkCaller, scopeItems } from './shared-view.service'
@@ -160,5 +160,25 @@ describe('the shared page', () => {
     expect(m.text).toContain('https://app.example.org/shared/abc')
     expect(m.text).toContain('December 29, 2026')
     expect(codeEmail('012345', 'Harbor Tech').text).toContain('012345')
+  })
+})
+
+describe('extending a link', () => {
+  const now = Date.parse('2026-12-22T12:00:00Z')
+  const day = 86_400_000
+
+  it('takes the end the owner chose, up to 30 days ahead', () => {
+    const until = new Date(now + 20 * day).toISOString()
+    expect(parseExtendBody({ until }, now).toISOString()).toBe(until)
+  })
+
+  it('refuses a day that has passed, one too far ahead, or none', () => {
+    for (const until of [
+      new Date(now - day).toISOString(),
+      new Date(now + 40 * day).toISOString(),
+      'soon',
+    ])
+      expect(() => parseExtendBody({ until }, now)).toThrow(BadRequestException)
+    expect(() => parseExtendBody({}, now)).toThrow(BadRequestException)
   })
 })

@@ -4433,10 +4433,11 @@ export function finalReportItems(m: FinalReportMonth): ReportItem[] {
   ]
 }
 
-/** How long a shared link lasts from when it is made or extended (Chow, 2026-12-22). */
+/** How long a shared link lasts from when it is made or sent again (Chow, 2026-12-22). */
 export const SHARED_LINK_DAYS = 7
-/** The choices an owner extends a link by (Chow, 2026-12-22), in days; the longest is the most a link may run. */
-export const SHARED_LINK_EXTEND_DAYS = [7, 14, 30] as const
+
+/** How far ahead an owner may set a shared link's end, from today (Chow, 2026-12-22: the owner sets how long). */
+export const SHARED_LINK_MAX_DAYS = 30
 /** An emailed code works for this long. */
 export const SHARED_CODE_MINUTES = 10
 /** A code opens the shared page for this long in all (Chow, 2026-12-22); then the page asks for a new code. */
