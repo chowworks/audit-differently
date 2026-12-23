@@ -272,4 +272,8 @@
   .sh-steps li + li::before {
     width: 8px;
   }
+  /* Only the current step keeps its words; the others show their number. */
+  .sh-steps li:not(.on) {
+    font-size: 0;
+  }
 }
