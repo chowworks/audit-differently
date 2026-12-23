@@ -316,6 +316,7 @@ export function SharedLinksCard({
   const [notice, setNotice] = useState<string | null>(null)
   const [failed, setFailed] = useState<string | null>(null)
   const [extending, setExtending] = useState<SharedLinkDto | null>(null)
+  const [stopping, setStopping] = useState<SharedLinkDto | null>(null)
   const links = [...added.filter((a) => !data?.some((d) => d.id === a.id)), ...(data ?? [])]
   if (error && links.length === 0)
     return (
@@ -325,13 +326,6 @@ export function SharedLinksCard({
     )
   if (links.length === 0) return null
   const run = async (l: SharedLinkDto, what: 'extend' | 'resend' | 'turn-off', until?: string) => {
-    if (
-      what === 'turn-off' &&
-      !confirm(
-        `Turn off the link shared with ${l.recipientName}? It stops working at once, for good.`
-      )
-    )
-      return
     setBusy(true)
     setFailed(null)
     try {
@@ -453,7 +447,7 @@ export function SharedLinksCard({
                       size="sm"
                       className="text-danger"
                       disabled={busy}
-                      onClick={() => void run(l, 'turn-off')}
+                      onClick={() => setStopping(l)}
                     >
                       Turn off
                     </Button>
@@ -474,6 +468,32 @@ export function SharedLinksCard({
             setExtending(null)
           }}
         />
+      )}
+      {stopping && (
+        <Modal
+          title={`Turn off the link shared with ${stopping.recipientName}?`}
+          onClose={() => setStopping(null)}
+        >
+          <p className="text-sm">
+            It stops working at once, for good: {stopping.recipientName} can no longer open it, and
+            an open page closes. To share again, tick the transactions and send a new link.
+          </p>
+          <div className="mt-4 flex justify-end gap-2">
+            <Button kind="ghost" onClick={() => setStopping(null)}>
+              Cancel
+            </Button>
+            <Button
+              kind="danger"
+              disabled={busy}
+              onClick={async () => {
+                await run(stopping, 'turn-off')
+                setStopping(null)
+              }}
+            >
+              Turn off
+            </Button>
+          </div>
+        </Modal>
       )}
     </Card>
   )
