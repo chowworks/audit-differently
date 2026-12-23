@@ -12,7 +12,7 @@ import { ApiTokenProvider } from '@/hooks/useApi'
 import { ApiError, apiDownload, apiFetch } from '@/services/api'
 import { proofLabel } from '@/lib/final-report'
 import { money, periodLabel, shortDate } from '@/lib/format'
-import { Button, Card, Empty, ErrorNote, Field, Modal, inputClass } from '@/components/ui'
+import { Button, Card, Empty, ErrorNote, Modal } from '@/components/ui'
 import { DocumentViewer } from '@/components/DocumentViewer'
 import { HandCard } from '@/components/HandCard'
 import { Icon } from '@/components/icons'
@@ -73,12 +73,21 @@ export function SharedPage() {
   if (gone)
     return (
       <Frame>
-        <Card title="This link no longer works">
-          <p className="text-sm">
-            It was turned off, or its time ran out. Ask the person who shared it with you for a new
-            one.
-          </p>
-        </Card>
+        <div className="sh-gate">
+          <div className="sh-card">
+            <div className="sh-card-top sh-card-top-off">
+              <div className="sh-seal" aria-hidden="true">
+                <Icon name="key" size={26} />
+              </div>
+              <p className="sh-eyebrow">Secure shared records</p>
+              <h1 className="sh-title">This link no longer works</h1>
+              <p className="sh-hello">
+                It was turned off, or its time ran out. Ask the person who shared it with you for a
+                new one.
+              </p>
+            </div>
+          </div>
+        </div>
       </Frame>
     )
   if (failed && !gate)
@@ -140,6 +149,7 @@ function CodeStep({
   const [busy, setBusy] = useState(false)
   const [failed, setFailed] = useState<string | null>(locked)
   const [codeError, setCodeError] = useState<string | null>(null)
+  const [focused, setFocused] = useState(false)
 
   const send = async () => {
     setBusy(true)
@@ -175,46 +185,112 @@ function CodeStep({
     }
   }
 
+  const digits = code.replace(/\D/g, '').slice(0, 6)
+  const step = sent ? 2 : 1
   return (
     <div className="sh-gate">
-      <Card title={`${gate.workspaceName} shared transactions with you`}>
-        <ErrorNote message={failed} />
-        <p className="text-sm mb-3">
-          Hello {gate.recipientName}. To keep these records private, we email a code to{' '}
-          <b>{gate.emailHint}</b> before showing them.
-        </p>
-        {!sent ? (
-          <Button kind="navy" onClick={send} disabled={busy}>
-            {busy ? 'Sending…' : 'Email me a code'}
-          </Button>
-        ) : (
-          <form onSubmit={verify} className="sh-code" noValidate>
-            <Field label="Code from the email" error={codeError} required>
-              <input
-                className={inputClass}
-                inputMode="numeric"
-                autoComplete="one-time-code"
-                maxLength={7}
-                value={code}
-                onChange={(ev) => setCode(ev.target.value)}
-                autoFocus
-              />
-            </Field>
-            <div className="flex flex-wrap items-center gap-2">
-              <Button kind="navy" type="submit" disabled={busy}>
-                {busy ? 'Checking…' : 'Open'}
+      <div className="sh-card">
+        <div className="sh-card-top">
+          <div className="sh-seal" aria-hidden="true">
+            <Icon name="shield" size={26} />
+          </div>
+          <p className="sh-eyebrow">Secure shared records</p>
+          <h1 className="sh-title">{gate.workspaceName} shared transactions with you</h1>
+          <p className="sh-hello">
+            Hello {gate.recipientName}. To keep these records private, we check it's you first.
+          </p>
+        </div>
+        <ol className="sh-steps" aria-label="Steps">
+          {['Get a code', 'Enter it', 'See the records'].map((t, n) => (
+            <li
+              key={t}
+              className={n + 1 < step ? 'done' : n + 1 === step ? 'on' : undefined}
+              aria-current={n + 1 === step ? 'step' : undefined}
+            >
+              <span>{n + 1 < step ? '✓' : n + 1}</span>
+              {t}
+            </li>
+          ))}
+        </ol>
+        <div className="sh-card-body">
+          <ErrorNote message={failed} />
+          {!sent ? (
+            <>
+              <p className="sh-lead">
+                We'll email a 6-digit code to{' '}
+                <span className="sh-to">
+                  <Icon name="mail" size={14} />
+                  {gate.emailHint}
+                </span>
+              </p>
+              <Button kind="navy" className="sh-go" onClick={send} disabled={busy}>
+                {busy ? 'Sending…' : 'Email me a code'}
               </Button>
-              <Button kind="ghost" onClick={send} disabled={busy}>
-                Send a new code
+            </>
+          ) : (
+            <form onSubmit={verify} noValidate>
+              <p className="sh-lead">
+                Enter the code we sent to{' '}
+                <span className="sh-to">
+                  <Icon name="mail" size={14} />
+                  {gate.emailHint}
+                </span>
+              </p>
+              <label className="sh-otp" aria-label="Code from the email">
+                <input
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  maxLength={6}
+                  value={digits}
+                  onChange={(ev) => {
+                    setCode(ev.target.value.replace(/\D/g, '').slice(0, 6))
+                    setCodeError(null)
+                  }}
+                  onFocus={() => setFocused(true)}
+                  onBlur={() => setFocused(false)}
+                  autoFocus
+                />
+                {Array.from({ length: 6 }, (_, n) => (
+                  <span
+                    key={n}
+                    className={`sh-box ${digits[n] ? 'full' : ''} ${
+                      focused && n === Math.min(digits.length, 5) ? 'at' : ''
+                    } ${codeError ? 'bad' : ''}`}
+                    aria-hidden="true"
+                  >
+                    {digits[n] ?? ''}
+                  </span>
+                ))}
+              </label>
+              {codeError && <p className="sh-bad">{codeError}</p>}
+              <Button kind="navy" type="submit" className="sh-go" disabled={busy}>
+                {busy ? 'Checking…' : 'Open the records'}
               </Button>
-            </div>
-          </form>
-        )}
-        <p className="text-sm text-soft mt-4">
-          This link works until {shortDate(gate.expiresAt)}. A code opens it for{' '}
-          {SHARED_SESSION_MINUTES} minutes; after that, ask for a new one.
-        </p>
-      </Card>
+              <p className="sh-again">
+                Didn't get it? Check your spam folder, or{' '}
+                <button type="button" className="sh-link" onClick={send} disabled={busy}>
+                  send a new code
+                </button>
+                .
+              </p>
+            </form>
+          )}
+        </div>
+        <ul className="sh-facts">
+          <li>
+            <Icon name="calendar" size={15} />
+            This link works until {shortDate(gate.expiresAt)}
+          </li>
+          <li>
+            <Icon name="key" size={15} />A code opens it for {SHARED_SESSION_MINUTES} minutes
+          </li>
+          <li>
+            <Icon name="shield" size={15} />
+            Every open is recorded for {gate.workspaceName}
+          </li>
+        </ul>
+      </div>
+      <p className="sh-foot">No account needed. Only you were sent this link.</p>
     </div>
   )
 }

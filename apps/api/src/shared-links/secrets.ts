@@ -25,9 +25,12 @@ export function sameHash(a: string, b: string): boolean {
 export const wellFormed = (s: unknown): s is string =>
   typeof s === 'string' && /^[A-Za-z0-9_-]{43}$/.test(s)
 
-/** "jordan@example.org" as "j•••@example.org": enough for the person to know which inbox to look in. */
+/**
+ * "jordan@example.org" as "jor•••@example.org": enough for the person to know which inbox to look in. A name of
+ * four letters or fewer keeps only its first, so at least three are always hidden.
+ */
 export function emailHint(email: string): string {
   const at = email.lastIndexOf('@')
   if (at < 1) return '•••'
-  return `${email[0]}•••${email.slice(at)}`
+  return `${email.slice(0, at > 4 ? 3 : 1)}•••${email.slice(at)}`
 }

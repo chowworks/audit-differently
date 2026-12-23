@@ -45,7 +45,8 @@ describe('shared link secrets', () => {
   })
 
   it('hints at the inbox without showing the address', () => {
-    expect(emailHint('jordan@example.org')).toBe('j•••@example.org')
+    expect(emailHint('jordan@example.org')).toBe('jor•••@example.org')
+    expect(emailHint('jo@example.org')).toBe('j•••@example.org')
   })
 })
 
