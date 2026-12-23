@@ -583,6 +583,23 @@ an export) runs the way the payroll match does (`PayrollMatchRun`, `payroll-matc
 - Short actions keep their feedback from "Messages, tips and notes on screen": a fading `Notice` for a small action,
   the `ad-done` screen at the end of a flow.
 
+## Changes to many records at once
+
+One action that changes, moves, reopens or removes records the person did not each pick on screen (an upload, a
+replace, a mapping or rollup change, a re-match, a rename others use) is a bulk change. It follows the pattern the
+payroll rollup, the workspace payroll save and deletion already use (owner's rule, 2026-12-23):
+
+- **Show what will change before it is written:** the counts, and by name what a reviewer cares about (engagements,
+  months that go back to draft, lines that move), worked out by the same code that will do the write, so the preview
+  and the save never differ. A rename shows what uses the old name.
+- **Nothing until the person confirms.** One confirm for the whole change; a closed or submitted month it reopens
+  needs one reason. A change that touches only what the person picked one by one needs no extra confirm.
+- **All or nothing:** the change and its access-log line go in one transaction, so a failure halfway changes nothing.
+- **Never delete and recreate to update:** a bulk change updates rows in place (as budget lines are, by name).
+- **Work with no person present** (a worker, a webhook, a job) cannot confirm, so the database limits it to what that
+  work fills (as migration `20261016001300` does for the payroll reader), and it never removes a saved record.
+- A permanent delete keeps its own, stricter order ("Deleting is permanent and owner-only").
+
 ## Design experiments
 
 When the user wants to compare options for how something looks or is laid out, do not pick one alone and do
