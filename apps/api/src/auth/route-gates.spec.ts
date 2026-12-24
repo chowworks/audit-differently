@@ -201,6 +201,7 @@ const GATED = [
   'GET /api/engagements/:id/final-report',
   // Shared links (#236): owners make, list, extend and turn off links to chosen transactions.
   'POST /api/engagements/:id/shared-links',
+  'POST /api/engagements/:id/funder-links',
   'GET /api/engagements/:id/shared-links',
   'POST /api/shared-links/:id/extend',
   'POST /api/shared-links/:id/resend',

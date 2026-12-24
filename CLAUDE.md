@@ -365,7 +365,10 @@ of two.
   link's workspace, no person, read as an auditor would (`linkCaller`), answering only the link's transactions on
   submitted months and their documents (`apps/api/src/shared-links/shared-view.service.ts`); the database refuses its
   writes but its own `ShareLinkAccess` rows and `DataAccessLog` lines (the `app.shared_link` mark, ignored beside a
-  signed-in person). Every open is logged under the person's email, marked "(shared link)".
+  signed-in person). Every open is logged under the person's email, marked "(shared link)". **A funder link** (#237,
+  `ShareLink.kind` 'funder', migration `20261223000100`) is the same link holding months the owner picks instead of
+  transactions: its page shows each month's form (`ReportForm`) over every transaction on it, the signed copy, and the
+  burn rate and forecast from every submitted month (`ForecastService.submittedOnly`; the Auditor role still sees none).
 - Code that runs without a signed-in caller (jobs, webhooks, startup) must say what it acts as:
   `runAsSystem` from `apps/api/src/core/tenant-context.ts`, kept to short, reviewed paths (today: the
   placeholder User row of an owner's invitation, and handing that placeholder's memberships to the real account

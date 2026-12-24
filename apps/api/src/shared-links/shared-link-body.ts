@@ -1,15 +1,24 @@
 import { SHARED_LINK_DAYS, SHARED_LINK_MAX_DAYS } from '@ad/types'
 import { BodyReader } from '../core/body'
 
-export interface SharedLinkInput {
+/** Who a link is for and until when, whatever it holds. */
+export interface SharedLinkPerson {
   recipientName: string
   recipientEmail: string
-  from: string
-  to: string
-  items: string[]
   confirmPersonal: boolean
   /** When the link stops working: the owner's day, or SHARED_LINK_DAYS from now. */
   until: Date
+}
+
+export interface SharedLinkInput extends SharedLinkPerson {
+  from: string
+  to: string
+  items: string[]
+}
+
+export interface FunderLinkInput extends SharedLinkPerson {
+  /** 'YYYY-MM', oldest first. */
+  months: string[]
 }
 
 const SHAPE = /^\d{4}-\d{2}-\d{2}$/
@@ -25,20 +34,32 @@ const DATE = {
 const EMAIL = /^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$/
 export const MAX_SHARED_ITEMS = 1000
 
-/** A new link: who it is for, the date range and the transactions chosen. Every problem in one 400. */
-export function parseSharedLinkBody(body: unknown, now = Date.now()): SharedLinkInput {
-  const r = new BodyReader(body)
+export const MAX_SHARED_MONTHS = 120
+
+/** Who the link is for, the owner's confirm tick and its end; each problem noted on its own field. */
+function personOf(r: BodyReader, now: number): SharedLinkPerson {
   const recipientName = (r.string('recipientName', { optional: true }) ?? '').trim()
   const recipientEmail = (r.string('recipientEmail', { optional: true }) ?? '').trim().toLowerCase()
-  const from = r.string('from', { optional: true }) ?? ''
-  const to = r.string('to', { optional: true }) ?? ''
-  const items = r.strings('items', { optional: true }) ?? []
-  const confirmPersonal = r.boolean('confirmPersonal', { optional: true }) ?? false
   if (!recipientName)
     r.problem('recipientName', 'Enter the name of the person you are sharing with')
   else if (recipientName.length > 200) r.problem('recipientName', 'Keep the name to 200 characters')
   if (recipientEmail.length > 320 || !EMAIL.test(recipientEmail))
     r.problem('recipientEmail', 'Enter their email address: the code to open the link goes there')
+  return {
+    recipientName,
+    recipientEmail,
+    confirmPersonal: r.boolean('confirmPersonal', { optional: true }) ?? false,
+    until: r.has('until') ? endOf(r, now) : new Date(now + SHARED_LINK_DAYS * DAY),
+  }
+}
+
+/** A new link: who it is for, the date range and the transactions chosen. Every problem in one 400. */
+export function parseSharedLinkBody(body: unknown, now = Date.now()): SharedLinkInput {
+  const r = new BodyReader(body)
+  const from = r.string('from', { optional: true }) ?? ''
+  const to = r.string('to', { optional: true }) ?? ''
+  const items = r.strings('items', { optional: true }) ?? []
+  const person = personOf(r, now)
   if (!DATE.test(from)) r.problem('from', 'Choose the first date')
   if (!DATE.test(to)) r.problem('to', 'Choose the last date')
   if (DATE.test(from) && DATE.test(to) && from > to)
@@ -51,9 +72,25 @@ export function parseSharedLinkBody(body: unknown, now = Date.now()): SharedLink
     items.some((k) => !/^(expense|wex):[\w-]{1,64}$/.test(k))
   )
     r.problem('items', 'The transactions chosen are not ones this report lists')
-  const until = r.has('until') ? endOf(r, now) : new Date(now + SHARED_LINK_DAYS * DAY)
   r.done()
-  return { recipientName, recipientEmail, from, to, items, confirmPersonal, until }
+  return { ...person, from, to, items }
+}
+
+/** A new funder link (#237): who it is for and the months it covers. Every problem in one 400. */
+export function parseFunderLinkBody(body: unknown, now = Date.now()): FunderLinkInput {
+  const r = new BodyReader(body)
+  const months = r.strings('months', { optional: true }) ?? []
+  const person = personOf(r, now)
+  if (months.length === 0) r.problem('months', 'Choose at least one month')
+  else if (months.length > MAX_SHARED_MONTHS)
+    r.problem('months', `Share at most ${MAX_SHARED_MONTHS} months in one link`)
+  else if (
+    new Set(months).size !== months.length ||
+    months.some((m) => !/^\d{4}-(0[1-9]|1[0-2])$/.test(m))
+  )
+    r.problem('months', 'The months chosen are not ones this report lists')
+  r.done()
+  return { ...person, months: [...months].sort() }
 }
 
 /** The code the person typed: six digits. */

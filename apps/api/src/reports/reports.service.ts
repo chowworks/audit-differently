@@ -24,6 +24,7 @@ import {
   type ClosingInput,
   type PayrollSplitDto,
   type ReportDetail,
+  type ReportForm,
   type ReportStatus,
   type StatementMark,
   type WexPaymentDto,
@@ -155,6 +156,40 @@ export function refuseFromBooks(e: { booksKey?: string | null }): void {
     )
 }
 
+/**
+ * What the funder's form prints for a month, and nothing more of it (#237). `comments` is the form's own Section III,
+ * which the funder is sent; the engagement's tags are those of the types the form lists.
+ */
+export function formOf(d: ReportDetail, comments: string | null): ReportForm {
+  const e = d.engagement
+  const tagTypes = d.tagTypes.filter((t) => t.appliesTo.includes('engagement'))
+  return {
+    period: d.period,
+    isFinal: d.isFinal,
+    submittedAt: d.submittedAt,
+    preparedByName: d.preparedByName,
+    authorizedByName: d.authorizedByName,
+    authorizedAt: d.authorizedAt,
+    comments,
+    lines: d.lines,
+    tagTypes,
+    engagement: {
+      name: e.name,
+      number: e.number,
+      funder: e.funder,
+      periodStart: e.periodStart,
+      periodEnd: e.periodEnd,
+      tags: e.tags.filter((tag) => tagTypes.some((t) => tag.startsWith(`${t.key}:`))),
+      reportDueDay: e.reportDueDay,
+      reportTo: e.reportTo,
+      preparerName: e.preparerName,
+      preparerOrganization: e.preparerOrganization,
+      authorizerOrganization: e.authorizerOrganization,
+      workspace: { name: e.workspace.name },
+    },
+  }
+}
+
 export type ReportRow = NonNullable<Awaited<ReturnType<ReportsService['find']>>>
 
 @Injectable()
@@ -224,7 +259,8 @@ export class ReportsService {
     caller: Caller,
     engagementId: string,
     // A shared link (#236) builds its page from the report and writes its own line, naming what it shows.
-    { quiet = false }: { quiet?: boolean } = {}
+    // `forms`: a funder link's (#237), each month with what the funder's form prints.
+    { quiet = false, forms = false }: { quiet?: boolean; forms?: boolean } = {}
   ): Promise<Omit<FinalReport, 'package'>> {
     const c = await this.prisma.engagement.findFirst({
       where: { id: engagementId, ...tenantWhere(caller) },
@@ -274,6 +310,7 @@ export class ReportsService {
         signedCopy: d.signedCopy,
         reopenings: d.reopenings,
         payrollDocuments: d.payrollDocuments,
+        ...(forms ? { form: formOf(d, r.comments) } : {}),
       })
     }
     const items = months.reduce((t, m) => t + m.expenses.length + m.wexPayments.length, 0)
@@ -294,6 +331,7 @@ export class ReportsService {
         name: c.name,
         number: c.number,
         funder: c.funder,
+        funderContact: c.funderContact,
         periodStart: c.periodStart ? c.periodStart.toISOString().slice(0, 10) : null,
         periodEnd: c.periodEnd ? c.periodEnd.toISOString().slice(0, 10) : null,
         awardAmount: c.awardAmount == null ? null : Number(c.awardAmount),

@@ -1,19 +1,19 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useParams } from 'react-router-dom'
 import {
-  PAYROLL_DOCUMENT_KINDS,
   SHARED_SESSION_MINUTES,
-  type ReportItem,
   type ReportLine,
   type SharedLinkGate,
   type SharedReport,
 } from '@ad/types'
 import { ApiTokenProvider } from '@/hooks/useApi'
 import { ApiError, apiDownload, apiFetch } from '@/services/api'
-import { proofLabel, transactions } from '@/lib/final-report'
-import { localDate, money, periodLabel, shortDate } from '@/lib/format'
+import { transactions } from '@/lib/final-report'
+import { localDate, money, shortDate } from '@/lib/format'
 import { Button, Card, Empty, ErrorNote, Notice, Tile } from '@/components/ui'
-import { Evidence, TransactionView, pageOf } from '../final-report/TransactionView'
+import { TransactionView } from '../final-report/TransactionView'
+import { FunderReport } from './FunderReport'
+import { SharedEvidence, type OpenItem } from './SharedEvidence'
 import { Icon } from '@/components/icons'
 import '../final-report/final-report.css'
 import './shared.css'
@@ -229,7 +229,10 @@ function CodeStep({
             <Icon name="shield" size={26} />
           </div>
           <p className="sh-eyebrow">Secure shared records</p>
-          <h1 className="sh-title">{gate.workspaceName} shared transactions with you</h1>
+          <h1 className="sh-title">
+            {gate.workspaceName} shared{' '}
+            {gate.kind === 'funder' ? 'monthly reports' : 'transactions'} with you
+          </h1>
           <p className="sh-hello">
             Hello {gate.recipientName}. To keep these records private, we check it's you first.
           </p>
@@ -347,7 +350,7 @@ function Shared({
 }) {
   const [r, setR] = useState<SharedReport | null>(null)
   const [failed, setFailed] = useState<string | null>(null)
-  const [open, setOpen] = useState<{ item: ReportItem; at: number } | null>(null)
+  const [open, setOpen] = useState<OpenItem | null>(null)
   const [q, setQ] = useState('')
   const [from, setFrom] = useState('')
   const [to, setTo] = useState('')
@@ -372,9 +375,19 @@ function Shared({
     apiFetch<SharedReport>(`/shared/${token}/report`, session).then(setR).catch(onError)
   }, [token, session, onError])
 
-  const label = useMemo(() => new Map(r?.lineLabels.map((l) => [l.line, l.label])), [r])
   if (failed && !r) return <ErrorNote message={failed} />
   if (!r) return <Empty>Loading…</Empty>
+  if (r.funder)
+    return (
+      <FunderReport
+        token={token}
+        session={session}
+        r={r}
+        funder={r.funder}
+        failed={failed}
+        onError={onError}
+      />
+    )
   const total = r.items.reduce((t, i) => t + i.amount, 0)
 
   const download = async () => {
@@ -457,30 +470,12 @@ function Shared({
         </p>
       </Card>
       {open && (
-        <Evidence
-          head={`${open.item.payee}, ${shortDate(open.item.date)}: ${money(open.item.amount)}`}
+        <SharedEvidence
+          token={token}
           list={listed.length ? listed : r.items}
-          item={open.item}
-          facts={[
-            ['Date', shortDate(open.item.date)],
-            ['Paid to', open.item.payee],
-            ['Line', label.get(open.item.line) ?? open.item.line],
-            ['Month reported', periodLabel(open.item.period)],
-            ['Charged to the grant', money(open.item.amount)],
-            ['What', open.item.what],
-          ]}
-          steps={open.item.documents.map((d) => ({
-            title: proofLabel(d),
-            doc: d.document,
-            src: (PAYROLL_DOCUMENT_KINDS as readonly string[]).includes(d.document.kind)
-              ? `/shared/${token}/proof/${open.item.target}/${open.item.id}/${d.document.id}`
-              : `/shared/${token}/documents/${d.document.id}/file`,
-            page: pageOf(d, open.item.noteFirst),
-          }))}
-          step={open.at}
-          onStep={(n) => setOpen({ item: open.item, at: n })}
-          onPick={(i) => setOpen({ item: i, at: 0 })}
-          onClose={() => setOpen(null)}
+          lines={r.lineLabels}
+          open={open}
+          setOpen={setOpen}
         />
       )}
     </div>

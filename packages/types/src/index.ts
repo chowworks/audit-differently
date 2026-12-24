@@ -2196,6 +2196,37 @@ export interface FinalReportMonth {
   reopenings: ReportReopeningDto[]
   /** The month's payroll files, as its own page lists them: one no counted item cites still shows (#214). */
   payrollDocuments: DocumentDto[]
+  /** What the funder's form prints for the month; only on a funder link's report (#237). */
+  form?: ReportForm
+}
+
+/** What the funder's monthly form prints (`ReportFormPage`): a month's page has all of it, a funder link only this. */
+export interface ReportForm extends Pick<
+  ReportDetail,
+  | 'period'
+  | 'isFinal'
+  | 'submittedAt'
+  | 'preparedByName'
+  | 'authorizedByName'
+  | 'authorizedAt'
+  | 'comments'
+  | 'lines'
+  | 'tagTypes'
+> {
+  engagement: Pick<
+    ReportDetail['engagement'],
+    | 'name'
+    | 'number'
+    | 'funder'
+    | 'periodStart'
+    | 'periodEnd'
+    | 'tags'
+    | 'reportDueDay'
+    | 'reportTo'
+    | 'preparerName'
+    | 'preparerOrganization'
+    | 'authorizerOrganization'
+  > & { workspace: { name: string } }
 }
 
 /**
@@ -2211,6 +2242,8 @@ export interface FinalReport {
     name: string
     number: string | null
     funder: string | null
+    /** The funder's contact as the award names it: who a funder link is likely for (#237). */
+    funderContact: string | null
     periodStart: string | null
     periodEnd: string | null
     awardAmount: number | null
@@ -4544,9 +4577,15 @@ export interface SharedItemSnapshot {
   amount: number
 }
 
+/** What a shared link holds: chosen transactions (#236), or whole months with the funder's form of each (#237). */
+export type SharedLinkKind = 'transactions' | 'funder'
+
 /** A shared link, as its owner's list shows it. The link's address is shown once, when it is made. */
 export interface SharedLinkDto {
   id: string
+  kind: SharedLinkKind
+  /** The months a funder link covers, 'YYYY-MM', oldest first; none on a link of transactions. */
+  months: string[]
   engagementId: string
   recipientName: string
   recipientEmail: string
@@ -4577,6 +4616,7 @@ export interface SharedLinkCreated {
 
 /** What the shared page shows before the code: whose link it is and where the code goes. Nothing of the records. */
 export interface SharedLinkGate {
+  kind: SharedLinkKind
   recipientName: string
   /** The address, partly hidden: "j•••@example.org". */
   emailHint: string
@@ -4599,6 +4639,22 @@ export interface SharedReport {
   lineLabels: { line: ReportLine; label: string }[]
   /** Newest first. */
   items: ReportItem[]
+  /** A funder link's page (#237): its months and the burn down. Null on a link of transactions. */
+  funder: SharedFunderReport | null
+}
+
+/** A month a funder link covers that is submitted today: its form and the signed copy the provider sent. */
+export interface SharedMonth {
+  period: string
+  form: ReportForm
+  signedCopy: DocumentDto | null
+}
+
+export interface SharedFunderReport {
+  /** Newest first. A month reopened drops off until it is submitted again. */
+  months: SharedMonth[]
+  /** Spent against budget, every submitted month counted; null when the engagement has no budget lines. */
+  burn: Pick<ForecastData, 'engagement' | 'counted' | 'lines'> | null
 }
 
 export * from './rule-sets'

@@ -39,6 +39,6 @@ import { EngagementsService } from './engagements.service'
     ForecastService,
     PortfolioService,
   ],
-  exports: [EngagementsService, AuditPackageService, BudgetService],
+  exports: [EngagementsService, AuditPackageService, BudgetService, ForecastService],
 })
 export class EngagementsModule {}

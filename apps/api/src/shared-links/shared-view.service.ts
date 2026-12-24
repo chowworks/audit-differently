@@ -16,15 +16,18 @@ import {
   SHARED_CODE_MINUTES,
   SHARED_SESSION_MINUTES,
   finalReportItems,
+  type FinalReportMonth,
   type ReportItem,
   type SharedItemSnapshot,
   type SharedLinkGate,
+  type SharedLinkKind,
   type SharedReport,
 } from '@ad/types'
 import { AccessLogService, type LogEntry } from '../core/access-log.service'
 import type { Caller } from '../core/caller'
 import { runAsSharedLink } from '../core/tenant-context'
 import { DocumentsService } from '../documents/documents.service'
+import { ForecastService } from '../engagements/forecast.service'
 import { zipEntries, type ZipSource } from '../engagements/zip-stream'
 import { PayrollService } from '../payroll/payroll.service'
 import { PrismaService } from '../prisma/prisma.service'
@@ -79,11 +82,19 @@ export function linkCaller(l: ShareLink, workspaceName: string): Caller {
  * The link's chosen transactions that are on a submitted month today, as they are now, newest first. One whose month is
  * reopened is not shared any more (Chow, 2026-12-22), and is left out.
  */
-export function scopeItems(snapshots: SharedItemSnapshot[], today: ReportItem[]): ReportItem[] {
+export function scopeItems(snapshots: { key: string }[], today: ReportItem[]): ReportItem[] {
   const chosen = new Set(snapshots.map((s) => s.key))
   return today
     .filter((i) => chosen.has(i.key))
     .sort((a, b) => b.date.localeCompare(a.date) || b.ref.localeCompare(a.ref))
+}
+
+/** The months a funder link covers that are submitted today (#237), oldest first; none for a link of transactions. */
+export function scopeMonths(
+  l: Pick<ShareLink, 'kind' | 'months'>,
+  today: FinalReportMonth[]
+): FinalReportMonth[] {
+  return l.kind === 'funder' ? today.filter((m) => l.months.includes(m.period)) : []
 }
 
 /**
@@ -99,7 +110,8 @@ export class SharedViewService {
     private readonly documents: DocumentsService,
     private readonly payroll: PayrollService,
     private readonly log: AccessLogService,
-    private readonly mail: SharedLinkMail
+    private readonly mail: SharedLinkMail,
+    private readonly forecast: ForecastService
   ) {}
 
   /**
@@ -156,6 +168,7 @@ export class SharedViewService {
   /** Before the code: whose link it is and where the code goes. Nothing of the records, and nothing logged. */
   async gate(token: string): Promise<SharedLinkGate> {
     return this.withLink(token, async (l, workspaceName) => ({
+      kind: l.kind as SharedLinkKind,
       recipientName: l.recipientName,
       emailHint: emailHint(l.recipientEmail),
       workspaceName,
@@ -298,14 +311,23 @@ export class SharedViewService {
 
   /** The chosen transactions as they are today, from the engagement's final report. */
   private async build(l: ShareLink, caller: Caller) {
-    const report = await this.reports.finalReport(caller, l.engagementId, { quiet: true })
-    const items = scopeItems(
-      l.items as unknown as SharedItemSnapshot[],
-      report.months.flatMap(finalReportItems)
-    )
+    const funder = l.kind === 'funder'
+    const report = await this.reports.finalReport(caller, l.engagementId, {
+      quiet: true,
+      forms: funder,
+    })
+    const months = scopeMonths(l, report.months)
+    const covered = months.flatMap(finalReportItems)
+    const items = funder
+      ? scopeItems(covered, covered)
+      : scopeItems(
+          l.items as unknown as SharedItemSnapshot[],
+          report.months.flatMap(finalReportItems)
+        )
     const last = report.months[report.months.length - 1]
     return {
       report,
+      months,
       items,
       lineLabels: REPORT_LINES.map((line) => ({
         line,
@@ -316,13 +338,24 @@ export class SharedViewService {
 
   async report(token: string, session: string | null): Promise<SharedReport> {
     return this.withSession(token, session, async (l, caller) => {
-      const { report, items, lineLabels } = await this.scoped(l, caller, true)
+      const { report, months, items, lineLabels } = await this.scoped(l, caller, true)
+      const funder =
+        l.kind === 'funder'
+          ? {
+              months: months
+                .map((m) => ({ period: m.period, form: m.form!, signedCopy: m.signedCopy }))
+                .reverse(),
+              burn: await this.forecast.submittedOnly(l.engagementId, l.workspaceId!),
+            }
+          : null
       await this.log.log(caller, {
         workspaceId: l.workspaceId!,
         resource: 'engagement',
         subjectId: l.engagementId,
         action: 'read',
-        description: `Viewed ${plural(items.length, 'shared transaction')} of ${report.engagement.name} through a shared link`,
+        description: funder
+          ? `Viewed ${plural(months.length, 'shared monthly report')} of ${report.engagement.name}, ${plural(items.length, 'transaction')} and the burn rate and forecast through a shared link`
+          : `Viewed ${plural(items.length, 'shared transaction')} of ${report.engagement.name} through a shared link`,
       })
       return {
         recipientName: l.recipientName,
@@ -337,13 +370,14 @@ export class SharedViewService {
         expiresAt: l.expiresAt.toISOString(),
         lineLabels,
         items,
+        funder,
       }
     })
   }
 
   /**
    * Whether the document is one the page lists for the link's transactions today (an item's own documents, as the page
-   * and the zip show them): the only documents a link opens. `item` narrows it to one transaction (its highlighted
+   * and the zip show them), or the signed copy of a month a funder link covers: the only documents a link opens. `item` narrows it to one transaction (its highlighted
    * payroll copy).
    */
   private async provesChosen(
@@ -352,7 +386,8 @@ export class SharedViewService {
     documentId: string,
     item?: { target: 'expense' | 'wex'; id: string }
   ): Promise<boolean> {
-    const { items } = await this.scoped(l, caller)
+    const { items, months } = await this.scoped(l, caller)
+    if (!item && months.some((m) => m.signedCopy?.id === documentId)) return true
     return items.some(
       (i) =>
         (!item || (i.target === item.target && i.id === item.id)) &&

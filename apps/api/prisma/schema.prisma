@@ -1081,7 +1081,9 @@ model ShareLink {
   recipientEmail    String
   dateFrom          DateTime          @db.Date
   dateTo            DateTime          @db.Date
-  items             Json // the chosen transactions as they were: SharedItemSnapshot[]
+  kind              String            @default("transactions") // or 'funder' (#237): whole months, with the funder's form
+  months            String[]          @default([]) // a funder link's months, 'YYYY-MM'
+  items             Json // the chosen transactions as they were: SharedItemSnapshot[]; none on a funder link
   personalDocuments Int               @default(0)
   createdById       String
   createdByEmail    String
