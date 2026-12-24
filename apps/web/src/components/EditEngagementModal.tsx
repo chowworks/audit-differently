@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import {
+  blankFunder,
   cleanAwardTerms,
   customFieldsFor,
   DEFAULT_ELIGIBILITY_ITEMS,
@@ -15,6 +16,7 @@ import { Button, ErrorNote, Field, Modal, MoneyInput, inputClass } from '@/compo
 import { TagPicker } from '@/components/Tags'
 import { GraceFields, graceError } from '@/components/AwardWindowNote'
 import { CustomFieldInputs, missingFieldNames, sendableValues } from '@/components/CustomFields'
+import { FundersField, funderFieldNames } from '@/components/Funders'
 import { RuleSetsField, awardTermsFieldNames } from '@/components/RuleSetsField'
 
 const day = (iso: string | null) => (iso ? iso.slice(0, 10) : '')
@@ -55,8 +57,7 @@ export function EditEngagementModal({
     kind: c.kind,
     name: c.name,
     solicitation: c.solicitation ?? '',
-    funder: c.funder ?? '',
-    funderContact: c.funderContact ?? '',
+    funders: c.funders.length ? c.funders : [blankFunder('funder-1')],
     tags: c.tags,
     requestedAmount: c.requestedAmount,
     proposalSubmittedOn: day(c.proposalSubmittedOn),
@@ -109,6 +110,7 @@ export function EditEngagementModal({
     ev.preventDefault()
     const missing = [
       ...missingFieldNames(c.customFields, form.kind!, form.customValues ?? {}),
+      ...funderFieldNames(form.funders ?? [], form.awardAmount || null),
       ...(dateErrors.periodEnd ? ['Ends'] : []),
       ...(dateErrors.graceBefore ? ['Grace days before the start'] : []),
       ...(dateErrors.graceAfter ? ['Grace days after the end'] : []),
@@ -206,8 +208,6 @@ export function EditEngagementModal({
           'Step 1 · Proposal',
           <>
             {text('solicitation', 'Proposal name', undefined, 'sm:col-span-2')}
-            {text('funder', 'Funding organization', 'Who awards it and audits it')}
-            {text('funderContact', 'Funding organization contact')}
             <div className="ad-field sm:col-span-2">
               <span>Tags</span>
               <TagPicker
@@ -236,7 +236,7 @@ export function EditEngagementModal({
         )}
         {group(
           'award-letter',
-          'Step 2 · Award',
+          'Step 2 · Award and funders',
           <>
             <Field label="Award amount">
               <MoneyInput
@@ -252,6 +252,14 @@ export function EditEngagementModal({
                 onChange={(e) => set('awardedOn', e.target.value)}
               />
             </Field>
+            <FundersField
+              funders={form.funders ?? []}
+              onChange={(v) => set('funders', v)}
+              awardAmount={form.awardAmount || null}
+              awardNumber={form.number ?? ''}
+              indirectTerms={form.indirectTerms ?? ''}
+              showErrors={showMissing}
+            />
           </>
         )}
         {group(

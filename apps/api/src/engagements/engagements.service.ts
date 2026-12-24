@@ -14,10 +14,17 @@ import {
   MAX_GRACE_DAYS,
   awardWindow,
   cleanAwardTerms,
+  cleanFunders,
+  funderContacts,
+  funderNames,
+  funderProblemWords,
+  fundersOf,
+  storedFunders,
   retentionError,
   retentionOf,
   retentionWords,
   type EngagementRetention,
+  type FundedAward,
   type AwardBudgetDraft,
   type AwardPrefillResult,
   type DocumentKind,
@@ -67,6 +74,7 @@ import {
 } from '../workspaces/custom-fields'
 import { cleanEligibilityItems, eligibilityItemsOf } from './eligibility'
 import { currentAmount, savedDeltasByLine } from './budget-current'
+import { fundersChanges } from './funders'
 import {
   aiReadAward,
   aiReadBudget,
@@ -535,6 +543,7 @@ export class EngagementsService {
     return {
       ...this.summary(caller, c),
       accountantOptions: owner ? await accountantsOf(this.prisma, c.workspaceId) : null,
+      funders: fundersOf(c),
       funderContact: c.funderContact,
       solicitation: c.solicitation,
       proposalSubmittedOn: c.proposalSubmittedOn ? iso(c.proposalSubmittedOn) : null,
@@ -826,6 +835,13 @@ export class EngagementsService {
     }
     text('funder')
     text('funderContact')
+    // The list of funders names them in the engagement's own text too, which every other screen and file reads (#96).
+    if (input.funders !== undefined) {
+      const funders = cleanFunders(input.funders)
+      out.funders = funders as unknown as Prisma.InputJsonValue
+      out.funder = funderNames(funders) || null
+      out.funderContact = funderContacts(funders) || null
+    }
     text('solicitation')
     text('number')
     if (has('code')) {
@@ -949,6 +965,7 @@ export class EngagementsService {
       ) as unknown as Prisma.InputJsonValue
     if (data.periodStart && data.periodEnd && (data.periodEnd as Date) < (data.periodStart as Date))
       throw new BadRequestException('The end date must be on or after the start date')
+    this.checkFunders(data)
     let created: { id: string }
     const values = { ...data, status: this.statusFor(data) }
     try {
@@ -975,7 +992,10 @@ export class EngagementsService {
           subjectId: made.id,
           action: 'create',
           description: `Created the engagement ${values.name as string}${emailed ? ' from emailed award documents' : ''}`,
-          changes: changesOf(null, loggable(values, false), fieldsFor(w)),
+          changes: [
+            ...changesOf(null, loggable(values, false), fieldsFor(w)),
+            ...fundersChanges(null, values as FundedAward),
+          ],
         })
       )
     } catch (e) {
@@ -1056,6 +1076,20 @@ export class EngagementsService {
         JSON.stringify(cleanAwardTerms((c as { awardTerms?: unknown }).awardTerms))
     )
       delete data.awardTerms
+    if (data.funders !== undefined) {
+      // The same funders: their text stays as it was written.
+      if (JSON.stringify(data.funders) === JSON.stringify(cleanFunders(storedFunders(c)))) {
+        delete data.funders
+        delete data.funder
+        delete data.funderContact
+      }
+    } else if (
+      cleanFunders(c.funders).length > 0 &&
+      (['funder', 'funderContact'] as const).some((k) => data[k] !== undefined && data[k] !== c[k])
+    )
+      throw new BadRequestException(
+        'This award keeps a list of funders. Change them under Edit details, Award and funders'
+      )
     if (this.changeOf(c, data, fields).changes.length === 0) return this.detail(caller, id)
     try {
       await this.log.change(
@@ -1081,6 +1115,9 @@ export class EngagementsService {
                 ) as unknown as Prisma.InputJsonValue,
               }
             : data
+          // Against the row as it stands: the funders' amounts total the award's, whichever of the two changed (#96).
+          if (next.funders !== undefined || next.awardAmount !== undefined)
+            this.checkFunders({ ...before, ...next })
           const change = this.changeOf(before, next, fields)
           await tx.engagement.update({ where: { id }, data: change.values })
           return { before, ...change }
@@ -1136,12 +1173,23 @@ export class EngagementsService {
     const customKeys = Object.keys(fields)
       .filter((k) => k.startsWith('custom:'))
       .map((k) => k.slice('custom:'.length))
-    const changes = changesOf(
-      loggable(before, true, customKeys),
-      loggable(values as Record<string, unknown>, true, customKeys),
-      fields
-    )
+    const changes = [
+      ...changesOf(
+        loggable(before, true, customKeys),
+        loggable(values as Record<string, unknown>, true, customKeys),
+        fields
+      ),
+      ...(data.funders === undefined
+        ? []
+        : fundersChanges(before as FundedAward, merged as FundedAward)),
+    ]
     return { values, changes }
+  }
+
+  /** Refuses an award whose funders are incomplete or do not add up to it (#96), with every problem at once. */
+  private checkFunders(e: { funders?: unknown; awardAmount?: unknown }) {
+    const problems = funderProblemWords(cleanFunders(e.funders), e.awardAmount)
+    if (problems.length) throw new BadRequestException(problems.join('. '))
   }
 
   /** Proposed until an award amount is on file; active once the contract period is set. */

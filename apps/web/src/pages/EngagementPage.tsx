@@ -50,11 +50,13 @@ import { recheckNotice } from '@/lib/budget-recheck'
 import { ImportTransactionsModal } from '@/components/ImportTransactionsModal'
 import { DocumentMenuModal } from '@/components/DocumentMenuModal'
 import { EditEngagementModal } from '@/components/EditEngagementModal'
+import { FundersModal } from '@/components/FundersModal'
 import { HandCard } from '@/components/HandCard'
 import { EmailedRead, SetupReview } from '@/components/SetupReview'
 import { ParticipantsModal } from '@/components/ParticipantsModal'
 import { StepSummary, type SummaryRow } from '@/components/StepSummary'
 import { RecordModal } from '@/components/RecordModal'
+import { FundersSummary } from '@/components/Funders'
 import { CustomFieldPills } from '@/components/CustomFields'
 import { useMemberships } from '@/auth/memberships'
 import { auditsIn, onFile } from '@/lib/auditor'
@@ -97,6 +99,7 @@ export function EngagementPage() {
   const [upload, setUpload] = useState<Upload | null>(null)
   const [record, setRecord] = useState<{ kind: DocumentKind; title: string } | null>(null)
   const [editing, setEditing] = useState<Focus | 'all' | null>(null)
+  const [editingFunders, setEditingFunders] = useState(false)
   const [addingOther, setAddingOther] = useState(false)
   // "Upload a copy" of a file an email could not read or save (#156): its name, for the dialog's title.
   const [copyOf, setCopyOf] = useState<string | null>(null)
@@ -234,6 +237,13 @@ export function EngagementPage() {
         onOpen={(d, kind) => openMenu(d, kind)}
         onUse={() => keep(s.key as EngagementTrack)}
       >
+        {/* With the award; under the contract when no award letter is kept (#96). */}
+        {s.key === (c.tracks.includes('award-letter') ? 'award-letter' : 'contract') && (
+          <FundersSummary
+            funders={c.funders}
+            onEdit={c.canManage ? () => setEditingFunders(true) : undefined}
+          />
+        )}
         {s.key === 'contract' && !c.tracks.includes('contract') && (
           <p className="text-sm text-soft">
             Signed contract not kept for this engagement.{' '}
@@ -923,6 +933,17 @@ export function EngagementPage() {
             setEditing(null)
             setData(saved)
             setNotice({ tone: 'ok', text: 'Details saved.', fade: true })
+          }}
+        />
+      )}
+      {editingFunders && (
+        <FundersModal
+          engagement={c}
+          onClose={() => setEditingFunders(false)}
+          onSaved={(saved) => {
+            setEditingFunders(false)
+            setData(saved)
+            setNotice({ tone: 'ok', text: 'Funders saved.', fade: true })
           }}
         />
       )}

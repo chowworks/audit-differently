@@ -47,7 +47,8 @@ import { howMany } from '../core/changes'
 import { splitMarks } from '../expenses/books-note'
 import { itemCopy, markPlace, NOT_DRAWN } from '../payroll/mark-pdf'
 import { PrismaService } from '../prisma/prisma.service'
-import { graceWords } from '@ad/types'
+import { fundersOf, graceWords } from '@ad/types'
+import { funderLine } from './funders'
 import { windowOf, type AwardRow } from './award-window'
 import {
   currentSignedCopy,
@@ -756,6 +757,8 @@ export class AuditPackageService {
       `AUDIT PACKAGE: ${c.name}${c.number ? ` (${c.number})` : ''}`,
       `Workspace: ${c.workspace.name}`,
       `Funder: ${c.funder ?? 'not named'}`,
+      // Several funders (#96): each one's share, under the line that names them.
+      ...(fundersOf(c).length > 1 ? fundersOf(c).map((f) => `  ${funderLine(f)}`) : []),
       `Period: ${c.periodStart ? day(c.periodStart) : '?'} to ${c.periodEnd ? day(c.periodEnd) : '?'}`,
       ...graceLine(c),
       `Award: ${c.awardAmount == null ? 'not received' : money(Number(c.awardAmount))}`,

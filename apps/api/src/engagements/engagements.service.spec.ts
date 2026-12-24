@@ -6,6 +6,7 @@ import {
   NotFoundException,
 } from '@nestjs/common'
 import {
+  blankFunder,
   DEFAULT_ELIGIBILITY_ITEMS,
   DEFAULT_TAG_TYPES,
   type EngagementInput,
@@ -726,6 +727,105 @@ describe('EngagementsService', () => {
     ).rejects.toThrow(ConflictException)
     expect(prisma.engagement.update).not.toHaveBeenCalled()
     expect(log.entries).toEqual([])
+  })
+
+  describe('several funders (#96)', () => {
+    const funder = (id: string, name: string, percent: number, amount: number) => ({
+      ...blankFunder(id),
+      name,
+      percent,
+      amount,
+    })
+    const board = funder('funder-1', 'Demo Workforce Board', 60, 75000)
+    const city = funder('f-2', 'Demo City Fund', 40, 50000)
+    /** The service over an award that already has these two funders. */
+    const shared = () => {
+      const made = service()
+      made.prisma.engagement.findFirst.mockResolvedValue({
+        ...engagement(),
+        funder: 'Demo Workforce Board and Demo City Fund',
+        funders: [board, city],
+      } as never)
+      return made
+    }
+
+    it('shows an award from before the list as its one funder, with all of it', async () => {
+      const { service: s } = service()
+      expect((await s.get(member('owner'), 'e-1')).funders).toMatchObject([
+        { name: 'Demo Workforce Board', awardNumber: 'DEMO-1', amount: 125000, percent: 100 },
+      ])
+    })
+
+    it('adds a second one, names both on the award and logs the share that changed', async () => {
+      const { service: s, prisma, log } = service()
+      await s.update(member('bookkeeper'), 'e-1', { funders: [board, city] })
+      expect(prisma.engagement.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            funder: 'Demo Workforce Board and Demo City Fund',
+            funders: [board, city],
+          }),
+        })
+      )
+      expect(log.entries[0]!.changes).toEqual(
+        expect.arrayContaining([
+          {
+            field: 'Demo Workforce Board: Percentage of the award',
+            before: '100',
+            after: '60',
+          },
+          { field: 'Funder added', after: 'Demo City Fund: 40%, $50,000.00 committed' },
+        ])
+      )
+    })
+
+    it('logs a removed funder with its share, and no contact by value', async () => {
+      const { service: s, prisma, log } = shared()
+      await s.update(member('owner'), 'e-1', {
+        funders: [{ ...board, contactName: 'Dana Reyes', contactEmail: 'dana@example.org' }],
+      })
+      expect(log.entries[0]!.changes).toEqual(
+        expect.arrayContaining([
+          { field: 'Funder removed', before: 'Demo City Fund: 40%, $50,000.00 committed' },
+          { field: 'Funding organization contact' },
+        ])
+      )
+      expectNoneOf(log.entries, ['Dana Reyes', 'dana@example.org'])
+      // One funder alone: its share is the award's again.
+      const [{ data }] = prisma.engagement.update.mock.calls[0] as [{ data: { funders: unknown } }]
+      expect(data.funders).toMatchObject([
+        { name: 'Demo Workforce Board', percent: null, amount: null },
+      ])
+    })
+
+    it('refuses totals that miss the award, from either side, and writes nothing', async () => {
+      const { service: s, prisma, log } = shared()
+      const who = member('owner')
+      await expect(
+        s.update(who, 'e-1', { funders: [board, { ...city, percent: 30, amount: 37500 }] })
+      ).rejects.toThrow('The percentages total 90%; they must total 100%')
+      await expect(s.update(who, 'e-1', { awardAmount: 130000 })).rejects.toThrow(
+        'The amounts total $125,000.00; the award is $130,000.00'
+      )
+      await expect(
+        s.create(who, { ...input, awardAmount: 1000, funders: [board, city] })
+      ).rejects.toThrow('the award is $1,000.00')
+      await expect(s.update(who, 'e-1', { funder: 'Someone else' })).rejects.toThrow(
+        'This award keeps a list of funders'
+      )
+      expect(prisma.engagement.update).not.toHaveBeenCalled()
+      expect(prisma.engagement.create).not.toHaveBeenCalled()
+      expect(log.entries).toEqual([])
+    })
+
+    it('writes nothing for the same funders saved again', async () => {
+      for (const { service: s, prisma, log } of [service(), shared()]) {
+        const { funders } = await s.detail(member('owner'), 'e-1')
+        await s.update(member('owner'), 'e-1', { funders })
+        expect(prisma.engagement.update).not.toHaveBeenCalled()
+        expect(log.entries).toEqual([])
+      }
+    })
   })
 
   it('writes nothing and logs nothing for a Save that changes nothing', async () => {

@@ -167,7 +167,12 @@ Decided 2026-10-11 with the owner: one mental model, named from the bookkeeper's
   (platform admin) added themself as owner"), an address that is one of the admin's own verified Clerk addresses
   seats the admin's account, never a placeholder, and every other admin line ends "(by a platform admin)". An owner
   renames their own workspace on its page.
-- **Funder** = text on the engagement (`funder`, `funderContact`). There is no funder table and no funder
+- **Funder** = text on the engagement (`funder`, `funderContact`). **An award may have several** (#96, owner's
+  decisions, 2026-12-23): `Engagement.funders` (`AwardFunder`, `packages/types/src/funders.ts`; at most 10), each with
+  its award number, amount, percentage, indirect rate, payment method, place and contact email. The percentages total
+  100% and the amounts the award's; one funder alone has the award's own (`fundersOf`), an empty list included. The API
+  writes `funder` and `funderContact` from the list, so every form and file names them all. A record only: one monthly
+  form, no spending split, no primary funder, no amount paid, no workspace-wide funder list. There is no funder table and no funder
   user, and the app does not record the funder's answer (owner's decision, 2026-10-15). Before a month is
   submitted, the bookkeeper records its **month-end closing**: the company's own approval (usually the CEO's,
   often given offline; `authorizedByName`, `authorizedAt`), or that it was sent back with a reason, which reopens
