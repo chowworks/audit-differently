@@ -3285,6 +3285,27 @@ suite('tenant isolation', () => {
       })
     })
 
+    it('holds months on a funder link, never transactions too, and keeps them (migration 20261223000100)', async () => {
+      const funder = (id: string, h: string, months: string, items = '[]') =>
+        `INSERT INTO "ShareLink" ("id","engagementId","tokenHash","recipientName","recipientEmail","dateFrom","dateTo",
+           "kind","months","items","createdById","createdByEmail","expiresAt")
+         VALUES ('${id}','E-W1','${hash(h)}','Pat','pat@example.org','2026-07-01','2026-07-31',
+           'funder','${months}','${items}','owner-W1','owner-W1@example.org', now() + interval '7 days')`
+      await as({ workspaces: ['W1'], user: 'owner-W1' }, async () => {
+        expect((await attempt(funder('SL-f1', '1', '{2026-07,2026-08}'))).rows).toBe(1)
+        for (const bad of [
+          funder('SL-f2', '2', '{}'),
+          funder('SL-f3', '3', '{2026-13}'),
+          funder('SL-f4', '4', '{2026-07,NULL}'),
+          funder('SL-f5', '5', '{2026-07}', '[{"key":"expense:X-W1"}]'),
+        ])
+          expect((await attempt(bad)).error).toMatch(/ShareLink_holds_check/)
+        expect(
+          (await attempt(`UPDATE "ShareLink" SET "months" = '{2026-09}' WHERE id = 'SL-f1'`)).error
+        ).toMatch(/cannot be changed/)
+      })
+    })
+
     it('finds a link by its hash alone, whoever asks', async () => {
       await as({}, async () => {
         expect(await one(`SELECT * FROM "share_link_find"('${hash('b')}')`)).toEqual({

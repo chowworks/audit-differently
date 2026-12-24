@@ -1,7 +1,12 @@
 import { BadRequestException } from '@nestjs/common'
 import type { AttachedDocument, ReportItem, SharedItemSnapshot } from '@ad/types'
 import { codeHash, emailHint, newCode, newToken, sameHash, sha256, wellFormed } from './secrets'
-import { parseCodeBody, parseExtendBody, parseSharedLinkBody } from './shared-link-body'
+import {
+  parseCodeBody,
+  parseExtendBody,
+  parseFunderLinkBody,
+  parseSharedLinkBody,
+} from './shared-link-body'
 import { codeEmail, linkEmail } from './shared-link-mail'
 import { personalDocumentsOf, snapshotOf } from './shared-links.service'
 import { linkCaller, scopeItems } from './shared-view.service'
@@ -191,5 +196,34 @@ describe('extending a link', () => {
     ])
       expect(() => parseExtendBody({ until }, now)).toThrow(BadRequestException)
     expect(() => parseExtendBody({}, now)).toThrow(BadRequestException)
+  })
+})
+
+describe('a new funder link', () => {
+  const who = { recipientName: 'Dana Lee', recipientEmail: 'dana@example.org' }
+  it('reads the months, oldest first', () => {
+    expect(parseFunderLinkBody({ ...who, months: ['2026-08', '2026-07'] }).months).toEqual([
+      '2026-07',
+      '2026-08',
+    ])
+  })
+  it('refuses no month, one twice or one that is not a month', () => {
+    for (const months of [[], ['2026-07', '2026-07'], ['2026-13']])
+      expect(() => parseFunderLinkBody({ ...who, months })).toThrow(BadRequestException)
+  })
+  it('emails the monthly reports by number', () => {
+    const m = linkEmail({
+      to: who.recipientEmail,
+      recipientName: who.recipientName,
+      sharedBy: 'owner@example.org',
+      workspaceName: 'Harbor Tech',
+      engagementName: 'Youth Jobs 2026',
+      transactions: 0,
+      months: 2,
+      url: 'https://app.example.org/shared/abc',
+      expiresAt: new Date('2026-12-29T12:00:00Z'),
+    })
+    expect(m.subject).toBe('Harbor Tech shared 2 monthly reports with you')
+    expect(m.text).not.toContain('0 transactions')
   })
 })

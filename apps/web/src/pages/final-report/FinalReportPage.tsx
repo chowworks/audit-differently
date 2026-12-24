@@ -130,7 +130,7 @@ function Report({ r }: { r: FinalReport }) {
   // The first time someone clicks a link's What, a tip says where its transactions went (Chow, 2026-12-22): once per
   // browser.
   const [whatTip, setWhatTip] = useState(false)
-  const [sharing, setSharing] = useState(false)
+  const [sharing, setSharing] = useState<'transactions' | 'funder' | null>(null)
   const [shared, setShared] = useState<SharedLinkDto[]>([])
 
   const e = r.engagement
@@ -395,6 +395,11 @@ function Report({ r }: { r: FinalReport }) {
                     Transaction view
                   </button>
                 </div>
+                {owner && (
+                  <Button kind="navy" size="sm" onClick={() => setSharing('funder')}>
+                    Share with the funder
+                  </Button>
+                )}
                 {/* The export stays in both views, each exporting what it shows (#214). */}
                 {view === 'budget' ? (
                   <details className="fr-menu">
@@ -425,7 +430,7 @@ function Report({ r }: { r: FinalReport }) {
                         kind="navy"
                         size="sm"
                         disabled={tickedItems.length === 0}
-                        onClick={() => setSharing(true)}
+                        onClick={() => setSharing('transactions')}
                         title={
                           tickedItems.length ? undefined : 'Tick the transactions to share first'
                         }
@@ -699,7 +704,11 @@ function Report({ r }: { r: FinalReport }) {
                     id: l.id,
                     name: l.recipientName,
                     what: linkWhat(l),
-                    keys: new Set(l.items.map((x) => x.key)),
+                    keys: new Set(
+                      l.kind === 'funder'
+                        ? items.filter((i) => l.months.includes(i.period)).map((i) => i.key)
+                        : l.items.map((x) => x.key)
+                    ),
                   })
                   if (!localStorage.getItem(WHAT_TIP_KEY)) {
                     localStorage.setItem(WHAT_TIP_KEY, '1')
@@ -735,11 +744,16 @@ function Report({ r }: { r: FinalReport }) {
             <ShareModal
               engagementId={e.id}
               items={tickedItems}
+              funder={
+                sharing === 'funder' ? { months: r.months, contact: e.funderContact } : undefined
+              }
               from={shareFrom}
               to={shareTo}
-              onClose={() => setSharing(false)}
+              onClose={() => setSharing(null)}
               onShared={(l) => {
                 setShared((was) => [l, ...was])
+                // Where the link is kept: Shared links is under the transactions.
+                setView('transactions')
                 setTicked(new Set())
               }}
             />

@@ -57,6 +57,23 @@ export class ForecastService {
   }
 
   /**
+   * The burn down on a funder link's page (#237): the same forecast from the submitted months alone, whatever the
+   * link's months (Chow, 2026-12-23), with no transaction. The link's page checks who reads and writes the line.
+   */
+  async submittedOnly(
+    engagementId: string,
+    workspaceId: string
+  ): Promise<Pick<ForecastData, 'engagement' | 'counted' | 'lines'> | null> {
+    const c = await this.prisma.engagement.findFirst({
+      where: { id: engagementId, workspaceId },
+      include: { workspace: { select: { name: true } }, budgetLines: true },
+    })
+    if (!c?.budgetLines.length) return null
+    const [{ engagement, counted, lines }] = await this.data([c], false, ['submitted'])
+    return { engagement, counted, lines }
+  }
+
+  /**
    * The Overview's list: every engagement the caller owns or keeps the books of, with its whole-award forecast. Totals
    * only, no transaction, so it writes no line.
    */
@@ -134,7 +151,11 @@ export class ForecastService {
    * Each engagement's counted months and its lines' spending in them, in four queries for all of them. With
    * `transactions`, also the rows behind the spending (the page); without, totals only (the Overview).
    */
-  private async data(rows: EngagementRow[], transactions: boolean): Promise<ForecastData[]> {
+  private async data(
+    rows: EngagementRow[],
+    transactions: boolean,
+    statuses = COUNTED
+  ): Promise<ForecastData[]> {
     if (!rows.length) return []
     const lines = await withCurrentAmounts(
       this.prisma,
@@ -144,7 +165,7 @@ export class ForecastService {
       where: {
         OR: rows.map((c) => ({
           engagementId: c.id,
-          status: { in: COUNTED },
+          status: { in: statuses },
           // Only the award period's months: a grace-period transaction is filed in its first or last month (#92).
           ...(c.periodStart && c.periodEnd
             ? { period: { gte: ym(c.periodStart), lte: ym(c.periodEnd) } }

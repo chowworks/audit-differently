@@ -280,3 +280,19 @@
 .sh-resent {
   margin: -4px 0 12px;
 }
+/* The funder's form on a funder link (#237): a line with transactions behind it is clicked to list them. */
+.sh-form {
+  overflow-x: auto;
+}
+.sh-form > div {
+  min-width: 720px;
+}
+.sh-form-row {
+  cursor: pointer;
+}
+.sh-form-row:hover {
+  background: #f2f8f4;
+}
+.sh-form-row.on {
+  background: #dff3e6;
+}

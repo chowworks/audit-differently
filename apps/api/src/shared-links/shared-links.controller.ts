@@ -2,7 +2,7 @@ import { Body, Controller, Get, Param, Post, UseGuards } from '@nestjs/common'
 import type { SharedLinkCreated, SharedLinkDto } from '@ad/types'
 import { AuthenticatedGuard } from '../auth/authenticated.guard'
 import { CallerService, UserId } from '../core/caller'
-import { parseExtendBody, parseSharedLinkBody } from './shared-link-body'
+import { parseExtendBody, parseFunderLinkBody, parseSharedLinkBody } from './shared-link-body'
 import { SharedLinksService } from './shared-links.service'
 
 /** Shared links (#236), the owners' side: make, list, extend, resend and turn off. */
@@ -22,6 +22,17 @@ export class SharedLinksController {
   ): Promise<SharedLinkCreated> {
     const input = parseSharedLinkBody(body)
     return this.links.create(await this.callers.load(userId), id, input)
+  }
+
+  /** A funder link (#237): whole months, with the funder's form of each. */
+  @Post('engagements/:id/funder-links')
+  async createForFunder(
+    @UserId() userId: string,
+    @Param('id') id: string,
+    @Body() body: unknown
+  ): Promise<SharedLinkCreated> {
+    const input = parseFunderLinkBody(body)
+    return this.links.createForFunder(await this.callers.load(userId), id, input)
   }
 
   @Get('engagements/:id/shared-links')
