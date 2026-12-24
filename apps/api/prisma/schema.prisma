@@ -169,6 +169,9 @@ model Engagement {
   name                   String // the program or project, as the team calls it
   funder                 String? // who awards and audits it, e.g. a state workforce board
   funderContact          String? // the funder's contact for this engagement, as written on the award letter
+  // The award's funders (#96, AwardFunder in packages/types), each with its share. `funder` and `funderContact` hold
+  // their names and contacts in words; empty is the one funder those two name.
+  funders                Json                 @default("[]")
   solicitation           String? // the request for proposals this answered, by name or number
   requestedAmount        Decimal?             @db.Decimal(12, 2)
   proposalSubmittedOn    DateTime?

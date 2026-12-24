@@ -1,4 +1,10 @@
-import { awardTermsProblems, RULE_SET_IDS, type EngagementInput } from '@ad/types'
+import {
+  awardTermsProblems,
+  MAX_FUNDERS,
+  PAYMENT_METHODS,
+  RULE_SET_IDS,
+  type EngagementInput,
+} from '@ad/types'
 import { BodyReader } from '../core/body'
 
 const TEXT_FIELDS = [
@@ -43,6 +49,7 @@ export function parseEngagementBody(body: unknown, partial: boolean): Partial<En
     if (!partial || r.has(k)) out[k] = r.string(k, { optional: partial })
   for (const k of TEXT_FIELDS) if (r.has(k)) out[k] = r.string(k, optional)
   for (const k of NUMBER_FIELDS) if (r.has(k)) out[k] = r.numberLike(k, optional)
+  if (r.has('funders')) out.funders = fundersBody(r)
   if (r.has('tracks')) out.tracks = r.strings('tracks', { optional: true })
   if (r.has('waivers')) out.waivers = r.textMap('waivers', optional)
   // cleanTags checks that each tag is one of the workspace's; here only that it is a list of text (null clears).
@@ -59,6 +66,52 @@ export function parseEngagementBody(body: unknown, partial: boolean): Partial<En
   if (r.has('customValues')) out.customValues = r.any('customValues')
   r.done()
   return out as Partial<EngagementInput>
+}
+
+/**
+ * The award's funders (#96): a list of objects, with the type of each field checked, and the payment methods
+ * cleanFunders would drop. Their values (a name missing, the totals) are checked with the award's amount by the service.
+ */
+function fundersBody(r: BodyReader): unknown {
+  const list = r.any('funders')
+  if (!Array.isArray(list)) {
+    r.problem('funders', 'funders must be a list')
+    return list
+  }
+  if (list.length > MAX_FUNDERS) r.problem('funders', `At most ${MAX_FUNDERS} funders`)
+  list.forEach((item: unknown, i) => {
+    const at = `funders[${i}]`
+    if (typeof item !== 'object' || item === null || Array.isArray(item)) {
+      r.problem(at, `${at} must be an object`)
+      return
+    }
+    const f = item as Record<string, unknown>
+    for (const k of [
+      'id',
+      'name',
+      'awardNumber',
+      'indirectRate',
+      'city',
+      'state',
+      'country',
+      'contactName',
+      'contactEmail',
+    ])
+      if (f[k] != null && typeof f[k] !== 'string')
+        r.problem(`${at}.${k}`, `${at}.${k} must be text`)
+    for (const k of ['amount', 'percent'])
+      if (
+        f[k] != null &&
+        !((typeof f[k] === 'number' || typeof f[k] === 'string') && Number.isFinite(Number(f[k])))
+      )
+        r.problem(`${at}.${k}`, `${at}.${k} must be a number`)
+    if (
+      f.paymentMethod != null &&
+      !(PAYMENT_METHODS as readonly unknown[]).includes(f.paymentMethod)
+    )
+      r.problem(`${at}.paymentMethod`, 'Choose a payment method from the list')
+  })
+  return list
 }
 
 /** The body of POST /engagements/:id/reports. */

@@ -2,6 +2,7 @@
 // adding one needs no migration; the allowed values are listed here once.
 
 import type { AwardTerms } from './rule-sets'
+import type { AwardFunder } from './funders'
 
 // ── Monthly financial report lines ──────────────────────────────────────────
 // The seven lines of the agency's monthly financial report, in the order they appear on the form.
@@ -1731,6 +1732,8 @@ export interface EngagementDetail extends EngagementSummary {
   retention: EngagementRetention
   /** Who an owner may name as its Accountant: the workspace's owners and bookkeepers. Null for anyone else. */
   accountantOptions: { id: string; email: string }[] | null
+  /** Its funders, each with its share (#96); `funder` is their names in words. */
+  funders: AwardFunder[]
   funderContact: string | null
   solicitation: string | null
   proposalSubmittedOn: string | null
@@ -1830,6 +1833,8 @@ export interface EngagementInput {
   tracks?: EngagementTrack[]
   funder?: string | null
   funderContact?: string | null
+  /** The whole list of funders (#96); it sets `funder` and `funderContact` too. */
+  funders?: AwardFunder[]
   solicitation?: string | null
   requestedAmount?: number | null
   /** YYYY-MM-DD */
@@ -4602,3 +4607,4 @@ export interface SharedReport {
 }
 
 export * from './rule-sets'
+export * from './funders'
