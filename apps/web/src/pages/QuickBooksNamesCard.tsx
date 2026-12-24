@@ -6,12 +6,14 @@ import {
   type LineAliasDto,
   type LineAliasesDto,
   type LineAliasesMergeDto,
+  type SpendingKindsDto,
 } from '@ad/types'
 import { useApi, useLoad } from '@/hooks/useApi'
 import { useChanged } from '@/hooks/useChanged'
 import { BulkAddModal } from '@/components/BulkAddModal'
 import { MultiSelect } from '@/components/MultiSelect'
 import { Button, Card, ErrorNote, Field, Modal, Notice, inputClass } from '@/components/ui'
+import { KindCell, KindModal, UnknownKinds } from './SpendingKinds'
 
 /** Where an entry goes, as the list shows it. */
 const goesTo = (a: { unallowable: boolean; budgetLineName: string | null }) =>
@@ -109,6 +111,11 @@ export function QuickBooksNamesCard({
   const api = useApi()
   const path = `/workspaces/${workspaceId}/line-aliases`
   const { data, error: loadError, setData } = useLoad<LineAliasesDto>(path)
+  // The kind of spending of each name (#116): the cost rules read it.
+  const { data: kinds, setData: setKinds } = useLoad<SpendingKindsDto>(
+    `/workspaces/${workspaceId}/spending-kinds`
+  )
+  const [choosingKind, setChoosingKind] = useState<string | null>(null)
   useChanged(data, onChanged)
   const [error, setError] = useState<string | null>(null)
   const [done, setDone] = useState<string | null>(null)
@@ -235,6 +242,7 @@ export function QuickBooksNamesCard({
               <tr>
                 <th>Financial Category</th>
                 <th>Maps to</th>
+                <th>Kind of spending</th>
                 <th>Applies to</th>
                 <th aria-label="Edit or remove" />
               </tr>
@@ -249,6 +257,13 @@ export function QuickBooksNamesCard({
                     ) : (
                       g.budgetLineName
                     )}
+                  </td>
+                  <td>
+                    <KindCell
+                      name={g.name}
+                      kinds={kinds}
+                      onChange={() => setChoosingKind(g.name)}
+                    />
                   </td>
                   <td>{appliesTo(g)}</td>
                   <td className="ad-num">
@@ -279,6 +294,21 @@ export function QuickBooksNamesCard({
             </tbody>
           </table>
         </div>
+      )}
+      <UnknownKinds kinds={kinds} onChoose={setChoosingKind} />
+      {choosingKind && (
+        <KindModal
+          workspaceId={workspaceId}
+          name={choosingKind}
+          kinds={kinds}
+          onClose={() => setChoosingKind(null)}
+          onSaved={(out, said) => {
+            setKinds(out)
+            setChoosingKind(null)
+            setError(null)
+            setDone(said)
+          }}
+        />
       )}
       {removing && (
         <Modal title="Remove this financial category?" onClose={() => setRemoving(null)}>

@@ -323,6 +323,117 @@ describe('ReportsService', () => {
     expect(log.entries).toEqual([])
   })
 
+  describe('a cost rule check (#116): Keep it or Fix it, with a comment, made once', () => {
+    const open = {
+      id: 'k-1',
+      monthlyReportId: 'r-1',
+      expenseId: 'x-1',
+      code: 'cost-rule',
+      status: 'open',
+      expense: { itemNumber: '2118' },
+    }
+    function deciding(status = 'draft', found: object | null = open, updated = 1) {
+      const t = service(status)
+      const check = t.prisma.check as Record<string, jest.Mock>
+      check.findFirst = jest.fn().mockResolvedValue(found)
+      check.updateMany = jest.fn().mockResolvedValue({ count: updated })
+      ;(t.prisma as Record<string, unknown>).user = { findMany: jest.fn().mockResolvedValue([]) }
+      return { ...t, check }
+    }
+
+    it("keeps it with its comment, in the decider's name, and logs the decision without the comment", async () => {
+      const { service: s, check, log } = deciding('closed')
+      const who = member('bookkeeper')
+      await s.decideCheck(who, 'r-1', 'k-1', {
+        decision: 'keep',
+        comment: '  Invoice: 2.5 days at $760.  ',
+      })
+      expect(check.findFirst.mock.calls[0][0].where).toMatchObject({
+        id: 'k-1',
+        monthlyReportId: 'r-1',
+        code: { in: ['cost-rule'] },
+      })
+      const write = check.updateMany.mock.calls[0][0]
+      expect(write.where).toEqual({ id: 'k-1', status: 'open' })
+      expect(write.data).toMatchObject({
+        status: 'waived',
+        resolution: 'Invoice: 2.5 days at $760.',
+        resolvedById: who.userId,
+      })
+      expect(log.entries).toEqual([
+        {
+          workspaceId: W,
+          resource: 'expense',
+          subjectId: 'x-1',
+          action: 'update',
+          description: 'Kept the cost rule check on expense 2118 of September 2026',
+          changes: [{ field: 'Decision' }, { field: 'Comment' }],
+        },
+      ])
+      expectNoneOf(log.entries, ['760'])
+    })
+
+    it('records Fix it as resolved', async () => {
+      const { service: s, check } = deciding()
+      await s.decideCheck(member('owner'), 'r-1', 'k-1', {
+        decision: 'fix',
+        comment: 'Charged $815 a day.',
+      })
+      expect(check.updateMany.mock.calls[0][0].data.status).toBe('resolved')
+    })
+
+    it('refuses without a comment, or one too long, and writes nothing', async () => {
+      const { service: s, check, log } = deciding()
+      await expect(
+        s.decideCheck(member('owner'), 'r-1', 'k-1', { decision: 'keep', comment: '   ' })
+      ).rejects.toThrow(BadRequestException)
+      await expect(
+        s.decideCheck(member('owner'), 'r-1', 'k-1', {
+          decision: 'keep',
+          comment: 'x'.repeat(1001),
+        })
+      ).rejects.toThrow(BadRequestException)
+      expect(check.updateMany).not.toHaveBeenCalled()
+      expect(log.entries).toEqual([])
+    })
+
+    it('lets an auditor decide nothing, and answers another workspace with 404', async () => {
+      const { service: s, check } = deciding('submitted')
+      await expect(
+        s.decideCheck(member('auditor'), 'r-1', 'k-1', { decision: 'keep', comment: 'Fine' })
+      ).rejects.toThrow(ForbiddenException)
+      await expect(
+        s.decideCheck(stranger(), 'r-1', 'k-1', { decision: 'keep', comment: 'Fine' })
+      ).rejects.toThrow(NotFoundException)
+      expect(check.updateMany).not.toHaveBeenCalled()
+    })
+
+    it('answers 404 for a check that is not a cost rule check on this month', async () => {
+      const { service: s } = deciding('draft', null)
+      await expect(
+        s.decideCheck(member('owner'), 'r-1', 'k-9', { decision: 'keep', comment: 'Fine' })
+      ).rejects.toThrow(NotFoundException)
+    })
+
+    it('says so when it was already decided, before or meanwhile', async () => {
+      const done = deciding('draft', { ...open, status: 'waived' })
+      await expect(
+        done.service.decideCheck(member('owner'), 'r-1', 'k-1', {
+          decision: 'keep',
+          comment: 'Fine',
+        })
+      ).rejects.toThrow(ConflictException)
+      const raced = deciding('draft', open, 0)
+      await expect(
+        raced.service.decideCheck(member('owner'), 'r-1', 'k-1', {
+          decision: 'keep',
+          comment: 'Fine',
+        })
+      ).rejects.toThrow(ConflictException)
+      expect(raced.log.entries).toEqual([])
+    })
+  })
+
   it('logs the open of a month as one line naming what it lists', async () => {
     const { service: s, log } = service()
     const who = member('owner')

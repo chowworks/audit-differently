@@ -8,11 +8,17 @@ import {
 import {
   ALLOCATION_TYPE_LABELS,
   ALLOCATION_TYPES,
+  CHECK_DECISION_LABELS,
+  DECIDED_CHECK_CODES,
+  DECISION_COMMENT_MAX,
   DOCUMENT_PURPOSES,
   PAYROLL_DOCUMENT_KINDS,
   PERSONAL_DOCUMENT_ROLES,
   REPORT_LINE_LABELS,
   type CheckDto,
+  type CheckDecision,
+  type CheckDecisionDto,
+  type CheckCostDto,
   type DocumentPurpose,
   type ExpenseDto,
   type FinalReport,
@@ -33,7 +39,7 @@ import {
   retentionOf,
 } from '@ad/types'
 import { Prisma, type MonthlyReport } from '@prisma/client'
-import { ChecksService } from '../checks/checks.service'
+import { ChecksService, costDetailOf } from '../checks/checks.service'
 import { AccessLogService } from '../core/access-log.service'
 import {
   allow,
@@ -187,7 +193,11 @@ export class ReportsService {
           include: { participant: true, documents: { include: { document: true } } },
           orderBy: [{ payPeriodStart: 'asc' }, { participant: { displayName: 'asc' } }],
         },
-        checks: { where: { status: 'open' }, orderBy: { createdAt: 'asc' } },
+        // Open checks, and the decided cost rule checks the month shows as decided (#116).
+        checks: {
+          where: { OR: [{ status: 'open' }, { code: { in: [...DECIDED_CHECK_CODES] } }] },
+          orderBy: { createdAt: 'asc' },
+        },
         reopenings: { orderBy: { reopenedAt: 'desc' } },
       },
     })
@@ -406,6 +416,7 @@ export class ReportsService {
       ),
     ]
     const lineNames = new Map(r.engagement.budgetLines.map((b) => [b.id, b.name]))
+    const costs = auditor ? new Map() : await this.costsOf(r, lineNames)
     const documents = auditor
       ? []
       : await this.prisma.document.findMany({
@@ -539,13 +550,15 @@ export class ReportsService {
         expenseDto(e, lineNames, countsOnBudget(e, covers.get(r.id)))
       ),
       wexPayments: r.wexPayments.map(wexDto),
-      checks: (auditor ? [] : [...r.checks])
+      checks: (auditor ? [] : r.checks.filter((k) => k.status === 'open'))
         .sort(
           (a, b) =>
             SEVERITY_RANK[a.severity as keyof typeof SEVERITY_RANK] -
             SEVERITY_RANK[b.severity as keyof typeof SEVERITY_RANK]
         )
-        .map(checkDto),
+        .map(checkDto)
+        .map((k) => (k.code === 'cost-rule' ? { ...k, cost: costs.get(k.expenseId ?? '') } : k)),
+      decisions: auditor ? [] : await this.decisionsOf(r.checks),
       // An auditor's: the participants this month pays, not everyone enrolled.
       participants: (auditor
         ? c.participants.filter((p) => r.wexPayments.some((w) => w.participantId === p.id))
@@ -1294,6 +1307,111 @@ export class ReportsService {
    * Runs the month's checks again without changing it: checks are stored and run on each change, so a change to the
    * rules shows on a month only once it changes or is rechecked. An owner or bookkeeper, on a draft.
    */
+  /** The rules behind each open cost rule check of the month, for its dialog (#116), by expense. */
+  private async costsOf(
+    r: ReportRow,
+    lineNames: Map<string, string>
+  ): Promise<Map<string, CheckCostDto>> {
+    const ids = new Set(
+      r.checks.filter((k) => k.code === 'cost-rule' && k.status === 'open').map((k) => k.expenseId)
+    )
+    const out = new Map<string, CheckCostDto>()
+    if (!ids.size) return out
+    const chosen = await this.prisma.lineAlias.findMany({
+      where: { workspaceId: r.workspaceId!, list: 'spending' },
+      select: { name: true, spendingKind: true },
+    })
+    for (const e of r.expenses)
+      if (ids.has(e.id)) {
+        const d = costDetailOf(
+          e,
+          r.engagement,
+          e.budgetLineId ? (lineNames.get(e.budgetLineId) ?? null) : null,
+          chosen
+        )
+        if (d) out.set(e.id, d)
+      }
+    return out
+  }
+
+  /** The month's decided checks, each with who decided by email (#116). */
+  private async decisionsOf(checks: ReportRow['checks']): Promise<CheckDecisionDto[]> {
+    const decided = checks.filter((k) => k.status !== 'open' && k.resolvedAt)
+    const ids = [...new Set(decided.map((k) => k.resolvedById).filter((x): x is string => !!x))]
+    const users = ids.length
+      ? await this.prisma.user.findMany({
+          where: { id: { in: ids } },
+          select: { id: true, email: true },
+        })
+      : []
+    const email = new Map(users.map((u) => [u.id, u.email]))
+    return decided.map((k) => ({
+      checkId: k.id,
+      expenseId: k.expenseId,
+      code: k.code as CheckDecisionDto['code'],
+      decision: k.status === 'waived' ? 'keep' : 'fix',
+      comment: k.resolution ?? '',
+      by: k.resolvedById ? (email.get(k.resolvedById) ?? null) : null,
+      at: k.resolvedAt!.toISOString(),
+    }))
+  }
+
+  /**
+   * Decides a cost rule check (#116): Keep it (the proof shows it meets the rules) or Fix it (the expense was changed),
+   * always with a comment. The decision stays on file through every later check of the month, so it is made once. Any
+   * month an owner or bookkeeper can open: a check is not part of the ledger, and a re-check can raise one on a closed
+   * or submitted month.
+   */
+  async decideCheck(
+    caller: Caller,
+    reportId: string,
+    checkId: string,
+    input: { decision: CheckDecision; comment: string }
+  ): Promise<ReportDetail> {
+    const r = await this.load(caller, reportId)
+    allow(
+      workspaceRole(caller, r.engagement.workspaceId, WRITE_ROLES),
+      'Only an owner or bookkeeper decides a check'
+    )
+    const comment = input.comment.trim()
+    if (!comment) throw new BadRequestException('Write a comment: it is kept with the decision.')
+    if (comment.length > DECISION_COMMENT_MAX)
+      throw new BadRequestException(`Keep the comment to ${DECISION_COMMENT_MAX} characters.`)
+    const k = await this.prisma.check.findFirst({
+      where: { id: checkId, monthlyReportId: r.id, code: { in: [...DECIDED_CHECK_CODES] } },
+      include: { expense: { select: { itemNumber: true } } },
+    })
+    if (!k) throw new NotFoundException()
+    if (k.status !== 'open') throw new ConflictException('That check was already decided.')
+    const status = input.decision === 'keep' ? 'waived' : 'resolved'
+    const item = k.expense ? `expense ${k.expense.itemNumber}` : 'a check'
+    await this.log.change(
+      caller,
+      async (tx) => {
+        // Only while it is still open: two people deciding at once, the second is told.
+        const done = await tx.check.updateMany({
+          where: { id: k.id, status: 'open' },
+          data: {
+            status,
+            resolution: comment,
+            resolvedById: caller.userId,
+            resolvedAt: new Date(),
+          },
+        })
+        if (!done.count) throw new ConflictException('That check was already decided.')
+      },
+      {
+        workspaceId: r.workspaceId!,
+        resource: 'expense',
+        subjectId: k.expenseId,
+        action: 'update',
+        description: `${CHECK_DECISION_LABELS[input.decision]} the cost rule check on ${item} of ${monthName(r.period)}`,
+        changes: [{ field: 'Decision' }, { field: 'Comment' }],
+      }
+    )
+    return this.fresh(caller, r.id)
+  }
+
   async recheck(caller: Caller, reportId: string): Promise<ReportDetail> {
     const r = await this.editable(caller, reportId)
     await this.checks.refresh(r.id)

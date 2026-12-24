@@ -1,7 +1,7 @@
 // Shared vocabulary for the API and the web app. Statuses and kinds are strings (not database enums) so
 // adding one needs no migration; the allowed values are listed here once.
 
-import type { AwardTerms } from './rule-sets'
+import type { AwardTerms, CostRule, SpendingKind } from './rule-sets'
 
 // ── Monthly financial report lines ──────────────────────────────────────────
 // The seven lines of the agency's monthly financial report, in the order they appear on the form.
@@ -268,8 +268,9 @@ export interface PayrollRollupSaved extends PayrollRollupDto {
 // transactions and Month End Close alike. A name points at a budget line's name (so it carries to every engagement with
 // a line of that name) or is Unallowable; an engagement may override a name for itself.
 
-/** The kinds of list a name is on: QuickBooks names, and the payroll rollup (#138), whose names are the payroll kinds. */
-export const LINE_ALIAS_LISTS = ['quickbooks', 'payroll'] as const
+/** The kinds of list a name is on: QuickBooks names, the payroll rollup (#138), whose names are the payroll kinds, and
+ * the kind of spending a QuickBooks name is (#116). */
+export const LINE_ALIAS_LISTS = ['quickbooks', 'payroll', 'spending'] as const
 export type LineAliasList = (typeof LINE_ALIAS_LISTS)[number]
 
 /** The most names a workspace keeps, overrides included. */
@@ -327,6 +328,29 @@ export interface LineAliasGroupInput {
 export interface LineAliasesDto {
   aliases: LineAliasDto[]
   engagements: { id: string; name: string; budgetLines: string[] }[]
+}
+
+/**
+ * The kinds of spending people chose for QuickBooks names (#116), and the accounts on expenses whose kind is not known
+ * yet: neither their name says one nor has anyone chosen. A name not here is read by `kindFromName`.
+ */
+export interface SpendingKindsDto {
+  chosen: { name: string; kind: string; by: string | null; at: string }[]
+  /** Accounts on the workspace's expenses whose kind is not known, with how many expenses each has. */
+  unknown: { name: string; expenses: number }[]
+}
+
+/** What choosing a kind for a name changes, worked out by the same code that saves it: the months checked again. */
+export interface SpendingKindPreview {
+  name: string
+  expenses: number
+  months: {
+    engagementId: string
+    engagement: string
+    period: string
+    status: string
+    expenses: number
+  }[]
 }
 
 /** An existing name a new one may be the same as ("Is it the same as one of these?"), and where it goes. */
@@ -872,6 +896,9 @@ export const CHECK_CODES = [
   'payroll-counted-twice',
   'bills-without-receipt',
   'bills-without-payment',
+  // An expense the cost rules apply to, and one whose kind of spending is not known yet (#116).
+  'cost-rule',
+  'spending-kind-unknown',
 ] as const
 export type CheckCode = (typeof CHECK_CODES)[number]
 
@@ -1406,6 +1433,38 @@ export const isPayrollLine = (e: {
   e.fromPayroll === true ||
   !!e.payrollKind
 
+/** The checks a person decides, Keep it or Fix it with a comment, and whose decision stays on file (#116). */
+export const DECIDED_CHECK_CODES: readonly CheckCode[] = ['cost-rule']
+export const CHECK_DECISIONS = ['keep', 'fix'] as const
+export type CheckDecision = (typeof CHECK_DECISIONS)[number]
+export const CHECK_DECISION_LABELS: Record<CheckDecision, string> = { keep: 'Kept', fix: 'Fixed' }
+/** The longest comment on a decision. */
+export const DECISION_COMMENT_MAX = 1000
+
+/** A decided check as the month shows it: on its expense's row, never counted as a check to look at. */
+export interface CheckDecisionDto {
+  checkId: string
+  expenseId: string | null
+  code: CheckCode
+  decision: CheckDecision
+  comment: string
+  /** Who decided, by email. */
+  by: string | null
+  at: string
+}
+
+/** What a cost rule check's dialog shows (#116): the expense's kind of spending and every rule that applies to it. */
+export interface CheckCostDto {
+  kind: SpendingKind
+  /** Chosen on Map Financial Categories, or read from the QuickBooks name. */
+  kindBy: 'chosen' | 'name'
+  /** The QuickBooks name it was read from; null for a typed expense read by its budget line. */
+  account: string | null
+  rules: CostRule[]
+  /** Approvals the award waives for this kind: the green "Allowed by the award" note. */
+  waived: CostRule[]
+}
+
 export interface CheckDto {
   id: string
   code: CheckCode
@@ -1416,6 +1475,8 @@ export interface CheckDto {
   expenseId: string | null
   participantId: string | null
   wexPaymentId: string | null
+  /** A cost rule check's rules (#116), for its dialog. */
+  cost?: CheckCostDto
 }
 
 /** One of the engagement's budget lines in a month: approved, spent before, spent this month, and what is left. */
@@ -2325,6 +2386,8 @@ export interface ReportDetail {
   expenses: ExpenseDto[]
   wexPayments: WexPaymentDto[]
   checks: CheckDto[]
+  /** The month's decided cost rule checks (#116); none for an auditor. */
+  decisions: CheckDecisionDto[]
   participants: ParticipantDto[]
   /** Every tag type of the workspace, for tagging expenses and payroll items. */
   tagTypes: TagType[]

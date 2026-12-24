@@ -991,6 +991,7 @@ model LineAlias {
   key            String // aliasKey(name)
   budgetLineName String?
   unallowable    Boolean     @default(false)
+  spendingKind   String? // list 'spending' only: SPENDING_KINDS in packages/types (#116)
   changedById    String
   changedAt      DateTime    @default(now())
   workspace      Workspace   @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
