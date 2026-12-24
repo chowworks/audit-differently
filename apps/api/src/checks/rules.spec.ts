@@ -513,4 +513,16 @@ describe('runRules', () => {
     expect(codes(month({ submittedAt: '2026-08-13T09:00:00Z' }))).toEqual(['late-submission'])
     expect(codes(month({ submittedAt: '2026-08-12T09:00:00Z' }))).toEqual([])
   })
+
+  it('warns, never blocks, while a budget line has no confirmed explanation (#115)', () => {
+    const f = runRules(month({ unexplained: ['Supplies', 'Staff wages'] }))
+    expect(f).toEqual([
+      expect.objectContaining({
+        code: 'line-not-explained',
+        severity: 'attention',
+        message: expect.stringContaining('Supplies, Staff wages'),
+      }),
+    ])
+    expect(codes(month({ unexplained: [] }))).toEqual([])
+  })
 })

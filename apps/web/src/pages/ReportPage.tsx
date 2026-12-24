@@ -21,6 +21,7 @@ import { ImportTransactionsModal } from '@/components/ImportTransactionsModal'
 import { MatchReceipts } from '@/components/MatchReceipts'
 import { PayrollProof } from '@/components/PayrollProof'
 import { LayoutC } from './report-layouts/LayoutC'
+import { unexplainedCheck } from './report-layouts/shared'
 import { useRowEditing } from './report-layouts/row-editing'
 
 export function ReportPage() {
@@ -70,8 +71,15 @@ export function ReportPage() {
   if (!r) return <Empty>Loading…</Empty>
 
   const act = rows.forMonth(r)
-  const submit = () =>
-    run(
+  const submit = () => {
+    // Not blocking (owner's decision, 2026-12-21): the person is told which lines print with no explanation (#115).
+    const unexplained = unexplainedCheck(r)
+    if (
+      unexplained &&
+      !confirm(`${unexplained.message}\n\nSend ${periodLabel(r.period)} without them?`)
+    )
+      return
+    return run(
       async () => {
         try {
           return await api.post<ReportDetail>(`/reports/${r.id}/submit`)
@@ -82,6 +90,7 @@ export function ReportPage() {
       },
       `${periodLabel(r.period)} submitted to ${r.engagement.funder ?? 'the funder'}.`
     )
+  }
   const downloadBundle = async () => {
     setBusy(true)
     setNotice(null)
@@ -248,6 +257,7 @@ export function ReportPage() {
           reopen: () => setClosing('reopen'),
           attachSigned: () => setSigning(true),
           submit: () => void submit(),
+          explain: () => navigate(`/engagements/${r.engagement.id}/forecast`),
           downloadBundle: () => void downloadBundle(),
           recheck: () =>
             void run(() => api.post<ReportDetail>(`/reports/${r.id}/recheck`), 'Checks run again.'),

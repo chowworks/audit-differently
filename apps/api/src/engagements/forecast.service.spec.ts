@@ -1,5 +1,5 @@
-import { NotFoundException } from '@nestjs/common'
-import { addMonths, awardForecast, forecastOf } from '@ad/types'
+import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common'
+import { addMonths, awardForecast, draftExplanation, forecastOf } from '@ad/types'
 import { member, scoped, stranger, W } from '../core/testing/callers'
 import { fakeLog } from '../core/testing/log'
 import { ForecastService } from './forecast.service'
@@ -145,10 +145,23 @@ describe('ForecastService', () => {
     ...over,
   })
 
+  /** The latest counted month with its explanations (#115). */
+  let latest: { id: string; period: string; status: string; explanations: object[] }[]
+
   function setup() {
+    latest = [{ id: 'r-8', period: '2026-08', status: 'closed', explanations: [] }]
     const prisma = {
       engagement: { ...scoped(engagement), findMany: jest.fn().mockResolvedValue([engagement]) },
-      monthlyReport: { findMany: jest.fn().mockResolvedValue(months) },
+      monthlyReport: {
+        // The burn rate's months, or (with take: 1) the latest for the explanations.
+        findMany: jest.fn((args?: { take?: number; where?: { OR: object[] } }) =>
+          Promise.resolve(args?.take ? latest : months)
+        ),
+      },
+      budgetLineExplanation: {
+        upsert: jest.fn().mockResolvedValue({}),
+        createMany: jest.fn().mockResolvedValue({ count: 1 }),
+      },
       expense: {
         findMany: jest.fn().mockResolvedValue([
           expense({}),
@@ -181,13 +194,19 @@ describe('ForecastService', () => {
       budgetModificationLine: { groupBy: jest.fn().mockResolvedValue([]) },
     }
     const log = fakeLog(prisma)
-    return { prisma, log, svc: new ForecastService(prisma as never, log as never) }
+    const checks = { refresh: jest.fn().mockResolvedValue([]) }
+    return {
+      prisma,
+      log,
+      checks,
+      svc: new ForecastService(prisma as never, log as never, checks as never),
+    }
   }
 
   it('counts only closed and submitted months, as the month pages count spending', async () => {
     const { prisma, svc } = setup()
     const d = await svc.get(member('bookkeeper'), 'e-1')
-    expect(prisma.monthlyReport.findMany.mock.calls[0][0].where.OR[0]).toMatchObject({
+    expect(prisma.monthlyReport.findMany.mock.calls[0][0]!.where!.OR[0]).toMatchObject({
       engagementId: 'e-1',
       status: { in: ['closed', 'submitted'] },
       period: { gte: '2026-07', lte: '2027-06' },
@@ -314,5 +333,179 @@ describe('ForecastService', () => {
     const d = await svc.get(member('owner'), 'e-1')
     expect(d.transactions.map((t) => t.key)).not.toContain('x-9')
     expect(d.lines.flatMap((l) => l.byMonth).reduce((a, v) => a + v, 0)).toBe(1250)
+  })
+
+  describe('budget line explanations (#115)', () => {
+    it('explains the latest counted month, one entry for each budget line', async () => {
+      const { svc } = setup()
+      const d = await svc.get(member('owner'), 'e-1')
+      expect(d.explain).toEqual({
+        reportId: 'r-8',
+        period: '2026-08',
+        editable: true,
+        lines: [
+          { budgetLineId: 'b-1', text: null, confirmedAt: null, confirmedBy: null },
+          { budgetLineId: 'b-2', text: null, confirmedAt: null, confirmedBy: null },
+        ],
+      })
+      // The page writes the draft from the transactions: each says whether it is payroll.
+      expect(d.transactions.find((t) => t.key === 'x-1')).toMatchObject({ payroll: false })
+      expect(d.transactions.find((t) => t.kind === 'participant-pay')).toMatchObject({
+        payroll: true,
+      })
+    })
+
+    it("confirms a person's explanation in their name, logs it and re-checks the month", async () => {
+      const { svc, prisma, log, checks } = setup()
+      await svc.saveExplanation(
+        member('bookkeeper'),
+        'e-1',
+        'b-1',
+        '  More gloves for a bigger crew. '
+      )
+      const arg = prisma.budgetLineExplanation.upsert.mock.calls[0][0]
+      expect(arg.where).toEqual({
+        monthlyReportId_budgetLineId: { monthlyReportId: 'r-8', budgetLineId: 'b-1' },
+      })
+      expect(arg.create).toMatchObject({
+        text: 'More gloves for a bigger crew.',
+        confirmedByEmail: expect.any(String),
+      })
+      expect(log.entries).toHaveLength(1)
+      expect(log.entries[0]).toMatchObject({
+        subjectId: 'r-8',
+        description: 'Explained Supplies for August 2026 on the burn rate page',
+        changes: [{ field: 'Explanation' }],
+      })
+      // The free text never goes into the log.
+      expect(JSON.stringify(log.entries[0])).not.toContain('gloves')
+      expect(checks.refresh).toHaveBeenCalledWith('r-8')
+    })
+
+    it("keeps a submitted month as printed, and refuses an empty one or another engagement's line", async () => {
+      const { svc, prisma } = setup()
+      latest[0].status = 'submitted'
+      await expect(svc.saveExplanation(member('owner'), 'e-1', 'b-1', 'x')).rejects.toBeInstanceOf(
+        ConflictException
+      )
+      latest[0].status = 'closed'
+      await expect(svc.saveExplanation(member('owner'), 'e-1', 'b-1', '  ')).rejects.toBeInstanceOf(
+        BadRequestException
+      )
+      await expect(svc.saveExplanation(member('owner'), 'e-1', 'b-9', 'x')).rejects.toBeInstanceOf(
+        NotFoundException
+      )
+      expect(prisma.budgetLineExplanation.upsert).not.toHaveBeenCalled()
+    })
+
+    it('is not there for an auditor', async () => {
+      const { svc } = setup()
+      await expect(
+        svc.saveExplanation(member('auditor'), 'e-1', 'b-1', 'x')
+      ).rejects.toBeInstanceOf(NotFoundException)
+    })
+  })
+})
+
+/** The app's draft of a line's explanation (#115): how far from the plan, and what caused it, in one sentence. */
+describe('draftExplanation', () => {
+  // A 12-month award, $12,000 approved: the plan is $1,000 a month.
+  const tx = (
+    period: string,
+    amount: number,
+    description: string,
+    over: Record<string, unknown> = {}
+  ) => ({
+    key: `${period}-${description}-${amount}`,
+    kind: 'expense' as const,
+    reportId: `r-${period}`,
+    period,
+    itemNumber: '1',
+    date: `${period}-10`,
+    vendor: 'Maple Street Supply',
+    description,
+    budgetLineId: 'b-1',
+    amount,
+    files: 1,
+    payroll: false,
+    ...over,
+  })
+  const draft = (byMonth: number[], transactions: ReturnType<typeof tx>[] = []) =>
+    draftExplanation(
+      {
+        engagement: {
+          id: 'e-1',
+          name: 'Youth Jobs Pathways',
+          workspaceId: W,
+          workspaceName: 'Riverbend',
+          periodStart: '2026-01-01',
+          periodEnd: '2026-12-31',
+        },
+        counted: ['2026-01', '2026-02', '2026-03', '2026-04'].slice(0, byMonth.length),
+        transactions,
+      },
+      { id: 'b-1', name: 'Supplies', budget: 12000, byMonth }
+    )
+  // A month's payroll: one row a pay run, on the given days.
+  const payroll = (period: string, days: string[], each: number) =>
+    days.map((day) => tx(period, each, 'Pay', { payroll: true, date: `${period}-${day}` }))
+
+  it('names the largest costs of the month that put a line over the plan', () => {
+    expect(
+      draft(
+        [900, 4000, 1000, 900],
+        [
+          tx('2026-02', 2600, 'Laptops for the fall cohort'),
+          tx('2026-02', 1100, 'Classroom chairs'),
+          tx('2026-02', 300, 'Printer paper'),
+        ]
+      )
+    ).toBe(
+      '$2,800 over the plan because of Laptops for the fall cohort ($2,600) and Classroom chairs ($1,100) in February 2026.'
+    )
+  })
+
+  it('names an extra pay run when payroll put it over', () => {
+    expect(
+      draft(
+        [1000, 1000, 1000, 1500],
+        [
+          ...payroll('2026-01', ['09', '23'], 500),
+          ...payroll('2026-02', ['06', '20'], 500),
+          ...payroll('2026-03', ['06', '20'], 500),
+          ...payroll('2026-04', ['03', '17', '30'], 500),
+        ]
+      )
+    ).toBe('$500 over the plan because of April 2026 payroll: 3 pay runs. The other months had 2.')
+  })
+
+  it("names a month's higher pay when the pay runs are the same", () => {
+    expect(
+      draft(
+        [1000, 1000, 1000, 1600],
+        [...payroll('2026-01', ['09', '23'], 500), ...payroll('2026-04', ['03', '17'], 800)]
+      )
+    ).toBe(
+      '$600 over the plan because April 2026 payroll was $1,600. The other months were $1,000 on average.'
+    )
+  })
+
+  it('says over budget once a line has spent past its approved amount', () => {
+    expect(draft([1000, 12000], [tx('2026-02', 12000, 'Van for the program')])).toBe(
+      '$1,000 over budget because of Van for the program ($12,000) in February 2026.'
+    )
+  })
+
+  it('names the months with no spending, or the monthly rate, when a line is under the plan', () => {
+    expect(draft([1000, 0, 0, 1000])).toBe(
+      '$2,000 under the plan because there was no spending in February 2026 and March 2026.'
+    )
+    expect(draft([500, 500, 500, 500])).toBe(
+      '$2,000 under the plan because spending is $500 a month, and the plan is $1,000 a month.'
+    )
+  })
+
+  it('says a line is on plan when it is within a small share of it', () => {
+    expect(draft([1000, 1100, 900, 1050])).toBe('On plan to date.')
   })
 })

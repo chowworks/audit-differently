@@ -3,8 +3,10 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import {
   FORECAST_MIN_MONTHS,
   awardForecast,
+  draftExplanation,
   monthsBetween,
   type AwardFunds,
+  type ExplanationMonth,
   type ForecastData,
   type ForecastResult,
 } from '@ad/types'
@@ -16,6 +18,7 @@ import { SpendingLine } from '@/components/SpendingLine'
 import { money, periodLabel, shortDate } from '@/lib/format'
 import { forecastCsv, matchesTransaction, safeFileName, shortMonth } from '@/lib/forecast'
 import { BURN_RATE_TITLE, BurnRateHead } from './BurnRateHead'
+import { ExplanationsHead, WhyBox } from './Explanations'
 import './forecast.css'
 
 type Row = ForecastResult & { id: string; name: string; byMonth: number[] }
@@ -33,6 +36,8 @@ export function ForecastPage() {
   } = useLoad<ForecastData>(id ? `/engagements/${id}/forecast` : null)
   const [view, setView] = useState<'progress' | 'line'>('progress')
   const [open, setOpen] = useState<string | null>(null)
+  // The explanations as the person's last action left them (#115): each action answers with the month's explanations.
+  const [explained, setExplained] = useState<ExplanationMonth | null>(null)
   const f = useMemo(() => (d ? awardForecast(d) : null), [d])
   // The Award switcher's list (#90): no log line of its own, so opening the page still writes one.
   const awards = useLoad<AwardFunds[]>('/forecasts/funds')
@@ -42,6 +47,7 @@ export function ForecastPage() {
   if (!d || !f) return <p className="text-soft">Loading…</p>
 
   const e = d.engagement
+  const explain = explained ?? d.explain
   const last = d.counted[d.counted.length - 1]
   const end = e.periodEnd ? shortDate(e.periodEnd) : ''
   const rows: Row[] = f.lines
@@ -60,6 +66,20 @@ export function ForecastPage() {
   const countedWords = d.counted.length
     ? `${shortMonth(d.counted[0])}–${shortMonth(last)}`
     : 'none yet'
+  const whyOf = (row: Row) => {
+    const line = explain?.lines.find((l) => l.budgetLineId === row.id)
+    // A submitted month shows only what printed: a line it never explained gets no box.
+    return explain && line && (explain.editable || line.confirmedAt) ? (
+      <WhyBox
+        engagementId={e.id}
+        lineName={row.name}
+        explain={explain}
+        line={line}
+        draft={draftExplanation(d, row)}
+        onChange={setExplained}
+      />
+    ) : null
+  }
 
   return (
     <div>
@@ -156,6 +176,7 @@ export function ForecastPage() {
               </div>
             </header>
             <div className="ad-card-body">
+              {view === 'progress' && explain && <ExplanationsHead explain={explain} />}
               {view === 'progress' ? (
                 <ProgressBars
                   rows={rows.map((l) => ({
@@ -166,6 +187,7 @@ export function ForecastPage() {
                     spent: l.spent,
                     pace,
                     forecast: { ...l, last, end },
+                    below: whyOf(l),
                   }))}
                   projectedLabel={`Projected to ${end}`}
                   openLabel="View transactions"

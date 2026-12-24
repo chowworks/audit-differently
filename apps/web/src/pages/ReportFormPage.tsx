@@ -236,7 +236,15 @@ export function ReportFormPage() {
           </tbody>
         </table>
         <div className="mt-3 bg-alt px-2 text-center text-xs font-bold">SECTION III - Comments</div>
-        <p className="min-h-[2.5rem] px-1 py-1">{r.comments ?? ''}</p>
+        <div className="min-h-[2.5rem] px-1 py-1">
+          {r.comments && <p>{r.comments}</p>}
+          {/* Each budget line's confirmed explanation (#115), written on the burn rate page. */}
+          {(r.explanations ?? []).map((x) => (
+            <p key={x.line}>
+              <b>{x.line}:</b> {x.text}
+            </p>
+          ))}
+        </div>
         <div className="bg-alt px-2 text-center text-xs font-bold">
           SECTION IV - SUB-RECIPIENT APPROVAL
         </div>

@@ -29,6 +29,8 @@ export interface ProgressRow {
   forecast?: ForecastResult & { last: string; end: string }
   /** The right-hand column when there is no forecast. */
   right?: ReactNode
+  /** Under the bar: the burn rate's explanation of the line (#115). */
+  below?: ReactNode
 }
 
 export function ProgressBars({
@@ -169,6 +171,7 @@ export function ProgressBars({
                     </span>
                   )}
                 </div>
+                {l.below}
               </div>
               <div>
                 {f ? (

@@ -1,6 +1,7 @@
-import { Controller, Get, Param, UseGuards } from '@nestjs/common'
-import type { AwardFunds, ForecastData, ForecastWatch } from '@ad/types'
+import { Body, Controller, Get, Param, Put, UseGuards } from '@nestjs/common'
+import type { AwardFunds, ExplanationMonth, ForecastData, ForecastWatch } from '@ad/types'
 import { AuthenticatedGuard } from '../auth/authenticated.guard'
+import { BodyReader } from '../core/body'
 import { CallerService, UserId } from '../core/caller'
 import { ForecastService } from './forecast.service'
 
@@ -29,5 +30,19 @@ export class ForecastController {
   @Get('engagements/:id/forecast')
   async get(@UserId() userId: string, @Param('id') id: string): Promise<ForecastData> {
     return this.forecasts.get(await this.callers.load(userId), id)
+  }
+
+  /** Writes, edits or confirms one budget line's explanation for the latest counted month (#115). */
+  @Put('engagements/:id/explanations/:lineId')
+  async explain(
+    @UserId() userId: string,
+    @Param('id') id: string,
+    @Param('lineId') lineId: string,
+    @Body() body: unknown
+  ): Promise<ExplanationMonth> {
+    const b = new BodyReader(body)
+    const text = b.string('text')
+    b.done()
+    return this.forecasts.saveExplanation(await this.callers.load(userId), id, lineId, text)
   }
 }
