@@ -129,16 +129,28 @@ export function cleanFunders(value: unknown): AwardFunder[] {
   return isBlank(only) ? [] : [only]
 }
 
-const EMAIL_IN_TEXT = /[^\s@<>(),;]+@[^\s@<>(),;]+\.[^\s@<>(),;]+/
+// No two parts of these can match the same characters, so a long or odd contact cannot stall them.
+const EMAIL = /^[^\s@<>(),;]+@[^\s@<>(),;.]+(?:\.[^\s@<>(),;.]+)+$/
+const BETWEEN_WORDS = /[\s,;<>()]/
+
+/** The text without the spaces, punctuation and brackets around it. */
+function trimmed(text: string): string {
+  let start = 0
+  let end = text.length
+  while (start < end && BETWEEN_WORDS.test(text[start]!)) start++
+  while (end > start && BETWEEN_WORDS.test(text[end - 1]!)) end--
+  return text.slice(start, end)
+}
 
 /** The one funder an engagement names in its own text (every award before #96, and a new one), or none. */
 function namedFunder(e: FundedAward): AwardFunder[] {
   const contact = e.funderContact?.trim() ?? ''
   if (!e.funder?.trim() && !contact) return []
-  const email = contact.match(EMAIL_IN_TEXT)?.[0] ?? null
-  const name = email
-    ? contact.replace(email, '').replace(/^[\s,;<>()]+|[\s,;<>()]+$/g, '')
-    : contact
+  // The first word that is an email address, a sentence's full stop after it aside.
+  const bare = (word: string) => (word.endsWith('.') ? word.slice(0, -1) : word)
+  const word = contact.split(BETWEEN_WORDS).find((w) => EMAIL.test(bare(w)))
+  const email = word ? bare(word) : null
+  const name = word ? trimmed(contact.replace(word, '')) : contact
   return [
     {
       ...blankFunder('funder-1'),
@@ -220,10 +232,7 @@ export function funderProblems(given: AwardFunder[], awardAmount: unknown): Fund
     } else if (names.indexOf(names[i]!) !== i) p.name = 'This funder is already on the list'
     for (const k of ['name', ...FUNDER_TEXT] as const)
       if ((f[k] ?? '').length > 200) p[k] = 'At most 200 characters'
-    if (
-      f.contactEmail &&
-      !/^[^\s@<>(),;]+@[^\s@<>(),;]+\.[^\s@<>(),;]+$/.test(f.contactEmail.trim())
-    )
+    if (f.contactEmail && !EMAIL.test(f.contactEmail.trim()))
       p.contactEmail = 'Enter an email address, like name@example.org'
     if (!several) return p
     if (f.percent == null) p.percent = 'Enter its percentage of the award'

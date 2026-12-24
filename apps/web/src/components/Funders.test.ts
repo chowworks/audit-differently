@@ -48,6 +48,33 @@ describe('an award of one funder', () => {
     expect(fundersOf({ funder: null, awardAmount: 5 })).toEqual([])
   })
 
+  it('reads the name and email however the contact was written', () => {
+    const read = (funderContact: string) => {
+      const f = fundersOf({ funder: 'Harbor Board', funderContact })[0]!
+      return [f.contactName, f.contactEmail]
+    }
+    expect(read('dana@example.org')).toEqual([null, 'dana@example.org'])
+    expect(read('Reyes, Dana (dana@mail.example.org)')).toEqual([
+      'Reyes, Dana',
+      'dana@mail.example.org',
+    ])
+    expect(read('Write to dana@example.org.')).toEqual(['Write to', 'dana@example.org'])
+    expect(read('Dana Reyes Jr.')).toEqual(['Dana Reyes Jr.', null])
+  })
+
+  it('stays quick on a very long contact built to stall a pattern', () => {
+    const started = performance.now()
+    for (const text of [
+      '!.'.repeat(20000),
+      `!@${'!.'.repeat(20000)}@`,
+      `a${'\t'.repeat(40000)}a`,
+    ]) {
+      fundersOf({ funder: 'Harbor Board', funderContact: text })
+      funderProblems([{ ...two[0]!, contactEmail: text }], 100000)
+    }
+    expect(performance.now() - started).toBeLessThan(500)
+  })
+
   it('keeps no share of its own, and is asked for none', () => {
     expect(cleanFunders([two[0]])).toEqual([{ ...two[0], percent: null, amount: null }])
     expect(cleanFunders([blankFunder('a')])).toEqual([])
