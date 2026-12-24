@@ -299,7 +299,9 @@ export class PayrollService {
     caller: Caller,
     target: PayrollTarget,
     id: string,
-    documentId: string
+    documentId: string,
+    // A shared link's export (#236) writes one line for every file it holds.
+    { quiet = false }: { quiet?: boolean } = {}
   ): Promise<{ bytes: Uint8Array; contentType: string; fileName: string }> {
     const link =
       target === 'expense'
@@ -350,13 +352,14 @@ export class PayrollService {
       : original
     const subject =
       'expense' in link ? `expense ${link.expense.itemNumber}` : 'a work-experience payment'
-    await this.log.log(caller, {
-      workspaceId: doc.workspaceId,
-      resource: 'document',
-      subjectId: doc.id,
-      action: 'read',
-      description: `Opened ${describe(doc)} highlighted for ${subject}`,
-    })
+    if (!quiet)
+      await this.log.log(caller, {
+        workspaceId: doc.workspaceId,
+        resource: 'document',
+        subjectId: doc.id,
+        action: 'read',
+        description: `Opened ${describe(doc)} highlighted for ${subject}`,
+      })
     return { bytes, contentType: doc.contentType, fileName: doc.fileName }
   }
 

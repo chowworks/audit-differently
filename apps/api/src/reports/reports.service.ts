@@ -30,6 +30,7 @@ import {
   type WexPaymentInput,
   DOCUMENT_PURPOSE_LABELS,
   WRITE_ROLES,
+  retentionOf,
 } from '@ad/types'
 import { Prisma, type MonthlyReport } from '@prisma/client'
 import { ChecksService } from '../checks/checks.service'
@@ -224,11 +225,16 @@ export class ReportsService {
    * its own page shows, and the engagement's own records. The auditor lands on it; owners and bookkeepers open the same
    * report read only. One read line for the whole report.
    */
-  async finalReport(caller: Caller, engagementId: string): Promise<Omit<FinalReport, 'package'>> {
+  async finalReport(
+    caller: Caller,
+    engagementId: string,
+    // A shared link (#236) builds its page from the report and writes its own line, naming what it shows.
+    { quiet = false }: { quiet?: boolean } = {}
+  ): Promise<Omit<FinalReport, 'package'>> {
     const c = await this.prisma.engagement.findFirst({
       where: { id: engagementId, ...tenantWhere(caller) },
       include: {
-        workspace: { select: { name: true } },
+        workspace: { select: { name: true, retentionYears: true } },
         documents: {
           where: { period: null, kind: { in: [...ENGAGEMENT_RECORD_KINDS] } },
           orderBy: { uploadedAt: 'asc' },
@@ -276,13 +282,14 @@ export class ReportsService {
       })
     }
     const items = months.reduce((t, m) => t + m.expenses.length + m.wexPayments.length, 0)
-    await this.log.log(caller, {
-      workspaceId: c.workspaceId,
-      resource: 'engagement',
-      subjectId: c.id,
-      action: 'read',
-      description: `Viewed the final report of ${c.name}: ${howMany(months.length, 'submitted month')}, ${howMany(items, 'item')}, ${howMany(records.length, 'record')}, ${howMany(c.participants.length, 'participant')}`,
-    })
+    if (!quiet)
+      await this.log.log(caller, {
+        workspaceId: c.workspaceId,
+        resource: 'engagement',
+        subjectId: c.id,
+        action: 'read',
+        description: `Viewed the final report of ${c.name}: ${howMany(months.length, 'submitted month')}, ${howMany(items, 'item')}, ${howMany(records.length, 'record')}, ${howMany(c.participants.length, 'participant')}`,
+      })
     return {
       engagement: {
         id: c.id,
@@ -295,6 +302,15 @@ export class ReportsService {
         periodStart: c.periodStart ? c.periodStart.toISOString().slice(0, 10) : null,
         periodEnd: c.periodEnd ? c.periodEnd.toISOString().slice(0, 10) : null,
         awardAmount: c.awardAmount == null ? null : Number(c.awardAmount),
+        retention: retentionOf(
+          {
+            retentionOwn: c.retentionOwn,
+            retentionYears: c.retentionYears,
+            awardedOn: c.awardedOn ? c.awardedOn.toISOString().slice(0, 10) : null,
+          },
+          c.workspace.retentionYears,
+          new Date().toISOString().slice(0, 10)
+        ),
       },
       records: records.map(documentDto),
       waivers: (c.waivers ?? {}) as FinalReport['waivers'],

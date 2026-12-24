@@ -1,10 +1,19 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { useSession } from '@/auth/session'
 import { ApiError, apiBytes, apiDownload, apiFetch } from '@/services/api'
 
+/**
+ * A shared link's page (#236) has no account: its calls carry the session its emailed code opened, in place of the
+ * signed-in person's token, so the document viewers read the link's files as they read any other.
+ */
+const TokenOverride = createContext<(() => Promise<string | null>) | null>(null)
+export const ApiTokenProvider = TokenOverride.Provider
+
 /** The API bound to the current session: get, post, patch, put, del, upload, bytes and download. */
 export function useApi() {
-  const { getToken } = useSession()
+  const session = useSession()
+  const override = useContext(TokenOverride)
+  const getToken = override ?? session.getToken
   return useMemo(() => {
     const call = async <T>(method: string, path: string, body?: unknown): Promise<T> => {
       const token = await getToken()

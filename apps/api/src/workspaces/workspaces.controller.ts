@@ -63,6 +63,8 @@ export class WorkspacesController {
     // Each card saves its own list: the budget items, the tags, or the receipts address (and its AI setting).
     if (body.readEmailedReceiptsWithAi !== undefined)
       await this.workspaces.setReadEmailedReceiptsWithAi(caller, id, body.readEmailedReceiptsWithAi)
+    if (body.retentionYears !== undefined)
+      await this.workspaces.setRetentionYears(caller, id, body.retentionYears)
     if (body.tagTypes !== undefined) await this.workspaces.setTagTypes(caller, id, body.tagTypes)
     if (body.customFields !== undefined)
       await this.workspaces.setCustomFields(
@@ -88,8 +90,8 @@ export class WorkspacesController {
     @Param('id') id: string,
     @Body() body: unknown
   ): Promise<WorkspaceDetail> {
-    const text = parseSuggestionBody(body)
-    return this.workspaces.suggest(await this.callers.load(userId), id, text)
+    const input = parseSuggestionBody(body)
+    return this.workspaces.suggest(await this.callers.load(userId), id, input)
   }
 
   @Post(':id/members')

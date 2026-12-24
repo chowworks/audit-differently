@@ -24,6 +24,7 @@ import { ExpensesModule } from './expenses/expenses.module'
 import { AliasesModule } from './aliases/aliases.module'
 import { InboundModule } from './inbound/inbound.module'
 import { StaffModule } from './staff/staff.module'
+import { SharedLinksModule } from './shared-links/shared-links.module'
 import { TenantMiddleware } from './core/tenant.middleware'
 
 @Module({
@@ -53,6 +54,7 @@ import { TenantMiddleware } from './core/tenant.middleware'
     AliasesModule,
     StaffModule,
     InboundModule,
+    SharedLinksModule,
   ],
   providers: [
     { provide: APP_GUARD, useClass: ThrottlerGuard },

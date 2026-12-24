@@ -130,6 +130,7 @@ function service() {
   return {
     service: new EngagementsService(prisma as never, checks as never, log as never),
     prisma,
+    checks,
     log,
     writes,
   }
@@ -321,6 +322,67 @@ describe('EngagementsService', () => {
       data: { status: 'proposed' },
     })
     await expect(s.setLost(member('auditor'), 'e-1', true)).rejects.toThrow(ForbiddenException)
+  })
+
+  afterEach(() => jest.useRealTimers())
+
+  it("an owner gives it its own retention or puts it back on the workspace's, logged (#238)", async () => {
+    // Today is fixed, so the reminder never depends on when the test runs.
+    jest.useFakeTimers({ doNotFake: ['nextTick', 'setImmediate', 'queueMicrotask'] })
+    jest.setSystemTime(new Date('2026-12-22T12:00:00Z'))
+    const { service: s, prisma, log } = service()
+    prisma.engagement.findFirst.mockResolvedValue({
+      ...engagement(),
+      awardedOn: new Date('2024-02-29T00:00:00Z'),
+      retentionOwn: false,
+      retentionYears: null,
+      workspace: { retentionYears: 7 },
+    } as never)
+    const r = await s.setRetention(member('owner'), 'e-1', true, 3)
+    expect(prisma.engagement.update).toHaveBeenCalledWith({
+      where: { id: 'e-1' },
+      data: { retentionOwn: true, retentionYears: 3 },
+    })
+    // Feb 29 plus three years ends on Mar 1, still ahead of today.
+    expect(r).toMatchObject({
+      own: true,
+      years: 3,
+      workspaceYears: 7,
+      endsOn: '2027-03-01',
+      ended: false,
+    })
+    expect(log.entries.at(-1)).toMatchObject({
+      description:
+        'Set how long the documents of Coding Pathway are kept: 3 years after the award date',
+      changes: [
+        {
+          field: 'Keep documents',
+          before: "The workspace's setting",
+          after: '3 years after the award date',
+        },
+      ],
+    })
+    // Back on the workspace's: any years sent are not kept.
+    prisma.engagement.update.mockClear()
+    await s.setRetention(member('owner'), 'e-1', false, 9)
+    expect(prisma.engagement.update).not.toHaveBeenCalled()
+    await expect(s.setRetention(member('owner'), 'e-1', true, 0)).rejects.toThrow(
+      BadRequestException
+    )
+    for (const who of [member('bookkeeper'), member('auditor')])
+      await expect(s.setRetention(who, 'e-1', true, 3)).rejects.toThrow(ForbiddenException)
+    // Awarded long ago: the period has ended, so the reminder shows.
+    prisma.engagement.findFirst.mockResolvedValue({
+      ...engagement(),
+      awardedOn: new Date('2019-06-01T00:00:00Z'),
+      retentionOwn: false,
+      retentionYears: null,
+      workspace: { retentionYears: 7 },
+    } as never)
+    expect(await s.setRetention(member('owner'), 'e-1', true, 3)).toMatchObject({
+      endsOn: '2022-06-01',
+      ended: true,
+    })
   })
 
   it('creates one without a checklist, so the defaults apply (the setup flow sends none)', async () => {
@@ -789,5 +851,30 @@ describe('EngagementsService', () => {
       [W, 'engagement', 'list', 'Viewed the list of engagements: 2 engagements, 3 records'],
       [OTHER, 'engagement', 'list', 'Viewed the list of engagements: 1 engagement, 0 records'],
     ])
+  })
+
+  it('saves ruleSets and awardTerms and leaves every month as it is, as no check reads them yet (#14)', async () => {
+    const { service: s, prisma, checks, log } = service()
+    // An unknown rule set or an out-of-range cap is refused by the body reader (engagement-body.spec.ts).
+
+    // Saving unchanged ruleSets / awardTerms writes nothing.
+    await s.update(member('owner'), 'e-1', { ruleSets: [], awardTerms: {} })
+    expect(prisma.engagement.update).not.toHaveBeenCalled()
+    expect(checks.refresh).not.toHaveBeenCalled()
+
+    await s.update(member('owner'), 'e-1', {
+      ruleSets: ['wioa-admin', 'federal-cost-principles'],
+      awardTerms: { adminCapPct: 10, foreignTravelAllowed: false, reportingForms: 'Secret note' },
+    })
+    expect(prisma.engagement.update).toHaveBeenCalledWith({
+      where: { id: 'e-1' },
+      data: expect.objectContaining({
+        ruleSets: ['federal-cost-principles', 'wioa-admin'],
+        awardTerms: { adminCapPct: 10, foreignTravelAllowed: false, reportingForms: 'Secret note' },
+      }),
+    })
+    // Closed and submitted months keep their approval and signature (owner's decision, 2026-12-22, until #116).
+    expect(checks.refresh).not.toHaveBeenCalled()
+    expectNoneOf(log.entries, ['Secret note'])
   })
 })

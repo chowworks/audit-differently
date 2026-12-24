@@ -255,14 +255,16 @@ describe('the final report (#187)', () => {
   it('exports the transaction view as shown, with its total (#214)', () => {
     const items = transactions(allItems(report([sep, oct])), { from: '2026-10-01' })
     const csv = transactionsCsv(items, (l) => `L:${l}`).split('\n')
-    expect(csv[0]).toBe('Date,Paid to,Line,Month reported,Documentation,Amount')
-    expect(csv[1]).toBe('2026-10-15,A. Rivera,L:staff-salaries,2026-10,rivera-stub.pdf,300.00')
-    expect(csv[csv.length - 1]).toBe('Total,,,,,1540.50')
+    expect(csv[0]).toBe('No.,Date,Paid to,Line,Month reported,Documentation,Amount')
+    expect(csv[1]).toBe(
+      'P-014,2026-10-15,A. Rivera,L:staff-salaries,2026-10,rivera-stub.pdf,300.00'
+    )
+    expect(csv[csv.length - 1]).toBe('Total,,,,,,1540.50')
   })
 
   it('keeps a payee a spreadsheet would run as a formula as text, and a refund a number (#214)', () => {
     const [i] = allItems(report([sep]))
     const csv = transactionsCsv([{ ...i, payee: '=1+1', amount: -20 }], (l) => l).split('\n')
-    expect(csv[1]).toBe("2026-09-12,'=1+1,program-costs,2026-09,northwind-invoice.pdf,-20.00")
+    expect(csv[1]).toBe("1001,2026-09-12,'=1+1,program-costs,2026-09,northwind-invoice.pdf,-20.00")
   })
 })

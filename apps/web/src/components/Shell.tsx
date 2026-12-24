@@ -40,7 +40,7 @@ export function Shell({ children, adminOnly }: { children: React.ReactNode; admi
               </ul>
             )}
           </nav>
-          <AccountMenu />
+          <AccountMenu adminOnly={adminOnly} />
         </header>
       </div>
       <main className="ad-wrap ad-main">{children}</main>

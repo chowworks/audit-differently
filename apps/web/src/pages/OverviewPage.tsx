@@ -25,12 +25,44 @@ import { Card, Chip, Empty, ErrorNote, Tile } from '@/components/ui'
 import { EngagementCard } from '@/components/EngagementCard'
 import { CheerCard, HandCard } from '@/components/HandCard'
 import { ForecastChip } from '@/components/ForecastChip'
+import { Icon, type IconName } from '@/components/icons'
+import { burnRateTo } from '@/lib/funds'
+import { AwardFilters, accountantsOf, awardOption } from '@/components/AwardFilters'
 
 /** By the clock on this person's machine. */
 const greeting = (d: Date) => {
   const h = d.getHours()
   return h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening'
 }
+
+/** The Overview's shortcuts, under the greeting. */
+const SHORTCUTS: {
+  to: string
+  icon: IconName
+  title: string
+  text: string
+  create?: boolean
+}[] = [
+  {
+    to: '/awards',
+    icon: 'clipboard',
+    title: 'Award list',
+    text: 'Every award, its status and dates',
+  },
+  {
+    to: '/burn-rate',
+    icon: 'chart',
+    title: 'Burn rate and forecast',
+    text: 'Spending against budget, every award',
+  },
+  {
+    to: '/engagements/new',
+    icon: 'plus',
+    title: 'Add Engagement',
+    text: 'Start a new award or proposal',
+    create: true,
+  },
+]
 
 /** Across every engagement: what is due, what is missing, and where each one stands in its eight steps. */
 export function OverviewPage() {
@@ -64,11 +96,7 @@ export function OverviewPage() {
     (x) => picked.includes(x.c) && daysUntil(x.d.dueDate, today) <= DUE_DAYS
   )
   const missing = picked.reduce((t, c) => t + missingOf(c, today), 0)
-  const accountants = [
-    ...new Map(
-      working.flatMap((c) => (c.accountant ? [[c.accountant.id, c.accountant]] : []))
-    ).values(),
-  ].sort((a, b) => a.email.localeCompare(b.email))
+  const accountants = accountantsOf(working)
   // Audit readiness of the awards the filters pick, as the tiles beside it count them.
   const pickedFlows = flows.filter((f) => picked.includes(f.c))
   const readiness = pickedFlows.length
@@ -123,56 +151,28 @@ export function OverviewPage() {
                 : `${toCheck.length} record${toCheck.length === 1 ? '' : 's'} to look at before the next report.`}
           </p>
         </div>
-        {!onlyAudits && (
-          <div className="ad-actions ad-filters">
-            <label>
-              Award ID
-              <select
-                className="ad-input ad-select"
-                value={filter.award}
-                onChange={(e) => setFilter({ ...filter, award: e.target.value })}
-              >
-                <option value="">Every award</option>
-                {working.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.number ?? '(no ID)'} · {c.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              Accountant
-              <select
-                className="ad-input ad-select"
-                value={filter.accountant}
-                onChange={(e) => setFilter({ ...filter, accountant: e.target.value })}
-              >
-                <option value="">Every Accountant</option>
-                <option value="none">Unassigned</option>
-                {accountants.map((a) => (
-                  <option key={a.id} value={a.id}>
-                    {a.email}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <button
-              type="button"
-              className="ad-btn-quiet"
-              onClick={reload}
-              title="Count every tile again"
-            >
-              ↻ Refresh
-            </button>
-            <Link to="/awards" className="ad-btn ad-btn-navy">
-              Award list
-            </Link>
-            <Link to="/engagements/new" className="ad-btn">
-              + Add Engagement
-            </Link>
-          </div>
-        )}
       </div>
+      {!onlyAudits && (
+        // Where to go from here (#90): the award list, the burn rate across awards, and a new engagement.
+        <nav className="ad-shortcuts" aria-label="Shortcuts">
+          {SHORTCUTS.map((s) => (
+            <Link
+              key={s.to}
+              // The burn rate opens with the filters picked here (#90): the award's own, or every award.
+              to={s.to === '/burn-rate' ? burnRateTo(filter.award, filter.accountant) : s.to}
+              className={`ad-tile ad-tile-link ad-shortcut ${s.create ? 'ad-shortcut-create' : ''}`}
+            >
+              <span className="ad-shortcut-icon">
+                <Icon name={s.icon} />
+              </span>
+              <span>
+                <b>{s.title}</b>
+                <span className="ad-shortcut-text">{s.text}</span>
+              </span>
+            </Link>
+          ))}
+        </nav>
+      )}
       <ErrorNote message={error} />
       {loading && !data && <Empty>Loading…</Empty>}
 
@@ -187,6 +187,18 @@ export function OverviewPage() {
       ) : (
         <>
           <p className="ad-eyebrow">Awards by state</p>
+          {/* The filters narrow every tile and card below them. */}
+          <AwardFilters
+            className="ad-filters mb-4"
+            awards={working.map(awardOption)}
+            award={filter.award}
+            onAward={(award) => setFilter({ ...filter, award })}
+            accountants={accountants}
+            accountant={filter.accountant}
+            onAccountant={(accountant) => setFilter({ ...filter, accountant })}
+            onRefresh={reload}
+            refreshTitle="Count every tile again"
+          />
           <div className="ad-tiles ad-tiles-5">
             <Tile
               label={TILE_LABELS.application}

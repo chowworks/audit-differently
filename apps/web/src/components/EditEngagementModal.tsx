@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import {
+  cleanAwardTerms,
   customFieldsFor,
   DEFAULT_ELIGIBILITY_ITEMS,
   ENGAGEMENT_KINDS,
@@ -14,6 +15,7 @@ import { Button, ErrorNote, Field, Modal, MoneyInput, inputClass } from '@/compo
 import { TagPicker } from '@/components/Tags'
 import { GraceFields, graceError } from '@/components/AwardWindowNote'
 import { CustomFieldInputs, missingFieldNames, sendableValues } from '@/components/CustomFields'
+import { RuleSetsField, awardTermsFieldNames } from '@/components/RuleSetsField'
 
 const day = (iso: string | null) => (iso ? iso.slice(0, 10) : '')
 
@@ -77,6 +79,8 @@ export function EditEngagementModal({
     eligibilityItems: c.eligibilityItems.map((i) => ({ ...i })),
     waivers: { ...c.waivers },
     customValues: { ...c.customValues },
+    ruleSets: c.ruleSets ?? [],
+    awardTerms: cleanAwardTerms(c.awardTerms),
   })
   // Set once Save found a required custom field empty: each one is then marked beside it.
   const [showMissing, setShowMissing] = useState(false)
@@ -108,6 +112,7 @@ export function EditEngagementModal({
       ...(dateErrors.periodEnd ? ['Ends'] : []),
       ...(dateErrors.graceBefore ? ['Grace days before the start'] : []),
       ...(dateErrors.graceAfter ? ['Grace days after the end'] : []),
+      ...awardTermsFieldNames(form.awardTerms),
     ]
     if (missing.length) {
       setShowMissing(true)
@@ -120,6 +125,7 @@ export function EditEngagementModal({
       const saved = await api.patch<EngagementDetail>(`/engagements/${c.id}`, {
         ...form,
         customValues: sendableValues(c.customFields, form.kind!, form.customValues ?? {}),
+        awardTerms: cleanAwardTerms(form.awardTerms),
         requestedAmount: form.requestedAmount || null,
         awardAmount: form.awardAmount || null,
         reportDueDay: Number(form.reportDueDay),
@@ -249,6 +255,14 @@ export function EditEngagementModal({
           </>
         )}
         {group(
+          'budget-narrative',
+          'Step 3 · Budget narrative',
+          <p className="text-sm text-soft sm:col-span-2">
+            Nothing to type here. Upload the completed narrative on the engagement page, under this
+            step.
+          </p>
+        )}
+        {group(
           'contract',
           'Step 4 · Contract',
           <>
@@ -288,6 +302,17 @@ export function EditEngagementModal({
               }
             />
           </>
+        )}
+        {group(
+          'rules',
+          'Rule sets & award’s own terms',
+          <RuleSetsField
+            ruleSets={form.ruleSets ?? []}
+            onRuleSets={(v) => set('ruleSets', v)}
+            awardTerms={form.awardTerms ?? {}}
+            onAwardTerms={(v) => set('awardTerms', v)}
+            showErrors={showMissing}
+          />
         )}
         {group(
           'reporting',

@@ -576,7 +576,10 @@ export function PayrollFilesCard({
   first,
   receipts,
   manage,
+  retention,
 }: {
+  /** How long documents are kept, and the engagements whose time is up (#238): owners only. */
+  retention?: ReactNode
   /** The month's receipts, as one more folder after the payroll files. */
   receipts?: MonthReceipts
   /** Move and Rename (issue #82): owners only. */
@@ -706,6 +709,7 @@ export function PayrollFilesCard({
       }
     >
       <div className="grid gap-4">
+        {retention}
         {note}
         {changed && (
           <Notice key={changed} tone="ok" fade={!/Re-match/.test(changed)}>

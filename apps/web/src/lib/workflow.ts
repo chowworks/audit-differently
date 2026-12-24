@@ -76,7 +76,7 @@ const STEP_TEXT: Record<StepKey, { title: string; blurb: string; help: string }>
   'award-letter': {
     title: 'Award letter',
     blurb: 'The letter that confirms your scope and funding. It is often less than you asked for.',
-    help: 'The award letter sets the amount every later number is checked against. If it came by email, save the email as a PDF too.',
+    help: 'The award letter sets the amount every later number is checked against, and may waive prior approvals or set caps of its own. If it came by email, save the email as a PDF too.',
   },
   'budget-narrative': {
     title: 'Budget narrative',
@@ -87,7 +87,7 @@ const STEP_TEXT: Record<StepKey, { title: string; blurb: string; help: string }>
     title: 'Contract and approved budget',
     blurb:
       'The signed agreement, its dates, and the budget lines it approves. Every month reports against these.',
-    help: 'Check the budget lines against the contract before the first month. If a line is wrong now, every monthly report inherits it.',
+    help: 'Check the budget lines, applicable rule sets, and the award’s own terms against the signed contract before the first month. Where the contract differs from shared regulations, the contract’s own terms win.',
   },
   participants: {
     title: 'Participants and eligibility',

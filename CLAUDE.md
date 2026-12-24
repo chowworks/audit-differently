@@ -201,7 +201,9 @@ Decided 2026-10-11 with the owner: one mental model, named from the bookkeeper's
 - **Two sensitivity tiers** on `Document` (`DOCUMENT_SENSITIVITY` in `packages/types`): `financial` (invoices,
   statements, registers, allocation sheets) and `personal` (eligibility records, enrollment forms, pay stubs).
   Personal documents: signed URLs that expire in 60 seconds, every read logged, and never part of an export the funder
-  did not ask for by name. **Pay stubs are payroll files** (owner's decision, 2026-10-16): owners, bookkeepers and
+  did not ask for by name. A **shared link** (#236) made for a named person, with its transactions chosen, counts as
+  asking by name (Chow, 2026-12-22): its page and its zip hold the personal documents of those transactions, after the
+  owner confirmed a warning that names them. **Pay stubs are payroll files** (owner's decision, 2026-10-16): owners, bookkeepers and
   auditors open them (`personalRolesFor`), they show on the page with their matched line highlighted like a timesheet
   or a bank statement, and their mark keeps the line's text. **Eligibility records and enrollment forms** are
   owners and auditors only (`PERSONAL_DOCUMENT_ROLES`; a bookkeeper attaches them and does not read them back), and
@@ -352,8 +354,18 @@ of two.
   `workspaceId`, set by a database trigger from the parent row and NOT NULL; application code never
   chooses it (an engagement and a document name their workspace themselves). New such table: the column
   (optional in Prisma, NOT NULL in the migration), a `<Table>_1_set_tenant` trigger, a `<Table>_3_keep`
-  trigger for what it belongs to, the policy set, its name in `apps/api/src/core/tenant-tables.ts`, and
-  cases in `apps/api/src/core/tenant-rls.spec.ts`.
+  trigger for what it belongs to, the policy set, its name in `apps/api/src/core/tenant-tables.ts`, the three
+  `shared_link_no_*` restrictive policies (migration `20261222000100`), and cases in
+  `apps/api/src/core/tenant-rls.spec.ts`.
+- **Shared links** (#236; owner's decisions, 2026-12-22): an owner shares chosen transactions of the final report with
+  one named person who is not a user (`ShareLink`, `ShareLinkAccess`). The link's address carries a random token (its
+  SHA-256 kept, found through `share_link_find`); opening it emails a 6-digit code to the link's own email (10 minutes,
+  5 tries, 5 codes an hour); the code opens the page for 60 minutes in all (`SHARED_SESSION_MINUTES`). A link lasts 7
+  days (`SHARED_LINK_DAYS`), extended or turned off by an owner. The request opening one runs as `runAsSharedLink`: the
+  link's workspace, no person, read as an auditor would (`linkCaller`), answering only the link's transactions on
+  submitted months and their documents (`apps/api/src/shared-links/shared-view.service.ts`); the database refuses its
+  writes but its own `ShareLinkAccess` rows and `DataAccessLog` lines (the `app.shared_link` mark, ignored beside a
+  signed-in person). Every open is logged under the person's email, marked "(shared link)".
 - Code that runs without a signed-in caller (jobs, webhooks, startup) must say what it acts as:
   `runAsSystem` from `apps/api/src/core/tenant-context.ts`, kept to short, reviewed paths (today: the
   placeholder User row of an owner's invitation, and handing that placeholder's memberships to the real account
@@ -402,7 +414,8 @@ of two.
   within five minutes; it only queues `email.received` once per provider id; 404 until `RESEND_RECEIVING_API_KEY`
   (its own Full access key; the contact form keeps its sending-only `RESEND_API_KEY`), `RESEND_WEBHOOK_SECRET` and
   `DOCS_DOMAIN` are all set; filed only from a member's verified address with
-  DMARC passing); `apps/api/src/auth/route-gates.spec.ts` lists every
+  DMARC passing) and `/api/shared/:token/...` (a shared link's page, #236: the token, then the session an emailed code
+  opened; see "Shared links" above); `apps/api/src/auth/route-gates.spec.ts` lists every
   route and fails on a new one without the guard. Inside the line, a row of another workspace is a 404 from
   the tenant-scoped query (`tenantWhere`), never the row and never a different error; a change needs
   `WRITE_ROLES` (lists and members: `owner`), opening a personal document `personalRolesFor` (pay stubs: every member; the rest `PERSONAL_DOCUMENT_ROLES`), and a
@@ -546,6 +559,51 @@ instruction, 2026-10-16, after several plain boxes that looked bad):
 
 Keep the words short: one bold line that says the point, then steps as a list, never a paragraph that wraps three
 times. Look at it in the browser at the width it will be used before showing it to the owner.
+
+## Long-running work
+
+Work that can take longer than a person will wait on one screen (reading uploaded files, matching a month, building
+an export) runs the way the payroll match does (`PayrollMatchRun`, `payroll-match.worker.ts`; owner's rule,
+2026-12-23, #119). A new one follows this; it never runs in the browser.
+
+- **The server does the work, not the browser.** The browser sends what the job needs and gets back the job's row;
+  a background worker does the work and writes its progress on that row, and the screen polls it. Closing the screen,
+  the tab or the browser stops nothing.
+- **Coming back picks it up.** Reopening the screen finds the person's open job and shows where it stands: still
+  running, its results, or why it failed. Starting again with the same inputs answers the open job, never a second
+  one, and a file sent again (same sha256) is skipped.
+- **No "job finished" notice** (owner's decision, 2026-12-23): no toast, email or badge. The results wait where the
+  person started the job.
+- **While it runs, the screen says how far it is** in counts the person understands ("3 of 8 files read"), never a
+  bare spinner. A part that fails says why beside that part, and the rest goes on.
+- **Nothing counts until the person saves.** Results are kept on the job only; nothing becomes a record until Save.
+  Discard, or 24 hours unsaved (every job, as the payroll match), removes the job and everything it staged.
+- **A worker has no signed-in caller**, so it is a new `runAsSystem` path: add it to that list in "Tenant isolation",
+  and let the database allow it to change only what the job fills (as migration `20261016001300` does for the match).
+- Short actions keep their feedback from "Messages, tips and notes on screen": a fading `Notice` for a small action,
+  the `ad-done` screen at the end of a flow.
+
+## Changes to many records at once
+
+A safety check against a bad process changing a large swath of records (owner's rule, 2026-12-23). Every new
+feature that can change many records in one go, or runs with no person present, considers it, and its PR says
+what it chose and why: what is the most one run can change, and what stops a wrong one before the damage spreads.
+What fits depends on the feature; these are the patterns already in use (the payroll rollup, the workspace payroll
+save, deletion), not a checklist to apply whole:
+
+- **Show what will change before it is written:** the counts, and by name what a reviewer cares about (engagements,
+  months that go back to draft, lines that move), worked out by the same code that will do the write, so the preview
+  and the save never differ. A rename shows what uses the old name.
+- **The person confirms once,** for the whole change; a closed or submitted month it reopens needs one reason. A
+  change that touches only what the person picked one by one needs no extra confirm: confirms seen often get clicked
+  through.
+- **All or nothing:** the change and its access-log line go in one transaction, so a failure halfway changes nothing.
+- **Update in place,** never delete and recreate (as budget lines are, by name).
+- **Work with no person present** (a worker, a webhook, a job) cannot confirm. The database limits it to what that
+  work fills (as migration `20261016001300` does for the payroll reader), and it never removes a saved record. Where
+  a wrong run could still change many of the records it may touch, give it a ceiling: past the number a normal run
+  reaches, it stops and changes nothing, and the failure is counted for the health checks.
+- A permanent delete keeps its own, stricter order ("Deleting is permanent and owner-only").
 
 ## Design experiments
 

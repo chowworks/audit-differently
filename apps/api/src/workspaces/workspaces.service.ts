@@ -15,6 +15,9 @@ import {
   ROLES,
   ROLE_LABELS,
   RECEIPTS_ADDRESS_PATTERN,
+  retentionError,
+  retentionOf,
+  retentionWords,
   type ActivityEntry,
   type AdminWorkspaceDetail,
   type AdminWorkspaceDto,
@@ -66,6 +69,8 @@ const RECEIPTS_ADDRESS_FIELDS: Fields = {
 const ADDRESS_TAKEN = "That address isn't available; choose another"
 /** The address was already what the owner chose, by the time the change held the row: nothing to change or log. */
 class Unchanged extends Error {}
+/** How long documents are kept (#238), in the words of File Management's setting. */
+const RETENTION_FIELDS: Fields = { retentionYears: { label: 'Keep documents', show: 'text' } }
 const EMAILED_AI_FIELDS: Fields = {
   readEmailedReceiptsWithAi: {
     label: 'Read emailed documents with AI',
@@ -162,6 +167,7 @@ export class WorkspacesService {
       termsAcceptedAt?: Date | null
       _count: { memberships: number; engagements: number }
       bookkeepersSeeStaffPayroll?: boolean
+      retentionYears?: number | null
     }
   ): WorkspaceDto {
     return {
@@ -180,6 +186,7 @@ export class WorkspacesService {
       aiAvailable: aiConfigured(),
       termsAcceptedAt: w.termsAcceptedAt?.toISOString() ?? null,
       bookkeepersSeeStaffPayroll: w.bookkeepersSeeStaffPayroll ?? true,
+      retentionYears: w.retentionYears ?? null,
     }
   }
 
@@ -212,7 +219,38 @@ export class WorkspacesService {
         : [],
       tagUses: workspaceRole(caller, id, ['owner']) ? await this.tagUses(id) : {},
       setup: workspaceRole(caller, id, ['owner']) ? await this.setup(w) : [],
+      retentionEnded: workspaceRole(caller, id, ['owner'])
+        ? await this.retentionEnded(id, w.retentionYears)
+        : [],
     }
+  }
+
+  /**
+   * The engagements whose retention period has ended (#238), for the owners' reminder in File Management: names and
+   * dates only, oldest first. Nothing is deleted; the owner exports and deletes each the usual way.
+   */
+  private async retentionEnded(
+    id: string,
+    workspaceYears: number | null
+  ): Promise<WorkspaceDetail['retentionEnded']> {
+    const rows = await this.prisma.engagement.findMany({
+      where: { workspaceId: id, awardedOn: { not: null } },
+      select: { id: true, name: true, awardedOn: true, retentionOwn: true, retentionYears: true },
+    })
+    const today = new Date().toISOString().slice(0, 10)
+    return rows
+      .map((e) => ({
+        id: e.id,
+        name: e.name,
+        r: retentionOf(
+          { ...e, awardedOn: e.awardedOn ? e.awardedOn.toISOString().slice(0, 10) : null },
+          workspaceYears,
+          today
+        ),
+      }))
+      .filter((e) => e.r.ended)
+      .map((e) => ({ id: e.id, name: e.name, endsOn: e.r.endsOn as string }))
+      .sort((a, b) => a.endsOn.localeCompare(b.endsOn) || a.name.localeCompare(b.name))
   }
 
   /**
@@ -329,27 +367,51 @@ export class WorkspacesService {
     }))
   }
 
-  /** A member asks for something to be added to a list. Kept; later sent on. An auditor changes nothing. */
-  async suggest(caller: Caller, id: string, text: string): Promise<WorkspaceDetail> {
+  /** A member asks for something to be added to a list, or asks for a new rule set (#14). Kept; later sent on. An auditor changes nothing. */
+  async suggest(
+    caller: Caller,
+    id: string,
+    input: string | { kind: 'rule-set'; name: string; links: string[] }
+  ): Promise<WorkspaceDetail> {
     await this.load(caller, id)
     allow(workspaceRole(caller, id, WRITE_ROLES), 'Only an owner or bookkeeper suggests')
-    const clean = text?.trim()
-    if (!clean) throw new BadRequestException('Say what to add')
-    if (clean.length > 300) throw new BadRequestException('Keep it under 300 characters')
+    if (typeof input === 'string') {
+      const clean = input?.trim()
+      if (!clean) throw new BadRequestException('Say what to add')
+      if (clean.length > 300) throw new BadRequestException('Keep it under 300 characters')
+      await this.log.change(
+        caller,
+        (tx) =>
+          tx.suggestion.create({
+            data: { workspaceId: id, userId: caller.userId, kind: 'list', text: clean },
+          }),
+        (made) => ({
+          workspaceId: made.workspaceId,
+          resource: 'workspace',
+          subjectId: made.id,
+          action: 'create',
+          // The form sits in the "More lists" card, under "Missing something today? Say so."
+          description: 'Suggested an addition to the lists',
+          changes: [{ field: 'Suggestion' }],
+        })
+      )
+      return this.get(caller, id)
+    }
+    // parseSuggestionBody checked the name and every link, and the whole request's length.
+    const text = `${input.name} — ${input.links.join(', ')}`
     await this.log.change(
       caller,
       (tx) =>
         tx.suggestion.create({
-          data: { workspaceId: id, userId: caller.userId, kind: 'list', text: clean },
+          data: { workspaceId: id, userId: caller.userId, kind: 'rule-set', text },
         }),
       (made) => ({
         workspaceId: made.workspaceId,
         resource: 'workspace',
         subjectId: made.id,
         action: 'create',
-        // The form sits in the "More lists" card, under "Missing something today? Say so."
-        description: 'Suggested an addition to the lists',
-        changes: [{ field: 'Suggestion' }],
+        description: 'Requested a new rule set',
+        changes: [{ field: 'Rule set request' }],
       })
     )
     return this.get(caller, id)
@@ -498,6 +560,41 @@ export class WorkspacesService {
         : 'Turned off reading emailed documents with AI',
       changes: changesOf(w, data, EMAILED_AI_FIELDS),
     })
+  }
+
+  /**
+   * How long the workspace keeps documents (#238): whole years after each engagement's award date, or null to keep them
+   * indefinitely. Its owners only; the platform admin never sets it (Workspace_4_admin_lists refuses it). A reminder only:
+   * nothing is deleted when the time is up.
+   */
+  async setRetentionYears(caller: Caller, id: string, given: unknown): Promise<void> {
+    const w = await this.load(caller, id)
+    allow(
+      !caller.admin && workspaceRole(caller, id, ['owner']),
+      'Only an owner sets how long documents are kept'
+    )
+    const problem = retentionError(given)
+    if (problem) throw new BadRequestException(problem)
+    const years = given as number | null
+    if (years === (w.retentionYears ?? null)) return
+    const words = (n: number | null) =>
+      n == null ? 'Indefinitely' : `${retentionWords(n)} after the award date`
+    await this.log.change(
+      caller,
+      (tx) => tx.workspace.update({ where: { id }, data: { retentionYears: years } }),
+      {
+        workspaceId: id,
+        resource: 'workspace',
+        subjectId: id,
+        action: 'update',
+        description: `Set how long documents are kept: ${words(years).toLowerCase()}`,
+        changes: changesOf(
+          { retentionYears: words(w.retentionYears ?? null) },
+          { retentionYears: words(years) },
+          RETENTION_FIELDS
+        ),
+      }
+    )
   }
 
   /**
@@ -802,11 +899,12 @@ function adminDto(w: {
 /** Suggestions name who made them by the members' display names; someone no longer a member is "someone who left". */
 function suggestionDtos(
   members: WorkspaceMemberDto[],
-  rows: { id: string; text: string; userId: string; createdAt: Date }[]
+  rows: { id: string; kind?: string; text: string; userId: string; createdAt: Date }[]
 ): SuggestionDto[] {
   const names = new Map(members.map((m) => [m.userId, m.displayName]))
   return rows.map((x) => ({
     id: x.id,
+    kind: x.kind === 'rule-set' ? 'rule-set' : 'list',
     text: x.text,
     by: names.get(x.userId) ?? 'someone who left',
     createdAt: x.createdAt.toISOString(),

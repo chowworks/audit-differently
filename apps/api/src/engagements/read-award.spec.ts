@@ -476,3 +476,141 @@ describe('uniqueNames', () => {
     ).toEqual(['Supplies', 'supplies (3)', 'Supplies (2)'])
   })
 })
+
+describe('aiReadAward rule sets and award terms (#14)', () => {
+  it('extracts known ruleSet IDs and clean award terms, ignoring unknown set IDs', async () => {
+    mockCreate.mockResolvedValueOnce(
+      answer(
+        JSON.stringify({
+          name: 'Workforce Grant',
+          ruleSets: ['wioa-admin', 'made-up-id', 'federal-cost-principles'],
+          awardTerms: {
+            adminCapPct: 10,
+            foreignTravelAllowed: false,
+            reportingForms: 'ETA-9130 quarterly',
+            waivedApprovals: [{ ruleId: '2cfr-200-313', citation: 'Clause 12', note: 'Waived' }],
+          },
+        })
+      )
+    )
+    const out = await aiReadAward(PNG, 'image/png', KEY)
+    expect(out?.suggestedRuleSets).toEqual(['federal-cost-principles', 'wioa-admin'])
+    // A waiver that names no shared prior-approval rule is kept as written, for the person to see and decide (#14).
+    expect(out?.suggestedAwardTerms).toEqual({
+      adminCapPct: 10,
+      foreignTravelAllowed: false,
+      reportingForms: 'ETA-9130 quarterly',
+      waivedApprovals: [{ ruleId: '2cfr-200-313', citation: 'Clause 12', note: 'Waived' }],
+    })
+  })
+
+  it('files a waiver under the shared rule its citation covers whole, in either field', async () => {
+    mockCreate.mockResolvedValueOnce(
+      answer(
+        JSON.stringify({
+          name: 'Workforce Grant',
+          awardTerms: {
+            waivedApprovals: [
+              { ruleId: 'equipment', citation: '2 CFR § 200.439(b)', note: 'Section sign' },
+              { ruleId: '2 C.F.R. 200.439', citation: 'Special Condition 4', note: 'Swapped' },
+              { ruleId: 'x', citation: '41 CFR 301-10.132-301-10.136', note: 'The whole range' },
+              { ruleId: 'part', citation: '2 CFR 200.439(b)(2)', note: 'Part of a rule' },
+              { ruleId: 'y', citation: '2 CFR 200.439(b)(7)', note: 'Another paragraph' },
+              { ruleId: 'made-up', citation: '2 CFR 999.1', note: 'Nothing' },
+            ],
+          },
+        })
+      )
+    )
+    const out = await aiReadAward(PNG, 'image/png', KEY)
+    expect(out?.suggestedAwardTerms?.waivedApprovals?.map((w) => w.ruleId)).toEqual([
+      '200.439-equipment-approval',
+      '200.439-equipment-approval',
+      'fly-america-ftr-2026-07',
+      'part',
+      'y',
+      'made-up',
+    ])
+  })
+
+  it('leaves out a dollar cap the reader gave no amount (#14 review)', async () => {
+    mockCreate.mockResolvedValueOnce(
+      answer(
+        JSON.stringify({
+          name: 'Workforce Grant',
+          awardTerms: {
+            dailyCaps: [
+              { label: 'Lodging at the federal rate', amount: null, unit: 'per night' },
+              { label: 'Meals', amount: 0, unit: 'per day' },
+            ],
+          },
+        })
+      )
+    )
+    const out = await aiReadAward(PNG, 'image/png', KEY)
+    expect(out?.suggestedAwardTerms?.dailyCaps?.map((c) => [c.label, c.amount])).toEqual([
+      ['Meals', 0],
+    ])
+  })
+
+  it('reads a cap written as text, and never a figure it cannot read (#14 review)', async () => {
+    const read = async (terms: object) => {
+      mockCreate.mockResolvedValueOnce(answer(JSON.stringify({ name: 'A', awardTerms: terms })))
+      return (await aiReadAward(PNG, 'image/png', KEY))?.suggestedAwardTerms
+    }
+    const terms = await read({
+      adminCapPct: '10%',
+      dailyCaps: [
+        { label: 'Lodging', amount: '$1,150.00', unit: 'per night' },
+        { label: 'Meals', amount: 'as stated' },
+      ],
+    })
+    expect(terms?.adminCapPct).toBe(10)
+    expect(terms?.dailyCaps?.map((c) => [c.label, c.amount])).toEqual([['Lodging', 1150]])
+  })
+
+  it('keeps one of each term the award letter and the contract both state (#14 review)', () => {
+    const cap = (amount: number) => ({
+      id: `cap-${amount}`,
+      label: 'Lodging',
+      amount,
+      unit: 'per night',
+      outcome: 'needs-approval' as const,
+    })
+    const doc: AwardReadResult = {
+      ...result({}),
+      suggestedAwardTerms: {
+        waivedApprovals: [{ ruleId: '2-cfr-200-439-equipment' }],
+        dailyCaps: [cap(150)],
+        customTerms: [
+          { id: 't-1', covers: 'Reports', plain: 'Send a photo log.', outcome: 'needs-approval' },
+        ],
+      },
+    }
+    const other: AwardReadResult = {
+      ...result({}),
+      suggestedAwardTerms: { dailyCaps: [cap(175)] },
+    }
+    const terms = mergeAwardReads([doc, doc, other]).suggestedAwardTerms
+    expect(terms.waivedApprovals).toHaveLength(1)
+    expect(terms.customTerms).toHaveLength(1)
+    // Two different figures for one cap both stay, for the person to settle.
+    expect(terms.dailyCaps?.map((c) => c.amount)).toEqual([150, 175])
+  })
+
+  it('merges suggestedRuleSets and suggestedAwardTerms across multiple documents', () => {
+    const merged = mergeAwardReads([
+      { ...result({ name: 'Youth Grant' }), suggestedRuleSets: ['wioa-admin'] },
+      {
+        ...result({ funder: 'State Dept' }),
+        suggestedRuleSets: ['federal-cost-principles', 'wioa-admin'],
+        suggestedAwardTerms: { adminCapPct: 10, foreignTravelAllowed: false },
+      },
+    ])
+    expect(merged.suggestedRuleSets).toEqual(['federal-cost-principles', 'wioa-admin'])
+    expect(merged.suggestedAwardTerms).toEqual({
+      adminCapPct: 10,
+      foreignTravelAllowed: false,
+    })
+  })
+})

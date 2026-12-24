@@ -1,0 +1,108 @@
+/* The Rule sets page (RuleSetsPage.tsx). */
+.rs-grid > * {
+  min-width: 0;
+}
+/* Manrope's ligatures draw "(c)" as ©, which breaks citations like 200.318(c)(1). */
+.rs-cite {
+  font-variant-ligatures: none;
+}
+
+/* One list of the shared sets: a row per set, opened to its rules. */
+.rs-list {
+  display: grid;
+  min-width: 0;
+}
+.rs-row {
+  border-top: 1px solid var(--line);
+  min-width: 0;
+}
+.rs-row:first-child {
+  border-top: 0;
+}
+.rs-sum {
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  padding: 12px 0;
+  cursor: pointer;
+}
+.rs-sum::-webkit-details-marker {
+  display: none;
+}
+.rs-sum::before {
+  content: '▸';
+  color: var(--navy);
+  font-size: 13px;
+  width: 0.9em;
+}
+.rs-row[open] > .rs-sum::before {
+  content: '▾';
+}
+.rs-num {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--soft);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.rs-name {
+  flex: 1 1 260px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.rs-applies {
+  font-size: 13px;
+  color: var(--soft);
+}
+.rs-body {
+  padding: 0 0 16px 1.4em;
+  min-width: 0;
+}
+
+.rs-legend {
+  margin: 0 0 12px;
+}
+.rs-legend ul {
+  list-style: none;
+  padding: 0;
+  margin: 8px 0 0;
+  display: grid;
+  gap: 8px;
+}
+.rs-help-item {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: start;
+  gap: 6px 10px;
+}
+@media (max-width: 640px) {
+  .rs-help-item {
+    grid-template-columns: 1fr;
+    gap: 4px;
+  }
+}
+
+/* On a phone or tablet each rule stacks: citation, covers, outcome, limit, then the rule. */
+@media (max-width: 900px) {
+  .ad-table.rs-table thead {
+    display: none;
+  }
+  .ad-table.rs-table tr {
+    display: block;
+    padding: 10px 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .ad-table.rs-table td {
+    display: block;
+    padding: 2px 0;
+    border-bottom: 0;
+    white-space: normal;
+  }
+  .ad-table.rs-table td[data-label]::before {
+    content: attr(data-label) ': ';
+    font-weight: 600;
+    color: var(--ink);
+  }
+}

@@ -1,5 +1,5 @@
 import { Body, Controller, Get, Param, Put, UseGuards } from '@nestjs/common'
-import type { ExplanationMonth, ForecastData, ForecastWatch } from '@ad/types'
+import type { AwardFunds, ExplanationMonth, ForecastData, ForecastWatch } from '@ad/types'
 import { AuthenticatedGuard } from '../auth/authenticated.guard'
 import { BodyReader } from '../core/body'
 import { CallerService, UserId } from '../core/caller'
@@ -18,6 +18,12 @@ export class ForecastController {
   @Get('forecasts')
   async watch(@UserId() userId: string): Promise<ForecastWatch[]> {
     return this.forecasts.watch(await this.callers.load(userId))
+  }
+
+  /** The burn rate's Every award view (#90): every award's budget and its spending by month. */
+  @Get('forecasts/funds')
+  async funds(@UserId() userId: string): Promise<AwardFunds[]> {
+    return this.forecasts.funds(await this.callers.load(userId))
   }
 
   /** One engagement's forecast page. */

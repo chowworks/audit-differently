@@ -38,6 +38,8 @@ interface ListsBody {
   customFieldsClears?: unknown
   receiptsAddress?: string | null
   readEmailedReceiptsWithAi?: boolean
+  /** How long documents are kept (#238): whole years, or null for indefinitely; checked by the service. */
+  retentionYears?: unknown
 }
 
 /**
@@ -55,13 +57,60 @@ export function parseListsBody(body: unknown): ListsBody {
   if (r.has('receiptsAddress')) out.receiptsAddress = r.string('receiptsAddress', optional)
   if (r.has('readEmailedReceiptsWithAi'))
     out.readEmailedReceiptsWithAi = r.boolean('readEmailedReceiptsWithAi') as boolean
+  if (r.has('retentionYears')) out.retentionYears = r.any('retentionYears')
   r.done()
   return out
 }
 
-/** POST /workspaces/:id/suggestions: what to add to the lists. */
-export function parseSuggestionBody(body: unknown): string {
+export type SuggestionInput = string | { kind: 'rule-set'; name: string; links: string[] }
+
+/** Is it a web address (http:// or https://)? */
+function isWebAddress(text: string): boolean {
+  try {
+    const u = new URL(text)
+    return u.protocol === 'https:' || u.protocol === 'http:'
+  } catch {
+    return false
+  }
+}
+
+/**
+ * POST /workspaces/:id/suggestions: what to add to the lists, or a request for a new rule set (#14).
+ * Keeps returning a plain string for list suggestions so existing callers and specs match unchanged. A rule set
+ * request is checked whole here, every problem named by its field in one answer: the name and links come back
+ * trimmed, blank links left out.
+ */
+export function parseSuggestionBody(body: unknown): SuggestionInput {
   const r = new BodyReader(body)
+  const kind = r.string('kind', optional)
+  if (kind === 'rule-set') {
+    const name = (r.string('name', optional) ?? '').trim()
+    const sent = r.strings('links', optional)
+    // A field of the wrong type is named once, by its type, never again as missing.
+    if (typeof r.any('name') === 'string' || r.any('name') == null) {
+      if (!name) r.problem('name', 'Name the rule set to add')
+      else if (name.length > 150) r.problem('name', 'Keep the rule set name under 150 characters')
+    }
+    const links: string[] = []
+    for (const [i, raw] of (sent ?? []).entries()) {
+      const l = raw.trim()
+      if (!l) continue
+      if (!isWebAddress(l))
+        r.problem(`links[${i}]`, `Every link must be a web address (http:// or https://): ${l}`)
+      links.push(l)
+    }
+    if (sent != null || r.any('links') == null) {
+      if (links.length === 0)
+        r.problem('links', 'Add at least one link to the official document or guidelines')
+      else if (links.length > 10) r.problem('links', 'At most 10 links per request')
+      else if (`${name} — ${links.join(', ')}`.length > 1000)
+        r.problem('links', 'Keep the request under 1000 characters')
+    }
+    r.done()
+    return { kind: 'rule-set', name, links }
+  }
+  if (kind != null && kind !== 'list')
+    r.problem('kind', 'Choose what to suggest: an addition to the lists or a new rule set')
   const text = r.string('text', optional) ?? ''
   r.done()
   return text

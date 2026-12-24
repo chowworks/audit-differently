@@ -307,3 +307,29 @@ describe('readRecord', () => {
     expect(rec.find((v) => v.field === 'name')).not.toHaveProperty('attachmentId')
   })
 })
+
+describe('rule sets from an emailed award (#14 review)', () => {
+  it('does not file suggested rule sets or award terms, and lists what was suggested', () => {
+    const r = read({
+      suggestedRuleSets: ['wioa-admin'],
+      suggestedAwardTerms: { adminCapPct: 10 },
+    } as Partial<AwardPrefillResult>)
+    const { input } = engagementFromRead(r, 'ws-1', 'Award')
+    expect(input).not.toHaveProperty('ruleSets')
+    expect(input).not.toHaveProperty('awardTerms')
+    expect(setupFlags(r, []).map((f) => f.text)).toContain(
+      "The documents suggest rule sets: WIOA: administrative cost limits and what counts as administration, and award terms: Admin cap 10%. Not applied: check them against the award and set them under Rule sets & award's own terms in Details."
+    )
+  })
+
+  it('names only what was suggested', () => {
+    const onlySets = setupFlags(
+      read({ suggestedRuleSets: ['far-31'] } as Partial<AwardPrefillResult>),
+      []
+    )
+      .map((f) => f.text)
+      .find((t) => t.startsWith('The documents suggest'))
+    expect(onlySets).toMatch(/^The documents suggest rule sets: FAR Part 31/)
+    expect(onlySets).not.toMatch(/award terms/)
+  })
+})

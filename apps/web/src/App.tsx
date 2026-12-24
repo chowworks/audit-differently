@@ -13,12 +13,14 @@ import { WorkspacesPage } from '@/pages/WorkspacesPage'
 import { WorkspacePage } from '@/pages/WorkspacePage'
 import { EngagementPage } from '@/pages/EngagementPage'
 import { ForecastPage } from '@/pages/forecast/ForecastPage'
+import { BurnRatePage } from '@/pages/forecast/BurnRatePage'
 import { FinalReportPage } from '@/pages/final-report/FinalReportPage'
 import { NewEngagementPage } from '@/pages/NewEngagementPage'
 import { AwardsPage } from '@/pages/AwardsPage'
 import { ReportPage } from '@/pages/ReportPage'
 import { ReportFormPage } from '@/pages/ReportFormPage'
 import { HomePage } from '@/home/HomePage'
+import { SharedPage } from '@/pages/shared/SharedPage'
 import { ContactPage } from '@/pages/ContactPage'
 import { NotFoundPage } from '@/pages/NotFoundPage'
 import { AdminPage } from '@/pages/AdminPage'
@@ -33,11 +35,13 @@ import { EngagementStaffingPage } from '@/pages/staffing/EngagementStaffingPage'
 import { WorkspacePayrollPage } from '@/pages/WorkspacePayrollPage'
 import { MembershipsProvider, useMemberships } from '@/auth/memberships'
 import { auditorOnly, auditsIn } from '@/lib/auditor'
+import { RuleSetsPage } from '@/pages/RuleSetsPage'
 import { Button, Empty, ErrorNote } from '@/components/ui'
 
 /** The app's own addresses: signed in, each renders its page; signed out, each asks for sign-in. */
 const APP_ROUTES: { path: string; element: ReactNode }[] = [
   { path: '/overview', element: <OverviewPage /> },
+  { path: '/rule-sets', element: <RuleSetsPage /> },
   { path: '/workspaces', element: <WorkspacesPage /> },
   { path: '/workspaces/:id', element: <WorkspacePage /> },
   // Engagement staffing: who works on which engagement (GitHub issue #22).
@@ -46,6 +50,8 @@ const APP_ROUTES: { path: string; element: ReactNode }[] = [
   { path: '/workspaces/:id/payroll', element: <NotForAuditors page={<WorkspacePayrollPage />} /> },
   { path: '/engagements/new', element: <NotForAuditors page={<NewEngagementPage />} /> },
   { path: '/awards', element: <NotForAuditors page={<AwardsPage />} /> },
+  // The burn rate across every award (#90), owners and bookkeepers only, as the burn rate is.
+  { path: '/burn-rate', element: <NotForAuditors page={<BurnRatePage />} /> },
   { path: '/engagements/:id', element: <EngagementPage /> },
   { path: '/engagements/:id/forecast', element: <ForecastPage /> },
   { path: '/engagements/:id/report', element: <FinalReportPage /> },
@@ -58,6 +64,7 @@ const APP_ROUTES: { path: string; element: ReactNode }[] = [
   { path: '/admin/workspaces/:id', element: <AdminOnly page={<AdminWorkspacePage />} /> },
   { path: '/admin/email', element: <AdminOnly page={<AdminEmailPage />} /> },
   { path: '/admin/matching', element: <AdminOnly page={<AdminMatchingPage />} /> },
+  { path: '/admin/rule-sets', element: <AdminOnly page={<RuleSetsPage admin />} /> },
   // The tools File Matching took the place of (2026-10-19): their old addresses open it.
   { path: '/admin/highlights', element: <Navigate to="/admin/matching" replace /> },
   { path: '/admin/payroll-reading', element: <Navigate to="/admin/matching" replace /> },
@@ -72,6 +79,13 @@ const APP_ROUTES: { path: string; element: ReactNode }[] = [
 export default function App() {
   const session = useSession()
   const { pathname } = useLocation()
+  // A shared link's page (#236): for a person with no account, the same whether anyone is signed in here or not.
+  if (pathname.startsWith('/shared/'))
+    return (
+      <Routes>
+        <Route path="/shared/:token" element={<SharedPage />} />
+      </Routes>
+    )
   if (!session.ready) return <Empty>Loading…</Empty>
   // The public homepage is / for everyone, outside the app's frame; the app starts at /overview.
   if (pathname === '/') return <HomePage />
@@ -160,6 +174,8 @@ function SignedIn() {
           <Route path="/admin/workspaces/:id" element={<AdminWorkspacePage />} />
           <Route path="/admin/email" element={<AdminEmailPage />} />
           <Route path="/admin/matching" element={<AdminMatchingPage />} />
+          <Route path="/admin/rule-sets" element={<RuleSetsPage admin />} />
+          <Route path="/rule-sets" element={<RuleSetsPage />} />
           <Route path="/admin/highlights" element={<Navigate to="/admin/matching" replace />} />
           <Route
             path="/admin/payroll-reading"

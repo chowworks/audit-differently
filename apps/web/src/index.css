@@ -627,6 +627,49 @@
     box-shadow: 0 2px 8px rgb(11 31 46 / 0.12);
     transform: translateY(-1px);
   }
+  /* The Overview's shortcuts (#90): a row of link cards under the greeting. */
+  .ad-shortcuts {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px;
+    margin-bottom: 28px;
+  }
+  @media (max-width: 760px) {
+    .ad-shortcuts {
+      grid-template-columns: 1fr;
+    }
+  }
+  .ad-shortcut {
+    flex-direction: row;
+    align-items: center;
+    gap: 12px;
+    padding: 14px 16px;
+    border-top-width: 1px;
+    border-top-color: var(--line);
+  }
+  .ad-shortcut b {
+    display: block;
+    color: var(--navy);
+  }
+  .ad-shortcut-icon {
+    display: inline-grid;
+    flex: none;
+    place-items: center;
+    width: 36px;
+    height: 36px;
+    border-radius: 9px;
+    background: var(--tint);
+    color: var(--navy);
+  }
+  /* The one creating shortcut, green as the app's creating action is. */
+  .ad-shortcut-create .ad-shortcut-icon {
+    background: var(--ok-tint);
+    color: var(--ok);
+  }
+  .ad-shortcut-text {
+    font-size: 13px;
+    color: var(--muted);
+  }
   .ad-tile-link:focus-visible {
     outline: 2px solid var(--navy);
     outline-offset: 2px;
@@ -989,6 +1032,10 @@
   }
   .ad-field:has(.ad-field-error) .ad-input {
     border-color: var(--danger);
+  }
+  /* A group of boxes under one heading (a rule-set request's links): only the box with the problem is red. */
+  .ad-field-group:has(.ad-field-error) .ad-input:not([aria-invalid='true']) {
+    border-color: var(--muted);
   }
   /* A problem under a box in a table cell, as a field shows one (budget modifications, #93). */
   td small.ad-field-error {

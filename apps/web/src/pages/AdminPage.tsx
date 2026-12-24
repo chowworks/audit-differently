@@ -4,7 +4,8 @@ import { Icon, type IconName } from '@/components/icons'
 /**
  * The tools, in the order the landing page shows them. Each tool's page reads its header from here (AdminToolHead):
  * the tile's icon and title, `sub` (one line: what to do here) and `how` (the longer explanation, behind "How this
- * works"). A new tool adds an entry here and uses AdminToolHead and AdminHow (CLAUDE.md, "Admin tools").
+ * works"). A new tool adds an entry here and uses AdminToolHead and AdminHow (CLAUDE.md, "Admin tools"). Rule sets
+ * shows the page everyone reads (/rule-sets) in this frame.
  */
 const TOOLS: {
   to: string
@@ -45,6 +46,14 @@ const TOOLS: {
     text: 'See how the payroll and receipt matchers run, and set how payroll files are read and what is highlighted on their proof.',
     sub: 'How the matchers run, and how payroll files are read, for every workspace.',
     how: 'Statistics count every payroll and receipt match. The configuration holds for every workspace, and every change is kept in its history.',
+  },
+  {
+    to: '/admin/rule-sets',
+    icon: 'clipboard',
+    title: 'Rule sets',
+    text: 'Read the shared regulations every workspace picks from: each rule, its outcome and its source.',
+    sub: 'Read the shared regulations every workspace picks from, and when each is due for update.',
+    how: 'The rule sets are part of the app: a new set or a new version comes with a release, never typed here. Each set keeps its earlier versions for charges dated under them, and shows "Due for update" when its review date has passed. Owners and bookkeepers ask for a new set from this page in their workspace; their requests are kept with the workspace’s suggestions.',
   },
 ]
 

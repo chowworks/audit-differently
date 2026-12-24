@@ -53,6 +53,8 @@ model Workspace {
   // "Bookkeepers see staff payroll" (migrations 20261017000500, renamed in 20261018000300): the owners' setting, on by
   // default. Off, a bookkeeper's month page shows the payroll proofs as labels, not links; the screen only.
   bookkeepersSeeStaffPayroll Boolean                  @default(true)
+  // Years an engagement's documents are kept after its award date (#238); null keeps them indefinitely. A reminder only.
+  retentionYears             Int?
   // Program names (migration 20261101000100): each program's names in the books and the payroll company's files
   // ({ names, engagementId }[], ProgramNames in packages/types), merged from the payroll zip's "Program names" folder.
   programNames               Json                     @default("[]")
@@ -181,6 +183,9 @@ model Engagement {
   // award's, 0 to 90 each (MAX_GRACE_DAYS). 0 is none. It adds no month.
   graceBefore            Int                  @default(0)
   graceAfter             Int                  @default(0)
+  // Its own retention setting (#238): when retentionOwn, retentionYears (null: indefinitely) wins over the workspace's.
+  retentionOwn           Boolean              @default(false)
+  retentionYears         Int?
   tags                   String[]             @default([]) // `<type key>:<value key>`, of the types that apply to engagements
   customValues           Json                 @default("{}") // the workspace's custom fields' values, by field key (#95)
   // Day of the following month the monthly report is due (the form says the 12th); a month can override it.
@@ -214,12 +219,17 @@ model Engagement {
   // The owner or bookkeeper who keeps this award's books (#89): an owner sets it on the award's page; null is unassigned.
   accountantId           String?
   accountant             User?                @relation("EngagementAccountant", fields: [accountantId], references: [id], onDelete: SetNull)
+  // Which shared rule sets apply to this engagement (#14), ids from RULE_SETS in packages/types.
+  ruleSets               String[]             @default([])
+  // The award's own terms (rule set 7, #14): waivers, daily caps, admin cap %, reporting forms.
+  awardTerms             Json                 @default("{}")
   createdAt              DateTime             @default(now())
   updatedAt              DateTime             @updatedAt
   workspace              Workspace            @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
   budgetLines            BudgetLine[]
   budgetFiles            BudgetFile[]
   budgetModifications    BudgetModification[]
+  shareLinks             ShareLink[]
   monthlyReports         MonthlyReport[]
   expenses               Expense[]
   participants           Participant[]
@@ -1077,4 +1087,50 @@ model SavedAwardView {
   createdAt DateTime @default(now())
 
   @@unique([userId, name])
+}
+
+// ── Shared links (#236) ─────────────────────────────────────────────────────
+// Chosen transactions of an engagement's final report, shared with one named person who is not a user. They open it
+// with a code emailed to them. See migration 20261222000100_shared_links: owners make and read links; the request
+// opening one reads its own link and writes nothing but its accesses and access-log lines.
+
+model ShareLink {
+  id                String            @id @default(uuid())
+  workspaceId       String? // set by trigger from the engagement; NOT NULL in the migration
+  engagementId      String
+  tokenHash         String            @unique // SHA-256 of the token in the link's address; the token is never kept
+  recipientName     String
+  recipientEmail    String
+  dateFrom          DateTime          @db.Date
+  dateTo            DateTime          @db.Date
+  items             Json // the chosen transactions as they were: SharedItemSnapshot[]
+  personalDocuments Int               @default(0)
+  createdById       String
+  createdByEmail    String
+  createdAt         DateTime          @default(now())
+  expiresAt         DateTime
+  turnedOffAt       DateTime?
+  turnedOffByEmail  String?
+  engagement        Engagement        @relation(fields: [engagementId], references: [id], onDelete: Cascade)
+  accesses          ShareLinkAccess[]
+
+  @@index([engagementId])
+  @@index([workspaceId])
+}
+
+model ShareLinkAccess {
+  id               String    @id @default(uuid())
+  workspaceId      String? // set by trigger from the link; NOT NULL in the migration
+  linkId           String
+  codeHash         String // SHA-256 of the access id and the emailed code
+  codeExpiresAt    DateTime
+  attempts         Int       @default(0)
+  createdAt        DateTime  @default(now())
+  sessionHash      String?   @unique // SHA-256 of the session token the browser holds once the code is entered
+  sessionStartedAt DateTime?
+  lastSeenAt       DateTime?
+  link             ShareLink @relation(fields: [linkId], references: [id], onDelete: Cascade)
+
+  @@index([linkId, createdAt])
+  @@index([workspaceId])
 }

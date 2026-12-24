@@ -1,5 +1,7 @@
 import {
   AWARD_FIELD_LABELS,
+  awardTermsSummary,
+  ruleSetById,
   type AwardField,
   type AwardPrefillResult,
   type DocumentKind,
@@ -144,6 +146,18 @@ export function setupFlags(read: AwardPrefillResult, dropped: AwardField[]): Set
         // Filed as it is, so no copy to upload: the reviewer changes its kind if it is one.
         text: `${d.fileName} does not look like an award, contract, proposal or budget. It is filed as Other.`,
       })
+  }
+  // The reader's rule sets and award terms are never filed from an email: a person checks them against the award first.
+  const sets = (read.suggestedRuleSets ?? []).map((id) => ruleSetById(id)?.name ?? id)
+  const terms = awardTermsSummary(read.suggestedAwardTerms)
+  if (sets.length || terms.length) {
+    const found = [
+      ...(sets.length ? [`rule sets: ${sets.join('; ')}`] : []),
+      ...(terms.length ? [`award terms: ${terms.join('; ')}`] : []),
+    ]
+    flags.push({
+      text: `The documents suggest ${found.join(', and ')}. Not applied: check them against the award and set them under Rule sets & award's own terms in Details.`,
+    })
   }
   if (!read.budget?.lines.length)
     flags.push({
