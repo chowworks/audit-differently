@@ -456,6 +456,9 @@ export class ExpensesService {
    * it is asked about, never removed for it (#132).
    */
   private removable(plan: Awaited<ReturnType<ExpensesService['planOf']>>, period: string) {
+    // A books file that could not be read leaves its lines out of the plan: none is removed for that (the preview and
+    // Save both read this).
+    if (plan.unread.length) return []
     // A line whose month is closed keeps the line it has elsewhere too: a grace-dated line moved by a change of the
     // contract's dates waits for that month to be sent back (#92), never removed with nothing in its place.
     const waits = new Set(['billed', 'unmapped', 'no-budget-line', 'month-closed'])

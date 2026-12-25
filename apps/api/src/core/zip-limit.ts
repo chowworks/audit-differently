@@ -56,22 +56,22 @@ export function unpackedCheck(bytes: Uint8Array, max = MAX_OFFICE_UNPACKED): Unp
   // Every record the directory holds, not only as many as the count declares: a reader that walks the records until
   // they end (JSZip) must find none this check did not count. Each part's place is checked before anything is
   // unpacked.
-  const parts: { method: number; local: number; start: number; end: number }[] = []
+  const parts: { method: number; local: number; start: number; end: number; size: number }[] = []
   for (; at + 4 <= bytes.length && u32(bytes, at) === 0x02014b50;) {
     if (parts.length >= MAX_ENTRIES) return 'too-large'
     if (at + 46 > bytes.length) return 'unreadable'
     const method = u16(bytes, at + 10)
     const packed = u32(bytes, at + 20)
+    const size = u32(bytes, at + 24)
     const local = u32(bytes, at + 42)
-    if (packed === 0xffffffff || local === 0xffffffff || u32(bytes, at + 24) === 0xffffffff)
-      return 'too-large'
+    if (packed === 0xffffffff || local === 0xffffffff || size === 0xffffffff) return 'too-large'
     at += 46 + u16(bytes, at + 28) + u16(bytes, at + 30) + u16(bytes, at + 32)
     if (method !== 0 && method !== 8) return 'unreadable'
     if (local + 30 > dirStart || u32(bytes, local) !== 0x04034b50) return 'unreadable'
     const start = local + 30 + u16(bytes, local + 26) + u16(bytes, local + 28)
     // Its data lies before the directory.
     if (start + packed > dirStart) return 'unreadable'
-    parts.push({ method, local, start, end: start + packed })
+    parts.push({ method, local, start, end: start + packed, size })
   }
   // The records found must be the ones declared, ending where the end record begins.
   if (parts.length !== count || at !== eocd) return 'unreadable'
@@ -80,8 +80,11 @@ export function unpackedCheck(bytes: Uint8Array, max = MAX_OFFICE_UNPACKED): Unp
   const byPlace = [...parts].sort((p, q) => p.local - q.local)
   for (let i = 1; i < byPlace.length; i++)
     if (byPlace[i]!.local < byPlace[i - 1]!.end) return 'unreadable'
+  // What the parts declare counts too: a reader (fflate) sets aside memory for each part by its declared size.
+  if (parts.reduce((n, p) => n + p.size, 0) > max) return 'too-large'
   let total = 0
-  for (const { method, start, end } of parts) {
+  for (const { method, start, end, size } of parts) {
+    const before = total
     const data = bytes.subarray(start, end)
     if (method === 0) total += data.length
     else {
@@ -96,6 +99,8 @@ export function unpackedCheck(bytes: Uint8Array, max = MAX_OFFICE_UNPACKED): Unp
       }
     }
     if (total > max) return 'too-large'
+    // A part that unpacks to other than it declares is a file the readers might size differently.
+    if (total - before !== size) return 'unreadable'
   }
   return 'ok'
 }

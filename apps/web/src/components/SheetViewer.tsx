@@ -21,7 +21,7 @@ export function SheetViewer({ src, downloadName }: { src: string; downloadName: 
   const [book, setBook] = useState<WorkbookView | null>(null)
   const [shown, setShown] = useState(0)
   const [error, setError] = useState<string | null>(null)
-  const [tooLarge, setTooLarge] = useState(false)
+  const [refused, setRefused] = useState<'too-large' | 'unreadable' | null>(null)
   /** The bytes as served, kept for Download: saving them fetches nothing again, so no second open is logged. */
   const kept = useRef<Blob | null>(null)
   const pane = useRef<HTMLDivElement>(null)
@@ -29,16 +29,17 @@ export function SheetViewer({ src, downloadName }: { src: string; downloadName: 
   useEffect(() => {
     let done = false
     setError(null)
-    setTooLarge(false)
+    setRefused(null)
     setBook(null)
     ;(async () => {
       try {
         const data = await apiRef.current.bytes(src)
         if (done) return
         kept.current = new Blob([data], { type: XLSX_TYPE })
-        // A workbook that would unpack past the limit is not opened here: it could freeze the tab. Download still works.
-        if (unpackedCheck(new Uint8Array(data)) === 'too-large') {
-          setTooLarge(true)
+        // A workbook the size check doesn't pass is not opened here: it could freeze the tab. Download still works.
+        const found = unpackedCheck(new Uint8Array(data))
+        if (found !== 'ok') {
+          setRefused(found)
           return
         }
         const read = readWorkbook(new Uint8Array(data))
@@ -67,10 +68,12 @@ export function SheetViewer({ src, downloadName }: { src: string; downloadName: 
     <div className="ad-statement">
       <ErrorNote
         message={
-          tooLarge ? 'This spreadsheet is too large to show here. Download it to open it.' : error
+          refused
+            ? `This spreadsheet ${refused === 'too-large' ? 'is too large to show' : "can't be shown"} here. Download it to open it.`
+            : error
         }
       />
-      {(book || tooLarge) && (
+      {(book || refused) && (
         <div className="ad-statement-bar">
           <div className="flex flex-wrap items-center gap-1">
             {book &&
@@ -112,7 +115,7 @@ export function SheetViewer({ src, downloadName }: { src: string; downloadName: 
         </div>
       )}
       <div ref={pane} className="ad-statement-pane ad-csv-pane">
-        {!book && !error && !tooLarge && <p className="text-sm text-soft">Opening the file…</p>}
+        {!book && !error && !refused && <p className="text-sm text-soft">Opening the file…</p>}
         {book && !sheet && (
           <p className="text-sm text-soft">This workbook has no sheets to show.</p>
         )}

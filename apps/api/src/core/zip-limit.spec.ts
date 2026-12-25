@@ -116,6 +116,24 @@ describe('unpackedCheck', () => {
     expect(unpackedCheck(zip)).toBe('unreadable')
   })
 
+  it('counts what the parts declare, as a reader that sets memory aside by it would', () => {
+    const zip = zipSync({ 'a.xml': enc.encode('<a/>') })
+    const [at] = centralRecords(zip)
+    // Declare 100 MB unpacked for a part that unpacks to 4 bytes.
+    zip[at! + 24] = 0
+    zip[at! + 25] = 0
+    zip[at! + 26] = 0x40
+    zip[at! + 27] = 0x06
+    expect(unpackedCheck(zip)).toBe('too-large')
+  })
+
+  it('calls a part that unpacks to other than it declares unreadable', () => {
+    const zip = zipSync({ 'a.xml': enc.encode('<a>hello</a>') })
+    const [at] = centralRecords(zip)
+    zip[at! + 24] = 3
+    expect(unpackedCheck(zip)).toBe('unreadable')
+  })
+
   it('calls bytes that are not a zip unreadable', () => {
     expect(unpackedCheck(enc.encode('Date,Amount\n2026-09-01,10.00\n'))).toBe('unreadable')
     expect(unpackedCheck(new Uint8Array(0))).toBe('unreadable')

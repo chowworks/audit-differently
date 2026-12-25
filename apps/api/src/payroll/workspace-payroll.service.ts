@@ -811,7 +811,9 @@ export class WorkspacePayrollService {
       matchMonths,
       paidMonths,
       run.period,
-      programs.map((g) => g.names)
+      programs.map((g) => g.names),
+      // A payroll details file the reader gave up on charges nothing: its lines are not "no longer charged".
+      change.matching.some((f) => f.kind === 'payroll-details' && f.status === 'failed')
     )
     // The files proving the payroll lines reach those lines' months, as a link to any other item does.
     const asFile = new Map(files.map((f) => [f.id, f.id] as const))
@@ -2400,7 +2402,9 @@ export class WorkspacePayrollService {
     /** The month matched: a charge of another month's run is not this month's line. */
     period: string,
     /** The workspace's programs by every name each goes by: a line's split shows each program once. */
-    programs: string[][] = []
+    programs: string[][] = [],
+    /** A payroll details file of the set could not be read: no line is removed for want of its charges. */
+    detailsUnread = false
   ) {
     const runs = payRunsOf(files)
     const charges = files
@@ -2497,10 +2501,11 @@ export class WorkspacePayrollService {
       return e && !unchanged(e, w) ? [{ write: w, id: e.id }] : []
     })
     // Lines an earlier save wrote that payroll details no longer charges. Only when this set has payroll details:
-    // a set without them changes no payroll line.
-    const remove = charges.length
-      ? had.filter((e) => !wanted.has(keyOfRow(e.monthlyReportId, e.payrollKey!)))
-      : []
+    // a set without them changes no payroll line, and nor does one with a payroll details file that could not be read.
+    const remove =
+      charges.length && !detailsUnread
+        ? had.filter((e) => !wanted.has(keyOfRow(e.monthlyReportId, e.payrollKey!)))
+        : []
     // What the match covers on each month once Save is done: the staff and participants' taxes lines it keeps or
     // writes, and the participants' payments. A payroll line entered on that month of a covered kind is the same pay
     // counted twice: Save keeps it for reconciliation only (owner's decision, 2026-10-20).
