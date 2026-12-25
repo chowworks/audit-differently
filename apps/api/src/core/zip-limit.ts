@@ -35,8 +35,12 @@ export function unpackedCheck(bytes: Uint8Array, max = MAX_OFFICE_UNPACKED): Unp
   let at = u32(bytes, eocd + 16)
   if (count === 0xffff || at === 0xffffffff || count > MAX_ENTRIES) return 'too-large'
   let total = 0
-  for (let n = 0; n < count; n++) {
-    if (at + 46 > bytes.length || u32(bytes, at) !== 0x02014b50) return 'unreadable'
+  // Every record the directory holds, not only as many as the count declares: a reader that walks the records until
+  // they end (JSZip) must find none this check did not count.
+  let n = 0
+  for (; at + 4 <= bytes.length && u32(bytes, at) === 0x02014b50; n++) {
+    if (n >= MAX_ENTRIES) return 'too-large'
+    if (at + 46 > bytes.length) return 'unreadable'
     const method = u16(bytes, at + 10)
     const packed = u32(bytes, at + 20)
     const local = u32(bytes, at + 42)
@@ -61,6 +65,8 @@ export function unpackedCheck(bytes: Uint8Array, max = MAX_OFFICE_UNPACKED): Unp
     } else return 'unreadable'
     if (total > max) return 'too-large'
   }
+  // A count that differs from the records found is a file the readers might walk differently.
+  if (n !== count) return 'unreadable'
   return 'ok'
 }
 

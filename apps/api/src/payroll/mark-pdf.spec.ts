@@ -90,4 +90,14 @@ describe('itemCopy', () => {
       )
     expect(kinds).toEqual(['/Link', '/Widget'])
   })
+
+  it('gives a spreadsheet past the size limit back as stored, with every mark not drawn', async () => {
+    const { zipSync } = await import('fflate')
+    const zip = zipSync({ 'xl/sharedStrings.xml': new Uint8Array(70 * 1024 * 1024) }, { level: 9 })
+    const { itemCopy } = await import('./mark-pdf')
+    const mark = { page: 1, x: 1, y: 2, width: 0, height: 0 }
+    const out = await itemCopy(zip, [mark])
+    expect(out.bytes).toBe(zip)
+    expect(out.notDrawn).toEqual([mark])
+  })
 })

@@ -129,8 +129,10 @@ jobs:
           node-version: '22'
       # The project's settings (root apps/web, Vite, Node 22, its environment variables) live in Vercel; this
       # uploads the tree and Vercel builds it.
-      # A fixed version of the CLI, and the token from the environment rather than the command line.
-      - run: npx vercel@69.10.0 deploy --prod --yes
+      # A fixed version of the CLI, installed with no token in reach of its install scripts; the token is given only
+      # to the deploy, by environment rather than on the command line.
+      - run: npm install --global vercel@69.10.0
+      - run: vercel deploy --prod --yes
         env:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
           VERCEL_ORG_ID: ${{ vars.VERCEL_ORG_ID }}

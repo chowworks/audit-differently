@@ -989,7 +989,10 @@ export interface PackagePlan {
    * them on that copy alone. The deletion export reads the stored objects itself, so it keeps the originals.
    */
   marks?: Map<string, StatementMark[]>
-  /** The highlights that cannot be drawn on an item's copy (encrypted or damaged), by path; that copy is as stored. */
+  /**
+   * The highlights that cannot be drawn on an item's copy (encrypted, damaged or too large to open), by path; that
+   * copy is as stored.
+   */
   notDrawn?: Map<string, StatementMark[]>
   /** A split staff line's own copy of its pay stub, by path: the note of the split goes first. */
   notes?: Map<string, PayrollSplitDto>

@@ -1,3 +1,4 @@
+import { zipSync } from 'fflate'
 import { PDFDocument, StandardFonts } from 'pdf-lib'
 import { hostname } from 'node:os'
 import {
@@ -59,6 +60,26 @@ describe('PayrollMatchWorker', () => {
     expect(written()).toEqual([
       { status: 'waiting', leaseUntil: null },
       { status: 'failed', error: 'This PDF could not be opened', scanned: true, leaseUntil: null },
+    ])
+  })
+
+  it('gives up a spreadsheet past the size limit at once, and says why', async () => {
+    const zip = zipSync({ 'xl/sharedStrings.xml': new Uint8Array(70 * 1024 * 1024) }, { level: 9 })
+    const { w, written } = worker(async () => Buffer.from(zip))
+    await w.read(
+      file({
+        attempts: 1,
+        contentType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        storageKey: 'W1/E1/2026-01/a.xlsx',
+      })
+    )
+    expect(written()).toEqual([
+      {
+        status: 'failed',
+        error: 'This spreadsheet is too large to read',
+        scanned: true,
+        leaseUntil: null,
+      },
     ])
   })
 

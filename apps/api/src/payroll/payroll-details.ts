@@ -17,9 +17,12 @@ import { personIn } from './match-proof'
  * (`sheetCopy`). A row is a charge when its description names the person and the run.
  */
 
+/** Said of a spreadsheet that would unpack past the limit (`MAX_OFFICE_UNPACKED`). */
+export const SHEET_TOO_LARGE = 'This spreadsheet is too large to read'
+
 /** A spreadsheet is a zip: one that would unpack past what memory holds is never opened. */
 const SHEET_ERRORS = {
-  tooLarge: () => new BadRequestException('This spreadsheet is too large to read'),
+  tooLarge: () => new BadRequestException(SHEET_TOO_LARGE),
   unreadable: () => new BadRequestException('This spreadsheet could not be read'),
 }
 

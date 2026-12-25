@@ -1,3 +1,4 @@
+import { unpackedCheck } from '../core/zip-limit'
 import { sheetCopy } from './payroll-details'
 import { PDFArray, PDFDict, PDFDocument, PDFName, rgb } from 'pdf-lib'
 import type { BooksSplitDto, PayrollSplitDto, StatementMark } from '@ad/types'
@@ -88,7 +89,8 @@ export async function markPdf(
 }
 
 /** Said where marks could not be drawn, followed by `markPlace` of each. */
-export const NOT_DRAWN = 'The marked lines could not be drawn on this copy (encrypted or damaged):'
+export const NOT_DRAWN =
+  'The marked lines could not be drawn on this copy (encrypted, damaged or too large to open):'
 
 /** Where a mark sits, so a reader can find the line by hand: "page 2, at 48, 677". */
 export const markPlace = (m: StatementMark) =>
@@ -109,6 +111,8 @@ export const itemCopy = async (
 ): Promise<MarkedPdf> => {
   // Payroll details is a spreadsheet (an xlsx begins like a zip): its marks are rows and cells, filled yellow (#22).
   if (!isSheet(bytes)) return markPdf(bytes, marks, { strip: true, note })
+  // A spreadsheet past the size limit is not opened: the original as stored, its marks listed as not drawn.
+  if (unpackedCheck(bytes) !== 'ok') return { bytes, notDrawn: marks }
   const marked = await sheetCopy(bytes, marks)
   if (!booksNote) return { bytes: new Uint8Array(marked), notDrawn: [] }
   try {

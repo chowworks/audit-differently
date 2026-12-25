@@ -4,7 +4,7 @@ import { hostname } from 'node:os'
 import { runAsSystem } from '../core/tenant-context'
 import { PrismaService } from '../prisma/prisma.service'
 import { DOCUMENT_STORAGE, type DocumentStorage } from '../storage/document-storage.interface'
-import { csvLines, sheetLines } from './payroll-details'
+import { csvLines, SHEET_TOO_LARGE, sheetLines } from './payroll-details'
 import { readStatement } from './statement-lines'
 
 /** How often the worker looks for payroll files waiting to be read, when nothing woke it sooner. */
@@ -177,12 +177,19 @@ export class PayrollMatchWorker implements OnModuleInit, OnModuleDestroy {
         }
       }
     } catch (e) {
-      const last = f.attempts >= MAX_READ_ATTEMPTS
+      // A spreadsheet past the size limit stays past it: no second try, and the file says why.
+      const tooLarge = (e as Error).message === SHEET_TOO_LARGE
+      const last = tooLarge || f.attempts >= MAX_READ_ATTEMPTS
       this.logger.warn(
         `Reading payroll file ${f.id} failed (try ${f.attempts}): ${(e as Error).message}`
       )
       data = last
-        ? { status: 'failed', error: UNREADABLE, scanned: true, leaseUntil: null }
+        ? {
+            status: 'failed',
+            error: tooLarge ? SHEET_TOO_LARGE : UNREADABLE,
+            scanned: true,
+            leaseUntil: null,
+          }
         : { status: 'waiting', leaseUntil: null }
     }
     // A run discarded while its file was read takes the file with it: nothing left to write.
