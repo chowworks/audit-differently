@@ -621,6 +621,11 @@ between them:
 - **Keep it deletable:** put the variants in their own file and CSS with a comment saying so. When the user
   chooses, delete the other options, the switch and the parameter handling in the same change.
 
+## GitHub Actions
+
+Before changing `.github/workflows` or the rulesets, read `.claude/skills/github-costs/SKILL.md`: the required check's
+name, which runs may not be cancelled, which jobs use the `production` environment, and how to keep the minutes down.
+
 ## Health checks and monitoring
 
 The API answers three public health routes (`apps/api/src/health/health.controller.ts`): `GET /api/health` (the API

@@ -9,7 +9,9 @@ permissions:
 
 jobs:
   label:
-    runs-on: ubuntu-latest
+    # Seconds of work, billed as a whole minute: the 1-core runner costs a third (it has bash, curl, jq, gh and node).
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
     steps:
       - name: Apply priority label from the issue form
         uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7

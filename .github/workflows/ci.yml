@@ -8,10 +8,11 @@ on:
   # Run the whole pipeline by hand from the Actions tab (it deploys only from main).
   workflow_dispatch:
 
-# One deploy at a time; a newer push waits for the one in flight instead of racing it.
+# One deploy at a time; a newer push to main waits for the one in flight instead of racing it. A pull request's run
+# deploys nothing, so a newer push to the same pull request cancels its older run instead of paying for both.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -20,11 +21,24 @@ jobs:
   ci:
     name: Lint, Typecheck, Build, Test
     runs-on: ubuntu-latest
+    # Its slowest normal run is under 5 minutes; a hung step would otherwise bill for up to 6 hours.
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      # Secret scanning in place of GitHub's, which a private repository doesn't get. Scans the checked-out files,
+      # before npm ci adds node_modules. A made-up value in a test or example is marked `gitleaks:allow` on its line,
+      # or listed in .gitleaksignore where a comment can't go. Pinned by version and checksum.
+      - name: Scan for secrets (gitleaks)
+        run: |
+          curl -fsSL -o /tmp/gitleaks.tgz https://github.com/gitleaks/gitleaks/releases/download/v8.28.0/gitleaks_8.28.0_linux_x64.tar.gz
+          echo 'a65b5253807a68ac0cafa4414031fd740aeb55f54fb7e55f386acb52e6a840eb  /tmp/gitleaks.tgz' | sha256sum -c -
+          tar -xzf /tmp/gitleaks.tgz -C /tmp gitleaks
+          /tmp/gitleaks dir --redact --no-banner .
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: '22'
+          # npm's download cache, keyed on package-lock.json; npm ci still installs from scratch.
+          cache: npm
       - run: npm ci
       # The typecheck needs the generated database client; locally it already exists, here it does not.
       - run: npx prisma generate --schema apps/api/prisma/schema.prisma
