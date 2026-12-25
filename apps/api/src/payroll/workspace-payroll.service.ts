@@ -1679,6 +1679,15 @@ export class WorkspacePayrollService {
     const mode = modeOf(run)
     if (run.files.some((f) => f.status === 'waiting' || f.status === 'reading'))
       throw new BadRequestException('The files are still being read. Save once they are done.')
+    // A payroll details file that could not be read leaves its charges out: saving the rest could change, unlink or
+    // replace what that file alone proves, or mark a month matched without them. Nothing is saved until it reads.
+    const unreadDetails = run.files.filter(
+      (f) => f.kind === 'payroll-details' && f.status === 'failed'
+    )
+    if (unreadDetails.length)
+      throw new ConflictException(
+        `${unreadDetails.map((f) => f.fileName).join(', ')} could not be read. Start the upload again without it, or with a copy that opens, then save`
+      )
     // Where payroll goes as this save plans it: checked again under the lock, so a change meanwhile is never saved over.
     const ticks = await payrollTicksOf(this.prisma, run.workspaceId)
     const found = await workspaceItems(this.prisma, caller, run.workspaceId, run.period)

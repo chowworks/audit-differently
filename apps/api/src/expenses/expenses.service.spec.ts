@@ -98,7 +98,7 @@ const row = (over: Record<string, unknown> = {}) => ({
 })
 
 function setup(
-  plan: { lines: BooksLineDto[]; existing: ReturnType<typeof row>[] },
+  plan: { lines: BooksLineDto[]; existing: ReturnType<typeof row>[]; unread?: string[] },
   db: { months?: object[]; taken?: object[]; persons?: object[] } = {}
 ) {
   const order: string[] = []
@@ -232,6 +232,21 @@ describe('ExpensesService.save', () => {
     await expect(refused).rejects.toThrow(/September 2026 of Youth Coding Program/)
     expect(prisma.expense.delete).not.toHaveBeenCalled()
     expect(prisma.expense.create).not.toHaveBeenCalled()
+    expect(log.entries).toEqual([])
+  })
+
+  it('refuses the whole save while a books file could not be read, naming it, and writes nothing', async () => {
+    const { s, prisma, log } = setup({
+      lines: [line({ saved: 'changed' })],
+      existing: [row()],
+      unread: ['broken.xlsx'],
+    })
+    const refused = s.save(owner, W, '2026-09')
+    await expect(refused).rejects.toThrow(ConflictException)
+    await expect(refused).rejects.toThrow(/broken\.xlsx could not be read/)
+    expect(prisma.expense.update).not.toHaveBeenCalled()
+    expect(prisma.expense.create).not.toHaveBeenCalled()
+    expect(prisma.expense.delete).not.toHaveBeenCalled()
     expect(log.entries).toEqual([])
   })
 
