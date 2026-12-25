@@ -1,5 +1,7 @@
 import type { StatementLine } from '@ad/types'
+import { BadRequestException } from '@nestjs/common'
 import * as ExcelJS from 'exceljs'
+import { assertUnpacksWithin } from '../core/zip-limit'
 import { csvText, parseCsv } from '../imports/table'
 import { programKey } from '@ad/types'
 import { personIn } from './match-proof'
@@ -15,11 +17,18 @@ import { personIn } from './match-proof'
  * (`sheetCopy`). A row is a charge when its description names the person and the run.
  */
 
+/** A spreadsheet is a zip: one that would unpack past what memory holds is never opened. */
+const SHEET_ERRORS = {
+  tooLarge: () => new BadRequestException('This spreadsheet is too large to read'),
+  unreadable: () => new BadRequestException('This spreadsheet could not be read'),
+}
+
 /** Between cells of a row read as a line. */
 const CELL = ' | '
 
 /** Every row of every sheet as a line: the sheet is its page, the row its place on it; cells joined by " | ". */
 export async function sheetLines(bytes: Buffer): Promise<StatementLine[]> {
+  assertUnpacksWithin(bytes, SHEET_ERRORS)
   const book = new ExcelJS.Workbook()
   await book.xlsx.load(bytes as unknown as ArrayBuffer)
   const lines: StatementLine[] = []
@@ -346,6 +355,7 @@ export async function sheetCopy(
   bytes: Uint8Array,
   marks: { page: number; x: number; y: number }[]
 ): Promise<Buffer> {
+  assertUnpacksWithin(bytes, SHEET_ERRORS)
   const book = new ExcelJS.Workbook()
   await book.xlsx.load(Buffer.from(bytes) as unknown as ArrayBuffer)
   for (const m of marks) {

@@ -21,6 +21,7 @@ import {
   type EngagementKind,
   type ReportLine,
 } from '@ad/types'
+import { unpackedCheck } from '../core/zip-limit'
 import { aiFailure } from '../imports/ai-guess'
 
 /**
@@ -166,6 +167,11 @@ const DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.doc
 
 /** The text of a Word (.docx) file, or empty when it cannot be read. No page numbers: docx has no fixed pages. */
 export async function docxText(buffer: Buffer): Promise<string> {
+  // A Word file is a zip: one that would unpack past what memory holds is never opened.
+  if (unpackedCheck(buffer) !== 'ok') {
+    logger.warn("The Word file's text was not read: it is too large or not a zip")
+    return ''
+  }
   try {
     const mammoth = (await import('mammoth')) as {
       extractRawText: (o: { buffer: Buffer }) => Promise<{ value: string }>

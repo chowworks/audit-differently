@@ -13,13 +13,16 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: false
 
+permissions:
+  contents: read
+
 jobs:
   ci:
     name: Lint, Typecheck, Build, Test
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: '22'
       - run: npm ci
@@ -50,11 +53,13 @@ jobs:
     name: Apply Railway config (.railway/railway.ts)
     needs: [ci]
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && vars.DEPLOY_ENABLED == 'true'
+    # The production tokens are this environment's secrets, given only to runs from main (GitHub's settings).
+    environment: production
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: '22'
       # The railway SDK (root devDependency) evaluates .railway/railway.ts.
@@ -72,11 +77,13 @@ jobs:
     name: Deploy API (Railway)
     needs: [ci, railway-config]
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && vars.DEPLOY_ENABLED == 'true'
+    # The production tokens are this environment's secrets, given only to runs from main (GitHub's settings).
+    environment: production
     runs-on: ubuntu-latest
     # A normal deploy takes a few minutes; `railway up` has been known to hang.
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
       # Railway rebuilds the API only when a file in its watch paths changed (.railway/railway.ts: apps/api/**,
@@ -111,17 +118,21 @@ jobs:
     name: Deploy web (Vercel)
     needs: [ci]
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && vars.DEPLOY_ENABLED == 'true'
+    # The production tokens are this environment's secrets, given only to runs from main (GitHub's settings).
+    environment: production
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: '22'
       # The project's settings (root apps/web, Vite, Node 22, its environment variables) live in Vercel; this
       # uploads the tree and Vercel builds it.
-      - run: npx vercel@latest deploy --prod --yes --token "${{ secrets.VERCEL_TOKEN }}"
+      # A fixed version of the CLI, and the token from the environment rather than the command line.
+      - run: npx vercel@69.10.0 deploy --prod --yes
         env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
           VERCEL_ORG_ID: ${{ vars.VERCEL_ORG_ID }}
           VERCEL_PROJECT_ID: ${{ vars.VERCEL_PROJECT_ID }}
 
@@ -165,13 +176,15 @@ jobs:
     name: Sync Better Stack monitoring (ops/monitoring.ts)
     needs: [smoke-test]
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && vars.DEPLOY_ENABLED == 'true'
+    # The production tokens are this environment's secrets, given only to runs from main (GitHub's settings).
+    environment: production
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: '22'
       # No npm install: the script uses only Node's own modules.

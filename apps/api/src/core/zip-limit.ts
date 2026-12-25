@@ -1,0 +1,76 @@
+import { Inflate } from 'fflate'
+
+/**
+ * What an .xlsx or .docx (both zips) may unpack to before it is read. The readers (ExcelJS, mammoth) unpack every part
+ * in memory, so a small file that unpacks to gigabytes would fill the API's memory and stop it for everyone.
+ */
+export const MAX_OFFICE_UNPACKED = 60 * 1024 * 1024
+
+/** At most this many parts: a real workbook or Word file has a few dozen. */
+const MAX_ENTRIES = 10_000
+const SLICE = 16 * 1024
+
+const u16 = (b: Uint8Array, at: number) => b[at] | (b[at + 1] << 8)
+const u32 = (b: Uint8Array, at: number) => (u16(b, at) | (u16(b, at + 2) << 16)) >>> 0
+
+/** What `unpackedCheck` found: within the limit, past it, or not a zip it could walk. */
+export type UnpackedCheck = 'ok' | 'too-large' | 'unreadable'
+
+/**
+ * Whether the zip unpacks to at most `max` bytes in all, counted by actually unpacking each part its central directory
+ * lists (the list the readers use), never by the sizes it declares, which a file can lie about. Stops as soon as the
+ * count passes `max`. A zip that can't be walked is 'unreadable'; one that uses zip64 or lists too many parts is
+ * 'too-large' (no spreadsheet or Word file of the size we accept needs either).
+ */
+export function unpackedCheck(bytes: Uint8Array, max = MAX_OFFICE_UNPACKED): UnpackedCheck {
+  // The end-of-central-directory record, searched from the end as the readers do (a comment may follow it).
+  let eocd = -1
+  for (let i = bytes.length - 22; i >= Math.max(0, bytes.length - 22 - 0xffff); i--)
+    if (u32(bytes, i) === 0x06054b50) {
+      eocd = i
+      break
+    }
+  if (eocd < 0) return 'unreadable'
+  const count = u16(bytes, eocd + 10)
+  let at = u32(bytes, eocd + 16)
+  if (count === 0xffff || at === 0xffffffff || count > MAX_ENTRIES) return 'too-large'
+  let total = 0
+  for (let n = 0; n < count; n++) {
+    if (at + 46 > bytes.length || u32(bytes, at) !== 0x02014b50) return 'unreadable'
+    const method = u16(bytes, at + 10)
+    const packed = u32(bytes, at + 20)
+    const local = u32(bytes, at + 42)
+    if (packed === 0xffffffff || local === 0xffffffff || u32(bytes, at + 24) === 0xffffffff)
+      return 'too-large'
+    at += 46 + u16(bytes, at + 28) + u16(bytes, at + 30) + u16(bytes, at + 32)
+    if (local + 30 > bytes.length || u32(bytes, local) !== 0x04034b50) return 'unreadable'
+    const start = local + 30 + u16(bytes, local + 26) + u16(bytes, local + 28)
+    if (start + packed > bytes.length) return 'unreadable'
+    const data = bytes.subarray(start, start + packed)
+    if (method === 0) total += data.length
+    else if (method === 8) {
+      const inflate = new Inflate((chunk) => {
+        total += chunk.length
+      })
+      try {
+        for (let i = 0; i < data.length && total <= max; i += SLICE)
+          inflate.push(data.subarray(i, i + SLICE), i + SLICE >= data.length)
+      } catch {
+        return 'unreadable'
+      }
+    } else return 'unreadable'
+    if (total > max) return 'too-large'
+  }
+  return 'ok'
+}
+
+/** Throws `tooLarge` past the limit and `unreadable` when the file is not a zip the check can walk. */
+export function assertUnpacksWithin(
+  bytes: Uint8Array,
+  errors: { tooLarge: () => Error; unreadable: () => Error },
+  max = MAX_OFFICE_UNPACKED
+): void {
+  const found = unpackedCheck(bytes, max)
+  if (found === 'too-large') throw errors.tooLarge()
+  if (found === 'unreadable') throw errors.unreadable()
+}
