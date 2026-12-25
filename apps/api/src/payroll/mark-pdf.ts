@@ -10,6 +10,8 @@ export interface MarkedPdf {
   bytes: Uint8Array
   /** Marks left off the copy: all of them when the statement is encrypted or damaged (then `bytes` is the original). */
   notDrawn: StatementMark[]
+  /** The file went out as given (encrypted, damaged or too large to open): nothing of the copy was drawn. */
+  asStored?: true
 }
 
 /** The notes a copy for one item keeps: links and form fields, which point at no one. */
@@ -49,9 +51,9 @@ export async function markPdf(
   try {
     pdf = await PDFDocument.load(bytes, { updateMetadata: false, ignoreEncryption: true })
   } catch {
-    return { bytes, notDrawn: marks }
+    return { bytes, notDrawn: marks, asStored: true }
   }
-  if (pdf.isEncrypted) return { bytes, notDrawn: marks }
+  if (pdf.isEncrypted) return { bytes, notDrawn: marks, asStored: true }
   if (options.strip) stripPointers(pdf)
   const pages = pdf.getPages()
   const notDrawn: StatementMark[] = []
@@ -84,7 +86,7 @@ export async function markPdf(
   try {
     return { bytes: await pdf.save(), notDrawn }
   } catch {
-    return { bytes, notDrawn: marks }
+    return { bytes, notDrawn: marks, asStored: true }
   }
 }
 
@@ -116,7 +118,7 @@ export const itemCopy = async (
     marked = await sheetCopy(bytes, marks)
   } catch (e) {
     // A spreadsheet the size check refuses is not opened: the original as stored, its marks listed as not drawn.
-    if (e instanceof BadRequestException) return { bytes, notDrawn: marks }
+    if (e instanceof BadRequestException) return { bytes, notDrawn: marks, asStored: true }
     throw e
   }
   if (!booksNote) return { bytes: new Uint8Array(marked), notDrawn: [] }
@@ -129,11 +131,10 @@ export const itemCopy = async (
 }
 
 /**
- * How an item's copy was served, for its access-log line: "highlighted", or "as stored" when none of its marks could be
- * drawn (an encrypted, damaged or oversized file goes out as it is).
+ * How an item's copy was served, for its access-log line: "highlighted", or "as stored" when the file went out as it is
+ * (encrypted, damaged or too large to open), whether or not it had marks to draw.
  */
-export const servedAs = (copy: MarkedPdf | null, marks: StatementMark[]) =>
-  copy && marks.length && copy.notDrawn.length >= marks.length ? 'as stored' : 'highlighted'
+export const servedAs = (copy: MarkedPdf | null) => (copy?.asStored ? 'as stored' : 'highlighted')
 
 /** The files an item's own copy is drawn for: PDFs, and payroll details' spreadsheets. */
 export const COPIED_TYPES = [

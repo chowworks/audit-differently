@@ -359,7 +359,7 @@ export class PayrollService {
         resource: 'document',
         subjectId: doc.id,
         action: 'read',
-        description: `Opened ${describe(doc)} ${servedAs(copy, drawn)} for ${subject}`,
+        description: `Opened ${describe(doc)} ${servedAs(copy)} for ${subject}`,
       })
     return { bytes, contentType: doc.contentType, fileName: doc.fileName }
   }

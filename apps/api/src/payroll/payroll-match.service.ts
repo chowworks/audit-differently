@@ -373,7 +373,7 @@ export class PayrollMatchService {
       resource: 'document',
       subjectId: f.documentId,
       action: 'read',
-      description: `Opened ${describe({ ...f, period: r.period })} ${servedAs(copy, marks)} for ${item.subject} while matching payroll`,
+      description: `Opened ${describe({ ...f, period: r.period })} ${servedAs(copy)} for ${item.subject} while matching payroll`,
     })
     return { bytes, contentType: f.contentType, fileName: f.fileName }
   }

@@ -1651,7 +1651,7 @@ export class WorkspacePayrollService {
       resource: 'document',
       subjectId: f.documentId,
       action: 'read',
-      description: `Opened ${describe({ ...f, period: run.period })} ${servedAs(copy, marks)} for ${item.subject} of ${item.month.engagementName} while matching the workspace's payroll`,
+      description: `Opened ${describe({ ...f, period: run.period })} ${servedAs(copy)} for ${item.subject} of ${item.month.engagementName} while matching the workspace's payroll`,
     })
     return { bytes, contentType: f.contentType, fileName: f.fileName }
   }
@@ -2403,13 +2403,15 @@ export class WorkspacePayrollService {
     period: string,
     /** The workspace's programs by every name each goes by: a line's split shows each program once. */
     programs: string[][] = [],
-    /** A payroll details file of the set could not be read: no line is removed for want of its charges. */
+    /** A payroll details file of the set could not be read: the set counts as having none (see `charges`). */
     detailsUnread = false
   ) {
     const runs = payRunsOf(files)
-    const charges = files
-      .filter((f) => f.kind === 'payroll-details')
-      .flatMap((f) => chargesOf(f.lines))
+    // A payroll details file of the set that could not be read makes the set incomplete: it counts as none, so the
+    // saved lines, what was left off and a pending re-match all stay as they are until every file can be read.
+    const charges = detailsUnread
+      ? []
+      : files.filter((f) => f.kind === 'payroll-details').flatMap((f) => chargesOf(f.lines))
     const reportIds = months.map((m) => m.reportId)
     const [lines, onMonths] = await Promise.all([
       // No payroll details in the set: no payroll line is written, so no budget line is needed.
@@ -2501,11 +2503,10 @@ export class WorkspacePayrollService {
       return e && !unchanged(e, w) ? [{ write: w, id: e.id }] : []
     })
     // Lines an earlier save wrote that payroll details no longer charges. Only when this set has payroll details:
-    // a set without them changes no payroll line, and nor does one with a payroll details file that could not be read.
-    const remove =
-      charges.length && !detailsUnread
-        ? had.filter((e) => !wanted.has(keyOfRow(e.monthlyReportId, e.payrollKey!)))
-        : []
+    // a set without them changes no payroll line.
+    const remove = charges.length
+      ? had.filter((e) => !wanted.has(keyOfRow(e.monthlyReportId, e.payrollKey!)))
+      : []
     // What the match covers on each month once Save is done: the staff and participants' taxes lines it keeps or
     // writes, and the participants' payments. A payroll line entered on that month of a covered kind is the same pay
     // counted twice: Save keeps it for reconciliation only (owner's decision, 2026-10-20).
