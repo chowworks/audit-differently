@@ -3,7 +3,7 @@ import { BadRequestException } from '@nestjs/common'
 import * as ExcelJS from 'exceljs'
 import { assertUnpacksWithin } from '../core/zip-limit'
 import { csvText, parseCsv } from '../imports/table'
-import { programKey } from '@ad/types'
+import { programKey, SHEET_TOO_LARGE, SHEET_UNREADABLE } from '@ad/types'
 import { personIn } from './match-proof'
 
 /**
@@ -16,11 +16,6 @@ import { personIn } from './match-proof'
  * kept), so the match keeps the row's own words as its proof, and each item's copy fills that person's cells yellow
  * (`sheetCopy`). A row is a charge when its description names the person and the run.
  */
-
-/** Said of a spreadsheet that would unpack past the limit (`MAX_OFFICE_UNPACKED`). */
-export const SHEET_TOO_LARGE = 'This spreadsheet is too large to read'
-/** Said of a spreadsheet the size check could not walk as a zip. */
-export const SHEET_UNREADABLE = 'This spreadsheet could not be read'
 
 /** A spreadsheet is a zip: one that would unpack past what memory holds is never opened. */
 const SHEET_ERRORS = {

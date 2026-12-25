@@ -3253,6 +3253,11 @@ export interface PayrollRunEntry {
 /** What a proof shows when the file it is on prints none of the month's pay dates. */
 export const PAYROLL_RUN_UNKNOWN = 'Payroll Periods unknown'
 
+/** Why the payroll reader refused a spreadsheet (`PayrollMatchFileDto.error`): past the unpacked-size limit. */
+export const SHEET_TOO_LARGE = 'This spreadsheet is too large to read'
+/** Why the payroll reader refused a spreadsheet: not a zip the size check could walk. */
+export const SHEET_UNREADABLE = 'This spreadsheet could not be read'
+
 /** One file of a payroll match run: staged from the zip, or (`staged: false`) a payroll document already on file. */
 export interface PayrollMatchFileDto {
   id: string

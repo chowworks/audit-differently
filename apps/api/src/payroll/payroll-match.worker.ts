@@ -4,7 +4,8 @@ import { hostname } from 'node:os'
 import { runAsSystem } from '../core/tenant-context'
 import { PrismaService } from '../prisma/prisma.service'
 import { DOCUMENT_STORAGE, type DocumentStorage } from '../storage/document-storage.interface'
-import { csvLines, SHEET_TOO_LARGE, SHEET_UNREADABLE, sheetLines } from './payroll-details'
+import { SHEET_TOO_LARGE, SHEET_UNREADABLE } from '@ad/types'
+import { csvLines, sheetLines } from './payroll-details'
 import { readStatement } from './statement-lines'
 
 /** How often the worker looks for payroll files waiting to be read, when nothing woke it sooner. */
