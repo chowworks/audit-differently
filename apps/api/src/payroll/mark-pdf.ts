@@ -1,4 +1,4 @@
-import { unpackedCheck } from '../core/zip-limit'
+import { BadRequestException } from '@nestjs/common'
 import { sheetCopy } from './payroll-details'
 import { PDFArray, PDFDict, PDFDocument, PDFName, rgb } from 'pdf-lib'
 import type { BooksSplitDto, PayrollSplitDto, StatementMark } from '@ad/types'
@@ -111,9 +111,14 @@ export const itemCopy = async (
 ): Promise<MarkedPdf> => {
   // Payroll details is a spreadsheet (an xlsx begins like a zip): its marks are rows and cells, filled yellow (#22).
   if (!isSheet(bytes)) return markPdf(bytes, marks, { strip: true, note })
-  // A spreadsheet past the size limit is not opened: the original as stored, its marks listed as not drawn.
-  if (unpackedCheck(bytes) !== 'ok') return { bytes, notDrawn: marks }
-  const marked = await sheetCopy(bytes, marks)
+  let marked: Buffer
+  try {
+    marked = await sheetCopy(bytes, marks)
+  } catch (e) {
+    // A spreadsheet the size check refuses is not opened: the original as stored, its marks listed as not drawn.
+    if (e instanceof BadRequestException) return { bytes, notDrawn: marks }
+    throw e
+  }
   if (!booksNote) return { bytes: new Uint8Array(marked), notDrawn: [] }
   try {
     return { bytes: new Uint8Array(await withBooksNote(marked, booksNote)), notDrawn: [] }

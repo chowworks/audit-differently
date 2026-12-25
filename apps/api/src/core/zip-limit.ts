@@ -18,22 +18,40 @@ export type UnpackedCheck = 'ok' | 'too-large' | 'unreadable'
 
 /**
  * Whether the zip unpacks to at most `max` bytes in all, counted by actually unpacking each part its central directory
- * lists (the list the readers use), never by the sizes it declares, which a file can lie about. Stops as soon as the
- * count passes `max`. A zip that can't be walked is 'unreadable'; one that uses zip64 or lists too many parts is
- * 'too-large' (no spreadsheet or Word file of the size we accept needs either).
+ * lists, never by the sizes it declares, which a file can lie about. Stops as soon as the count passes `max`. The
+ * directory walked is the one the readers' JSZip opens: the last end record in the file, its directory exactly where
+ * that record says and ending right at it, so no part the readers unpack goes uncounted. A zip that can't be walked
+ * that way is 'unreadable'; one that uses zip64 or lists too many parts is 'too-large' (no spreadsheet or Word file
+ * of the size we accept needs either).
  */
 export function unpackedCheck(bytes: Uint8Array, max = MAX_OFFICE_UNPACKED): UnpackedCheck {
-  // The end-of-central-directory record, searched from the end as the readers do (a comment may follow it).
+  // The end-of-central-directory record: the last one anywhere in the file, as JSZip searches.
   let eocd = -1
-  for (let i = bytes.length - 22; i >= Math.max(0, bytes.length - 22 - 0xffff); i--)
+  for (let i = bytes.length - 4; i >= 0; i--)
     if (u32(bytes, i) === 0x06054b50) {
       eocd = i
       break
     }
-  if (eocd < 0) return 'unreadable'
+  if (eocd < 0 || eocd + 22 > bytes.length) return 'unreadable'
+  const disk = u16(bytes, eocd + 4)
+  const dirDisk = u16(bytes, eocd + 6)
+  const onDisk = u16(bytes, eocd + 8)
   const count = u16(bytes, eocd + 10)
+  const size = u32(bytes, eocd + 12)
   let at = u32(bytes, eocd + 16)
-  if (count === 0xffff || at === 0xffffffff || count > MAX_ENTRIES) return 'too-large'
+  // Any field at its largest value sends JSZip to the zip64 records.
+  if (
+    disk === 0xffff ||
+    dirDisk === 0xffff ||
+    onDisk === 0xffff ||
+    count === 0xffff ||
+    size === 0xffffffff ||
+    at === 0xffffffff ||
+    count > MAX_ENTRIES
+  )
+    return 'too-large'
+  // One disk, and the directory exactly where the end record says (JSZip shifts every offset otherwise).
+  if (disk !== 0 || dirDisk !== 0 || onDisk !== count || at + size !== eocd) return 'unreadable'
   let total = 0
   // Every record the directory holds, not only as many as the count declares: a reader that walks the records until
   // they end (JSZip) must find none this check did not count.
@@ -65,8 +83,8 @@ export function unpackedCheck(bytes: Uint8Array, max = MAX_OFFICE_UNPACKED): Unp
     } else return 'unreadable'
     if (total > max) return 'too-large'
   }
-  // A count that differs from the records found is a file the readers might walk differently.
-  if (n !== count) return 'unreadable'
+  // The records found must be the ones declared, ending where the end record begins.
+  if (n !== count || at !== eocd) return 'unreadable'
   return 'ok'
 }
 

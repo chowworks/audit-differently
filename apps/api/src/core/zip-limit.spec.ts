@@ -82,6 +82,32 @@ describe('unpackedCheck', () => {
     expect(unpackedCheck(zip)).toBe('unreadable')
   })
 
+  it('calls a zip whose directory is not where its end record says unreadable', () => {
+    const zip = zipSync({ 'a.xml': enc.encode('<a/>') })
+    const eocd = zip.length - 22
+    zip[eocd + 16] += 1
+    expect(unpackedCheck(zip)).toBe('unreadable')
+  })
+
+  it('reads the last end record in the file, as the readers do', () => {
+    const big = zipSync({ 'xl/sharedStrings.xml': new Uint8Array(70 * MB) }, { level: 9 })
+    // A second, empty end record in the last bytes: the readers take it, and it lists no directory there.
+    const tail = new Uint8Array(22)
+    tail.set([0x50, 0x4b, 0x05, 0x06])
+    const zip = new Uint8Array(big.length + tail.length)
+    zip.set(big)
+    zip.set(tail, big.length)
+    expect(unpackedCheck(zip)).toBe('unreadable')
+  })
+
+  it('treats a zip64 marker as too large', () => {
+    const zip = zipSync({ 'a.xml': enc.encode('<a/>') })
+    const eocd = zip.length - 22
+    zip[eocd + 4] = 0xff
+    zip[eocd + 5] = 0xff
+    expect(unpackedCheck(zip)).toBe('too-large')
+  })
+
   it('calls bytes that are not a zip unreadable', () => {
     expect(unpackedCheck(enc.encode('Date,Amount\n2026-09-01,10.00\n'))).toBe('unreadable')
     expect(unpackedCheck(new Uint8Array(0))).toBe('unreadable')
