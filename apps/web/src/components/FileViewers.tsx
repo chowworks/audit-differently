@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useApi } from '@/hooks/useApi'
 import { Button, ErrorNote } from '@/components/ui'
+import { unpackedCheck } from '@/lib/zip-limit'
 import './StatementViewer.css'
 import './CsvViewer.css'
 
@@ -117,6 +118,7 @@ export function DocxViewer({
   const [pages, setPages] = useState<{ html: string; width: number }[] | null>(null)
   const [styles, setStyles] = useState('')
   const [readError, setReadError] = useState<string | null>(null)
+  const [refused, setRefused] = useState<'too-large' | 'unreadable' | null>(null)
   const pane = useRef<HTMLDivElement>(null)
   const [width, setWidth] = useState(0)
 
@@ -125,8 +127,15 @@ export function DocxViewer({
     let done = false
     setPages(null)
     setReadError(null)
+    setRefused(null)
     ;(async () => {
       try {
+        // A Word file the size check doesn't pass is not laid out here: it could freeze the tab.
+        const found = unpackedCheck(new Uint8Array(await blob.arrayBuffer()))
+        if (found !== 'ok') {
+          if (!done) setRefused(found)
+          return
+        }
         const { renderAsync } = await import('docx-preview')
         // Laid out off the page, then copied into each page's frame: nothing of the file joins the app's own page.
         const body = document.createElement('div')
@@ -171,8 +180,15 @@ export function DocxViewer({
   const n = pages?.length ?? 0
   return (
     <div className="ad-statement">
-      <ErrorNote message={error ?? readError} />
-      {blob && pages && (
+      <ErrorNote
+        message={
+          error ??
+          (refused
+            ? `This Word file ${refused === 'too-large' ? 'is too large to show' : "can't be shown"} here. Download it to open it.`
+            : readError)
+        }
+      />
+      {blob && (pages || refused) && (
         <div className="ad-statement-bar">
           <span className="text-xs text-soft">
             {n > 1 ? `${n} pages · scroll to see them all` : ''}
@@ -183,7 +199,9 @@ export function DocxViewer({
         </div>
       )}
       <div className="ad-statement-pane" ref={pane}>
-        {!pages && !error && !readError && <p className="text-sm text-soft">Opening the file…</p>}
+        {!pages && !error && !readError && !refused && (
+          <p className="text-sm text-soft">Opening the file…</p>
+        )}
         {pages && n === 0 && <p className="text-sm text-soft">This file has no pages to show.</p>}
         {pages &&
           width > 0 &&

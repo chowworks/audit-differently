@@ -1,6 +1,6 @@
 import { BadRequestException } from '@nestjs/common'
 import * as ExcelJS from 'exceljs'
-import { unzipSync } from 'fflate'
+import { assertUnpacksWithin } from '../core/zip-limit'
 import { looksLike } from '../documents/documents.service'
 
 /** An exported transactions file is read in memory and never stored: these keep that cheap. */
@@ -8,8 +8,6 @@ export const MAX_IMPORT_BYTES = 5 * 1024 * 1024
 export const MAX_IMPORT_ROWS = 5000
 /** No accounting export is this wide; a wider file is refused before it is padded out in memory. */
 export const MAX_IMPORT_COLUMNS = 200
-/** An .xlsx is a zip: what it may unpack to, so a small file cannot fill the memory. */
-const MAX_XLSX_UNPACKED = 60 * 1024 * 1024
 /** How far down the header row may be (QuickBooks puts the company name and report title above it). */
 const HEADER_SEARCH_ROWS = 30
 const XLSX_TYPE = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
@@ -123,18 +121,11 @@ export function parseCsv(
 
 /** The first worksheet of an .xlsx as text cells: dates as YYYY-MM-DD, formulas by their result. */
 async function xlsxGrid(buffer: Buffer): Promise<string[][]> {
-  let unpacked = 0
-  try {
-    unzipSync(new Uint8Array(buffer), {
-      filter: (f) => {
-        unpacked += f.originalSize
-        return false
-      },
-    })
-  } catch {
-    throw bad('The file does not look like an .xlsx')
-  }
-  if (unpacked > MAX_XLSX_UNPACKED) throw bad('The spreadsheet is too large to import')
+  // An .xlsx is a zip: a small file must not unpack to more than the memory holds.
+  assertUnpacksWithin(buffer, {
+    tooLarge: () => bad('The spreadsheet is too large to import'),
+    unreadable: () => bad('The file does not look like an .xlsx'),
+  })
   const book = new ExcelJS.Workbook()
   try {
     await book.xlsx.load(buffer as unknown as ArrayBuffer)

@@ -40,7 +40,7 @@ describe('markPdf', () => {
   it('gives a damaged file back as it is, with every mark not drawn', async () => {
     const junk = new TextEncoder().encode('not a pdf at all')
     const out = await markPdf(junk, [MARK])
-    expect(out).toEqual({ bytes: junk, notDrawn: [MARK] })
+    expect(out).toEqual({ bytes: junk, notDrawn: [MARK], asStored: true })
   })
 
   it('says where a mark sits in whole points', () => {
@@ -89,5 +89,24 @@ describe('itemCopy', () => {
           .toString()
       )
     expect(kinds).toEqual(['/Link', '/Widget'])
+  })
+
+  it('gives a spreadsheet past the size limit back as stored, with every mark not drawn', async () => {
+    const { zipSync } = await import('fflate')
+    const zip = zipSync({ 'xl/sharedStrings.xml': new Uint8Array(70 * 1024 * 1024) }, { level: 9 })
+    const { itemCopy } = await import('./mark-pdf')
+    const mark = { page: 1, x: 1, y: 2, width: 0, height: 0 }
+    const out = await itemCopy(zip, [mark])
+    expect(out.bytes).toBe(zip)
+    expect(out.notDrawn).toEqual([mark])
+    expect(out.asStored).toBe(true)
+  })
+
+  it('says a refused spreadsheet went out as stored even with no marks to draw (a file linked by hand)', async () => {
+    const { zipSync } = await import('fflate')
+    const zip = zipSync({ 'xl/sharedStrings.xml': new Uint8Array(70 * 1024 * 1024) }, { level: 9 })
+    const { itemCopy, servedAs } = await import('./mark-pdf')
+    expect(servedAs(await itemCopy(zip, []))).toBe('as stored')
+    expect(servedAs(null)).toBe('highlighted')
   })
 })

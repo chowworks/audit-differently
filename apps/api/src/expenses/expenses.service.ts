@@ -456,6 +456,9 @@ export class ExpensesService {
    * it is asked about, never removed for it (#132).
    */
   private removable(plan: Awaited<ReturnType<ExpensesService['planOf']>>, period: string) {
+    // A books file that could not be read leaves its lines out of the plan: none is removed for that (the preview and
+    // Save both read this).
+    if (plan.unread.length) return []
     // A line whose month is closed keeps the line it has elsewhere too: a grace-dated line moved by a change of the
     // contract's dates waits for that month to be sent back (#92), never removed with nothing in its place.
     const waits = new Set(['billed', 'unmapped', 'no-budget-line', 'month-closed'])
@@ -544,6 +547,12 @@ export class ExpensesService {
     this.owner(caller, workspaceId)
     const period = this.period(given)
     const plan = await this.planOf(workspaceId, period)
+    // A books file that could not be read leaves its lines out of the plan: saving the rest could change or unlink a
+    // saved line on what that file alone holds, so nothing is saved until every file reads.
+    if (plan.unread.length)
+      throw new ConflictException(
+        `${plan.unread.join(', ')} could not be read. Remove or replace it in File Management, then save the expenses`
+      )
     const billed = plan.lines.filter((l) => l.status === 'billed')
     const byKey = new Map(plan.existing.filter((x) => x.booksKey).map((x) => [x.booksKey!, x]))
     // A line the books now put on another engagement (its program relinked) or in another month (a new export dates

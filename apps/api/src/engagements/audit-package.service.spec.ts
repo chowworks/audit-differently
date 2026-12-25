@@ -644,7 +644,7 @@ describe('AuditPackageService: payroll lines marked on a bank statement', () => 
     const readme = strFromU8(entries['Coding Pathway (DEMO-1)/README.txt']!)
     expect(readme).toContain('highlighted where it could be drawn (see MARKED LINES NOT DRAWN')
     expect(readme).toContain(
-      `MARKED LINES NOT DRAWN\n  ${path}\n    The marked lines could not be drawn on this copy (encrypted or damaged):\n      page 2, at 48, 677\n`
+      `MARKED LINES NOT DRAWN\n  ${path}\n    The marked lines could not be drawn on this copy (encrypted, damaged or too large to open):\n      page 2, at 48, 677\n`
     )
   })
 })

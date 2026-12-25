@@ -804,6 +804,23 @@ describe('WorkspacePayrollService', () => {
       ])
     })
 
+    it('saves nothing while a payroll details file could not be read, naming it', async () => {
+      const s = await setup()
+      const run = await s.prisma.payrollMatchRun.findFirst()
+      run.files.push({
+        ...run.files[0],
+        id: 'f-bad',
+        kind: 'payroll-details',
+        status: 'failed',
+        fileName: 'details.xlsx',
+      })
+      await expect(s.service.save(owner, 'run-ws', { links })).rejects.toThrow(
+        /details\.xlsx could not be read/
+      )
+      expect(s.tx.document.createMany).not.toHaveBeenCalled()
+      expect(s.tx.document.deleteMany).not.toHaveBeenCalled()
+    })
+
     it('waits for the files to be read', async () => {
       const s = await setup()
       ;(await s.prisma.payrollMatchRun.findFirst()).files[0].status = 'reading'
