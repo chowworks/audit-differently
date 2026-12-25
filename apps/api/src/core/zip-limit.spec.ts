@@ -52,7 +52,7 @@ describe('unpackedCheck', () => {
     expect(unpackedCheck(zip, 3 * MB)).toBe('ok')
   })
 
-  it('counts every record the directory holds, even past the count the zip declares', () => {
+  it('walks every record the directory holds, and refuses one that holds more than it declares', () => {
     const files: Record<string, Uint8Array> = {}
     for (let i = 0; i < 8; i++) files[`part${i}.xml`] = new Uint8Array(10 * MB)
     const zip = zipSync(files, { level: 9 })
@@ -62,8 +62,8 @@ describe('unpackedCheck', () => {
     zip[eocd + 9] = 0
     zip[eocd + 10] = 1
     zip[eocd + 11] = 0
-    // A check that stopped at the declared count would see 10 MB of the 80 MB.
-    expect(unpackedCheck(zip)).toBe('too-large')
+    // A check that stopped at the declared count would see 10 MB of the 80 MB and pass it.
+    expect(unpackedCheck(zip)).toBe('unreadable')
   })
 
   it('calls a zip that holds more records than it declares unreadable, even under the limit', () => {
@@ -106,6 +106,14 @@ describe('unpackedCheck', () => {
     zip[eocd + 4] = 0xff
     zip[eocd + 5] = 0xff
     expect(unpackedCheck(zip)).toBe('too-large')
+  })
+
+  it('calls parts that share their data unreadable', () => {
+    const zip = zipSync({ 'a.xml': new Uint8Array(1000), 'b.xml': new Uint8Array(1000) })
+    const [first, second] = centralRecords(zip)
+    // Point the second part at the first part's data.
+    zip.set(zip.subarray(first! + 42, first! + 46), second! + 42)
+    expect(unpackedCheck(zip)).toBe('unreadable')
   })
 
   it('calls bytes that are not a zip unreadable', () => {

@@ -52,12 +52,13 @@ export function unpackedCheck(bytes: Uint8Array, max = MAX_OFFICE_UNPACKED): Unp
     return 'too-large'
   // One disk, and the directory exactly where the end record says (JSZip shifts every offset otherwise).
   if (disk !== 0 || dirDisk !== 0 || onDisk !== count || at + size !== eocd) return 'unreadable'
-  let total = 0
+  const dirStart = at
   // Every record the directory holds, not only as many as the count declares: a reader that walks the records until
-  // they end (JSZip) must find none this check did not count.
-  let n = 0
-  for (; at + 4 <= bytes.length && u32(bytes, at) === 0x02014b50; n++) {
-    if (n >= MAX_ENTRIES) return 'too-large'
+  // they end (JSZip) must find none this check did not count. Each part's place is checked before anything is
+  // unpacked.
+  const parts: { method: number; local: number; start: number; end: number }[] = []
+  for (; at + 4 <= bytes.length && u32(bytes, at) === 0x02014b50;) {
+    if (parts.length >= MAX_ENTRIES) return 'too-large'
     if (at + 46 > bytes.length) return 'unreadable'
     const method = u16(bytes, at + 10)
     const packed = u32(bytes, at + 20)
@@ -65,12 +66,25 @@ export function unpackedCheck(bytes: Uint8Array, max = MAX_OFFICE_UNPACKED): Unp
     if (packed === 0xffffffff || local === 0xffffffff || u32(bytes, at + 24) === 0xffffffff)
       return 'too-large'
     at += 46 + u16(bytes, at + 28) + u16(bytes, at + 30) + u16(bytes, at + 32)
-    if (local + 30 > bytes.length || u32(bytes, local) !== 0x04034b50) return 'unreadable'
+    if (method !== 0 && method !== 8) return 'unreadable'
+    if (local + 30 > dirStart || u32(bytes, local) !== 0x04034b50) return 'unreadable'
     const start = local + 30 + u16(bytes, local + 26) + u16(bytes, local + 28)
-    if (start + packed > bytes.length) return 'unreadable'
-    const data = bytes.subarray(start, start + packed)
+    // Its data lies before the directory.
+    if (start + packed > dirStart) return 'unreadable'
+    parts.push({ method, local, start, end: start + packed })
+  }
+  // The records found must be the ones declared, ending where the end record begins.
+  if (parts.length !== count || at !== eocd) return 'unreadable'
+  // No two parts share or overlap their bytes: parts pointing at the same data could cost far more unpacking than
+  // the file holds while adding little to the count. So at most the file's own bytes are ever unpacked.
+  const byPlace = [...parts].sort((p, q) => p.local - q.local)
+  for (let i = 1; i < byPlace.length; i++)
+    if (byPlace[i]!.local < byPlace[i - 1]!.end) return 'unreadable'
+  let total = 0
+  for (const { method, start, end } of parts) {
+    const data = bytes.subarray(start, end)
     if (method === 0) total += data.length
-    else if (method === 8) {
+    else {
       const inflate = new Inflate((chunk) => {
         total += chunk.length
       })
@@ -80,11 +94,9 @@ export function unpackedCheck(bytes: Uint8Array, max = MAX_OFFICE_UNPACKED): Unp
       } catch {
         return 'unreadable'
       }
-    } else return 'unreadable'
+    }
     if (total > max) return 'too-large'
   }
-  // The records found must be the ones declared, ending where the end record begins.
-  if (n !== count || at !== eocd) return 'unreadable'
   return 'ok'
 }
 

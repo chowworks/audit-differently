@@ -83,6 +83,25 @@ describe('PayrollMatchWorker', () => {
     ])
   })
 
+  it('gives up a spreadsheet that is not a zip at once, and says why', async () => {
+    const { w, written } = worker(async () => Buffer.from('PK\x03\x04 not really a workbook'))
+    await w.read(
+      file({
+        attempts: 1,
+        contentType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        storageKey: 'W1/E1/2026-01/a.xlsx',
+      })
+    )
+    expect(written()).toEqual([
+      {
+        status: 'failed',
+        error: 'This spreadsheet could not be read',
+        scanned: true,
+        leaseUntil: null,
+      },
+    ])
+  })
+
   it("never reads an object outside the file's own workspace", async () => {
     const read = jest.fn()
     const { w, written } = worker(read)

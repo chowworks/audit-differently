@@ -19,11 +19,13 @@ import { personIn } from './match-proof'
 
 /** Said of a spreadsheet that would unpack past the limit (`MAX_OFFICE_UNPACKED`). */
 export const SHEET_TOO_LARGE = 'This spreadsheet is too large to read'
+/** Said of a spreadsheet the size check could not walk as a zip. */
+export const SHEET_UNREADABLE = 'This spreadsheet could not be read'
 
 /** A spreadsheet is a zip: one that would unpack past what memory holds is never opened. */
 const SHEET_ERRORS = {
   tooLarge: () => new BadRequestException(SHEET_TOO_LARGE),
-  unreadable: () => new BadRequestException('This spreadsheet could not be read'),
+  unreadable: () => new BadRequestException(SHEET_UNREADABLE),
 }
 
 /** Between cells of a row read as a line. */
