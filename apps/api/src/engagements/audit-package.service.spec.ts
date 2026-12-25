@@ -743,7 +743,7 @@ describe('AuditPackageService: the full copy taken before a deletion', () => {
             options: [],
           },
           {
-            key: 'counties-c3d4',
+            key: 'counties-c3d4', // gitleaks:allow (a field key, not a secret)
             label: 'Counties served',
             type: 'multi',
             kinds: ['grant', 'contract'],

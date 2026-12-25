@@ -36,7 +36,8 @@ jobs:
     concurrency:
       group: ci-alerts-audit
       cancel-in-progress: false
-    runs-on: ubuntu-latest
+    # Seconds of work, billed as a whole minute: the 1-core runner costs a third (it has bash, curl, jq, gh and node).
+    runs-on: ubuntu-slim
     timeout-minutes: 10
     steps:
       # main's own script, even when a manual run picks another branch.
@@ -66,7 +67,8 @@ jobs:
     concurrency:
       group: ci-alerts-ci-run
       cancel-in-progress: false
-    runs-on: ubuntu-latest
+    # Seconds of work, billed as a whole minute: the 1-core runner costs a third (it has bash, curl, jq, gh and node).
+    runs-on: ubuntu-slim
     timeout-minutes: 5
     steps:
       # main's own script, even when a manual run picks another branch.
@@ -89,7 +91,8 @@ jobs:
   test-message:
     name: Test message to Google Chat
     if: github.event_name == 'workflow_dispatch' && inputs.test_message
-    runs-on: ubuntu-latest
+    # Seconds of work, billed as a whole minute: the 1-core runner costs a third (it has bash, curl, jq, gh and node).
+    runs-on: ubuntu-slim
     timeout-minutes: 5
     steps:
       # main's own script, even when a manual run picks another branch.

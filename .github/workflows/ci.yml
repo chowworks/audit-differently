@@ -8,10 +8,11 @@ on:
   # Run the whole pipeline by hand from the Actions tab (it deploys only from main).
   workflow_dispatch:
 
-# One deploy at a time; a newer push waits for the one in flight instead of racing it.
+# One deploy at a time; a newer push to main waits for the one in flight instead of racing it. A pull request's run
+# deploys nothing, so a newer push to the same pull request cancels its older run instead of paying for both.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -20,11 +21,49 @@ jobs:
   ci:
     name: Lint, Typecheck, Build, Test
     runs-on: ubuntu-latest
+    # Its slowest normal run is under 5 minutes; a hung step would otherwise bill for up to 6 hours.
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          # The whole history, so the secret scan can read every commit this pull request or push adds.
+          fetch-depth: 0
+      # Secret scanning in place of GitHub's, which a private repository doesn't get. Scans the checked-out files,
+      # before npm ci adds node_modules, and then each commit this pull request or push adds, so a key added in one
+      # commit and removed in the next is still caught. A made-up value in a test or example is marked
+      # `gitleaks:allow` on its line, or listed in .gitleaksignore where a comment can't go. Pinned by version and
+      # checksum.
+      - name: Scan for secrets (gitleaks)
+        env:
+          EVENT: ${{ github.event_name }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          BEFORE: ${{ github.event.before }}
+          SHA: ${{ github.sha }}
+        run: |
+          curl -fsSL -o /tmp/gitleaks.tgz https://github.com/gitleaks/gitleaks/releases/download/v8.28.0/gitleaks_8.28.0_linux_x64.tar.gz
+          echo 'a65b5253807a68ac0cafa4414031fd740aeb55f54fb7e55f386acb52e6a840eb  /tmp/gitleaks.tgz' | sha256sum -c -
+          tar -xzf /tmp/gitleaks.tgz -C /tmp gitleaks
+          /tmp/gitleaks dir --redact --no-banner .
+          if [ "$EVENT" = pull_request ]; then
+            range="$PR_BASE..$PR_HEAD"
+          elif [ "$EVENT" = push ] && git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+            range="$BEFORE..$SHA"
+          elif [ "$EVENT" = push ]; then
+            # A new branch: no earlier commit to compare with, so everything it holds.
+            range="$SHA"
+          else
+            # A manual run pushes nothing new: the latest commit only.
+            range="-1 $SHA"
+          fi
+          echo "Scanning commits: $range"
+          # -m: also read what a merge commit itself adds, which git log leaves out by default.
+          /tmp/gitleaks git --redact --no-banner --log-opts="-m $range" .
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: '22'
+          # npm's download cache, keyed on package-lock.json; npm ci still installs from scratch.
+          cache: npm
       - run: npm ci
       # The typecheck needs the generated database client; locally it already exists, here it does not.
       - run: npx prisma generate --schema apps/api/prisma/schema.prisma
