@@ -32,7 +32,7 @@ repository. Keep the minutes down without weakening a check.
 
 ## Secret scanning
 
-GitHub's secret scanning and CodeQL don't run on a private repository without paid add-ons. CI runs gitleaks over the
-checked-out files instead (pinned by version and checksum). When it flags a made-up value in a test or example, add
+GitHub's secret scanning and CodeQL don't run on a private repository without paid add-ons. CI runs gitleaks instead (pinned by version and
+checksum), over the checked-out files and over each commit the pull request or push adds. When it flags a made-up value in a test or example, add
 `// gitleaks:allow` to that line, or list it in `.gitleaksignore` where a comment can't go. A real secret that was
 ever pushed must be replaced, not marked.
