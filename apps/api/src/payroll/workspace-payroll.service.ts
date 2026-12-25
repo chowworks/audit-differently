@@ -97,7 +97,7 @@ import {
 } from '../reports/report-lines'
 import { PayrollAiService } from './payroll-ai.service'
 import { PayrollReadingService } from './payroll-reading.service'
-import { COPIED_TYPES, itemCopy } from './mark-pdf'
+import { COPIED_TYPES, itemCopy, servedAs } from './mark-pdf'
 import { candidateFor, matchSlot, personIn, slotsOf } from './match-proof'
 import { isPayKind, linkCovers, overPayLineCap, PAY_SLOT, payLinesOf, sameLine } from './pay-lines'
 import {
@@ -1642,15 +1642,14 @@ export class WorkspacePayrollService {
     ).candidates[0]
     const marks = c?.marks.length ? c.marks : c?.mark ? [c.mark] : []
     const original = new Uint8Array(await this.storage.read(f.storageKey))
-    const bytes = COPIED_TYPES.includes(f.contentType)
-      ? (await itemCopy(original, marks)).bytes
-      : original
+    const copy = COPIED_TYPES.includes(f.contentType) ? await itemCopy(original, marks) : null
+    const bytes = copy?.bytes ?? original
     await this.log.log(caller, {
       workspaceId: run.workspaceId,
       resource: 'document',
       subjectId: f.documentId,
       action: 'read',
-      description: `Opened ${describe({ ...f, period: run.period })} highlighted for ${item.subject} of ${item.month.engagementName} while matching the workspace's payroll`,
+      description: `Opened ${describe({ ...f, period: run.period })} ${servedAs(copy, marks)} for ${item.subject} of ${item.month.engagementName} while matching the workspace's payroll`,
     })
     return { bytes, contentType: f.contentType, fileName: f.fileName }
   }

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useApi } from '@/hooks/useApi'
 import { Button, ErrorNote } from '@/components/ui'
 import { readWorkbook, type WorkbookView } from '@/lib/xlsx'
+import { unpackedCheck } from '@/lib/zip-limit'
 import './StatementViewer.css'
 import './CsvViewer.css'
 
@@ -20,6 +21,7 @@ export function SheetViewer({ src, downloadName }: { src: string; downloadName: 
   const [book, setBook] = useState<WorkbookView | null>(null)
   const [shown, setShown] = useState(0)
   const [error, setError] = useState<string | null>(null)
+  const [tooLarge, setTooLarge] = useState(false)
   /** The bytes as served, kept for Download: saving them fetches nothing again, so no second open is logged. */
   const kept = useRef<Blob | null>(null)
   const pane = useRef<HTMLDivElement>(null)
@@ -27,12 +29,18 @@ export function SheetViewer({ src, downloadName }: { src: string; downloadName: 
   useEffect(() => {
     let done = false
     setError(null)
+    setTooLarge(false)
     setBook(null)
     ;(async () => {
       try {
         const data = await apiRef.current.bytes(src)
         if (done) return
         kept.current = new Blob([data], { type: XLSX_TYPE })
+        // A workbook that would unpack past the limit is not opened here: it could freeze the tab. Download still works.
+        if (unpackedCheck(new Uint8Array(data)) === 'too-large') {
+          setTooLarge(true)
+          return
+        }
         const read = readWorkbook(new Uint8Array(data))
         setBook(read)
         setShown(read.active)
@@ -57,11 +65,16 @@ export function SheetViewer({ src, downloadName }: { src: string; downloadName: 
   const sheet = book?.sheets[shown]
   return (
     <div className="ad-statement">
-      <ErrorNote message={error} />
-      {book && (
+      <ErrorNote
+        message={
+          tooLarge ? 'This spreadsheet is too large to show here. Download it to open it.' : error
+        }
+      />
+      {(book || tooLarge) && (
         <div className="ad-statement-bar">
           <div className="flex flex-wrap items-center gap-1">
-            {book.sheets.length > 1 &&
+            {book &&
+              book.sheets.length > 1 &&
               book.sheets.map((s, i) => (
                 <Button
                   key={i}
@@ -99,7 +112,7 @@ export function SheetViewer({ src, downloadName }: { src: string; downloadName: 
         </div>
       )}
       <div ref={pane} className="ad-statement-pane ad-csv-pane">
-        {!book && !error && <p className="text-sm text-soft">Opening the file…</p>}
+        {!book && !error && !tooLarge && <p className="text-sm text-soft">Opening the file…</p>}
         {book && !sheet && (
           <p className="text-sm text-soft">This workbook has no sheets to show.</p>
         )}

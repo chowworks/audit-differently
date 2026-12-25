@@ -128,6 +128,13 @@ export const itemCopy = async (
   }
 }
 
+/**
+ * How an item's copy was served, for its access-log line: "highlighted", or "as stored" when none of its marks could be
+ * drawn (an encrypted, damaged or oversized file goes out as it is).
+ */
+export const servedAs = (copy: MarkedPdf | null, marks: StatementMark[]) =>
+  copy && marks.length && copy.notDrawn.length >= marks.length ? 'as stored' : 'highlighted'
+
 /** The files an item's own copy is drawn for: PDFs, and payroll details' spreadsheets. */
 export const COPIED_TYPES = [
   'application/pdf',

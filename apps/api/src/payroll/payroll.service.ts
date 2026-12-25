@@ -33,7 +33,7 @@ import { PrismaService } from '../prisma/prisma.service'
 import { ReportsService } from '../reports/reports.service'
 import { DOCUMENT_STORAGE, type DocumentStorage } from '../storage/document-storage.interface'
 import { splitMarks } from '../expenses/books-note'
-import { COPIED_TYPES, itemCopy } from './mark-pdf'
+import { COPIED_TYPES, itemCopy, servedAs } from './mark-pdf'
 import { linesWithAmount, readStatement } from './statement-lines'
 
 export const MAX_PAYROLL_FILES = 20
@@ -347,9 +347,10 @@ export class PayrollService {
         ? ((link.expense.booksSplit ?? null) as BooksSplitDto | null)
         : null
     const drawn = booksNote ? splitMarks(booksNote) : marks
-    const bytes = COPIED_TYPES.includes(doc.contentType)
-      ? (await itemCopy(original, drawn, note, booksNote)).bytes
-      : original
+    const copy = COPIED_TYPES.includes(doc.contentType)
+      ? await itemCopy(original, drawn, note, booksNote)
+      : null
+    const bytes = copy?.bytes ?? original
     const subject =
       'expense' in link ? `expense ${link.expense.itemNumber}` : 'a work-experience payment'
     if (!quiet)
@@ -358,7 +359,7 @@ export class PayrollService {
         resource: 'document',
         subjectId: doc.id,
         action: 'read',
-        description: `Opened ${describe(doc)} highlighted for ${subject}`,
+        description: `Opened ${describe(doc)} ${servedAs(copy, drawn)} for ${subject}`,
       })
     return { bytes, contentType: doc.contentType, fileName: doc.fileName }
   }

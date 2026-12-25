@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useApi } from '@/hooks/useApi'
 import { Button, ErrorNote } from '@/components/ui'
+import { unpackedCheck } from '@/lib/zip-limit'
 import './StatementViewer.css'
 import './CsvViewer.css'
 
@@ -117,6 +118,7 @@ export function DocxViewer({
   const [pages, setPages] = useState<{ html: string; width: number }[] | null>(null)
   const [styles, setStyles] = useState('')
   const [readError, setReadError] = useState<string | null>(null)
+  const [tooLarge, setTooLarge] = useState(false)
   const pane = useRef<HTMLDivElement>(null)
   const [width, setWidth] = useState(0)
 
@@ -125,8 +127,14 @@ export function DocxViewer({
     let done = false
     setPages(null)
     setReadError(null)
+    setTooLarge(false)
     ;(async () => {
       try {
+        // A Word file that would unpack past the limit is not laid out here: it could freeze the tab.
+        if (unpackedCheck(new Uint8Array(await blob.arrayBuffer())) === 'too-large') {
+          if (!done) setTooLarge(true)
+          return
+        }
         const { renderAsync } = await import('docx-preview')
         // Laid out off the page, then copied into each page's frame: nothing of the file joins the app's own page.
         const body = document.createElement('div')
@@ -171,8 +179,15 @@ export function DocxViewer({
   const n = pages?.length ?? 0
   return (
     <div className="ad-statement">
-      <ErrorNote message={error ?? readError} />
-      {blob && pages && (
+      <ErrorNote
+        message={
+          error ??
+          (tooLarge
+            ? 'This Word file is too large to show here. Download it to open it.'
+            : readError)
+        }
+      />
+      {blob && (pages || tooLarge) && (
         <div className="ad-statement-bar">
           <span className="text-xs text-soft">
             {n > 1 ? `${n} pages · scroll to see them all` : ''}
@@ -183,7 +198,9 @@ export function DocxViewer({
         </div>
       )}
       <div className="ad-statement-pane" ref={pane}>
-        {!pages && !error && !readError && <p className="text-sm text-soft">Opening the file…</p>}
+        {!pages && !error && !readError && !tooLarge && (
+          <p className="text-sm text-soft">Opening the file…</p>
+        )}
         {pages && n === 0 && <p className="text-sm text-soft">This file has no pages to show.</p>}
         {pages &&
           width > 0 &&
