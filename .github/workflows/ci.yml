@@ -49,12 +49,16 @@ jobs:
             range="$PR_BASE..$PR_HEAD"
           elif [ "$EVENT" = push ] && git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
             range="$BEFORE..$SHA"
+          elif [ "$EVENT" = push ]; then
+            # A new branch: no earlier commit to compare with, so everything it holds.
+            range="$SHA"
           else
-            # A new branch or a manual run: no earlier commit to compare with, so the latest commit only.
+            # A manual run pushes nothing new: the latest commit only.
             range="-1 $SHA"
           fi
           echo "Scanning commits: $range"
-          /tmp/gitleaks git --redact --no-banner --log-opts="$range" .
+          # -m: also read what a merge commit itself adds, which git log leaves out by default.
+          /tmp/gitleaks git --redact --no-banner --log-opts="-m $range" .
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: '22'
