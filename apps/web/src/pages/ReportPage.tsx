@@ -21,6 +21,7 @@ import { ImportTransactionsModal } from '@/components/ImportTransactionsModal'
 import { MatchReceipts } from '@/components/MatchReceipts'
 import { PayrollProof } from '@/components/PayrollProof'
 import { LayoutC } from './report-layouts/LayoutC'
+import { CostCheckModal, CostCheckOpen } from './report-layouts/CostCheck'
 import { useRowEditing } from './report-layouts/row-editing'
 
 export function ReportPage() {
@@ -36,6 +37,8 @@ export function ReportPage() {
   const [notice, setNotice] = useState<{ tone: 'ok' | 'danger'; text: string } | null>(null)
   const [highlight, setHighlight] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  // The cost rule check whose dialog is open (#116).
+  const [costCheck, setCostCheck] = useState<string | null>(null)
   const navigate = useNavigate()
 
   const run = async (fn: () => Promise<ReportDetail>, ok?: string) => {
@@ -230,7 +233,7 @@ export function ReportPage() {
   )
 
   return (
-    <>
+    <CostCheckOpen.Provider value={setCostCheck}>
       <LayoutC
         r={r}
         busy={busy}
@@ -255,7 +258,19 @@ export function ReportPage() {
         }}
       />
       {modals}
-    </>
+      {costCheck && (
+        <CostCheckModal
+          r={r}
+          checkId={costCheck}
+          onClose={() => setCostCheck(null)}
+          onGo={setCostCheck}
+          onSaved={(next) => {
+            setData(next)
+            setNotice({ tone: 'ok', text: 'Decision saved.' })
+          }}
+        />
+      )}
+    </CostCheckOpen.Provider>
   )
 }
 

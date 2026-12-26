@@ -1,4 +1,4 @@
-import { aliasKey, lineKey } from '@ad/types'
+import { aliasKey, kindFromName, lineKey, type SpendingKind } from '@ad/types'
 
 /** A row of the QuickBooks names list as the lookup reads it. */
 export interface AliasRow {
@@ -102,4 +102,22 @@ export function writeFor(choice: AliasChoice, aliases: AliasRow[]): AliasWrite |
   }
   if (!ws && !own && !write.unallowable) return { ...write, engagementId: null }
   return { ...write, engagementId: choice.engagementId }
+}
+
+/**
+ * The kind of spending a QuickBooks name is (#116): a person's choice on the list ('spending'), found as a name is
+ * (exactly as written, then by its own part), else what the name itself says. Null when neither says.
+ */
+export function kindOf(
+  name: string,
+  chosen: { name: string; spendingKind: string | null }[]
+): { kind: SpendingKind; by: 'chosen' | 'name' } | null {
+  const key = aliasKey(name)
+  if (!key) return null
+  const find = (k: string) => chosen.find((c) => aliasKey(c.name) === k && c.spendingKind)
+  const own = name.includes(':') ? aliasKey(name.split(':').pop()!) : ''
+  const hit = find(key) ?? (own && own !== key ? find(own) : undefined)
+  if (hit) return { kind: hit.spendingKind as SpendingKind, by: 'chosen' }
+  const read = kindFromName(name)
+  return read ? { kind: read, by: 'name' } : null
 }

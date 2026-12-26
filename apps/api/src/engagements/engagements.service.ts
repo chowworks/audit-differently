@@ -37,6 +37,7 @@ import {
   type EmailedReadValue,
   type SetupFlag,
   missingCustomFields,
+  ruleSetsOf,
 } from '@ad/types'
 import { Prisma } from '@prisma/client'
 import { ChecksService } from '../checks/checks.service'
@@ -138,6 +139,7 @@ const ENGAGEMENT_FIELDS: Fields = {
   authorizerOrganization: { label: 'Authorizer organization' },
   eligibilityItems: { label: 'Participant files' },
   ruleSets: { label: 'Rule sets', show: 'list', labels: RULE_SET_LABELS },
+  ownRuleSets: { label: 'Keeps its own rule sets', show: 'text' },
   awardTerms: { label: "Award's own terms" },
   ...Object.fromEntries(
     DOCUMENT_KINDS.map((k) => [`waiver:${k}`, { label: `No ${waiverWord(k)}` }])
@@ -909,6 +911,11 @@ export class EngagementsService {
       const list = input.ruleSets ?? []
       out.ruleSets = RULE_SET_IDS.filter((id) => list.includes(id))
     }
+    // Its own list replaces the workspace's (#116); following the workspace's again keeps no list of its own.
+    if (has('ownRuleSets') && input.ownRuleSets !== undefined) {
+      out.ownRuleSets = input.ownRuleSets === true
+      if (!out.ownRuleSets) out.ruleSets = []
+    }
     if (has('awardTerms') && input.awardTerms !== undefined) {
       const rawTerms = input.awardTerms
       out.awardTerms = cleanAwardTerms(rawTerms) as unknown as Prisma.InputJsonValue
@@ -1050,6 +1057,8 @@ export class EngagementsService {
         JSON.stringify((c as { ruleSets?: string[] }).ruleSets ?? [])
     )
       delete data.ruleSets
+    if (data.ownRuleSets !== undefined && data.ownRuleSets === (c.ownRuleSets ?? false))
+      delete data.ownRuleSets
     if (
       data.awardTerms !== undefined &&
       JSON.stringify(data.awardTerms) ===
@@ -1104,11 +1113,17 @@ export class EngagementsService {
         throw new BadRequestException(duplicateWords(e, input))
       throw e
     }
-    // The award's dates decide what is outside them (#92): a change checks every month again, closed and submitted ones
-    // included, so no month keeps a flag lifted or misses one added. Rule sets and award terms do not: no check reads
-    // them until #116, which must then re-check the months and send the closed ones back, as a budget change does (#14).
+    // The award's dates decide what is outside them (#92), and its rule sets and award terms decide the cost rule checks
+    // (#116): a change to any of them checks every month again, closed and submitted ones included, so no month keeps a
+    // flag lifted or misses one added. The cost checks only need attention, so no month is sent back for them, and a
+    // decision already made stays on file.
     const dated = ['periodStart', 'periodEnd', 'graceBefore', 'graceAfter'] as const
-    if (dated.some((k) => data[k] !== undefined && String(data[k]) !== String(c[k]))) {
+    const ruled = ['ruleSets', 'ownRuleSets', 'awardTerms'] as const
+    if (
+      dated.some((k) => data[k] !== undefined && String(data[k]) !== String(c[k])) ||
+      // An unchanged rule set or award terms was dropped from data above, so any left is a change.
+      ruled.some((k) => data[k] !== undefined)
+    ) {
       const months = await this.prisma.monthlyReport.findMany({
         where: { engagementId: id, ...tenantWhere(caller) },
         select: { id: true },
@@ -1261,8 +1276,14 @@ export class EngagementsService {
       eligibilityItems: unknown
       customValues: unknown
       ruleSets?: string[]
+      ownRuleSets?: boolean
       awardTerms?: unknown
-      workspace: { name: string; featuredDemo: boolean; customFields?: unknown }
+      workspace: {
+        name: string
+        featuredDemo: boolean
+        customFields?: unknown
+        ruleSets?: string[]
+      }
       monthlyReports: Parameters<EngagementsService['reportSummary']>[0][]
       documents: (Parameters<typeof documentDto>[0] & {
         budgetModifications?: { status: string }[]
@@ -1330,7 +1351,13 @@ export class EngagementsService {
       participantsComplete,
       customValues: customValuesOf(c),
       customFields: customFieldsOf(c.workspace),
-      ruleSets: c.ruleSets ?? [],
+      // The rule sets it follows (#116): its own list, or its workspace's.
+      ruleSets: ruleSetsOf(
+        { ruleSets: c.ruleSets ?? [], ownRuleSets: c.ownRuleSets ?? false },
+        { ruleSets: c.workspace.ruleSets ?? [] }
+      ),
+      ownRuleSets: c.ownRuleSets ?? false,
+      workspaceRuleSets: c.workspace.ruleSets ?? [],
       awardTerms: cleanAwardTerms(c.awardTerms),
     }
   }

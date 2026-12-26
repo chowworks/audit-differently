@@ -24,6 +24,7 @@ import {
   type BooksSplitDto,
   type PayrollSplitDto,
   type StatementMark,
+  ruleSetsOf,
 } from '@ad/types'
 import { AccessLogService } from '../core/access-log.service'
 import { keyInWorkspace } from '../documents/documents.service'
@@ -705,7 +706,8 @@ export class AuditPackageService {
             ]),
           ])
         )
-      const rules = rulesRows(c.ruleSets, c.awardTerms)
+      // The rule sets it follows (#116): its own list, or its workspace's.
+      const rules = rulesRows(ruleSetsOf(c, c.workspace), c.awardTerms)
       if (rules.length)
         files[`${root}/Rule sets and award terms.csv`] = strToU8(
           csv([

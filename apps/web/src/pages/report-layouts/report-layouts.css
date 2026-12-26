@@ -909,3 +909,26 @@
   font-weight: 800;
   line-height: 1;
 }
+
+/* A cost rule check's dialog (#116): its section headings and the two decisions. */
+.ad-cost-h {
+  margin: 14px 0 4px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.ad-cost-opt {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  font-size: 14px;
+  cursor: pointer;
+}
+.ad-cost-opt.is-on {
+  border: 1.5px solid var(--navy);
+}

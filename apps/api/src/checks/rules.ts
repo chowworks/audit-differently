@@ -1,5 +1,6 @@
 import {
   DOCUMENT_KIND_LABELS,
+  outsideCostRules,
   PAYROLL_REPORT_LINES,
   type BooksBillSaved,
   type CheckCode,
@@ -8,6 +9,10 @@ import {
   type DocumentPurpose,
   type HighlightField,
   type ReportLine,
+  RULE_OUTCOME_LABELS,
+  SPENDING_KIND_LABELS,
+  type RuleOutcome,
+  type SpendingKind,
 } from '@ad/types'
 import { monthName } from '../core/changes'
 import { dateSpans } from '../payroll/highlights'
@@ -62,6 +67,14 @@ export interface RuleExpense {
   documents: DocumentPurpose[]
   /** Its payroll proofs with the words highlighted on each, for the mismatch rule; none on other lines. */
   proofs?: RuleProof[]
+  /**
+   * The cost rules it meets (#116), when the engagement has any: its kind of spending, and the strictest outcome of the
+   * rules of that kind (null: none applies, or every one is Allowed). No kind: its QuickBooks name says none and no one
+   * has chosen one yet.
+   */
+  cost?:
+    | { kind: SpendingKind; strictest: RuleOutcome | null; rules: number }
+    | { kind: null; account: string }
 }
 
 /** A payroll proof as linked: what it is for, what kind of file, and the words highlighted on it for its item. */
@@ -496,6 +509,29 @@ export function runRules(month: RuleMonth): Finding[] {
         expenseId: e.id,
         message: `${e.itemNumber} (${e.vendor}, ${money(e.allocatedAmount)}): choose the budget line it is spent against.`,
       })
+
+  // The cost rules (#116): one check per expense at its strictest rule, every rule but Allowed raising one (owner's
+  // decision, 2026-12-24), and a warning, never a blocker. The month's dialog lists the rules and what to check.
+  for (const e of month.expenses) {
+    const c = e.cost
+    // Payroll is no kind of spending: its proof is the payroll match's.
+    if (!c || outsideCostRules(e)) continue
+    const label = `${e.itemNumber} (${e.vendor}, ${money(e.allocatedAmount)})`
+    if (c.kind === null)
+      findings.push({
+        code: 'spending-kind-unknown',
+        severity: 'attention',
+        expenseId: e.id,
+        message: `${label}: we don't know what kind of spending ${c.account} is, so the cost rules can't be checked. Choose it under Map Financial Categories.`,
+      })
+    else if (c.strictest)
+      findings.push({
+        code: 'cost-rule',
+        severity: 'attention',
+        expenseId: e.id,
+        message: `${label}: ${RULE_OUTCOME_LABELS[c.strictest]}. ${c.rules === 1 ? 'A cost rule' : `${c.rules} cost rules`} for ${SPENDING_KIND_LABELS[c.kind].toLowerCase()} apply.`,
+      })
+  }
 
   // A kind of payroll whose line is unclear counts on no line until someone chooses (owner's decision, 2026-11-27), so
   // the month can't be closed or submitted meanwhile.

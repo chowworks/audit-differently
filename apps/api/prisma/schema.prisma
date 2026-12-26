@@ -58,6 +58,8 @@ model Workspace {
   // Program names (migration 20261101000100): each program's names in the books and the payroll company's files
   // ({ names, engagementId }[], ProgramNames in packages/types), merged from the payroll zip's "Program names" folder.
   programNames               Json                     @default("[]")
+  // The shared rule sets every engagement follows unless it keeps its own list (#116), ids from RULE_SETS. Owners only.
+  ruleSets                   String[]                 @default([])
   staffMembers               StaffMember[]
   droppedPayrollDecisions    PayrollDroppedDecision[]
   payrollFileAiReadings      PayrollFileAiReading[]
@@ -219,8 +221,10 @@ model Engagement {
   // The owner or bookkeeper who keeps this award's books (#89): an owner sets it on the award's page; null is unassigned.
   accountantId           String?
   accountant             User?                @relation("EngagementAccountant", fields: [accountantId], references: [id], onDelete: SetNull)
-  // Which shared rule sets apply to this engagement (#14), ids from RULE_SETS in packages/types.
+  // Its own list of shared rule sets (#14), ids from RULE_SETS in packages/types: read only when ownRuleSets is set;
+  // otherwise the engagement follows its workspace's rule sets (#116, ruleSetsOf in packages/types).
   ruleSets               String[]             @default([])
+  ownRuleSets            Boolean              @default(false)
   // The award's own terms (rule set 7, #14): waivers, daily caps, admin cap %, reporting forms.
   awardTerms             Json                 @default("{}")
   createdAt              DateTime             @default(now())
@@ -991,6 +995,7 @@ model LineAlias {
   key            String // aliasKey(name)
   budgetLineName String?
   unallowable    Boolean     @default(false)
+  spendingKind   String? // list 'spending' only: SPENDING_KINDS in packages/types (#116)
   changedById    String
   changedAt      DateTime    @default(now())
   workspace      Workspace   @relation(fields: [workspaceId], references: [id], onDelete: Cascade)

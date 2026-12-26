@@ -46,7 +46,13 @@ const engagement = () => ({
   authorizerOrganization: null,
   eligibilityItems: [],
   waivers: {},
-  workspace: { name: 'Riverbend Youth Services', tagTypes: DEFAULT_TAG_TYPES },
+  ruleSets: [] as string[],
+  ownRuleSets: false,
+  workspace: {
+    name: 'Riverbend Youth Services',
+    tagTypes: DEFAULT_TAG_TYPES,
+    ruleSets: ['federal-cost-principles'],
+  },
   monthlyReports: [],
   documents: [],
   budgetLines: [],
@@ -624,6 +630,19 @@ describe('EngagementsService', () => {
     expect(checks.refresh.mock.calls).toEqual([['r-7'], ['r-8']])
   })
 
+  it('checks every month again when the rule sets or award terms change (#116), and not when they are sent unchanged', async () => {
+    const prisma = service().prisma
+    const checks = { refresh: jest.fn().mockResolvedValue([]) }
+    const s = new EngagementsService(prisma as never, checks as never, fakeLog(prisma) as never)
+    await s.update(member('owner'), 'e-1', { ruleSets: [] })
+    expect(checks.refresh).not.toHaveBeenCalled()
+    await s.update(member('owner'), 'e-1', { ruleSets: ['federal-cost-principles'] })
+    expect(checks.refresh.mock.calls).toEqual([['r-7'], ['r-8']])
+    checks.refresh.mockClear()
+    await s.update(member('owner'), 'e-1', { awardTerms: { adminCapPct: 10 } })
+    expect(checks.refresh.mock.calls).toEqual([['r-7'], ['r-8']])
+  })
+
   it('returns the new month with the checks its first run opened', async () => {
     const { service: s, prisma } = service()
     const checks = { refresh: jest.fn().mockResolvedValue([{ severity: 'blocker' }]) }
@@ -853,7 +872,46 @@ describe('EngagementsService', () => {
     ])
   })
 
-  it('saves ruleSets and awardTerms and leaves every month as it is, as no check reads them yet (#14)', async () => {
+  it("shows the rule sets that apply: the workspace's, or its own list when it keeps one (#116)", async () => {
+    const { service: s, prisma } = service()
+    const follows = await s.detail(member('owner'), 'e-1')
+    expect(follows).toMatchObject({
+      ruleSets: ['federal-cost-principles'],
+      ownRuleSets: false,
+      workspaceRuleSets: ['federal-cost-principles'],
+    })
+    prisma.engagement.findFirst.mockResolvedValue({
+      ...engagement(),
+      ownRuleSets: true,
+      ruleSets: ['wioa-admin'],
+    })
+    expect((await s.detail(member('owner'), 'e-1')).ruleSets).toEqual(['wioa-admin'])
+  })
+
+  it("keeps its own rule sets, and following the workspace's again keeps no list of its own (#116)", async () => {
+    const { service: s, prisma, log } = service()
+    await s.update(member('owner'), 'e-1', { ownRuleSets: true, ruleSets: ['wioa-admin'] })
+    expect(prisma.engagement.update.mock.calls[0]).toEqual([
+      {
+        where: { id: 'e-1' },
+        data: expect.objectContaining({ ownRuleSets: true, ruleSets: ['wioa-admin'] }),
+      },
+    ])
+    prisma.engagement.findFirst.mockResolvedValue({
+      ...engagement(),
+      ownRuleSets: true,
+      ruleSets: ['wioa-admin'],
+    })
+    await s.update(member('owner'), 'e-1', { ownRuleSets: false, ruleSets: ['wioa-admin'] })
+    expect(prisma.engagement.update.mock.calls[1]).toEqual([
+      { where: { id: 'e-1' }, data: expect.objectContaining({ ownRuleSets: false, ruleSets: [] }) },
+    ])
+    expect(log.entries.map((e) => e.changes?.map((c) => c.field))).toContainEqual(
+      expect.arrayContaining(['Keeps its own rule sets'])
+    )
+  })
+
+  it('saves ruleSets and awardTerms, and checks the months again without sending any back (#14, #116)', async () => {
     const { service: s, prisma, checks, log } = service()
     // An unknown rule set or an out-of-range cap is refused by the body reader (engagement-body.spec.ts).
 
@@ -873,8 +931,9 @@ describe('EngagementsService', () => {
         awardTerms: { adminCapPct: 10, foreignTravelAllowed: false, reportingForms: 'Secret note' },
       }),
     })
-    // Closed and submitted months keep their approval and signature (owner's decision, 2026-12-22, until #116).
-    expect(checks.refresh).not.toHaveBeenCalled()
+    // The cost rule checks are read again (#116). They only need attention, so closed and submitted months keep their
+    // approval and signature (owner's decision, 2026-12-22): nothing here sends a month back.
+    expect(checks.refresh.mock.calls).toEqual([['r-7'], ['r-8']])
     expectNoneOf(log.entries, ['Secret note'])
   })
 })

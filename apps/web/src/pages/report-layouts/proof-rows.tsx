@@ -3,7 +3,8 @@
  * show the same row the same way (owner's decision, 2026-11-14: "rows and row features identical"). A row here is
  * one table row; each page keeps its own filters, grouping and dialogs.
  */
-import { useState, type ReactNode } from 'react'
+import { useContext, useState, type ReactNode } from 'react'
+import { CostCheckOpen, RowDecisions } from './CostCheck'
 import {
   ALLOCATION_TYPE_LABELS,
   DOCUMENT_KIND_LABELS,
@@ -48,6 +49,8 @@ export const cautionOf = (k: CheckDto) =>
 
 /** A row's checks, folded behind "see checks" unless the grid is filtered to them. */
 export function RowChecks({ checks, open }: { checks: CheckDto[]; open: boolean }) {
+  // A cost rule check opens its dialog where the page shows one (#116).
+  const openCost = useContext(CostCheckOpen)
   return (
     <ul className="rl-c-rowchecks" hidden={!open}>
       {checks.map((k) => (
@@ -55,7 +58,17 @@ export function RowChecks({ checks, open }: { checks: CheckDto[]; open: boolean 
           <Chip tone={severityTone[k.severity]} fill className={cautionOf(k)}>
             {k.severity === 'blocker' ? 'blocking' : k.severity}
           </Chip>
-          <span>{k.message}</span>
+          <span>
+            {k.message}
+            {k.code === 'cost-rule' && k.cost && openCost && (
+              <>
+                {' '}
+                <button type="button" className="rl-c-seechecks" onClick={() => openCost(k.id)}>
+                  Look at it ›
+                </button>
+              </>
+            )}
+          </span>
         </li>
       ))}
     </ul>
@@ -352,6 +365,7 @@ export function ExpenseRow({
         />
         <SeeChecks checks={checks} open={checksOpen} onToggle={onToggleChecks} />
         <RowChecks checks={checks} open={checksOpen} />
+        <RowDecisions r={r} e={e} />
       </td>
       {actions && (
         <td className="ad-num whitespace-nowrap">

@@ -13,6 +13,7 @@ import {
   parseClosingBody,
   parseCommentBody,
   parseExpenseBody,
+  parseDecisionBody,
   parseReasonBody,
   parseWexBody,
 } from './report-body'
@@ -157,6 +158,22 @@ export class ReportsController {
   @Post('reports/:id/recheck')
   async recheck(@UserId() userId: string, @Param('id') id: string): Promise<ReportDetail> {
     return this.reports.recheck(await this.callers.load(userId), id)
+  }
+
+  /** Keep it or Fix it on a cost rule check, with its comment (#116). */
+  @Post('reports/:id/checks/:checkId/decision')
+  async decideCheck(
+    @UserId() userId: string,
+    @Param('id') id: string,
+    @Param('checkId') checkId: string,
+    @Body() body: unknown
+  ): Promise<ReportDetail> {
+    return this.reports.decideCheck(
+      await this.callers.load(userId),
+      id,
+      checkId,
+      parseDecisionBody(body)
+    )
   }
 
   @Post('reports/:id/submit')
