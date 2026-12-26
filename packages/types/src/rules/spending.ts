@@ -123,6 +123,25 @@ const STRICTNESS: RuleOutcome[] = ['not-allowed', 'needs-approval', 'needs-proof
  * is matched by reading that label as a name. `raises` is false when every rule left is Allowed: no check, only the
  * green "Allowed by the award" note where the award waived something.
  */
+/**
+ * The outcome a rule counts as for the check's label (#116; owner's decision, 2026-12-24). A shared rule set's "not
+ * allowed" names a case the app can't see on an expense (dependents' travel, a fare above economy), so it counts as
+ * something to confirm: "Needs more proof". The award's own terms keep theirs: the award stated it for this kind.
+ */
+export const labelOutcome = (r: Pick<CostRule, 'outcome' | 'from'>): RuleOutcome =>
+  r.outcome === 'not-allowed' && r.from !== 'award' ? 'needs-proof' : r.outcome
+
+/** The check's label: the strictest outcome its rules count as (`labelOutcome`); null when only Allowed rules apply. */
+export function costLabel(
+  rules: Pick<CostRule, 'outcome' | 'from'>[]
+): Exclude<RuleOutcome, 'allowed'> | null {
+  const outs = rules
+    .map(labelOutcome)
+    .filter((o): o is Exclude<RuleOutcome, 'allowed'> => o !== 'allowed')
+    .sort((a, b) => STRICTNESS.indexOf(a) - STRICTNESS.indexOf(b))
+  return outs[0] ?? null
+}
+
 export function costRulesFor(
   kind: SpendingKind,
   rules: { setRules: EffectiveSharedRule[]; awardRules: EffectiveAwardRule[] }
@@ -174,7 +193,7 @@ export function costRulesFor(
   return {
     rules: standing,
     raises: raising.length > 0,
-    strictest: raising[0]?.outcome ?? null,
+    strictest: costLabel(standing),
     waived,
   }
 }

@@ -42,6 +42,18 @@ function setup(chosen: { name: string; spendingKind: string }[] = []) {
           monthlyReport: month('r-9', '2026-09', 'closed'),
         },
         { account: '6420 Travel', monthlyReport: month('r-9', '2026-09', 'closed') },
+        // Pay: a books row on a pay line and a confirmed payroll row. No cost rule reads them, so neither is asked about.
+        {
+          account: '63102 Payroll Expenses:Salaries - Employees',
+          reportLine: 'staff-salaries',
+          monthlyReport: month('r-9', '2026-09', 'closed'),
+        },
+        {
+          account: '63203 Payroll Taxes:WEX',
+          reportLine: 'supplies',
+          payrollKind: 'participant-taxes',
+          monthlyReport: month('r-9', '2026-09', 'closed'),
+        },
       ]),
     },
     user: { findMany: jest.fn(async () => [{ id: 'u-owner-W', email: 'owner@W.example.org' }]) },
@@ -68,7 +80,7 @@ describe('SpendingKindsService', () => {
         at: '2026-12-02T00:00:00.000Z',
       },
     ])
-    // Professional services and travel say their kind; the miscellaneous account does not.
+    // Professional services and travel say their kind; the miscellaneous account does not; the pay accounts aren't asked.
     expect(dto.unknown).toEqual([{ name: '6000 Ops:6990 Miscellaneous', expenses: 1 }])
   })
 

@@ -595,6 +595,9 @@ export function ReviewDetails({
             <RuleSetsField
               ruleSets={form.ruleSets ?? []}
               onRuleSets={(v) => set('ruleSets', v)}
+              ownRuleSets={form.ownRuleSets ?? false}
+              onOwnRuleSets={(v) => set('ownRuleSets', v)}
+              workspaceRuleSets={workspace?.ruleSets ?? []}
               awardTerms={form.awardTerms ?? {}}
               onAwardTerms={(v) => set('awardTerms', v)}
               aiSuggested={aiSuggestedRules}

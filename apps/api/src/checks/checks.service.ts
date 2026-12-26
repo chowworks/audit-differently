@@ -2,9 +2,11 @@ import { Injectable } from '@nestjs/common'
 import type { Prisma, PrismaClient } from '@prisma/client'
 import {
   awardWindow,
+  costLabel,
   costRulesFor,
   DEFAULT_HIGHLIGHTS,
   effectiveRulesForEngagement,
+  ruleSetsOf,
   PAYROLL_BUDGET_KINDS,
   PAYROLL_BUDGET_KIND_LABELS,
   lineKey,
@@ -52,7 +54,8 @@ export function costOf(
   if (d === undefined || d === null)
     return d === null ? { kind: null, account: e.account! } : undefined
   const raising = d.rules.filter((x) => x.outcome !== 'allowed')
-  return { kind: d.kind, strictest: raising[0]?.outcome ?? null, rules: raising.length }
+  // Labelled by what its rules count as (costLabel): a shared rule set's "not allowed" is something to confirm.
+  return { kind: d.kind, strictest: costLabel(d.rules), rules: raising.length }
 }
 
 /**
@@ -352,7 +355,9 @@ async function findingsOf(prisma: PrismaClient, reportId: string): Promise<Findi
     const report = await prisma.monthlyReport.findUniqueOrThrow({
       where: { id: reportId },
       include: {
-        engagement: { include: { budgetLines: true, workspace: { select: { name: true } } } },
+        engagement: {
+          include: { budgetLines: true, workspace: { select: { name: true, ruleSets: true } } },
+        },
         expenses: { include: { documents: { include: { document: { select: { kind: true } } } } } },
         wexPayments: {
           include: {
@@ -466,7 +471,11 @@ async function findingsOf(prisma: PrismaClient, reportId: string): Promise<Findi
           proofs: e.documents.map(proofOf),
           cost: costOf(
             e,
-            report.engagement,
+            // The rule sets it follows (#116): its own list, or its workspace's.
+            {
+              ruleSets: ruleSetsOf(report.engagement, report.engagement.workspace),
+              awardTerms: report.engagement.awardTerms,
+            },
             e.budgetLineId ? (lineNames.get(e.budgetLineId) ?? null) : null,
             chosen
           ),

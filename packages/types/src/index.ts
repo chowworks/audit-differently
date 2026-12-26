@@ -1433,6 +1433,47 @@ export const isPayrollLine = (e: {
   e.fromPayroll === true ||
   !!e.payrollKind
 
+/**
+ * The shared rule sets an engagement follows (#116; owner's decision, 2026-12-24): its own list when it keeps one,
+ * which replaces the workspace's, else the workspace's. Award terms stay on the engagement and win over either.
+ */
+export const ruleSetsOf = (
+  engagement: { ruleSets: string[]; ownRuleSets: boolean },
+  workspace: { ruleSets: string[] }
+): string[] => (engagement.ownRuleSets ? engagement.ruleSets : workspace.ruleSets)
+
+/** Configuration Data's Rule sets card (#116): the workspace's rule sets and which engagements follow them. */
+export interface WorkspaceRuleSetsDto {
+  ruleSets: string[]
+  /** Owners change them; a bookkeeper reads them. */
+  canEdit: boolean
+  engagements: { id: string; name: string; own: boolean; ruleSets: string[] }[]
+}
+
+/** What saving the workspace's rule sets checks again, worked out by the code that saves (#116). */
+export interface WorkspaceRuleSetsPreview {
+  /** The engagements that follow the workspace's rule sets, with how many months each has. */
+  engagements: { id: string; name: string; months: number }[]
+  /** The engagements with their own list, which the change doesn't reach. */
+  own: { id: string; name: string }[]
+}
+
+/**
+ * An expense the cost rules (#116) never look at: payroll, or any row on a pay line (staff salaries and fringe,
+ * participant wages and fringe, WEX), the books' own included. Pay is proved by the payroll match, and no cost rule
+ * (consultants, travel, equipment...) is about it. The month's checks and the "kind not known" list both use this.
+ */
+export const outsideCostRules = (e: {
+  reportLine: string
+  fromPayroll?: boolean
+  payrollKey?: string | null
+  payrollKind?: string | null
+}) =>
+  PAYROLL_REPORT_LINES.has(e.reportLine as ReportLine) ||
+  e.fromPayroll === true ||
+  !!e.payrollKey ||
+  !!e.payrollKind
+
 /** The checks a person decides, Keep it or Fix it with a comment, and whose decision stays on file (#116). */
 export const DECIDED_CHECK_CODES: readonly CheckCode[] = ['cost-rule']
 export const CHECK_DECISIONS = ['keep', 'fix'] as const
@@ -1781,8 +1822,12 @@ export interface EngagementSummary {
   customValues: CustomValues
   /** The workspace's custom fields, every kind's: a page shows those of the engagement's kind. */
   customFields: CustomField[]
-  /** Which shared rule sets apply to this engagement (#14), ids from RULE_SETS. */
+  /** The shared rule sets that apply to this engagement (#14), ids from RULE_SETS: its own list or the workspace's. */
   ruleSets: string[]
+  /** It keeps its own list of rule sets, which replaces the workspace's (#116). */
+  ownRuleSets: boolean
+  /** The workspace's rule sets, which the engagement follows unless it keeps its own (#116). */
+  workspaceRuleSets: string[]
   /** The award's own terms (rule set 7, #14): waivers, caps, admin cost limit, reporting forms. */
   awardTerms: AwardTerms
 }
@@ -1918,8 +1963,10 @@ export interface EngagementInput {
   eligibilityItems?: EligibilityItemDef[]
   /** Every value of the workspace's custom fields, by field key; what it leaves out is cleared. */
   customValues?: CustomValues
-  /** Shared rule sets that apply to this engagement (#14), ids from RULE_SETS. */
+  /** Its own list of shared rule sets (#14), ids from RULE_SETS: kept only with ownRuleSets. */
   ruleSets?: string[]
+  /** Keep its own list of rule sets instead of following the workspace's (#116). */
+  ownRuleSets?: boolean
   /** The award's own terms (rule set 7, #14). */
   awardTerms?: AwardTerms | null
 }
@@ -1938,6 +1985,8 @@ export interface WorkspaceDto {
   tagTypes: TagType[]
   /** The owners' custom fields for its engagements. */
   customFields: CustomField[]
+  /** The rule sets every engagement follows unless it keeps its own (#116): a new engagement starts on these. */
+  ruleSets: string[]
   /** Owners: people, lists, settings. */
   canManage: boolean
   /** The local part of the receipts address, as the owner set it; null until then. */

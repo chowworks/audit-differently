@@ -3,9 +3,11 @@ import {
   RULE_SETS,
   SPENDING_KINDS,
   SPENDING_KIND_LABELS,
+  costLabel,
   costRulesFor,
   effectiveRulesForEngagement,
   kindFromName,
+  labelOutcome,
 } from '@ad/types'
 
 /** #116: the kind of spending, read from a QuickBooks name, and the cost rules an expense of that kind meets. */
@@ -79,8 +81,23 @@ describe('costRulesFor', () => {
     const r = costRulesFor('travel', rules())
     expect(r.rules.length).toBeGreaterThan(1)
     expect(r.raises).toBe(true)
-    expect(r.strictest).toBe(r.rules[0].outcome)
+    // Listed strictest first, a shared "not allowed" case included, but that case never labels the check.
     expect(r.rules[0].outcome).toBe('not-allowed')
+    expect(r.strictest).not.toBe('not-allowed')
+  })
+
+  it('labels a check by what its rules count as: a shared "not allowed" is a case to confirm', () => {
+    const shared = { outcome: 'not-allowed' as const, from: '2 CFR 200' }
+    const award = { outcome: 'not-allowed' as const, from: 'award' }
+    expect(labelOutcome(shared)).toBe('needs-proof')
+    expect(labelOutcome(award)).toBe('not-allowed')
+    expect(costLabel([shared])).toBe('needs-proof')
+    expect(costLabel([shared, { outcome: 'needs-approval', from: '2 CFR 200' }])).toBe(
+      'needs-approval'
+    )
+    // The award's own term stated it for this kind: that one stays the verdict.
+    expect(costLabel([shared, award])).toBe('not-allowed')
+    expect(costLabel([{ outcome: 'allowed', from: '2 CFR 200' }])).toBeNull()
   })
 
   it('raises nothing for a kind no rule covers', () => {
@@ -191,6 +208,17 @@ describe('the cost rule checks on a month (#116)', () => {
         },
       ])
     ).toEqual([])
+    // A books row on a pay line is pay too: its account is never asked about.
+    expect(
+      month([
+        {
+          ...base,
+          reportLine: 'staff-salaries',
+          fromBooks: true,
+          cost: { kind: null, account: '63102 Payroll Expenses:Salaries - Employees' },
+        },
+      ])
+    ).toEqual([])
   })
 
   it("asks for the kind of a QuickBooks name that doesn't say one", () => {
@@ -245,7 +273,7 @@ describe('the cost rule checks on a month (#116)', () => {
     it('counts only the rules that raise a check', () => {
       const c = costOf({ account: '6420 Travel', date: at }, rules, null, [])
       expect(c && 'rules' in c && c.rules).toBeGreaterThan(0)
-      expect(c && 'strictest' in c && c.strictest).toBe('not-allowed')
+      expect(c && 'strictest' in c && c.strictest).not.toBe('not-allowed')
     })
   })
 })

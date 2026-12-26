@@ -1,5 +1,6 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common'
 import {
+  outsideCostRules,
   SPENDING_KINDS,
   SPENDING_KIND_LABELS,
   WRITE_ROLES,
@@ -59,12 +60,19 @@ export class SpendingKindsService {
     })
   }
 
-  /** The workspace's expenses that name an account, with their month: what a kind is read for. */
-  private expenses(workspaceId: string) {
-    return this.prisma.expense.findMany({
+  /**
+   * The workspace's expenses that name an account, with their month: what a kind is read for. Payroll and pay-line rows
+   * are left out, as the month's checks leave them out (`outsideCostRules`), so no one is asked about an account the
+   * cost rules never look at.
+   */
+  private async expenses(workspaceId: string) {
+    const rows = await this.prisma.expense.findMany({
       where: { workspaceId, account: { not: null } },
       select: {
         account: true,
+        reportLine: true,
+        payrollKey: true,
+        payrollKind: true,
         monthlyReport: {
           select: {
             id: true,
@@ -75,6 +83,7 @@ export class SpendingKindsService {
         },
       },
     })
+    return rows.filter((e) => !outsideCostRules(e))
   }
 
   async list(caller: Caller, workspaceId: string): Promise<SpendingKindsDto> {

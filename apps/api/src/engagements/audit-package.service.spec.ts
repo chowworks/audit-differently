@@ -59,12 +59,13 @@ const engagement = () => ({
   tracks: ['proposal', 'award-letter', 'contract'],
   waivers: { 'budget-narrative': 'this funder does not use one' },
   ruleSets: [] as string[],
+  ownRuleSets: false,
   awardTerms: {},
   eligibilityItems: [
     { key: 'enrollment-form', label: 'Enrollment form', required: true },
     { key: 'proof-of-age', label: 'Proof of age', required: true },
   ],
-  workspace: { name: 'Riverbend Youth Services' },
+  workspace: { name: 'Riverbend Youth Services', ruleSets: [] as string[] },
   documents: [
     doc('d-prop', 'proposal.pdf', 'proposal'),
     doc('d-award', 'award.pdf', 'award-letter'),
@@ -713,6 +714,7 @@ describe('AuditPackageService: the full copy taken before a deletion', () => {
       ...e,
       kind: 'grant',
       ruleSets: ['federal-cost-principles'],
+      ownRuleSets: true,
       awardTerms: {
         adminCapPct: 8,
         foreignTravelAllowed: false,

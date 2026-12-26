@@ -37,6 +37,7 @@ import {
   DOCUMENT_PURPOSE_LABELS,
   WRITE_ROLES,
   retentionOf,
+  ruleSetsOf,
 } from '@ad/types'
 import { Prisma, type MonthlyReport } from '@prisma/client'
 import { ChecksService, costDetailOf } from '../checks/checks.service'
@@ -1325,7 +1326,10 @@ export class ReportsService {
       if (ids.has(e.id)) {
         const d = costDetailOf(
           e,
-          r.engagement,
+          {
+            ruleSets: ruleSetsOf(r.engagement, r.engagement.workspace),
+            awardTerms: r.engagement.awardTerms,
+          },
           e.budgetLineId ? (lineNames.get(e.budgetLineId) ?? null) : null,
           chosen
         )

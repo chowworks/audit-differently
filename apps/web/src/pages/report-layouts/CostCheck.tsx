@@ -11,6 +11,8 @@ import {
   type ExpenseDto,
   type ReportDetail,
   type RuleOutcome,
+  costLabel,
+  labelOutcome,
 } from '@ad/types'
 import { useApi } from '@/hooks/useApi'
 import { Button, Chip, ErrorNote, Field, Modal, inputClass, type Tone } from '@/components/ui'
@@ -91,7 +93,14 @@ export function CostCheckModal({
   }
   const c = check.cost
   const raising = c.rules.filter((x) => x.outcome !== 'allowed')
-  const strictest = (raising[0]?.outcome ?? 'needs-proof') as Exclude<RuleOutcome, 'allowed'>
+  // The label its rules count as (costLabel): a shared rule set's "not allowed" is a case to confirm, not the verdict.
+  const strictest = costLabel(c.rules) ?? 'needs-proof'
+  // Leads with a rule that is itself the label's outcome; a "not allowed" case only when nothing else is.
+  const lead =
+    c.rules.find((x) => x.outcome === strictest) ??
+    c.rules.find((x) => labelOutcome(x) === strictest) ??
+    raising[0]
+  const cases = c.rules.filter((x) => x.outcome === 'not-allowed' && x.from !== 'award')
   const limited = raising.filter((x) => x.limit)
   const kindWords = SPENDING_KIND_LABELS[c.kind].toLowerCase()
 
@@ -167,7 +176,9 @@ export function CostCheckModal({
 
       <h4 className="ad-cost-h">What we found</h4>
       <p className="text-sm">
-        {money2(e.allocatedAmount)} of {kindWords}. {raising[0]?.plain}
+        {money2(e.allocatedAmount)} of {kindWords}. {lead?.plain}
+        {cases.length > 0 &&
+          ` Also confirm it isn’t ${cases.length === 1 ? 'the case' : `one of the ${cases.length} cases`} the rules below don’t allow.`}
         {limited.map((x) => (
           <span key={x.id}>
             {' '}

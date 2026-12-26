@@ -54,6 +54,8 @@ export function parseEngagementBody(body: unknown, partial: boolean): Partial<En
       r.problem('ruleSets', 'Choose rule sets from the list')
     out.ruleSets = sets
   }
+  // Keep its own list instead of the workspace's (#116).
+  if (r.has('ownRuleSets')) out.ownRuleSets = r.boolean('ownRuleSets') ?? false
   if (r.has('awardTerms')) out.awardTerms = awardTermsBody(r)
   // Checked against the workspace's fields (cleanCustomValues); left out, a change keeps the values it has.
   if (r.has('customValues')) out.customValues = r.any('customValues')

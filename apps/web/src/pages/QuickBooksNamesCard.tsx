@@ -259,11 +259,16 @@ export function QuickBooksNamesCard({
                     )}
                   </td>
                   <td>
-                    <KindCell
-                      name={g.name}
-                      kinds={kinds}
-                      onChange={() => setChoosingKind(g.name)}
-                    />
+                    {g.unallowable ? (
+                      // Unallowable rows are never saved, so no cost rule ever reads their kind.
+                      <span className="text-soft">Not needed</span>
+                    ) : (
+                      <KindCell
+                        name={g.name}
+                        kinds={kinds}
+                        onChange={() => setChoosingKind(g.name)}
+                      />
+                    )}
                   </td>
                   <td>{appliesTo(g)}</td>
                   <td className="ad-num">

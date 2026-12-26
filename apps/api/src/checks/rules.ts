@@ -1,5 +1,6 @@
 import {
   DOCUMENT_KIND_LABELS,
+  outsideCostRules,
   PAYROLL_REPORT_LINES,
   type BooksBillSaved,
   type CheckCode,
@@ -514,7 +515,7 @@ export function runRules(month: RuleMonth): Finding[] {
   for (const e of month.expenses) {
     const c = e.cost
     // Payroll is no kind of spending: its proof is the payroll match's.
-    if (!c || (PAYROLL_REPORT_LINES.has(e.reportLine) && !e.fromBooks) || e.fromPayroll) continue
+    if (!c || outsideCostRules(e)) continue
     const label = `${e.itemNumber} (${e.vendor}, ${money(e.allocatedAmount)})`
     if (c.kind === null)
       findings.push({

@@ -24,6 +24,7 @@ import { ProgramNamesCard } from '@/pages/ProgramNamesCard'
 import { PayrollRollupCard } from '@/pages/PayrollRollupCard'
 import { WORKSPACE_ABOUT, WorkspaceSetup } from '@/pages/WorkspaceSetup'
 import { QuickBooksNamesCard } from '@/pages/QuickBooksNamesCard'
+import { WorkspaceRuleSetsCard } from '@/pages/WorkspaceRuleSetsCard'
 import { CustomFieldsCard } from '@/pages/CustomFieldsCard'
 import { fieldText, liveValues } from '@/components/CustomFields'
 import {
@@ -592,6 +593,10 @@ export function WorkspacePage() {
                 )}
                 {(w.myRole === 'owner' || w.myRole === 'bookkeeper') && (
                   <QuickBooksNamesCard workspaceId={w.id} onChanged={reload} />
+                )}
+                {/* The rule sets every engagement follows (#116): owners change them, bookkeepers read them. */}
+                {(w.myRole === 'owner' || w.myRole === 'bookkeeper') && (
+                  <WorkspaceRuleSetsCard workspaceId={w.id} />
                 )}
                 <MoreLists w={w} onChange={reload} />
               </div>
