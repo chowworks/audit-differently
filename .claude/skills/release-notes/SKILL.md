@@ -87,9 +87,8 @@ Look at every picture before committing: right screen, no cut-off text, nothing 
   `data-paid` for a paid feature) inside its month's `<section class="month">`; the shortcuts read those attributes.
 - A comment at the top of the file says how to add an entry, in short.
 - Check the page at 1280 px and at 390 px: no sideways scroll, touch targets at least 44 px.
-- Reference implementation to copy for a new project (styles, shortcuts script, picture viewer):
-  https://github.com/chowworks/crewcontrol/blob/main/docs/release-notes/index.html. Swap in the project's colours,
-  fonts, logo and areas.
+- Reference implementation to copy for a new project (styles, shortcuts script, picture viewer): this repository's
+  own `docs/release-notes/index.html`. Swap in the project's colours, fonts, logo and areas.
 
 ## Entry template
 
