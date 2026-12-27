@@ -4,7 +4,7 @@ import { Icon, type IconName } from '@/components/icons'
 /**
  * The tools, in the order the landing page shows them. Each tool's page reads its header from here (AdminToolHead):
  * the tile's icon and title, `sub` (one line: what to do here) and `how` (the longer explanation, behind "How this
- * works"). A new tool adds an entry here and uses AdminToolHead and AdminHow (CLAUDE.md, "Admin tools"). Rule sets
+ * works"). A new tool adds an entry here and uses AdminToolHead and AdminHow (docs/ui-design-rules.md, "Admin tools"). Rule sets
  * shows the page everyone reads (/rule-sets) in this frame.
  */
 const TOOLS: {
