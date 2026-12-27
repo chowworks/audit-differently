@@ -93,7 +93,7 @@ export default defineRailway((ctx) => {
   Postgres.networking = { privateNetworkEndpoint: 'postgres' }
   const PostgresPITR = bucket('Postgres-PITR-Prod-Archive', { region: 'iad' })
   const api = service('audit-differently', {
-    source: github('chowworks/audit-differently', { checkSuites: true }),
+    source: github('ludakhris/audit-differently', { checkSuites: true }),
     build: {
       ...build,
       watchPatterns: ['apps/api/**', 'packages/types/**', 'docs/terms/**', 'package*.json'],
