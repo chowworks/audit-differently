@@ -345,7 +345,7 @@ export function SavedMark({ at, children }: { at: number | null; children: React
 }
 
 /**
- * What went wrong, as the one red line at the top of a form, a dialog or a section (CLAUDE.md, "Messages, tips and
+ * What went wrong, as the one red line at the top of a form, a dialog or a section (docs/ui-design-rules.md, "Messages, tips and
  * notes on screen"): never a box. A problem with one field goes beside that field instead (`Field`'s `error`).
  */
 export function ErrorNote({
