@@ -510,7 +510,7 @@
       </p>
       <div class="find" role="search" aria-label="Find an update">
         <div class="chips" role="group" aria-label="Show areas">
-          <button type="button" data-area="all" aria-pressed="true">All <span>40</span></button>
+          <button type="button" data-area="all" aria-pressed="true">All <span>41</span></button>
           <button type="button" data-area="award" aria-pressed="false">Award <span>4</span></button>
           <button type="button" data-area="budgets" aria-pressed="false">
             Budgets <span>6</span>
@@ -530,6 +530,9 @@
           <button type="button" data-area="audit" aria-pressed="false">Audit <span>3</span></button>
           <button type="button" data-area="workspace" aria-pressed="false">
             Workspace <span>6</span>
+          </button>
+          <button type="button" data-area="checks" aria-pressed="false">
+            Checks <span>1</span>
           </button>
           <button type="button" data-area="platform" aria-pressed="false">
             Platform <span>5</span>
@@ -556,6 +559,64 @@
 
       <section class="month" id="2026-12" aria-labelledby="2026-12-h">
         <h2 id="2026-12-h">December 2026</h2>
+        <article class="entry" id="expense-rule-warnings" data-area="checks" data-kind="new">
+          <div class="when"><time datetime="2026-12-28">Dec 28</time><span>2026</span></div>
+          <div class="card">
+            <div class="text">
+              <div class="tags">
+                <span class="tag kind-new">New</span><span class="tag area">Checks</span>
+              </div>
+              <h3>Warn when an expense may not be allowed</h3>
+              <p class="pitch">
+                A $412.60 flight on 6420 Travel:Airfare gets a Needs attention check listing the
+                travel rules it must meet, so you confirm it before the month is closed.
+              </p>
+              <h4>How it works</h4>
+              <ul>
+                <li>
+                  Each month, an expense that a cost rule covers gets one check. The rules are the
+                  rule sets the engagement follows plus its award's own terms: with neither, there
+                  are no checks. Payroll is never checked this way.
+                </li>
+                <li>
+                  The kind of spending is read from the QuickBooks name, never guessed. When the
+                  name doesn't say, choose it once under Map Financial Categories, for every
+                  engagement.
+                </li>
+                <li>
+                  Look at it opens the check: what we found, why, how to clear it and the rules
+                  behind it. Choose Keep it or Fix it with a comment; the decision stays when the
+                  month is checked again.
+                </li>
+                <li>
+                  Owners set the rule sets for every engagement on the workspace page; an engagement
+                  can keep its own list instead. Auditors never see these checks.
+                </li>
+              </ul>
+              <p class="where">
+                <strong>Where to find it</strong> <span>Overview</span>
+                <span aria-hidden="true">›</span> <span>an engagement</span>
+                <span aria-hidden="true">›</span> <span>a month</span>
+                <span aria-hidden="true">›</span> <span>Needs attention</span>
+                <span aria-hidden="true">›</span> <span>Look at it</span>
+              </p>
+            </div>
+            <figure class="shot">
+              <a href="../screenshots/expense-rule-warnings/release-note.png"
+                ><span class="frame"
+                  ><img
+                    src="../screenshots/expense-rule-warnings/release-note.png"
+                    alt="Cost rule check: the travel rules behind it, Keep it or Fix it, and a comment"
+                    loading="lazy"
+                    width="1600"
+                    height="1000" /></span
+              ></a>
+              <figcaption>
+                Cost rule check: the travel rules behind it, Keep it or Fix it, and a comment
+              </figcaption>
+            </figure>
+          </div>
+        </article>
         <article class="entry" id="shared-transaction-links" data-area="audit" data-kind="new">
           <div class="when"><time datetime="2026-12-22">Dec 22</time><span>2026</span></div>
           <div class="card">

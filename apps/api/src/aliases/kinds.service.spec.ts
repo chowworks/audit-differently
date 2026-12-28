@@ -60,6 +60,12 @@ function setup(chosen: { name: string; spendingKind: string }[] = []) {
   }
   const log = fakeLog(prisma)
   const checks = { refresh: jest.fn<Promise<never[]>, [string]>(async () => []) }
+  Object.assign(checks, {
+    refreshEach: async (ids: string[]) => {
+      for (const id of ids) await checks.refresh(id)
+      return { months: ids.length, failed: 0 }
+    },
+  })
   return {
     s: new SpendingKindsService(prisma as never, log as never, checks as never),
     prisma,
@@ -167,7 +173,25 @@ describe('SpendingKindsService', () => {
     await expect(s.choose(member('owner'), W, { name: '  ', kind: 'travel' })).rejects.toThrow(
       BadRequestException
     )
+    // A name with no letters or numbers can't be kept on the list: refused in words, never a server error.
+    await expect(s.choose(member('owner'), W, { name: '---', kind: 'travel' })).rejects.toThrow(
+      'a QuickBooks name with letters or numbers'
+    )
     expect(log.entries).toEqual([])
+  })
+
+  it('writes nothing, logs nothing and checks nothing again when the kind is unchanged', async () => {
+    const { s, prisma, log, checks } = setup([
+      { name: '6200 professional services', spendingKind: 'consultants' },
+    ])
+    await s.choose(member('owner'), W, { name: '6200 Professional Services', kind: 'consultants' })
+    // Read from the name, with no choice on file: also nothing to do.
+    await s.choose(member('owner'), W, { name: '6420 Travel:Airfare', kind: null })
+    expect(prisma.lineAlias.update).not.toHaveBeenCalled()
+    expect(prisma.lineAlias.create).not.toHaveBeenCalled()
+    expect(prisma.lineAlias.delete).not.toHaveBeenCalled()
+    expect(log.entries).toEqual([])
+    expect(checks.refresh).not.toHaveBeenCalled()
   })
 
   it('keeps it to owners and bookkeepers of the workspace: an auditor is refused, another workspace is a 404', async () => {

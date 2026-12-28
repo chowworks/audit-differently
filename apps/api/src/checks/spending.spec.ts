@@ -9,6 +9,7 @@ import {
   kindFromName,
   labelOutcome,
 } from '@ad/types'
+import { answeredBy } from './checks.service'
 
 /** #116: the kind of spending, read from a QuickBooks name, and the cost rules an expense of that kind meets. */
 describe('kindFromName', () => {
@@ -98,6 +99,33 @@ describe('costRulesFor', () => {
     // The award's own term stated it for this kind: that one stays the verdict.
     expect(costLabel([shared, award])).toBe('not-allowed')
     expect(costLabel([{ outcome: 'allowed', from: '2 CFR 200' }])).toBeNull()
+  })
+
+  it("counts the award's limits and its ban on travel abroad as cases to confirm", () => {
+    // Only the amount over a cap is not allowed, and the app can't see which trip went abroad.
+    const cap = {
+      id: 'award-admin-cap',
+      outcome: 'not-allowed' as const,
+      from: 'award',
+      limit: { amount: 8, unit: '% of award' },
+    }
+    const abroad = { id: 'award-no-foreign-travel', outcome: 'not-allowed' as const, from: 'award' }
+    expect(labelOutcome(cap)).toBe('needs-proof')
+    expect(labelOutcome(abroad)).toBe('needs-proof')
+    expect(costLabel([cap, abroad])).toBe('needs-proof')
+    // A custom term that bans the kind outright stays the verdict.
+    const banned = { id: 'award-term-t1', outcome: 'not-allowed' as const, from: 'award' }
+    expect(costLabel([cap, banned])).toBe('not-allowed')
+  })
+
+  it('labels an award with an admin cap and no travel abroad: admin and travel need more proof', () => {
+    const rules = effectiveRulesForEngagement(
+      [],
+      { adminCapPct: 8, foreignTravelAllowed: false },
+      '2026-09-15'
+    )
+    expect(costRulesFor('admin', rules).strictest).toBe('needs-proof')
+    expect(costRulesFor('travel', rules).strictest).toBe('needs-proof')
   })
 
   it('raises nothing for a kind no rule covers', () => {
@@ -191,6 +219,7 @@ describe('the cost rule checks on a month (#116)', () => {
         code: 'cost-rule',
         severity: 'attention',
         expenseId: 'e1',
+        subject: 'consultants',
         message:
           '2118 (Brightpath Consulting, $1900.00): Needs approval. 3 cost rules for consultants and professional services apply.',
       },
@@ -275,5 +304,35 @@ describe('the cost rule checks on a month (#116)', () => {
       expect(c && 'rules' in c && c.rules).toBeGreaterThan(0)
       expect(c && 'strictest' in c && c.strictest).not.toBe('not-allowed')
     })
+  })
+})
+
+describe('a decision on a cost rule check (#116)', () => {
+  const finding = (subject: string) => ({
+    code: 'cost-rule' as const,
+    severity: 'attention' as const,
+    expenseId: 'x-1',
+    subject,
+    message: '2118 (Brightpath Consulting, $1,900.00): Needs more proof.',
+  })
+
+  it('answers the same expense while it is still the same kind of spending', () => {
+    const decided = [{ expenseId: 'x-1', code: 'cost-rule', subject: 'consultants' }]
+    expect(answeredBy(decided, finding('consultants'))).toBe(true)
+  })
+
+  it('is asked again once the expense is re-chosen as another kind', () => {
+    const decided = [{ expenseId: 'x-1', code: 'cost-rule', subject: 'consultants' }]
+    expect(answeredBy(decided, finding('equipment'))).toBe(false)
+  })
+
+  it('keeps one decided before kinds were kept, whatever the kind now', () => {
+    const decided = [{ expenseId: 'x-1', code: 'cost-rule', subject: null }]
+    expect(answeredBy(decided, finding('equipment'))).toBe(true)
+  })
+
+  it("never answers another expense's check", () => {
+    const decided = [{ expenseId: 'x-2', code: 'cost-rule', subject: 'consultants' }]
+    expect(answeredBy(decided, finding('consultants'))).toBe(false)
   })
 })

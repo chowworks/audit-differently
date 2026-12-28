@@ -39,6 +39,12 @@ function setup(workspaceRuleSets: string[] = ['federal-cost-principles']) {
   }
   const log = fakeLog(prisma)
   const checks = { refresh: jest.fn<Promise<never[]>, [string]>(async () => []) }
+  Object.assign(checks, {
+    refreshEach: async (ids: string[]) => {
+      for (const id of ids) await checks.refresh(id)
+      return { months: ids.length, failed: 0 }
+    },
+  })
   return {
     s: new WorkspaceRuleSetsService(prisma as never, log as never, checks as never),
     prisma,

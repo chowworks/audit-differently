@@ -708,6 +708,7 @@ model Check {
   severity        String // 'blocker' | 'attention' | 'info'
   source          String        @default("rule") // 'rule' | 'ai'
   message         String
+  subject         String? // what it was about: a cost rule check's kind of spending (#116)
   status          String        @default("open") // 'open' | 'resolved' | 'waived'
   resolvedById    String?
   resolvedAt      DateTime?

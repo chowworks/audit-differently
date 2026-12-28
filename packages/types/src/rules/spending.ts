@@ -123,18 +123,25 @@ const STRICTNESS: RuleOutcome[] = ['not-allowed', 'needs-approval', 'needs-proof
  * is matched by reading that label as a name. `raises` is false when every rule left is Allowed: no check, only the
  * green "Allowed by the award" note where the award waived something.
  */
+/** Award terms that are "not allowed" only in a case the app can't see on an expense: travel abroad. */
+const AWARD_CONDITIONS = new Set(['award-no-foreign-travel'])
+
+type Labelled = Pick<CostRule, 'outcome' | 'from'> & Partial<Pick<CostRule, 'id' | 'limit'>>
+
 /**
- * The outcome a rule counts as for the check's label (#116; owner's decision, 2026-12-24). A shared rule set's "not
- * allowed" names a case the app can't see on an expense (dependents' travel, a fare above economy), so it counts as
- * something to confirm: "Needs more proof". The award's own terms keep theirs: the award stated it for this kind.
+ * The outcome a rule counts as for the check's label (#116; owner's decisions, 2026-12-24 and 2026-12-28). A "not
+ * allowed" that names a case the app can't see on an expense counts as something to confirm, "Needs more proof": a
+ * shared rule set's (dependents' travel, a fare above economy), a limit's (the admin cap, a daily cap: only the amount
+ * over it is not allowed) and the award's ban on travel abroad. Only an award term that bans the kind outright stays
+ * "Not allowed".
  */
-export const labelOutcome = (r: Pick<CostRule, 'outcome' | 'from'>): RuleOutcome =>
-  r.outcome === 'not-allowed' && r.from !== 'award' ? 'needs-proof' : r.outcome
+export const labelOutcome = (r: Labelled): RuleOutcome =>
+  r.outcome === 'not-allowed' && (r.from !== 'award' || r.limit || AWARD_CONDITIONS.has(r.id ?? ''))
+    ? 'needs-proof'
+    : r.outcome
 
 /** The check's label: the strictest outcome its rules count as (`labelOutcome`); null when only Allowed rules apply. */
-export function costLabel(
-  rules: Pick<CostRule, 'outcome' | 'from'>[]
-): Exclude<RuleOutcome, 'allowed'> | null {
+export function costLabel(rules: Labelled[]): Exclude<RuleOutcome, 'allowed'> | null {
   const outs = rules
     .map(labelOutcome)
     .filter((o): o is Exclude<RuleOutcome, 'allowed'> => o !== 'allowed')

@@ -139,7 +139,11 @@ const ENGAGEMENT_FIELDS: Fields = {
   authorizerOrganization: { label: 'Authorizer organization' },
   eligibilityItems: { label: 'Participant files' },
   ruleSets: { label: 'Rule sets', show: 'list', labels: RULE_SET_LABELS },
-  ownRuleSets: { label: 'Keeps its own rule sets', show: 'text' },
+  ownRuleSets: {
+    label: 'Rule sets from',
+    show: 'text',
+    labels: { true: 'its own list', false: "the workspace's" },
+  },
   awardTerms: { label: "Award's own terms" },
   ...Object.fromEntries(
     DOCUMENT_KINDS.map((k) => [`waiver:${k}`, { label: `No ${waiverWord(k)}` }])
@@ -1128,7 +1132,8 @@ export class EngagementsService {
         where: { engagementId: id, ...tenantWhere(caller) },
         select: { id: true },
       })
-      for (const m of months) await this.checks.refresh(m.id)
+      // Already saved: a month that fails to check keeps its old checks until its next change.
+      await this.checks.refreshEach(months.map((m) => m.id))
     }
     return this.detail(caller, id)
   }
@@ -1151,9 +1156,13 @@ export class EngagementsService {
     const customKeys = Object.keys(fields)
       .filter((k) => k.startsWith('custom:'))
       .map((k) => k.slice('custom:'.length))
+    // Going back to the workspace's rule sets clears the engagement's own list; the log says where they now come
+    // from, not "Rule sets: … → none", which reads as no rules at all.
+    const logged = { ...values } as Record<string, unknown>
+    if (data.ownRuleSets === false) delete logged.ruleSets
     const changes = changesOf(
       loggable(before, true, customKeys),
-      loggable(values as Record<string, unknown>, true, customKeys),
+      loggable(logged, true, customKeys),
       fields
     )
     return { values, changes }

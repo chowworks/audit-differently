@@ -13,7 +13,7 @@ import { useChanged } from '@/hooks/useChanged'
 import { BulkAddModal } from '@/components/BulkAddModal'
 import { MultiSelect } from '@/components/MultiSelect'
 import { Button, Card, ErrorNote, Field, Modal, Notice, inputClass } from '@/components/ui'
-import { KindCell, KindModal, UnknownKinds } from './SpendingKinds'
+import { KindCell, KindModal, UnknownKinds, recheckProblem } from './SpendingKinds'
 
 /** Where an entry goes, as the list shows it. */
 const goesTo = (a: { unallowable: boolean; budgetLineName: string | null }) =>
@@ -119,6 +119,7 @@ export function QuickBooksNamesCard({
   useChanged(data, onChanged)
   const [error, setError] = useState<string | null>(null)
   const [done, setDone] = useState<string | null>(null)
+  const [problem, setProblem] = useState<string | null>(null)
   const [editing, setEditing] = useState<Group | 'new' | null>(null)
   const [search, setSearch] = useState('')
   const [removing, setRemoving] = useState<Group | null>(null)
@@ -164,6 +165,7 @@ export function QuickBooksNamesCard({
       setRemoving(null)
       setError(null)
       setDone(`${g.name} removed.`)
+      setProblem(null)
     } catch (e) {
       setRemoveError((e as Error).message)
     } finally {
@@ -177,6 +179,7 @@ export function QuickBooksNamesCard({
     form.append('file', file)
     setError(null)
     setDone(null)
+    setProblem(null)
     const out = await api.upload<LineAliasesMergeDto>(`${path}/file`, form)
     setData(out)
     const parts = [
@@ -187,6 +190,7 @@ export function QuickBooksNamesCard({
         : '',
     ].filter(Boolean)
     setDone(`${parts.join(', ')}${out.engagementName ? `, for ${out.engagementName}` : ''}.`)
+    setProblem(null)
   }
 
   // Opened from Review expenses (#financial-categories): brought into view once the list is read.
@@ -222,6 +226,7 @@ export function QuickBooksNamesCard({
           {done}
         </Notice>
       )}
+      {problem && <Notice tone="warn">{problem}</Notice>}
       {aliases.length > 8 && (
         <input
           className={`${inputClass} mb-3 max-w-xs`}
@@ -312,6 +317,7 @@ export function QuickBooksNamesCard({
             setChoosingKind(null)
             setError(null)
             setDone(said)
+            setProblem(recheckProblem(out.rechecked))
           }}
         />
       )}
@@ -362,6 +368,7 @@ export function QuickBooksNamesCard({
             setEditing(null)
             setError(null)
             setDone(said)
+            setProblem(null)
           }}
         />
       )}

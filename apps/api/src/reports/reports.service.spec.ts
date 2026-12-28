@@ -354,7 +354,13 @@ describe('ReportsService', () => {
         code: { in: ['cost-rule'] },
       })
       const write = check.updateMany.mock.calls[0][0]
-      expect(write.where).toEqual({ id: 'k-1', status: 'open' })
+      // By the expense's open check, whatever its id now: a check of the month meanwhile replaces the row.
+      expect(write.where).toEqual({
+        monthlyReportId: 'r-1',
+        expenseId: 'x-1',
+        code: 'cost-rule',
+        status: 'open',
+      })
       expect(write.data).toMatchObject({
         status: 'waived',
         resolution: 'Invoice: 2.5 days at $760.',
@@ -380,6 +386,47 @@ describe('ReportsService', () => {
         comment: 'Charged $815 a day.',
       })
       expect(check.updateMany.mock.calls[0][0].data.status).toBe('resolved')
+    })
+
+    it("finds the expense's open check when the month was checked again since the screen loaded", async () => {
+      const { service: s, check } = deciding()
+      check.findFirst = jest
+        .fn()
+        .mockResolvedValueOnce(null)
+        .mockResolvedValueOnce({ ...open, id: 'k-2' })
+      await s.decideCheck(member('owner'), 'r-1', 'k-1', {
+        decision: 'keep',
+        comment: 'Booking confirmation attached.',
+        expenseId: 'x-1',
+      })
+      expect(check.findFirst.mock.calls[1][0].where).toMatchObject({
+        monthlyReportId: 'r-1',
+        expenseId: 'x-1',
+        status: 'open',
+      })
+      expect(check.updateMany).toHaveBeenCalledTimes(1)
+    })
+
+    it('says in plain words when the check no longer applies', async () => {
+      const { service: s } = deciding('draft', null)
+      await expect(
+        s.decideCheck(member('owner'), 'r-1', 'k-1', {
+          decision: 'keep',
+          comment: 'Fine',
+          expenseId: 'x-1',
+        })
+      ).rejects.toThrow("This check no longer applies: the month's checks have changed.")
+    })
+
+    it('refuses Fix it on a closed or submitted month, whose expense cannot be changed', async () => {
+      for (const status of ['closed', 'submitted']) {
+        const { service: s, check, log } = deciding(status)
+        await expect(
+          s.decideCheck(member('owner'), 'r-1', 'k-1', { decision: 'fix', comment: 'Changed it.' })
+        ).rejects.toThrow('Reopen the month to change the expense, then choose Fix it.')
+        expect(check.updateMany).not.toHaveBeenCalled()
+        expect(log.entries).toEqual([])
+      }
     })
 
     it('refuses without a comment, or one too long, and writes nothing', async () => {

@@ -145,7 +145,7 @@ export class WorkspaceRuleSetsService {
         changes: [{ field: 'Rule sets', before: names(w.ruleSets), after: names(ruleSets) }],
       }
     )
-    for (const id of months) await this.checks.refresh(id)
-    return this.list(caller, workspaceId)
+    const rechecked = await this.checks.refreshEach(months)
+    return { ...(await this.list(caller, workspaceId)), rechecked }
   }
 }

@@ -127,6 +127,8 @@ export class SpendingKindsService {
     const problems: string[] = []
     if (!name || name.length > NAME_MAX)
       problems.push(`a QuickBooks name of 1 to ${NAME_MAX} characters`)
+    // The list keys a name by its letters and numbers; one with none ("---") can't be kept.
+    else if (!aliasKey(name)) problems.push('a QuickBooks name with letters or numbers')
     const kind = g.kind === null ? null : (g.kind as SpendingKind)
     if (kind !== null && !SPENDING_KINDS.includes(kind))
       problems.push('a kind of spending from the list')
@@ -198,6 +200,12 @@ export class SpendingKindsService {
       throw new BadRequestException(
         `${name} says no kind of spending, so choose one: it can't go back to being read from the name.`
       )
+    const kept = await this.prisma.lineAlias.findFirst({
+      where: { workspaceId, list: 'spending', key },
+      select: { spendingKind: true },
+    })
+    // Nothing to change (the same kind again, or read from the name with no choice on file): no write, line or re-check.
+    if ((kept?.spendingKind ?? null) === kind) return this.dto(workspaceId)
     const affected = await this.preview(workspaceId, name)
     const label = kind ? SPENDING_KIND_LABELS[kind] : 'read from the name'
     await this.log.change(
@@ -233,7 +241,7 @@ export class SpendingKindsService {
         changes: [{ field: 'Kind of spending' }],
       }
     )
-    for (const m of affected.months) await this.checks.refresh(m.id)
-    return this.dto(workspaceId)
+    const rechecked = await this.checks.refreshEach(affected.months.map((m) => m.id))
+    return { ...(await this.dto(workspaceId)), rechecked }
   }
 }

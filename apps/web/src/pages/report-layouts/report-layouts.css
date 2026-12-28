@@ -932,3 +932,7 @@
 .ad-cost-opt.is-on {
   border: 1.5px solid var(--navy);
 }
+.ad-cost-opt:has(input:disabled) {
+  opacity: 0.6;
+  cursor: not-allowed;
+}

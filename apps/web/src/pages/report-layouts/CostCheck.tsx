@@ -100,7 +100,16 @@ export function CostCheckModal({
     c.rules.find((x) => x.outcome === strictest) ??
     c.rules.find((x) => labelOutcome(x) === strictest) ??
     raising[0]
-  const cases = c.rules.filter((x) => x.outcome === 'not-allowed' && x.from !== 'award')
+  // The "not allowed" rules that only name a case to confirm (labelOutcome): a shared rule's, a limit's, travel abroad.
+  const cases = c.rules.filter(
+    (x) => x.outcome === 'not-allowed' && labelOutcome(x) !== 'not-allowed'
+  )
+  // A closed or submitted month's expenses can't be changed until it is reopened, so Fix it waits for that.
+  const locked = r.status !== 'draft'
+  // While a decision saves, the dialog stays put: closing or moving on would land somewhere the person didn't pick.
+  const close = () => {
+    if (!busy) onClose()
+  }
   const limited = raising.filter((x) => x.limit)
   const kindWords = SPENDING_KIND_LABELS[c.kind].toLowerCase()
 
@@ -119,20 +128,19 @@ export function CostCheckModal({
     setBusy(true)
     setError(null)
     try {
+      // The expense too: a check of the month meanwhile gives its open check a new id.
       const next = await api.post<ReportDetail>(`/reports/${r.id}/checks/${check.id}/decision`, {
         decision,
         comment,
+        expenseId: e.id,
       })
       onSaved(next)
       // On to the next one still open, as the month's list now stands.
       const rest = next.checks.filter((k) => k.code === 'cost-rule')
       const after = rest[Math.min(at, rest.length - 1)]
-      if (after) {
-        onGo(after.id)
-        setDecision(null)
-        setComment('')
-        setTried(false)
-      } else onClose()
+      // The page opens each check afresh (keyed by its id), so nothing typed here carries over.
+      if (after) onGo(after.id)
+      else onClose()
     } catch (err) {
       setError((err as Error).message)
     } finally {
@@ -141,7 +149,7 @@ export function CostCheckModal({
   }
 
   return (
-    <Modal title="Cost rule check" onClose={onClose} wide>
+    <Modal title="Cost rule check" onClose={close} wide>
       <ErrorNote message={error} />
       <div className="grid gap-1">
         <div>
@@ -165,7 +173,7 @@ export function CostCheckModal({
             <Link
               className="font-bold"
               to={`/workspaces/${r.engagement.workspace.id}#financial-categories`}
-              onClick={onClose}
+              onClick={close}
             >
               Change what {c.account} is
             </Link>
@@ -201,8 +209,10 @@ export function CostCheckModal({
           <b>The rules were met:</b> choose Keep it, and say in the comment what shows it.
         </li>
         <li>
-          <b>They weren’t:</b> change the expense (its amount or budget line), then choose Fix it
-          and say what you changed.
+          <b>They weren’t:</b>{' '}
+          {locked
+            ? 'reopen the month to change the expense (its amount or budget line), then choose Fix it and say what you changed.'
+            : 'change the expense (its amount or budget line), then choose Fix it and say what you changed.'}
         </li>
       </ol>
       <details className="mt-3 text-sm">
@@ -234,7 +244,13 @@ export function CostCheckModal({
           {(
             [
               ['keep', 'Keep it', 'The proof shows it meets the rules'],
-              ['fix', 'Fix it', 'I changed the amount or the budget line'],
+              [
+                'fix',
+                'Fix it',
+                locked
+                  ? 'Reopen the month to change the expense'
+                  : 'I changed the amount or the budget line',
+              ],
             ] as const
           ).map(([v, label, sub]) => (
             <label key={v} className={`ad-cost-opt ${decision === v ? 'is-on' : ''}`}>
@@ -242,6 +258,7 @@ export function CostCheckModal({
                 type="radio"
                 name="decision"
                 checked={decision === v}
+                disabled={v === 'fix' && locked}
                 onChange={() => setDecision(v)}
               />
               <span>
@@ -276,7 +293,7 @@ export function CostCheckModal({
               <Button
                 kind="ghost"
                 size="sm"
-                disabled={at === 0}
+                disabled={busy || at === 0}
                 onClick={() => onGo(list[at - 1]!.id)}
               >
                 ‹ Previous
@@ -284,7 +301,7 @@ export function CostCheckModal({
               <Button
                 kind="ghost"
                 size="sm"
-                disabled={at === list.length - 1}
+                disabled={busy || at === list.length - 1}
                 onClick={() => onGo(list[at + 1]!.id)}
               >
                 Next ›
@@ -293,7 +310,7 @@ export function CostCheckModal({
           )}
         </span>
         <span className="flex gap-2">
-          <Button kind="ghost" onClick={onClose}>
+          <Button kind="ghost" onClick={close} disabled={busy}>
             Cancel
           </Button>
           <Button kind="navy" onClick={() => void save()} disabled={busy}>

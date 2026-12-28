@@ -5,6 +5,7 @@ import { useApi, useLoad } from '@/hooks/useApi'
 import { MultiSelect } from '@/components/MultiSelect'
 import { ruleSetOptions } from '@/components/RuleSetsField'
 import { Button, Card, Chip, ErrorNote, Modal, Notice } from '@/components/ui'
+import { recheckProblem } from './SpendingKinds'
 
 /** A rule set by its full name, as the pickers show it ("1. Federal cost principles"). */
 const nameOf = (id: string) => ruleSetOptions([id]).find((o) => o.value === id)?.label ?? id
@@ -19,6 +20,7 @@ export function WorkspaceRuleSetsCard({ workspaceId }: { workspaceId: string }) 
   const { data, error, setData } = useLoad<WorkspaceRuleSetsDto>(path)
   const [editing, setEditing] = useState(false)
   const [done, setDone] = useState<string | null>(null)
+  const [problem, setProblem] = useState<string | null>(null)
 
   return (
     <Card
@@ -43,6 +45,7 @@ export function WorkspaceRuleSetsCard({ workspaceId }: { workspaceId: string }) 
           {done}
         </Notice>
       )}
+      {problem && <Notice tone="warn">{problem}</Notice>}
       {data && (
         <>
           <div className="mb-3 flex flex-wrap gap-1.5">
@@ -108,6 +111,7 @@ export function WorkspaceRuleSetsCard({ workspaceId }: { workspaceId: string }) 
             setData(out)
             setEditing(false)
             setDone(said)
+            setProblem(recheckProblem(out.rechecked))
           }}
         />
       )}

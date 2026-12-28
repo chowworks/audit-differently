@@ -338,6 +338,8 @@ export interface SpendingKindsDto {
   chosen: { name: string; kind: string; by: string | null; at: string }[]
   /** Accounts on the workspace's expenses whose kind is not known, with how many expenses each has. */
   unknown: { name: string; expenses: number }[]
+  /** After a save: the months checked again, and how many of those could not be (they keep their old checks). */
+  rechecked?: { months: number; failed: number }
 }
 
 /** What choosing a kind for a name changes, worked out by the same code that saves it: the months checked again. */
@@ -1448,6 +1450,8 @@ export interface WorkspaceRuleSetsDto {
   /** Owners change them; a bookkeeper reads them. */
   canEdit: boolean
   engagements: { id: string; name: string; own: boolean; ruleSets: string[] }[]
+  /** After a save: the months checked again, and how many of those could not be (they keep their old checks). */
+  rechecked?: { months: number; failed: number }
 }
 
 /** What saving the workspace's rule sets checks again, worked out by the code that saves (#116). */

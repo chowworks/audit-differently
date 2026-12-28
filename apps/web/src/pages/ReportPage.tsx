@@ -260,6 +260,8 @@ export function ReportPage() {
       {modals}
       {costCheck && (
         <CostCheckModal
+          // A fresh dialog for each check: a choice or comment begun on one never carries to the next.
+          key={costCheck}
           r={r}
           checkId={costCheck}
           onClose={() => setCostCheck(null)}

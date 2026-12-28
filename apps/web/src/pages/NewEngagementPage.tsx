@@ -460,11 +460,17 @@ export function NewEngagementPage() {
     fill('authorizerName', f.authorizerName)
     if (suggestedRules) {
       const filled: ('ruleSets' | 'awardTerms')[] = []
-      // Rule sets the documents name fill "Its own list" only when they differ from the workspace's (#116).
+      // Rule sets the documents name fill "Its own list" only when they differ from the workspace's (#116), and never
+      // over a person's own choice of list. Until the workspace's list has loaded there is nothing to compare: no fill.
       const differs =
-        [...suggestedRules.ruleSets].sort().join() !==
-        [...(workspace?.ruleSets ?? [])].sort().join()
-      if (suggestedRules.ruleSets.length && differs && !edited.current.has('ruleSets')) {
+        !!workspace &&
+        [...suggestedRules.ruleSets].sort().join() !== [...workspace.ruleSets].sort().join()
+      if (
+        suggestedRules.ruleSets.length &&
+        differs &&
+        !edited.current.has('ruleSets') &&
+        !edited.current.has('ownRuleSets')
+      ) {
         set('ruleSets', suggestedRules.ruleSets)
         set('ownRuleSets', true)
         filled.push('ruleSets')

@@ -63,7 +63,7 @@ export function KindCell({
             : 'The name doesn’t say, so we won’t guess'}
       </span>
       <Button
-        kind="ghost"
+        kind="navy"
         size="sm"
         onClick={onChange}
         aria-label={`Change the kind of spending of ${name}`}
@@ -111,6 +111,17 @@ export function UnknownKinds({
 }
 
 const FROM_NAME = '__from_name__'
+
+/**
+ * After a save that checked months again: the months that couldn't be (they keep their old checks until their next
+ * change), or null when all were. Shown as a standing warning, never faded.
+ */
+export function recheckProblem(r?: { months: number; failed: number }): string | null {
+  if (!r?.failed) return null
+  return `${r.failed} of ${r.months} ${r.months === 1 ? 'month' : 'months'} couldn’t be checked again just now. ${
+    r.failed === 1 ? 'It keeps its' : 'They keep their'
+  } old checks until the next change to ${r.failed === 1 ? 'it' : 'them'}.`
+}
 
 /**
  * Choosing a name's kind: the kind, then the months it checks again (worked out by the server's own code, as Save will
@@ -235,8 +246,8 @@ export function KindModal({
                 ))}
               </ul>
               <p className="mt-1 text-soft">
-                Their cost rule checks change to the new kind’s. Decisions already made stay on
-                file.
+                Their cost rule checks change to the new kind’s. A decision made for the old kind is
+                asked again.
               </p>
             </div>
           ) : (
@@ -247,7 +258,8 @@ export function KindModal({
         <Button kind="ghost" onClick={onClose}>
           Cancel
         </Button>
-        <Button kind="navy" onClick={() => void save()} disabled={busy || !preview}>
+        {/* A failed preview only leaves out the months list: Save still works, and the server checks them again. */}
+        <Button kind="navy" onClick={() => void save()} disabled={busy || (!preview && !error)}>
           Save
         </Button>
       </div>

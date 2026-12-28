@@ -170,6 +170,8 @@ export interface Finding {
   wexPaymentId?: string
   participantId?: string
   message: string
+  /** What it is about, kept on the check: a cost rule check's kind of spending (#116). */
+  subject?: string
 }
 
 const kindWords = (kind: string) => DOCUMENT_KIND_LABELS[kind as DocumentKind] ?? 'proof'
@@ -529,6 +531,7 @@ export function runRules(month: RuleMonth): Finding[] {
         code: 'cost-rule',
         severity: 'attention',
         expenseId: e.id,
+        subject: c.kind,
         message: `${label}: ${RULE_OUTCOME_LABELS[c.strictest]}. ${c.rules === 1 ? 'A cost rule' : `${c.rules} cost rules`} for ${SPENDING_KIND_LABELS[c.kind].toLowerCase()} apply.`,
       })
   }

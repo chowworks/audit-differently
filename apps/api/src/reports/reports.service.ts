@@ -1364,13 +1364,16 @@ export class ReportsService {
    * Decides a cost rule check (#116): Keep it (the proof shows it meets the rules) or Fix it (the expense was changed),
    * always with a comment. The decision stays on file through every later check of the month, so it is made once. Any
    * month an owner or bookkeeper can open: a check is not part of the ledger, and a re-check can raise one on a closed
-   * or submitted month.
+   * or submitted month. Fix it only on a draft: a locked month's expense can't be changed until it is reopened.
+   *
+   * Every change to the month checks it again, which replaces its open checks with new rows; so the check is the
+   * expense's open one of that code, whatever its id is now (the id the screen loaded may be gone).
    */
   async decideCheck(
     caller: Caller,
     reportId: string,
     checkId: string,
-    input: { decision: CheckDecision; comment: string }
+    input: { decision: CheckDecision; comment: string; expenseId?: string }
   ): Promise<ReportDetail> {
     const r = await this.load(caller, reportId)
     allow(
@@ -1381,20 +1384,42 @@ export class ReportsService {
     if (!comment) throw new BadRequestException('Write a comment: it is kept with the decision.')
     if (comment.length > DECISION_COMMENT_MAX)
       throw new BadRequestException(`Keep the comment to ${DECISION_COMMENT_MAX} characters.`)
-    const k = await this.prisma.check.findFirst({
-      where: { id: checkId, monthlyReportId: r.id, code: { in: [...DECIDED_CHECK_CODES] } },
-      include: { expense: { select: { itemNumber: true } } },
-    })
-    if (!k) throw new NotFoundException()
+    if (input.decision === 'fix' && r.status !== 'draft')
+      throw new ConflictException('Reopen the month to change the expense, then choose Fix it.')
+    const codes = { in: [...DECIDED_CHECK_CODES] }
+    const include = { expense: { select: { itemNumber: true } } }
+    const k =
+      (await this.prisma.check.findFirst({
+        where: { id: checkId, monthlyReportId: r.id, code: codes },
+        include,
+      })) ??
+      (input.expenseId
+        ? await this.prisma.check.findFirst({
+            where: {
+              monthlyReportId: r.id,
+              expenseId: input.expenseId,
+              code: codes,
+              status: 'open',
+            },
+            include,
+          })
+        : null)
+    if (!k)
+      throw new NotFoundException(
+        "This check no longer applies: the month's checks have changed. Open the month again."
+      )
     if (k.status !== 'open') throw new ConflictException('That check was already decided.')
     const status = input.decision === 'keep' ? 'waived' : 'resolved'
     const item = k.expense ? `expense ${k.expense.itemNumber}` : 'a check'
     await this.log.change(
       caller,
       async (tx) => {
-        // Only while it is still open: two people deciding at once, the second is told.
+        // Only while it is still open: two people deciding at once, the second is told. By the expense, not the id:
+        // a check of the month running meanwhile replaces the row.
         const done = await tx.check.updateMany({
-          where: { id: k.id, status: 'open' },
+          where: k.expenseId
+            ? { monthlyReportId: r.id, expenseId: k.expenseId, code: k.code, status: 'open' }
+            : { id: k.id, status: 'open' },
           data: {
             status,
             resolution: comment,

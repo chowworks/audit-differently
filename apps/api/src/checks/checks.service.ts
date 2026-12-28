@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common'
+import { Injectable, Logger } from '@nestjs/common'
 import type { Prisma, PrismaClient } from '@prisma/client'
 import {
   awardWindow,
@@ -134,10 +134,27 @@ export async function highlightsNow(
 /** Runs the rules over a month and stores the findings as Check rows (source 'rule'). */
 @Injectable()
 export class ChecksService {
+  private readonly logger = new Logger(ChecksService.name)
   constructor(private readonly prisma: PrismaService) {}
 
   refresh(reportId: string): Promise<Finding[]> {
     return refreshChecks(this.prisma, reportId)
+  }
+
+  /**
+   * Checks many months again after a change already saved (#116: rule sets, a kind of spending). One month that fails
+   * doesn't stop the rest: it keeps its old checks until its next change, and the person is told how many failed.
+   */
+  async refreshEach(reportIds: string[]): Promise<{ months: number; failed: number }> {
+    let failed = 0
+    for (const id of reportIds)
+      try {
+        await refreshChecks(this.prisma, id)
+      } catch (err) {
+        failed++
+        this.logger.error(`Checking month ${id} again failed: ${(err as Error).message}`)
+      }
+    return { months: reportIds.length, failed }
   }
 
   /** What the rules find in the month as it stands, without storing it: to compare with what a change leaves. */
@@ -147,21 +164,39 @@ export class ChecksService {
 }
 
 /** The same, on any client: the seed uses it as the owner. */
+/**
+ * Whether a decided check already answers this finding (#116): the same expense and code, and the same subject (a cost
+ * rule check's kind of spending). One decided before subjects were kept answers any.
+ */
+export function answeredBy(
+  decided: { expenseId: string | null; code: string; subject: string | null }[],
+  f: Finding
+): boolean {
+  return decided.some(
+    (d) =>
+      d.expenseId === (f.expenseId ?? null) &&
+      d.code === f.code &&
+      (d.subject === null || d.subject === (f.subject ?? null))
+  )
+}
+
 export async function refreshChecks(prisma: PrismaClient, reportId: string): Promise<Finding[]> {
   const findings = await findingsOf(prisma, reportId)
   // A decided check stays as decided, on file even once it no longer applies (#116); only open checks are replaced.
+  // Its decision answers the same question only while the expense is the same kind of spending: an expense since
+  // re-chosen as another kind is asked again. One decided before kinds were kept (no subject) answers any.
   const decided = await prisma.check.findMany({
     where: { monthlyReportId: reportId, source: 'rule', NOT: { status: 'open' } },
-    select: { expenseId: true, code: true },
+    select: { expenseId: true, code: true, subject: true },
   })
-  const kept = new Set(decided.map((d) => `${d.expenseId}|${d.code}`))
+  const answered = (f: Finding) => answeredBy(decided, f)
   await prisma.$transaction([
     prisma.check.deleteMany({
       where: { monthlyReportId: reportId, source: 'rule', status: 'open' },
     }),
     prisma.check.createMany({
       data: findings
-        .filter((f) => !kept.has(`${f.expenseId ?? null}|${f.code}`))
+        .filter((f) => !answered(f))
         .map((f) => ({
           monthlyReportId: reportId,
           expenseId: f.expenseId ?? null,
@@ -171,6 +206,7 @@ export async function refreshChecks(prisma: PrismaClient, reportId: string): Pro
           severity: f.severity,
           source: 'rule',
           message: f.message,
+          subject: f.subject ?? null,
         })),
     }),
   ])

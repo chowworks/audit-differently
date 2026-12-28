@@ -126,6 +126,12 @@ function service() {
     },
   }
   const checks = { refresh: jest.fn().mockResolvedValue([]) }
+  Object.assign(checks, {
+    refreshEach: async (ids: string[]) => {
+      for (const id of ids) await checks.refresh(id)
+      return { months: ids.length, failed: 0 }
+    },
+  })
   const log = fakeLog(prisma)
   const writes = [
     prisma.engagement.create,
@@ -149,6 +155,17 @@ const input: EngagementInput = {
   eligibilityItems: [{ key: 'enrollment-form', label: 'Enrollment form', required: true }],
 }
 const newcomer = { participantId: '900002', displayName: 'Riley Example' }
+
+/** The month checks: `refreshEach` runs `refresh` on each month, as the service does. */
+function fakeChecks() {
+  const checks = { refresh: jest.fn().mockResolvedValue([]) }
+  return Object.assign(checks, {
+    refreshEach: async (ids: string[]) => {
+      for (const id of ids) await checks.refresh(id)
+      return { months: ids.length, failed: 0 }
+    },
+  })
+}
 
 describe('EngagementsService', () => {
   it('answers a member of another workspace with 404 and writes nothing', async () => {
@@ -622,7 +639,7 @@ describe('EngagementsService', () => {
 
   it('checks every month again when the dates or the grace period change, and not otherwise', async () => {
     const prisma = service().prisma
-    const checks = { refresh: jest.fn().mockResolvedValue([]) }
+    const checks = fakeChecks()
     const s = new EngagementsService(prisma as never, checks as never, fakeLog(prisma) as never)
     await s.update(member('owner'), 'e-1', { name: 'Coding Pathway 2' })
     expect(checks.refresh).not.toHaveBeenCalled()
@@ -632,7 +649,7 @@ describe('EngagementsService', () => {
 
   it('checks every month again when the rule sets or award terms change (#116), and not when they are sent unchanged', async () => {
     const prisma = service().prisma
-    const checks = { refresh: jest.fn().mockResolvedValue([]) }
+    const checks = fakeChecks()
     const s = new EngagementsService(prisma as never, checks as never, fakeLog(prisma) as never)
     await s.update(member('owner'), 'e-1', { ruleSets: [] })
     expect(checks.refresh).not.toHaveBeenCalled()
@@ -906,9 +923,10 @@ describe('EngagementsService', () => {
     expect(prisma.engagement.update.mock.calls[1]).toEqual([
       { where: { id: 'e-1' }, data: expect.objectContaining({ ownRuleSets: false, ruleSets: [] }) },
     ])
-    expect(log.entries.map((e) => e.changes?.map((c) => c.field))).toContainEqual(
-      expect.arrayContaining(['Keeps its own rule sets'])
-    )
+    // The log says where the rules now come from, never "Rule sets: … → none".
+    expect(log.entries[1].changes).toEqual([
+      { field: 'Rule sets from', before: 'its own list', after: "the workspace's" },
+    ])
   })
 
   it('saves ruleSets and awardTerms, and checks the months again without sending any back (#14, #116)', async () => {
