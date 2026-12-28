@@ -80,6 +80,7 @@ const engagement = () => ({
       // Submitted: an auditor's package holds submitted months only (#185).
       status: 'submitted',
       reopenings: [] as object[],
+      explanations: [] as object[],
       expenses: [
         {
           itemNumber: 'RYS-11',
@@ -793,6 +794,14 @@ describe('AuditPackageService: the full copy taken before a deletion', () => {
         sentBackReason: null,
         comments: null,
         isFinal: false,
+        explanations: [
+          {
+            text: 'Behind pace: the laptops arrive in March.',
+            confirmedAt: new Date('2026-10-09T00:00:00Z'),
+            confirmedByEmail: 'book@ws-1.example.org',
+            budgetLine: { name: 'Staff', sortOrder: 0 },
+          },
+        ],
         checks: [
           {
             code: 'missing-proof',
@@ -860,6 +869,10 @@ describe('AuditPackageService: the full copy taken before a deletion', () => {
     expect(rules[6]).toContain('"Lodging","150","per night"')
     expect(rules[7]).toContain('Send a photo log.')
     expect(strFromU8(entries[`${root}/Months.csv`]!)).toContain('Approved by phone')
+    // A delete never loses a month's budget line explanations (#115 review).
+    expect(strFromU8(entries[`${root}/Budget line explanations.csv`]!)).toContain(
+      '"Staff","Behind pace: the laptops arrive in March.","2026-10-09","book@ws-1.example.org"'
+    )
     expect(strFromU8(entries[`${root}/Index.csv`]!)).toContain('Unfiled records')
     expect(strFromU8(entries[`${root}/README.txt`]!)).toContain('before the engagement was deleted')
     expect(plan.subject).toBe('Coding Pathway')
