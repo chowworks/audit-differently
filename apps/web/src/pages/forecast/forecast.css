@@ -642,9 +642,13 @@
   text-decoration: underline;
   cursor: pointer;
 }
-.fc-why-error {
+/* Before a forecast can be drawn (fewer than two counted months), the closed month's lines are still explained. */
+.fc-explain-early {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin-top: 16px;
+}
+.fc-explain-row p {
   margin: 0;
-  color: #9b1c1c;
-  font-size: 13px;
-  font-weight: 700;
 }

@@ -1,12 +1,12 @@
 import { useId, useState } from 'react'
 import { EXPLANATION_MAX, type ExplanationMonth, type LineExplanation } from '@ad/types'
 import { useApi } from '@/hooks/useApi'
-import { Button } from '@/components/ui'
+import { Button, ErrorNote } from '@/components/ui'
 import { periodLabel, shortDate } from '@/lib/format'
 
 /**
- * Budget line explanations (#115): why each line's spending to date stands where it does against the plan, for the
- * latest counted month. Written under each bar of the progress chart; confirmed ones print in Section III of that
+ * Budget line explanations (#115): why each line's spending to date stands where it does against the plan, for one
+ * closed month (the oldest not sent yet, or the one the month page's Explain button opened). Written under each bar of the progress chart; confirmed ones print in Section III of that
  * month's funder form. The app drafts each one from the line's transactions (no AI); a person confirms or edits it.
  */
 
@@ -17,7 +17,7 @@ export function ExplanationsHead({ explain }: { explain: ExplanationMonth }) {
   if (explain.editable)
     return (
       <p className="fc-explain-note">
-        <b>Explanations as of {month}</b>, the latest counted month. {confirmed} of{' '}
+        <b>Explanations as of {month}</b>, closed and not sent yet. {confirmed} of{' '}
         {explain.lines.length} confirmed. Confirmed ones print in Section III, Comments, of {month}
         &apos;s funder form.
       </p>
@@ -68,7 +68,8 @@ export function WhyBox({
       onChange(
         await api.put<ExplanationMonth>(
           `/engagements/${engagementId}/explanations/${line.budgetLineId}`,
-          { text }
+          // The month on screen: a later month closing meanwhile never takes this one's explanation.
+          { reportId: explain.reportId, text }
         )
       )
       setEditing(null)
@@ -103,9 +104,9 @@ export function WhyBox({
             autoFocus
           />
           {error && (
-            <p id={`${fieldId}-error`} className="fc-why-error">
+            <small id={`${fieldId}-error`} className="ad-field-error" role="alert">
               {error}
-            </p>
+            </small>
           )}
           <div className="fc-why-actions">
             <Button kind="navy" size="sm" onClick={() => save(editing)} disabled={busy}>
@@ -125,7 +126,7 @@ export function WhyBox({
           ) : (
             <span className={line.text == null ? 'fc-why-carried' : 'fc-why-text'}>{shown}</span>
           )}
-          {error && <p className="fc-why-error">{error}</p>}
+          {error && <ErrorNote message={error} />}
           {line.confirmedAt ? (
             <div className="fc-why-actions">
               <span className="fc-why-done">
@@ -142,7 +143,11 @@ export function WhyBox({
               <div className="fc-why-actions">
                 {shown != null && (
                   <>
-                    <span className="fc-why-draft">Drafted from the transactions</span>
+                    <span className="fc-why-draft">
+                      {line.text != null
+                        ? 'Confirm it again: the month was reopened'
+                        : 'Drafted from the transactions'}
+                    </span>
                     <Button kind="navy" size="sm" onClick={() => save(shown)} disabled={busy}>
                       {busy ? 'Saving…' : 'Confirm'}
                     </Button>

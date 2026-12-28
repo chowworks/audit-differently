@@ -287,8 +287,9 @@ export function payrollRematchOf(report: { payrollRematchNeeded?: boolean }): bo
 }
 
 /**
- * The budget lines of a closed month with no confirmed explanation (#115), when it is the engagement's latest closed or
- * submitted month: the burn rate page writes the explanations for that month alone. Empty for any other month.
+ * The budget lines of a closed month with no confirmed explanation (#115). Each closed month is explained for itself on
+ * the burn rate page (its Explain button opens that month), so a later month closing never strands it. Empty for a
+ * draft or a submitted month.
  */
 async function unexplainedOf(
   prisma: PrismaClient,
@@ -301,14 +302,6 @@ async function unexplainedOf(
   }
 ): Promise<string[]> {
   if (report.status !== 'closed' || !report.engagement.budgetLines.length) return []
-  const later = await prisma.monthlyReport.count({
-    where: {
-      engagementId: report.engagementId,
-      period: { gt: report.period },
-      status: { in: ['closed', 'submitted'] },
-    },
-  })
-  if (later) return []
   const done = await prisma.budgetLineExplanation.findMany({
     where: { monthlyReportId: report.id, confirmedAt: { not: null } },
     select: { budgetLineId: true },

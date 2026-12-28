@@ -657,8 +657,9 @@ function actionRowOf(
   }
   if (r.status === 'closed') {
     // The form prints the confirmed explanations: say which lines have none before it is signed and sent (#115).
-    const unexplained = unexplainedCheck(r)
-    if (unexplained && (r.can.attachSigned || r.can.submit))
+    // Work in progress: only those who sign or send it see it, never an auditor.
+    const unexplained = r.can.attachSigned || r.can.submit ? unexplainedCheck(r) : undefined
+    if (unexplained)
       buttons.push({ label: '💬 Explain the budget lines', kind: 'navy', onClick: act.explain })
     const sentence = unexplained ? `${unexplained.message} ${next.sentence}` : next.sentence
     if (!r.signedCopy) {

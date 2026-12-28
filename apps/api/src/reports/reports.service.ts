@@ -1106,6 +1106,8 @@ export class ReportsService {
         description: `Approved the month-end closing of ${monthName(r.period)} for ${r.engagement.name}`,
       }
     )
+    // Checks that look at a closed month (the budget lines still to explain, #115) see it closed only now.
+    await this.checks.refresh(r.id)
     return this.fresh(caller, r.id)
   }
 
@@ -1361,6 +1363,13 @@ async function changeMonthRow(
     throw new ConflictException(`The ${r.period} report is ${before.status}`)
   if (also) await also.write(tx, before)
   await tx.monthlyReport.update({ where: { id: r.id }, data })
+  // Back to a draft (sent back or reopened): its budget line explanations were written for the numbers as they were,
+  // so each must be confirmed again once it is closed (#115). The text stays, as the draft to confirm or edit.
+  if (data.status === 'draft' && before.status !== 'draft')
+    await tx.budgetLineExplanation.updateMany({
+      where: { monthlyReportId: r.id, confirmedAt: { not: null } },
+      data: { confirmedAt: null, confirmedByEmail: null },
+    })
   return before
 }
 

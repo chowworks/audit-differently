@@ -257,7 +257,8 @@ export function ReportPage() {
           reopen: () => setClosing('reopen'),
           attachSigned: () => setSigning(true),
           submit: () => void submit(),
-          explain: () => navigate(`/engagements/${r.engagement.id}/forecast`),
+          // Opens this month's explanations, whichever month the burn rate page would show first.
+          explain: () => navigate(`/engagements/${r.engagement.id}/forecast?month=${r.id}`),
           downloadBundle: () => void downloadBundle(),
           recheck: () =>
             void run(() => api.post<ReportDetail>(`/reports/${r.id}/recheck`), 'Checks run again.'),

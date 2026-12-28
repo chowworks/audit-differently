@@ -1567,10 +1567,14 @@ export function draftExplanation(
   const perMonth = line.budget / total
   const spent = line.byMonth.reduce((t, v) => t + v, 0)
   const diff = spent - line.budget * evenPaceShare(start, end, last)
-  if (Math.abs(diff) < line.budget * ON_PLAN_BAND) return 'On plan to date.'
+  // Within the band, or less than a dollar off (never "$0 over the plan").
+  if (Math.abs(diff) < line.budget * ON_PLAN_BAND || Math.round(Math.abs(diff)) < 1)
+    return 'On plan to date.'
+  const rows = d.transactions.filter((t) => t.budgetLineId === line.id)
 
   if (diff < 0) {
-    const quiet = d.counted.filter((_, i) => line.byMonth[i] <= 0).map(monthWords)
+    // A month with no rows at all: one whose charges a refund netted to nothing still had spending.
+    const quiet = d.counted.filter((p) => !rows.some((t) => t.period === p)).map(monthWords)
     return quiet.length
       ? `${usd(-diff)} under the plan because there was no spending in ${listOf(quiet)}.`
       : `${usd(-diff)} under the plan because spending is ${usd(spent / monthsBetween(start, last))} a month, and the plan is ${usd(perMonth)} a month.`
@@ -1583,7 +1587,6 @@ export function draftExplanation(
   const top = d.counted
     .map((p, i) => ({ p, amount: line.byMonth[i] }))
     .sort((a, b) => b.amount - a.amount)[0]
-  const rows = d.transactions.filter((t) => t.budgetLineId === line.id)
   const inTop = rows.filter((t) => t.period === top.p)
   const pay = inTop.filter((t) => t.payroll)
   const payTotal = pay.reduce((t, r) => t + r.amount, 0)
@@ -1596,9 +1599,12 @@ export function draftExplanation(
       ).size
     const others = d.counted.filter((p) => p !== top.p)
     const runs = runsIn(top.p)
-    const usual = others.length ? Math.max(...others.map(runsIn)) : 0
+    const counts = others.map(runsIn)
+    const usual = counts.length ? Math.max(...counts) : 0
+    // "had 2" only when every other month had 2; else "at most 2".
+    const had = counts.every((n) => n === usual) ? `${usual}` : `at most ${usual}`
     if (runs > usual && usual > 0)
-      return `${over} because of ${monthWords(top.p)} payroll: ${runs} pay runs. The other months had ${usual}.`
+      return `${over} because of ${monthWords(top.p)} payroll: ${runs} pay runs. The other months had ${had}.`
     const otherSpent = others.reduce((t, p) => t + line.byMonth[d.counted.indexOf(p)], 0)
     return others.length
       ? `${over} because ${monthWords(top.p)} payroll was ${usd(payTotal)}. The other months were ${usd(otherSpent / others.length)} on average.`

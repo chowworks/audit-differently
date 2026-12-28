@@ -1,4 +1,10 @@
-import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common'
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  NotFoundException,
+} from '@nestjs/common'
+import { Prisma } from '@prisma/client'
 import { addMonths, awardForecast, draftExplanation, forecastOf } from '@ad/types'
 import { member, scoped, stranger, W } from '../core/testing/callers'
 import { fakeLog } from '../core/testing/log'
@@ -145,7 +151,7 @@ describe('ForecastService', () => {
     ...over,
   })
 
-  /** The latest counted month with its explanations (#115). */
+  /** The counted months with their explanations, oldest first (#115). */
   let latest: { id: string; period: string; status: string; explanations: object[] }[]
 
   function setup() {
@@ -153,9 +159,10 @@ describe('ForecastService', () => {
     const prisma = {
       engagement: { ...scoped(engagement), findMany: jest.fn().mockResolvedValue([engagement]) },
       monthlyReport: {
-        // The burn rate's months, or (with take: 1) the latest for the explanations.
-        findMany: jest.fn((args?: { take?: number; where?: { OR: object[] } }) =>
-          Promise.resolve(args?.take ? latest : months)
+        // The burn rate's months, or (selecting their explanations) the months the explanations are written for.
+        findMany: jest.fn(
+          (args?: { select?: { explanations?: object }; where?: { OR: object[] } }) =>
+            Promise.resolve(args?.select?.explanations ? latest : months)
         ),
       },
       budgetLineExplanation: {
@@ -361,6 +368,7 @@ describe('ForecastService', () => {
         member('bookkeeper'),
         'e-1',
         'b-1',
+        'r-8',
         '  More gloves for a bigger crew. '
       )
       const arg = prisma.budgetLineExplanation.upsert.mock.calls[0][0]
@@ -385,23 +393,64 @@ describe('ForecastService', () => {
     it("keeps a submitted month as printed, and refuses an empty one or another engagement's line", async () => {
       const { svc, prisma } = setup()
       latest[0].status = 'submitted'
-      await expect(svc.saveExplanation(member('owner'), 'e-1', 'b-1', 'x')).rejects.toBeInstanceOf(
-        ConflictException
-      )
+      await expect(
+        svc.saveExplanation(member('owner'), 'e-1', 'b-1', 'r-8', 'x')
+      ).rejects.toBeInstanceOf(ConflictException)
       latest[0].status = 'closed'
-      await expect(svc.saveExplanation(member('owner'), 'e-1', 'b-1', '  ')).rejects.toBeInstanceOf(
-        BadRequestException
-      )
-      await expect(svc.saveExplanation(member('owner'), 'e-1', 'b-9', 'x')).rejects.toBeInstanceOf(
-        NotFoundException
-      )
+      await expect(
+        svc.saveExplanation(member('owner'), 'e-1', 'b-1', 'r-8', '  ')
+      ).rejects.toBeInstanceOf(BadRequestException)
+      await expect(
+        svc.saveExplanation(member('owner'), 'e-1', 'b-9', 'r-8', 'x')
+      ).rejects.toBeInstanceOf(NotFoundException)
       expect(prisma.budgetLineExplanation.upsert).not.toHaveBeenCalled()
+    })
+
+    it('shows the oldest closed month not yet submitted, or the one asked for, and saves to the month shown', async () => {
+      const { svc, prisma } = setup()
+      // July was closed and not sent; August closed since.
+      latest = [
+        { id: 'r-6', period: '2026-06', status: 'submitted', explanations: [] },
+        { id: 'r-7', period: '2026-07', status: 'closed', explanations: [] },
+        { id: 'r-8', period: '2026-08', status: 'closed', explanations: [] },
+      ]
+      expect((await svc.get(member('owner'), 'e-1')).explain?.reportId).toBe('r-7')
+      expect((await svc.get(member('owner'), 'e-1', 'r-8')).explain?.reportId).toBe('r-8')
+      // A month that is not this engagement's counted month: the default.
+      expect((await svc.get(member('owner'), 'e-1', 'r-other')).explain?.reportId).toBe('r-7')
+      // Confirm lands on the month the person read, never on whichever closed last.
+      await svc.saveExplanation(member('owner'), 'e-1', 'b-1', 'r-7', 'Waiting on the vendor.')
+      expect(prisma.budgetLineExplanation.upsert.mock.calls[0][0].where).toEqual({
+        monthlyReportId_budgetLineId: { monthlyReportId: 'r-7', budgetLineId: 'b-1' },
+      })
+      await expect(
+        svc.saveExplanation(member('owner'), 'e-1', 'b-1', 'r-other', 'x')
+      ).rejects.toBeInstanceOf(NotFoundException)
+      await expect(
+        svc.saveExplanation(member('owner'), 'e-1', 'b-1', 'r-6', 'x')
+      ).rejects.toBeInstanceOf(ConflictException)
+    })
+
+    it('answers in plain words when the month was submitted while saving, and names the confirmer by email only', async () => {
+      const { svc, prisma } = setup()
+      prisma.budgetLineExplanation.upsert.mockRejectedValueOnce(
+        new Prisma.PrismaClientUnknownRequestError(
+          'ERROR: a budget line explanation is written only for a closed month (SQLSTATE 23514)',
+          { clientVersion: 'test' }
+        )
+      )
+      await expect(svc.saveExplanation(member('owner'), 'e-1', 'b-1', 'r-8', 'x')).rejects.toThrow(
+        /was just submitted/
+      )
+      await expect(
+        svc.saveExplanation({ ...member('owner'), email: null }, 'e-1', 'b-1', 'r-8', 'x')
+      ).rejects.toBeInstanceOf(ForbiddenException)
     })
 
     it('is not there for an auditor', async () => {
       const { svc } = setup()
       await expect(
-        svc.saveExplanation(member('auditor'), 'e-1', 'b-1', 'x')
+        svc.saveExplanation(member('auditor'), 'e-1', 'b-1', 'r-8', 'x')
       ).rejects.toBeInstanceOf(NotFoundException)
     })
   })
@@ -497,12 +546,67 @@ describe('draftExplanation', () => {
   })
 
   it('names the months with no spending, or the monthly rate, when a line is under the plan', () => {
-    expect(draft([1000, 0, 0, 1000])).toBe(
-      '$2,000 under the plan because there was no spending in February 2026 and March 2026.'
-    )
-    expect(draft([500, 500, 500, 500])).toBe(
+    expect(
+      draft([1000, 0, 0, 1000], [tx('2026-01', 1000, 'Gloves'), tx('2026-04', 1000, 'Gloves')])
+    ).toBe('$2,000 under the plan because there was no spending in February 2026 and March 2026.')
+    expect(
+      draft(
+        [500, 500, 500, 500],
+        ['2026-01', '2026-02', '2026-03', '2026-04'].map((p) => tx(p, 500, 'Gloves'))
+      )
+    ).toBe(
       '$2,000 under the plan because spending is $500 a month, and the plan is $1,000 a month.'
     )
+  })
+
+  it('never calls a month whose charge a refund netted to nothing a month with no spending (#115 review)', () => {
+    expect(
+      draft(
+        [1000, 0, 0, 1000],
+        [
+          tx('2026-01', 1000, 'Gloves'),
+          tx('2026-02', 1000, 'Laptop'),
+          tx('2026-02', -1000, 'Laptop returned', { kind: 'refund' }),
+          tx('2026-04', 1000, 'Gloves'),
+        ]
+      )
+    ).toBe('$2,000 under the plan because there was no spending in March 2026.')
+  })
+
+  it('says "at most" when the other months had different numbers of pay runs (#115 review)', () => {
+    expect(
+      draft(
+        [500, 1000, 1000, 2000],
+        [
+          ...payroll('2026-01', ['23'], 500),
+          ...payroll('2026-02', ['06', '20'], 500),
+          ...payroll('2026-03', ['06', '20'], 500),
+          ...payroll('2026-04', ['03', '10', '17', '30'], 500),
+        ]
+      )
+    ).toBe(
+      '$500 over the plan because of April 2026 payroll: 4 pay runs. The other months had at most 2.'
+    )
+  })
+
+  it('never says "$0 over the plan" on a tiny budget', () => {
+    expect(
+      draftExplanation(
+        {
+          engagement: {
+            id: 'e-1',
+            name: 'Youth Jobs Pathways',
+            workspaceId: W,
+            workspaceName: 'Riverbend',
+            periodStart: '2026-01-01',
+            periodEnd: '2026-12-31',
+          },
+          counted: ['2026-01'],
+          transactions: [],
+        },
+        { id: 'b-1', name: 'Stamps', budget: 12, byMonth: [1.4] }
+      )
+    ).toBe('On plan to date.')
   })
 
   it('says a line is on plan when it is within a small share of it', () => {

@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import {
   FORECAST_MIN_MONTHS,
   awardForecast,
@@ -29,11 +29,20 @@ type Row = ForecastResult & { id: string; name: string; byMonth: number[] }
  */
 export function ForecastPage() {
   const { id } = useParams()
+  // ?month=<report id>: the month the Why boxes explain (the month page's Explain button, #115).
+  const month = useSearchParams()[0].get('month')
+  // A new award or month starts the page afresh: nothing of the last one's explanations or open panel carries over.
+  return <AwardForecast key={`${id}|${month ?? ''}`} id={id} month={month} />
+}
+
+function AwardForecast({ id, month }: { id?: string; month: string | null }) {
   const {
     data: d,
     error,
     status,
-  } = useLoad<ForecastData>(id ? `/engagements/${id}/forecast` : null)
+  } = useLoad<ForecastData>(
+    id ? `/engagements/${id}/forecast${month ? `?month=${encodeURIComponent(month)}` : ''}` : null
+  )
   const [view, setView] = useState<'progress' | 'line'>('progress')
   const [open, setOpen] = useState<string | null>(null)
   // The explanations as the person's last action left them (#115): each action answers with the month's explanations.
@@ -66,7 +75,14 @@ export function ForecastPage() {
   const countedWords = d.counted.length
     ? `${shortMonth(d.counted[0])}–${shortMonth(last)}`
     : 'none yet'
-  const whyOf = (row: Row) => {
+  // The app's draft is written as of the month explained: its months and transactions up to then.
+  const upTo = explain ? d.counted.filter((p) => p <= explain.period).length : d.counted.length
+  const asOf = {
+    engagement: d.engagement,
+    counted: d.counted.slice(0, upTo),
+    transactions: d.transactions.filter((t) => !explain || t.period <= explain.period),
+  }
+  const whyOf = (row: { id: string; name: string; budget: number; byMonth: number[] }) => {
     const line = explain?.lines.find((l) => l.budgetLineId === row.id)
     // A submitted month shows only what printed: a line it never explained gets no box.
     return explain && line && (explain.editable || line.confirmedAt) ? (
@@ -75,7 +91,7 @@ export function ForecastPage() {
         lineName={row.name}
         explain={explain}
         line={line}
-        draft={draftExplanation(d, row)}
+        draft={draftExplanation(asOf, { ...row, byMonth: row.byMonth.slice(0, upTo) })}
         onChange={setExplained}
       />
     ) : null
@@ -117,6 +133,18 @@ export function ForecastPage() {
                 ? "Add the award's start and end dates to the engagement to see a forecast."
                 : `A forecast needs at least ${FORECAST_MIN_MONTHS} months that are closed or submitted. ${d.counted.length} so far.`}
             </p>
+            {/* No forecast yet, but a closed month's budget lines are still explained for its form (#115). */}
+            {explain && (
+              <div className="fc-explain-early">
+                <ExplanationsHead explain={explain} />
+                {d.lines.map((l) => (
+                  <div key={l.id} className="fc-explain-row">
+                    <p className="font-bold text-navy">{l.name}</p>
+                    {whyOf(l)}
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         </section>
       ) : (
