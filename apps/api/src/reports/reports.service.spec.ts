@@ -429,6 +429,27 @@ describe('ReportsService', () => {
       }
     })
 
+    it('takes turns with a check of the month, and refuses Fix it on a month closed meanwhile', async () => {
+      const t = deciding('draft')
+      const month = t.prisma.monthlyReport as Record<string, jest.Mock>
+      const load = month.findFirst.getMockImplementation()!
+      // As loaded, a draft; as the decision's transaction reads it, closed by someone else meanwhile.
+      month.findFirst = jest
+        .fn()
+        .mockImplementationOnce(load)
+        .mockResolvedValueOnce({ status: 'closed' })
+      await expect(
+        t.service.decideCheck(member('owner'), 'r-1', 'k-1', {
+          decision: 'fix',
+          comment: 'Changed it.',
+        })
+      ).rejects.toThrow('Reopen the month to change the expense, then choose Fix it.')
+      const raw = (t.prisma as unknown as { $queryRaw: jest.Mock }).$queryRaw
+      expect(raw.mock.calls.some((c) => String(c[1]).startsWith('month-checks:r-1'))).toBe(true)
+      expect(t.check.updateMany).not.toHaveBeenCalled()
+      expect(t.log.entries).toEqual([])
+    })
+
     it('refuses without a comment, or one too long, and writes nothing', async () => {
       const { service: s, check, log } = deciding()
       await expect(

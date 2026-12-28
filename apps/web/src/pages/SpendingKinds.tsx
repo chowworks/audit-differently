@@ -149,6 +149,8 @@ export function KindModal({
   const [error, setError] = useState<string | null>(null)
   const [tried, setTried] = useState(false)
   const [busy, setBusy] = useState(false)
+  // Each "Try again" asks for the preview once more.
+  const [tries, setTries] = useState(0)
 
   useEffect(() => {
     let live = true
@@ -159,7 +161,7 @@ export function KindModal({
     return () => {
       live = false
     }
-  }, [api, path, name])
+  }, [api, path, name, tries])
 
   const kind: SpendingKind | null =
     pick === FROM_NAME || pick === '' ? null : (pick as SpendingKind)
@@ -189,6 +191,18 @@ export function KindModal({
   return (
     <Modal title="Kind of spending" onClose={onClose} wide>
       <ErrorNote message={error} />
+      {!preview && error && (
+        <Button
+          kind="navy"
+          size="sm"
+          onClick={() => {
+            setError(null)
+            setTries((n) => n + 1)
+          }}
+        >
+          Try again
+        </Button>
+      )}
       <div className="grid gap-4">
         <p className="text-sm">
           <span className="ad-mono font-semibold">{name}</span>
@@ -258,8 +272,8 @@ export function KindModal({
         <Button kind="ghost" onClick={onClose}>
           Cancel
         </Button>
-        {/* A failed preview only leaves out the months list: Save still works, and the server checks them again. */}
-        <Button kind="navy" onClick={() => void save()} disabled={busy || (!preview && !error)}>
+        {/* The months it checks again show before anything is saved: Save waits for them (a change to many months). */}
+        <Button kind="navy" onClick={() => void save()} disabled={busy || !preview}>
           Save
         </Button>
       </div>

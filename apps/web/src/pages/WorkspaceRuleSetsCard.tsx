@@ -136,6 +136,8 @@ function RuleSetsModal({
   const [preview, setPreview] = useState<WorkspaceRuleSetsPreview | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  // Each "Try again" asks for the preview once more.
+  const [tries, setTries] = useState(0)
 
   useEffect(() => {
     let live = true
@@ -146,7 +148,7 @@ function RuleSetsModal({
     return () => {
       live = false
     }
-  }, [api, path, now])
+  }, [api, path, now, tries])
 
   const unchanged = [...pick].sort().join() === [...now].sort().join()
   const months = preview?.engagements.reduce((n, e) => n + e.months, 0) ?? 0
@@ -170,6 +172,18 @@ function RuleSetsModal({
   return (
     <Modal title="Rule sets for every engagement" onClose={onClose}>
       <ErrorNote message={error} />
+      {!preview && error && (
+        <Button
+          kind="navy"
+          size="sm"
+          onClick={() => {
+            setError(null)
+            setTries((n) => n + 1)
+          }}
+        >
+          Try again
+        </Button>
+      )}
       <div className="ad-field">
         <span>Applicable rule sets</span>
         <MultiSelect
@@ -210,7 +224,8 @@ function RuleSetsModal({
         <Button kind="ghost" onClick={onClose}>
           Cancel
         </Button>
-        <Button kind="navy" onClick={save} disabled={busy}>
+        {/* What saving checks again shows before anything is saved: Save waits for it (a change to many months). */}
+        <Button kind="navy" onClick={save} disabled={busy || (!preview && !unchanged)}>
           Save
         </Button>
       </div>

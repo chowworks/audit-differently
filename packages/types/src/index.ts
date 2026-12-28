@@ -1499,6 +1499,12 @@ export interface CheckDecisionDto {
 }
 
 /** What a cost rule check's dialog shows (#116): the expense's kind of spending and every rule that applies to it. */
+/** An expense whose award waives what a regulation asks of its kind (#116): the green "Allowed by the award" note. */
+export interface AwardAllowedDto {
+  expenseId: string
+  notes: string[]
+}
+
 export interface CheckCostDto {
   kind: SpendingKind
   /** Chosen on Map Financial Categories, or read from the QuickBooks name. */
@@ -1508,6 +1514,8 @@ export interface CheckCostDto {
   rules: CostRule[]
   /** Approvals the award waives for this kind: the green "Allowed by the award" note. */
   waived: CostRule[]
+  /** The regulations the award's own terms replace for this kind, shown beside them and never counted. */
+  overridden?: CostRule[]
 }
 
 export interface CheckDto {
@@ -2441,6 +2449,8 @@ export interface ReportDetail {
   checks: CheckDto[]
   /** The month's decided cost rule checks (#116); none for an auditor. */
   decisions: CheckDecisionDto[]
+  /** Expenses the award allows what a regulation would ask (a waived approval): the row's green note (#116). None for an auditor. */
+  awardAllowed?: AwardAllowedDto[]
   participants: ParticipantDto[]
   /** Every tag type of the workspace, for tagging expenses and payroll items. */
   tagTypes: TagType[]

@@ -77,7 +77,14 @@ export function costDetailOf(
   const k = e.account ? kindOf(e.account, chosen) : lineName ? kindOf(lineName, []) : null
   if (!k) return e.account ? null : undefined
   const r = costRulesFor(k.kind, rules)
-  return { kind: k.kind, kindBy: k.by, account: e.account, rules: r.rules, waived: r.waived }
+  return {
+    kind: k.kind,
+    kindBy: k.by,
+    account: e.account,
+    rules: r.rules,
+    waived: r.waived,
+    overridden: r.overridden,
+  }
 }
 
 /** The dates a month's expenses may carry: the award's, extended by its grace period (#92). */
@@ -182,19 +189,22 @@ export function answeredBy(
 
 export async function refreshChecks(prisma: PrismaClient, reportId: string): Promise<Finding[]> {
   const findings = await findingsOf(prisma, reportId)
-  // A decided check stays as decided, on file even once it no longer applies (#116); only open checks are replaced.
-  // Its decision answers the same question only while the expense is the same kind of spending: an expense since
-  // re-chosen as another kind is asked again. One decided before kinds were kept (no subject) answers any.
-  const decided = await prisma.check.findMany({
-    where: { monthlyReportId: reportId, source: 'rule', NOT: { status: 'open' } },
-    select: { expenseId: true, code: true, subject: true },
-  })
-  const answered = (f: Finding) => answeredBy(decided, f)
-  await prisma.$transaction([
-    prisma.check.deleteMany({
+  await prisma.$transaction(async (tx) => {
+    // One at a time with a decision on the same month (lockMonthChecks): a decision saved meanwhile is read here, so
+    // its check is never raised again beside it.
+    await lockMonthChecks(tx, reportId)
+    // A decided check stays as decided, on file even once it no longer applies (#116); only open checks are replaced.
+    // Its decision answers the same question only while the expense is the same kind of spending: an expense since
+    // re-chosen as another kind is asked again. One decided before kinds were kept (no subject) answers any.
+    const decided = await tx.check.findMany({
+      where: { monthlyReportId: reportId, source: 'rule', NOT: { status: 'open' } },
+      select: { expenseId: true, code: true, subject: true },
+    })
+    const answered = (f: Finding) => answeredBy(decided, f)
+    await tx.check.deleteMany({
       where: { monthlyReportId: reportId, source: 'rule', status: 'open' },
-    }),
-    prisma.check.createMany({
+    })
+    await tx.check.createMany({
       data: findings
         .filter((f) => !answered(f))
         .map((f) => ({
@@ -208,10 +218,17 @@ export async function refreshChecks(prisma: PrismaClient, reportId: string): Pro
           message: f.message,
           subject: f.subject ?? null,
         })),
-    }),
-  ])
+    })
+  })
   return findings
 }
+
+/**
+ * Holds a month's checks for the rest of the transaction (#116): checking the month again and deciding one of its
+ * checks take turns, so neither works from what the other is changing.
+ */
+export const lockMonthChecks = (tx: Prisma.TransactionClient, reportId: string) =>
+  tx.$queryRaw`SELECT 1 AS "locked" FROM pg_advisory_xact_lock(hashtext(${`month-checks:${reportId}`}))`
 
 type PayrollReport = {
   engagementId: string

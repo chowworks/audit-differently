@@ -336,3 +336,35 @@ describe('a decision on a cost rule check (#116)', () => {
     expect(answeredBy(decided, finding('consultants'))).toBe(false)
   })
 })
+
+describe('an award term that replaces a regulation (#116)', () => {
+  const rules = effectiveRulesForEngagement(
+    ['federal-cost-principles'],
+    {
+      customTerms: [
+        {
+          id: 't1',
+          citation: 'Part D(3)',
+          covers: 'Capital purchases',
+          outcome: 'needs-proof',
+          plain: 'Capital purchases need a quote on file; no prior approval.',
+          overridesRuleId: '200.439-equipment-approval',
+        },
+      ],
+    },
+    '2026-09-15'
+  )
+
+  it("counts as the replaced rule's kind, whatever its own words say", () => {
+    const r = costRulesFor('equipment', rules)
+    expect(r.rules.map((x) => x.id)).toContain('award-term-t1')
+    expect(r.rules.map((x) => x.id)).not.toContain('200.439-equipment-approval')
+  })
+
+  it('shows the regulation it replaces beside it, never counted', () => {
+    const r = costRulesFor('equipment', rules)
+    expect(r.overridden.map((x) => x.id)).toEqual(['200.439-equipment-approval'])
+    expect(r.overridden[0].overriddenBy).toBeTruthy()
+    expect(r.strictest).not.toBe('needs-approval')
+  })
+})

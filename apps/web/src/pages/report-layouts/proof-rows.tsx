@@ -4,7 +4,7 @@
  * one table row; each page keeps its own filters, grouping and dialogs.
  */
 import { useContext, useState, type ReactNode } from 'react'
-import { CostCheckOpen, RowDecisions } from './CostCheck'
+import { CostCheckOpen, RowAwardAllowed, RowDecisions } from './CostCheck'
 import {
   ALLOCATION_TYPE_LABELS,
   DOCUMENT_KIND_LABELS,
@@ -366,6 +366,7 @@ export function ExpenseRow({
         <SeeChecks checks={checks} open={checksOpen} onToggle={onToggleChecks} />
         <RowChecks checks={checks} open={checksOpen} />
         <RowDecisions r={r} e={e} />
+        <RowAwardAllowed r={r} e={e} />
       </td>
       {actions && (
         <td className="ad-num whitespace-nowrap">

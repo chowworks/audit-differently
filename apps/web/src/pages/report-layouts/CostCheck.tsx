@@ -229,6 +229,14 @@ export function CostCheckModal({
               {x.from === 'award' ? ` (${x.citation})` : ` · ${x.from}`}: {x.plain}
             </li>
           ))}
+          {/* The regulation the award replaces: shown beside the award's term, never counted. */}
+          {(c.overridden ?? []).map((x) => (
+            <li key={x.id} className="text-soft">
+              <Chip tone="muted">Replaced by the award</Chip> <b>{x.citation}</b> · {x.from}:{' '}
+              <s>{x.plain}</s>
+              {x.overriddenBy ? ` (${x.overriddenBy})` : ''}
+            </li>
+          ))}
         </ul>
       </details>
       {c.waived.length > 0 && (
@@ -319,6 +327,20 @@ export function CostCheckModal({
         </span>
       </div>
     </Modal>
+  )
+}
+
+/**
+ * The green note on an expense's row when its award allows what a regulation would ask (a waived approval): never a
+ * warning, and shown whether or not the expense has a check.
+ */
+export function RowAwardAllowed({ r, e }: { r: ReportDetail; e: ExpenseDto }) {
+  const mine = (r.awardAllowed ?? []).find((a) => a.expenseId === e.id)
+  if (!mine) return null
+  return (
+    <p className="rl-c-rowchecks text-sm font-bold text-ok">
+      ✓ Allowed by the award: {mine.notes.join(' ')}
+    </p>
   )
 }
 

@@ -152,12 +152,30 @@ export function costLabel(rules: Labelled[]): Exclude<RuleOutcome, 'allowed'> | 
 export function costRulesFor(
   kind: SpendingKind,
   rules: { setRules: EffectiveSharedRule[]; awardRules: EffectiveAwardRule[] }
-): { rules: CostRule[]; raises: boolean; strictest: RuleOutcome | null; waived: CostRule[] } {
+): {
+  rules: CostRule[]
+  raises: boolean
+  strictest: RuleOutcome | null
+  waived: CostRule[]
+  overridden: CostRule[]
+} {
   const words = KIND_COVERS[kind]
   const ofKind = (covers: string) =>
     words.some((w) => coversMatch(covers, w)) || kindFromName(covers) === kind
+  // The shared rules of this kind, by logical id: an award term that replaces one of them is this kind's too, whatever
+  // its own "covers" says ("Capital purchases" replacing the equipment rule).
+  const setIdsOfKind = new Set(
+    rules.setRules
+      .filter((s) => words.some((w) => coversMatch(s.rule.covers, w)))
+      .map((s) => logicalRuleId(s.rule.id))
+  )
   const award: CostRule[] = rules.awardRules
-    .filter((r) => (r.covers === 'prior-approval' ? false : ofKind(r.covers)))
+    .filter((r) =>
+      r.covers === 'prior-approval'
+        ? false
+        : ofKind(r.covers) ||
+          (!!r.overridesRuleId && setIdsOfKind.has(logicalRuleId(r.overridesRuleId)))
+    )
     .map((r) => ({
       id: r.id,
       citation: r.citation,
@@ -202,5 +220,7 @@ export function costRulesFor(
     raises: raising.length > 0,
     strictest: costLabel(standing),
     waived,
+    // The regulations the award replaces, shown beside the award's term (the award wins and both show), never counted.
+    overridden: set.filter((r) => r.overriddenBy),
   }
 }
