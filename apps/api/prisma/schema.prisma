@@ -261,7 +261,28 @@ model BudgetLine {
   engagement        Engagement               @relation(fields: [engagementId], references: [id], onDelete: Cascade)
   expenses          Expense[]
   modificationLines BudgetModificationLine[]
+  explanations      BudgetLineExplanation[]
 
+  @@index([workspaceId])
+}
+
+/// Why a budget line's spending to date stands where it does against an even pace, for one counted month (#115).
+/// Printed in Section III, Comments, of that month's funder form once confirmed. Only a closed month's rows are written
+/// (trigger BudgetLineExplanation_4_closed_month): a submitted month's stay as printed.
+model BudgetLineExplanation {
+  id               String        @id @default(uuid())
+  workspaceId      String? // set by trigger
+  monthlyReportId  String
+  budgetLineId     String
+  text             String
+  confirmedAt      DateTime?
+  confirmedByEmail String?
+  updatedAt        DateTime      @default(now()) @updatedAt
+  monthlyReport    MonthlyReport @relation(fields: [monthlyReportId], references: [id], onDelete: Cascade)
+  budgetLine       BudgetLine    @relation(fields: [budgetLineId], references: [id], onDelete: Cascade)
+
+  @@unique([monthlyReportId, budgetLineId])
+  @@index([budgetLineId])
   @@index([workspaceId])
 }
 
@@ -334,11 +355,11 @@ model BudgetFile {
 // ── Monthly reports and expenses ────────────────────────────────────────────
 
 model MonthlyReport {
-  id                    String            @id @default(uuid())
+  id                    String                  @id @default(uuid())
   workspaceId           String? // set by trigger
   engagementId          String
   period                String // 'YYYY-MM', the month the expenses belong to
-  status                String            @default("draft") // REPORT_STATUSES: draft, closed, submitted
+  status                String                  @default("draft") // REPORT_STATUSES: draft, closed, submitted
   dueDate               DateTime
   submittedAt           DateTime?
   preparedByName        String?
@@ -354,21 +375,22 @@ model MonthlyReport {
   editsRequestedAt      DateTime? // edits asked for on a draft month, before its closing is approved
   editsRequestedByEmail String?
   editsRequestComment   String?
-  isFinal               Boolean           @default(false)
+  isFinal               Boolean                 @default(false)
   // When the workspace's payroll match last saved this month (draft months only): null, it was never matched.
   payrollMatchedAt      DateTime?
   // The kinds of payroll that match charged but wrote no line for, since no budget line held them (#146).
-  payrollLeftOff        String[]          @default([])
+  payrollLeftOff        String[]                @default([])
   // Set when a mapping change makes the match out of date; cleared by matching again with payroll details (#146).
-  payrollRematchNeeded  Boolean           @default(false)
-  createdAt             DateTime          @default(now())
-  updatedAt             DateTime          @updatedAt
-  engagement            Engagement        @relation(fields: [engagementId], references: [id], onDelete: Cascade)
+  payrollRematchNeeded  Boolean                 @default(false)
+  createdAt             DateTime                @default(now())
+  updatedAt             DateTime                @updatedAt
+  engagement            Engagement              @relation(fields: [engagementId], references: [id], onDelete: Cascade)
   expenses              Expense[]
   wexPayments           WexPayment[]
   checks                Check[]
   reopenings            ReportReopening[]
   payrollMatchRuns      PayrollMatchRun[]
+  explanations          BudgetLineExplanation[]
 
   @@unique([engagementId, period])
   @@index([workspaceId])

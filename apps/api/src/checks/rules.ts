@@ -146,6 +146,11 @@ export interface RuleMonth {
   payrollRematch?: boolean
   /** An earlier month (yyyy-mm) waiting to be matched again: its payroll counts toward this month's totals to date. */
   payrollRematchEarlier?: string | null
+  /**
+   * The budget lines with no confirmed explanation, when this is the engagement's latest closed month and not submitted
+   * yet (#115): a warning, never a blocker.
+   */
+  unexplained?: string[]
   /** Expenses from earlier months of the same contract, for duplicate detection. */
   earlierExpenses?: Pick<RuleExpense, 'id' | 'vendor' | 'totalCost' | 'date'>[]
 }
@@ -573,6 +578,13 @@ export function runRules(month: RuleMonth): Finding[] {
         message: `Submitted ${month.submittedAt.slice(0, 10)}, after the due date of ${isoDate(due)}.`,
       })
   }
+
+  if (month.unexplained?.length)
+    findings.push({
+      code: 'line-not-explained',
+      severity: 'attention',
+      message: `Not explained yet on the burn rate page: ${month.unexplained.join(', ')}. Only confirmed explanations print in Section III of the form.`,
+    })
 
   return findings
 }

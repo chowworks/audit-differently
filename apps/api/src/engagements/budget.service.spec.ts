@@ -23,7 +23,8 @@ const line = (
   narrative: string | null,
   expenses = 0,
   payroll: string[] = [],
-  modificationLines = 0
+  modificationLines = 0,
+  explanations = 0
 ) => ({
   id,
   workspaceId: W,
@@ -34,7 +35,7 @@ const line = (
   narrative,
   sortOrder: 0,
   payroll,
-  _count: { expenses, modificationLines },
+  _count: { expenses, modificationLines, explanations },
 })
 /** Travel (no spending), Staff Salaries (spending, holding staff pay) and Rent (no spending). */
 const budget = () => [
@@ -329,6 +330,28 @@ describe('BudgetService', () => {
     expect(read.removed).toEqual([])
     expect(read.problems).toEqual([
       { row: null, reason: 'Rent has budget modifications, so it must stay in the file' },
+    ])
+  })
+
+  it("keeps a line explained on a closed or submitted month's form (#115)", async () => {
+    // Rent has no spending, but a confirmed explanation prints on a closed month's form.
+    const explained = [
+      line('b-1', 'Travel', 'program-costs', 1500, 'Site visits'),
+      line('b-3', 'Rent', 'program-costs', 900, null, 0, [], 0, 1),
+    ]
+    const { service: s } = service(explained)
+    const read = await s.readFile(
+      member('owner'),
+      'e-1',
+      csv('Travel,Program Costs,1500,Site visits')
+    )
+    expect(read.removed).toEqual([])
+    expect(read.problems).toEqual([
+      {
+        row: null,
+        reason:
+          "Rent is explained on a closed or submitted month's form, so it must stay in the file",
+      },
     ])
   })
 

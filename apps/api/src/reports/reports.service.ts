@@ -189,6 +189,11 @@ export class ReportsService {
         },
         checks: { where: { status: 'open' }, orderBy: { createdAt: 'asc' } },
         reopenings: { orderBy: { reopenedAt: 'desc' } },
+        // The budget lines' explanations a person confirmed (#115): Section III of the form prints them.
+        explanations: {
+          where: { confirmedAt: { not: null } },
+          select: { text: true, budgetLine: { select: { name: true, sortOrder: true } } },
+        },
       },
     })
   }
@@ -474,6 +479,11 @@ export class ReportsService {
       authorizedByName: r.authorizedByName,
       authorizedAt: r.authorizedAt ? iso(r.authorizedAt) : null,
       comments: notes ? r.comments : null,
+      explanations: notes
+        ? [...(r.explanations ?? [])]
+            .sort((a, b) => a.budgetLine.sortOrder - b.budgetLine.sortOrder)
+            .map((x) => ({ line: x.budgetLine.name, text: x.text }))
+        : [],
       closingNote: notes ? r.closingNote : null,
       sentBackReason: notes ? r.sentBackReason : null,
       sentBackAt: notes && r.sentBackAt ? iso(r.sentBackAt) : null,
@@ -1096,6 +1106,8 @@ export class ReportsService {
         description: `Approved the month-end closing of ${monthName(r.period)} for ${r.engagement.name}`,
       }
     )
+    // Checks that look at a closed month (the budget lines still to explain, #115) see it closed only now.
+    await this.checks.refresh(r.id)
     return this.fresh(caller, r.id)
   }
 
@@ -1351,6 +1363,13 @@ async function changeMonthRow(
     throw new ConflictException(`The ${r.period} report is ${before.status}`)
   if (also) await also.write(tx, before)
   await tx.monthlyReport.update({ where: { id: r.id }, data })
+  // Back to a draft (sent back or reopened): its budget line explanations were written for the numbers as they were,
+  // so each must be confirmed again once it is closed (#115). The text stays, as the draft to confirm or edit.
+  if (data.status === 'draft' && before.status !== 'draft')
+    await tx.budgetLineExplanation.updateMany({
+      where: { monthlyReportId: r.id, confirmedAt: { not: null } },
+      data: { confirmedAt: null, confirmedByEmail: null },
+    })
   return before
 }
 
