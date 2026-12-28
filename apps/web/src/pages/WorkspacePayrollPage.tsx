@@ -89,6 +89,7 @@ import {
   ProofFoot,
   ProvedCount,
   CancelButton,
+  failedWords,
 } from '@/components/payroll-match/MatchParts'
 import { SLOT_LABEL } from '@/components/payroll-match/why'
 import {
@@ -1436,7 +1437,7 @@ function WorkspaceMatch({
             <option key={f.id} value={f.id}>
               {f.fileName}
               {f.status === 'failed'
-                ? ' (no text found, check it by eye)'
+                ? ` (${failedWords(f)}, check it by eye)`
                 : f.scanned
                   ? ' (scanned)'
                   : ''}
@@ -1453,7 +1454,7 @@ function WorkspaceMatch({
                 : state === 'guess'
                   ? '⚠️ ⚡ Best guess: check it'
                   : unread(value)
-                    ? '✓ Chosen: no text found, check it by eye'
+                    ? `✓ Chosen: ${failedWords(run!.files.find((f) => f.id === value)!)}, check it by eye`
                     : `✓ ${isAuto ? (isConfirmed ? 'Confirmed' : `${c?.ai ? '✨ Found by AI' : '⚡ Found'}${c?.mark ? `, page ${c.mark.page}` : ''}`) : 'Chosen'}`
           }
           onShow={

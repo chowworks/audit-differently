@@ -98,7 +98,7 @@ const row = (over: Record<string, unknown> = {}) => ({
 })
 
 function setup(
-  plan: { lines: BooksLineDto[]; existing: ReturnType<typeof row>[] },
+  plan: { lines: BooksLineDto[]; existing: ReturnType<typeof row>[]; unread?: string[] },
   db: { months?: object[]; taken?: object[]; persons?: object[] } = {}
 ) {
   const order: string[] = []
@@ -232,6 +232,21 @@ describe('ExpensesService.save', () => {
     await expect(refused).rejects.toThrow(/September 2026 of Youth Coding Program/)
     expect(prisma.expense.delete).not.toHaveBeenCalled()
     expect(prisma.expense.create).not.toHaveBeenCalled()
+    expect(log.entries).toEqual([])
+  })
+
+  it('refuses the whole save while a books file could not be read, naming it, and writes nothing', async () => {
+    const { s, prisma, log } = setup({
+      lines: [line({ saved: 'changed' })],
+      existing: [row()],
+      unread: ['broken.xlsx'],
+    })
+    const refused = s.save(owner, W, '2026-09')
+    await expect(refused).rejects.toThrow(ConflictException)
+    await expect(refused).rejects.toThrow(/broken\.xlsx could not be read/)
+    expect(prisma.expense.update).not.toHaveBeenCalled()
+    expect(prisma.expense.create).not.toHaveBeenCalled()
+    expect(prisma.expense.delete).not.toHaveBeenCalled()
     expect(log.entries).toEqual([])
   })
 
@@ -369,11 +384,30 @@ describe('saveRefusal', () => {
 })
 
 describe("ExpensesService: the month's page", () => {
-  it('lists the lines Save would remove, and names a sheet that could not be read', async () => {
+  it('removes nothing while a sheet could not be read, and names it', async () => {
     const { s } = setup({ lines: [], existing: [row()] })
     ;(s as unknown as { planOf: jest.Mock }).planOf.mockResolvedValue({
       files: [],
       unread: ['broken.xlsx'],
+      engagements,
+      aliases: [],
+      receipts: [],
+      receiptBlocks: new Map(),
+      statements: [],
+      lines: [],
+      existing: [row()],
+    })
+    const page = await s.expenses(owner, W, '2026-09')
+    // Its lines are missing only because it could not be read: Save keeps them.
+    expect(page.toRemove).toEqual([])
+    expect(page.unread).toEqual(['broken.xlsx'])
+  })
+
+  it('lists the lines Save would remove', async () => {
+    const { s } = setup({ lines: [], existing: [row()] })
+    ;(s as unknown as { planOf: jest.Mock }).planOf.mockResolvedValue({
+      files: [],
+      unread: [],
       engagements,
       aliases: [],
       receipts: [],
@@ -389,7 +423,6 @@ describe("ExpensesService: the month's page", () => {
     expect(page.toRemove).toEqual([
       { id: 'x-1', itemNumber: 'QB-9003', vendor: 'Pixel Tools', amount: 80 },
     ])
-    expect(page.unread).toEqual(['broken.xlsx'])
   })
 
   it('keeps a line whose month is now closed, though it was saved on another month (#92)', async () => {

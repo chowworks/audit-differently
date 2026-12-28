@@ -1,0 +1,6 @@
+# Made-up values gitleaks flags where a gitleaks:allow comment cannot go (file:rule:line).
+# The Clerk key placeholder in the example env file; a comment there would become part of the value.
+apps/web/.env.example:generic-api-key:3
+# Two made-up test values in commits made before the scan existed (commit:file:rule:line); marked in the files since.
+48d0cd4746e9bd969e58feb3817e698525b1489d:apps/api/src/engagements/audit-package.service.spec.ts:generic-api-key:587
+43408a447a3fc8586897bb5397b3a3a7eed2f243:apps/api/src/core/app-role.spec.ts:generic-api-key:6

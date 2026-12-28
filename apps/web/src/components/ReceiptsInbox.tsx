@@ -143,7 +143,7 @@ export function ReceiptsAddress({
   const api = useApi()
   const [local, setLocal] = useState('')
   const [error, setError] = useState<string | null>(null)
-  // "That address isn't available": said under the field, not at the top (CLAUDE.md, "Something wrong in a form").
+  // "That address isn't available": said under the field, not at the top (docs/ui-design-rules.md, "Something wrong in a form").
   const [taken, setTaken] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [changing, setChanging] = useState(false)

@@ -1964,7 +1964,7 @@ export class InboundService {
     if (row.status !== 'unmatched')
       throw new ConflictException('Only a document that needs filing is filed by hand')
     const kind = body?.kind ?? 'receipt'
-    // Every problem at once, in one message (CLAUDE.md, "Something wrong in a form").
+    // Every problem at once, in one message (docs/ui-design-rules.md, "Something wrong in a form").
     const problems: string[] = []
     if (!isEmailedKind(kind))
       problems.push('Choose what it is: a receipt or one of the payroll folders')
