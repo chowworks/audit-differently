@@ -351,7 +351,7 @@ describe('ReportsService', () => {
       expect(check.findFirst.mock.calls[0][0].where).toMatchObject({
         id: 'k-1',
         monthlyReportId: 'r-1',
-        code: { in: ['cost-rule'] },
+        code: { in: ['cost-rule', 'receipt-amount', 'duplicate-item', 'shares-not-whole'] },
       })
       const write = check.updateMany.mock.calls[0][0]
       // By the expense's open check, whatever its id now: a check of the month meanwhile replaces the row.
@@ -377,6 +377,37 @@ describe('ReportsService', () => {
         },
       ])
       expectNoneOf(log.entries, ['760'])
+    })
+
+    it('decides the same charged twice check on the other months with it, and says so in the log (#204)', async () => {
+      const {
+        service: s,
+        check,
+        log,
+      } = deciding('draft', {
+        ...open,
+        code: 'duplicate-item',
+        subject: 'file:abc',
+      })
+      check.updateMany = jest
+        .fn()
+        .mockResolvedValueOnce({ count: 1 })
+        .mockResolvedValueOnce({ count: 2 })
+      await s.decideCheck(member('owner'), 'r-1', 'k-1', {
+        decision: 'keep',
+        comment: 'Two printings, two invoices.',
+      })
+      expect(check.updateMany.mock.calls[1][0].where).toEqual({
+        workspaceId: W,
+        code: 'duplicate-item',
+        subject: 'file:abc',
+        status: 'open',
+        source: 'rule',
+        NOT: { monthlyReportId: 'r-1' },
+      })
+      expect(log.entries[0]!.description).toBe(
+        'Kept the charged twice check on expense 2118 of September 2026, and the same check on 2 other months'
+      )
     })
 
     it('records Fix it as resolved', async () => {

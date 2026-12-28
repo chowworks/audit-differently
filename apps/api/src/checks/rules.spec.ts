@@ -1,4 +1,11 @@
-import { booksBillsOf, dueDate, runRules, type RuleExpense, type RuleMonth } from './rules'
+import {
+  booksBillsOf,
+  dueDate,
+  runRules,
+  type RuleExpense,
+  type RuleMonth,
+  type RuleOther,
+} from './rules'
 
 const expense = (overrides: Partial<RuleExpense> = {}): RuleExpense => ({
   id: 'e1',
@@ -350,14 +357,217 @@ describe('runRules', () => {
     ])
   })
 
-  it('flags a duplicate against this month and earlier months', () => {
-    const found = codes(
-      month({
-        expenses: [expense({ id: 'e1' }), expense({ id: 'e2', itemNumber: 'T-2' })],
-        earlierExpenses: [{ id: 'old', vendor: 'vendor a ', totalCost: 100, date: '2026-07-10' }],
-      })
-    )
-    expect(found).toEqual(['duplicate-item', 'duplicate-item'])
+  describe('records checked against each other (#204)', () => {
+    const other = (
+      o: Partial<RuleOther['record']> = {},
+      extra: Partial<RuleOther> = {}
+    ): RuleOther => ({
+      record: {
+        id: 'x1',
+        itemNumber: 'R-7',
+        vendor: 'Vendor A',
+        date: '2026-07-10',
+        totalCost: 100,
+        allocatedAmount: 100,
+        allocationType: 'direct',
+        engagementId: 'eng-2',
+        engagementName: 'Adult Reentry Workforce',
+        reportId: 'rep-2',
+        period: '2026-06',
+        ...o,
+      },
+      sameEngagement: false,
+      payroll: false,
+      files: [],
+      ...extra,
+    })
+    const here = { engagementId: 'eng-1', engagementName: 'Coding Pathway', reportId: 'rep-1' }
+    const file = (id: string, amount: number | null, sha = `sha-${id}`) => ({
+      id,
+      sha256: sha,
+      fileName: `${id}.pdf`,
+      amount,
+      readBy: 'text',
+    })
+
+    it('flags both expenses of the same vendor, amount and date this month', () => {
+      const found = codes(
+        month({ here, expenses: [expense({ id: 'e1' }), expense({ id: 'e2', itemNumber: 'T-2' })] })
+      )
+      expect(found).toEqual(['duplicate-item', 'duplicate-item'])
+    })
+
+    it('flags the same invoice charged in full on another engagement, naming it and the file', () => {
+      const [f] = runRules(
+        month({
+          here,
+          expenses: [expense({ files: [file('d1', null, 'abc')] })],
+          others: [
+            other(
+              { vendor: 'Other', totalCost: 480 },
+              { files: [{ id: 'd9', sha256: 'abc', fileName: 'inv.pdf' }] }
+            ),
+          ],
+        })
+      )
+      expect(f).toEqual(
+        expect.objectContaining({
+          code: 'duplicate-item',
+          severity: 'attention',
+          subject: 'file:abc',
+          message:
+            'T-1: charged twice. The same file, d1.pdf, is the proof on R-7 (Adult Reentry Workforce, June 2026).',
+        })
+      )
+      expect(f!.records!.expenses.map((x) => x.id)).toEqual(['e1', 'x1'])
+      expect(f!.records!.how).toBe('file')
+    })
+
+    it('leaves a bill shared in parts to the shares check, not charged twice', () => {
+      const bill = { key: 'same:vendor a|100.00|2026-07-10', total: 100, share: 60 }
+      const found = codes(
+        month({
+          here,
+          expenses: [
+            expense({
+              allocationType: 'usage',
+              allocatedAmount: 60,
+              documents: ['invoice', 'payment', 'allocation'],
+              bill,
+            }),
+          ],
+          others: [
+            other(
+              { allocationType: 'usage', allocatedAmount: 40 },
+              { bill: { ...bill, share: 40 } }
+            ),
+          ],
+        })
+      )
+      expect(found).toEqual([])
+    })
+
+    it("doesn't compare payroll across engagements: a person's pay is split across programs", () => {
+      const found = codes(
+        month({
+          here,
+          expenses: [
+            expense({ fromPayroll: true, documents: ['timesheet', 'register', 'payment'] }),
+          ],
+          others: [other({}, { payroll: true })],
+        })
+      )
+      expect(found).not.toContain('duplicate-item')
+    })
+
+    it("flags a bill whose shares don't add up to the whole, on every engagement", () => {
+      const bill = { key: 'tx:T9|6100 Rent', total: 3000, share: 1200 }
+      const f = runRules(
+        month({
+          here,
+          expenses: [
+            expense({
+              allocationType: 'books',
+              totalCost: 3000,
+              allocatedAmount: 1200,
+              vendor: 'Harbor',
+              documents: ['invoice', 'payment', 'allocation'],
+              bill,
+            }),
+          ],
+          others: [
+            other(
+              { id: 'x2', allocationType: 'books', period: '2026-07' },
+              { bill: { ...bill, share: 1050 } }
+            ),
+            other(
+              { id: 'x3', allocationType: 'books', engagementId: 'eng-3', period: '2026-07' },
+              { bill: { ...bill, share: 600 } }
+            ),
+          ],
+        })
+      ).find((x) => x.code === 'shares-not-whole')
+      expect(f).toEqual(
+        expect.objectContaining({
+          code: 'shares-not-whole',
+          subject: 'bill:tx:T9|6100 Rent',
+          message:
+            'T-1: the shares of this $3000.00 bill add up to 95% ($2850.00), on 3 engagements. $150.00 is on no engagement here.',
+        })
+      )
+      expect(f!.records).toEqual(expect.objectContaining({ total: 3000, shares: 2850 }))
+    })
+
+    it('flags shares over the whole too', () => {
+      const bill = { key: 'k', total: 100, share: 70 }
+      const [f] = runRules(
+        month({
+          here,
+          expenses: [
+            expense({
+              allocationType: 'usage',
+              allocatedAmount: 70,
+              documents: ['invoice', 'payment', 'allocation'],
+              bill,
+            }),
+          ],
+          others: [
+            other({ allocationType: 'usage', vendor: 'Else' }, { bill: { ...bill, share: 40 } }),
+          ],
+        })
+      )
+      expect(f!.message).toBe(
+        'T-1: the shares of this $100.00 bill add up to 110% ($110.00), on 2 engagements. $10.00 more than the bill is charged.'
+      )
+    })
+
+    it("flags a receipt whose read amount isn't the ledger's", () => {
+      const [f] = runRules(
+        month({
+          here,
+          expenses: [
+            expense({ totalCost: 168.4, allocatedAmount: 168.4, files: [file('d1', 186.4)] }),
+          ],
+        })
+      )
+      expect(f).toEqual(
+        expect.objectContaining({
+          code: 'receipt-amount',
+          severity: 'attention',
+          message: 'T-1: the receipt says $186.40, the ledger $168.40. Check which is right.',
+        })
+      )
+      expect(f!.records!.documents).toEqual([
+        expect.objectContaining({ id: 'd1', amount: 186.4, ledger: 168.4 }),
+      ])
+    })
+
+    it('passes receipts that add up to the total, and skips ones not read', () => {
+      expect(
+        codes(month({ expenses: [expense({ files: [file('a', 60), file('b', 40)] })] }))
+      ).toEqual([])
+      expect(codes(month({ expenses: [expense({ files: [file('a', null)] })] }))).toEqual([])
+    })
+
+    it("compares each books bill's receipt with that bill", () => {
+      const found = runRules(
+        month({
+          expenses: [
+            expense({
+              fromBooks: true,
+              files: [file('a', 200), file('b', 47.81)],
+              billReceipts: [
+                { transactionId: 'T1', amount: 200, documentId: 'a' },
+                { transactionId: 'T2', amount: 46.81, documentId: 'b' },
+              ],
+            }),
+          ],
+        })
+      )
+      expect(found.map((f) => f.message)).toEqual([
+        'T-1: the receipt says $47.81, the ledger $46.81. Check which is right.',
+      ])
+    })
   })
 
   describe("a participant's pay", () => {

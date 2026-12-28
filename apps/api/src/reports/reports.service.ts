@@ -9,6 +9,10 @@ import {
   ALLOCATION_TYPE_LABELS,
   ALLOCATION_TYPES,
   CHECK_DECISION_LABELS,
+  CHECK_DECISION_NAMES,
+  CROSS_MONTH_CHECK_CODES,
+  type CheckCode,
+  type CheckRecordsDto,
   DECIDED_CHECK_CODES,
   DECISION_COMMENT_MAX,
   DOCUMENT_PURPOSES,
@@ -1426,6 +1430,8 @@ export class ReportsService {
     if (k.status !== 'open') throw new ConflictException('That check was already decided.')
     const status = input.decision === 'keep' ? 'waived' : 'resolved'
     const item = k.expense ? `expense ${k.expense.itemNumber}` : 'a check'
+    // A check about other months' expenses shows on each of them (#204): one decision answers them all.
+    const twin = CROSS_MONTH_CHECK_CODES.includes(k.code as CheckCode) && k.subject
     await this.log.change(
       caller,
       async (tx) => {
@@ -1456,15 +1462,39 @@ export class ReportsService {
           },
         })
         if (!done.count) throw new ConflictException('That check was already decided.')
+        if (twin) {
+          const others = await tx.check.updateMany({
+            where: {
+              workspaceId: r.workspaceId!,
+              code: k.code,
+              subject: k.subject,
+              status: 'open',
+              source: 'rule',
+              NOT: { monthlyReportId: r.id },
+            },
+            data: {
+              status,
+              resolution: comment,
+              resolvedById: caller.userId,
+              resolvedAt: new Date(),
+            },
+          })
+          return others.count
+        }
+        return 0
       },
-      {
+      (alsoOn) => ({
         workspaceId: r.workspaceId!,
         resource: 'expense',
         subjectId: k.expenseId,
         action: 'update',
-        description: `${CHECK_DECISION_LABELS[input.decision]} the cost rule check on ${item} of ${monthName(r.period)}`,
+        description: `${CHECK_DECISION_LABELS[input.decision]} the ${CHECK_DECISION_NAMES[k.code as CheckCode] ?? 'cost rule'} check on ${item} of ${monthName(r.period)}${
+          alsoOn
+            ? `, and the same check on ${alsoOn === 1 ? 'another month' : `${alsoOn} other months`}`
+            : ''
+        }`,
         changes: [{ field: 'Decision' }, { field: 'Comment' }],
-      }
+      })
     )
     return this.fresh(caller, r.id)
   }
@@ -1651,8 +1681,10 @@ function checkDto(k: {
   expenseId: string | null
   participantId: string | null
   wexPaymentId: string | null
+  records?: unknown
 }): CheckDto {
   return {
+    ...(k.records ? { records: k.records as CheckRecordsDto } : {}),
     id: k.id,
     code: k.code as CheckDto['code'],
     severity: k.severity as CheckDto['severity'],

@@ -5,6 +5,7 @@
  */
 import { useContext, useState, type ReactNode } from 'react'
 import { CostCheckOpen, RowAwardAllowed, RowDecisions } from './CostCheck'
+import { isCrossCheck } from './CrossCheck'
 import {
   ALLOCATION_TYPE_LABELS,
   DOCUMENT_KIND_LABELS,
@@ -49,7 +50,7 @@ export const cautionOf = (k: CheckDto) =>
 
 /** A row's checks, folded behind "see checks" unless the grid is filtered to them. */
 export function RowChecks({ checks, open }: { checks: CheckDto[]; open: boolean }) {
-  // A cost rule check opens its dialog where the page shows one (#116).
+  // A cost rule check (#116), or one that compares records (#204), opens its dialog where the page shows one.
   const openCost = useContext(CostCheckOpen)
   return (
     <ul className="rl-c-rowchecks" hidden={!open}>
@@ -60,7 +61,7 @@ export function RowChecks({ checks, open }: { checks: CheckDto[]; open: boolean 
           </Chip>
           <span>
             {k.message}
-            {k.code === 'cost-rule' && k.cost && openCost && (
+            {((k.code === 'cost-rule' && k.cost) || isCrossCheck(k)) && openCost && (
               <>
                 {' '}
                 <button type="button" className="rl-c-seechecks" onClick={() => openCost(k.id)}>

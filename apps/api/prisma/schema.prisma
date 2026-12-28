@@ -709,6 +709,7 @@ model Check {
   source          String        @default("rule") // 'rule' | 'ai'
   message         String
   subject         String? // what it was about: a cost rule check's kind of spending (#116)
+  records         Json? // the records a cross-check compared, for its dialog (#204)
   status          String        @default("open") // 'open' | 'resolved' | 'waived'
   resolvedById    String?
   resolvedAt      DateTime?

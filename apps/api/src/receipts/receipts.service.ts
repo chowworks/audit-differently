@@ -471,6 +471,8 @@ export class ReceiptsService {
           changes,
         }
       )
+      // A corrected amount may clear, or raise, a receipt amount check on its expense (#204).
+      await this.checks.refresh(r.id)
     }
     return this.reports.fresh(caller, r.id)
   }

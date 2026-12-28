@@ -4,6 +4,9 @@ import {
   PAYROLL_REPORT_LINES,
   type BooksBillSaved,
   type CheckCode,
+  type CheckRecordDocument,
+  type CheckRecordExpense,
+  type CheckRecordsDto,
   type CheckSeverity,
   type DocumentKind,
   type DocumentPurpose,
@@ -75,6 +78,38 @@ export interface RuleExpense {
   cost?:
     | { kind: SpendingKind; strictest: RuleOutcome | null; rules: number }
     | { kind: null; account: string }
+  /** Its receipts and invoices (#204): each file, and the amount read from it (null: not read). */
+  files?: RuleFile[]
+  /** A books line's kept bills, with the receipt each has: each receipt is compared with its own bill (#204). */
+  billReceipts?: { transactionId: string; amount: number; documentId: string | null }[]
+  /** The bill a shared cost is a share of (#204): which bill, its whole amount, and this expense's share of it. */
+  bill?: RuleBill
+}
+
+/** A receipt or invoice on an expense (#204). */
+export interface RuleFile {
+  id: string
+  sha256: string
+  fileName: string
+  amount: number | null
+  readBy: string | null
+}
+
+/** The bill a shared cost is a share of (#204). The key is the same on every engagement's share of it. */
+export interface RuleBill {
+  key: string
+  total: number
+  share: number
+}
+
+/** An expense of another month or engagement of the workspace (#204), for charged twice and a bill's shares. */
+export interface RuleOther {
+  record: CheckRecordExpense
+  /** On this month's engagement: every expense counts, payroll lines too (a person's pay split across programs is not). */
+  sameEngagement: boolean
+  payroll: boolean
+  files: Pick<RuleFile, 'id' | 'sha256' | 'fileName'>[]
+  bill?: RuleBill
 }
 
 /** A payroll proof as linked: what it is for, what kind of file, and the words highlighted on it for its item. */
@@ -159,8 +194,10 @@ export interface RuleMonth {
   payrollRematch?: boolean
   /** An earlier month (yyyy-mm) waiting to be matched again: its payroll counts toward this month's totals to date. */
   payrollRematchEarlier?: string | null
-  /** Expenses from earlier months of the same contract, for duplicate detection. */
-  earlierExpenses?: Pick<RuleExpense, 'id' | 'vendor' | 'totalCost' | 'date'>[]
+  /** Where this month is (#204): the records a cross-check names say it of this month's expenses. */
+  here?: { engagementId: string; engagementName: string; reportId: string }
+  /** The workspace's expenses on its other months and engagements (#204), for charged twice and a bill's shares. */
+  others?: RuleOther[]
 }
 
 export interface Finding {
@@ -170,8 +207,13 @@ export interface Finding {
   wexPaymentId?: string
   participantId?: string
   message: string
-  /** What it is about, kept on the check: a cost rule check's kind of spending (#116). */
+  /**
+   * What it is about, kept on the check: a cost rule check's kind of spending (#116); a cross-check's bill or file
+   * (#204), the same on every month it shows on, so one decision answers them all.
+   */
   subject?: string
+  /** The records a cross-check compared (#204), for its dialog. */
+  records?: CheckRecordsDto
 }
 
 const kindWords = (kind: string) => DOCUMENT_KIND_LABELS[kind as DocumentKind] ?? 'proof'
@@ -585,23 +627,7 @@ export function runRules(month: RuleMonth): Finding[] {
       })
   }
 
-  // Duplicates: same vendor, amount and date, in this month or an earlier one.
-  const key = (x: Pick<RuleExpense, 'vendor' | 'totalCost' | 'date'>) =>
-    `${x.vendor.trim().toLowerCase()}|${x.totalCost.toFixed(2)}|${x.date}`
-  const seen = new Map<string, string>()
-  for (const x of month.earlierExpenses ?? []) seen.set(key(x), x.id)
-  for (const e of month.expenses) {
-    const k = key(e)
-    const other = seen.get(k)
-    if (other && other !== e.id)
-      findings.push({
-        code: 'duplicate-item',
-        severity: 'attention',
-        expenseId: e.id,
-        message: `${e.itemNumber}: same vendor, amount and date as another expense (${e.vendor}, ${money(e.totalCost)}, ${e.date}).`,
-      })
-    else seen.set(k, e.id)
-  }
+  findings.push(...crossChecks(month))
 
   if (month.submittedAt) {
     const due = dueDate(month.period, month.dueDay)
@@ -614,4 +640,179 @@ export function runRules(month: RuleMonth): Finding[] {
   }
 
   return findings
+}
+
+/** Whether an expense is payroll (#204): its proof is the payroll's, and its pay may be split across programs. */
+const isPayroll = (e: RuleExpense) =>
+  (PAYROLL_REPORT_LINES.has(e.reportLine) && !e.fromBooks) || e.fromPayroll === true
+
+const near = (a: number, b: number) => Math.abs(a - b) < 0.005
+/** A share in whole percent, or to a tenth when it isn't whole: 95%, 99.5%. */
+const percent = (part: number, whole: number) => {
+  const p = whole ? Math.round((part / whole) * 1000) / 10 : 0
+  return `${p % 1 ? p.toFixed(1) : p}%`
+}
+const where = (r: CheckRecordExpense, here?: RuleMonth['here']) =>
+  here && r.reportId === here.reportId
+    ? 'this month'
+    : `${r.engagementName}, ${monthName(r.period)}`
+
+/**
+ * The records checked against each other (#204): a receipt's amount and its ledger line, the same bill charged twice
+ * across engagements and months, and a shared bill whose shares don't add up to the whole. Each names the records it
+ * compared; a check about other months' expenses shows on those months too.
+ */
+export function crossChecks(month: RuleMonth): Finding[] {
+  const out: Finding[] = []
+  const here = month.here ?? { engagementId: '', engagementName: '', reportId: '' }
+  const record = (e: RuleExpense): CheckRecordExpense => ({
+    id: e.id,
+    itemNumber: e.itemNumber,
+    vendor: e.vendor,
+    date: e.date,
+    totalCost: e.totalCost,
+    allocatedAmount: e.allocatedAmount,
+    allocationType: e.allocationType,
+    engagementId: here.engagementId,
+    engagementName: here.engagementName,
+    reportId: here.reportId,
+    period: month.period,
+    ...(e.bill ? { share: e.bill.share } : {}),
+  })
+  const doc = (f: RuleFile, ledger: number): CheckRecordDocument => ({
+    id: f.id,
+    fileName: f.fileName,
+    amount: f.amount,
+    readBy: f.readBy,
+    ledger,
+  })
+
+  // A receipt's amount and its ledger line. Payroll is compared with its own proofs (proof-mismatch).
+  for (const e of month.expenses) {
+    if (isPayroll(e)) continue
+    const files = e.files ?? []
+    const read = files.filter((f) => f.amount !== null)
+    if (!read.length) continue
+    const off: CheckRecordDocument[] = []
+    if (e.billReceipts?.length) {
+      // A books line: each bill's receipt against that bill.
+      for (const b of e.billReceipts) {
+        const f = read.find((x) => x.id === b.documentId)
+        if (f && !near(f.amount!, b.amount)) off.push(doc(f, b.amount))
+      }
+    } else if (!e.fromBooks) {
+      const sum = read.reduce((t, f) => t + f.amount!, 0)
+      // One receipt that shows the total, or several that add up to it, agree.
+      if (!read.some((f) => near(f.amount!, e.totalCost)) && !near(sum, e.totalCost))
+        off.push(...read.map((f) => doc(f, e.totalCost)))
+    }
+    if (!off.length) continue
+    const says =
+      off.length === 1
+        ? `the receipt says ${money(off[0]!.amount!)}, the ledger ${money(off[0]!.ledger!)}`
+        : e.billReceipts?.length
+          ? `${off.length} receipts don't match their bills (${off
+              .map((d) => `${d.fileName}: ${money(d.amount!)}, the bill ${money(d.ledger!)}`)
+              .join('; ')})`
+          : `the receipts say ${off.map((d) => money(d.amount!)).join(' and ')}, the ledger ${money(e.totalCost)}`
+    out.push({
+      code: 'receipt-amount',
+      severity: 'attention',
+      expenseId: e.id,
+      message: `${e.itemNumber}: ${says}. Check which is right.`,
+      subject: `receipt:${off
+        .map((d) => `${d.id}=${d.amount!.toFixed(2)}`)
+        .sort()
+        .join(',')}`,
+      records: { expenses: [record(e)], documents: off },
+    })
+  }
+
+  // The same bill charged twice: the same receipt or invoice, or the same vendor, amount and date. A bill shared out
+  // in parts is no duplicate (its shares are checked below), so only when one of the two charges the whole of it.
+  const others = month.others ?? []
+  const sameKey = (x: { vendor: string; totalCost: number; date: string }) =>
+    `${x.vendor.trim().toLowerCase()}|${x.totalCost.toFixed(2)}|${x.date}`
+  type Other = {
+    record: CheckRecordExpense
+    files: Pick<RuleFile, 'id' | 'sha256' | 'fileName'>[]
+    payroll: boolean
+    sameEngagement: boolean
+  }
+  const pool: Other[] = [
+    ...month.expenses.map((e) => ({
+      record: record(e),
+      files: e.files ?? [],
+      payroll: isPayroll(e),
+      sameEngagement: true,
+    })),
+    ...others,
+  ]
+  for (const e of month.expenses) {
+    const mine = pool[month.expenses.indexOf(e)]!
+    const matches: { o: Other; file?: Pick<RuleFile, 'id' | 'sha256' | 'fileName'> }[] = []
+    for (const o of pool) {
+      if (o.record.id === e.id) continue
+      // A person's pay split across programs is never a duplicate: payroll is compared on its own engagement only.
+      if (!o.sameEngagement && (o.payroll || mine.payroll)) continue
+      if (e.allocationType !== 'direct' && o.record.allocationType !== 'direct') continue
+      const file = mine.payroll
+        ? undefined
+        : mine.files.find((f) => o.files.some((g) => g.id === f.id || g.sha256 === f.sha256))
+      if (file || sameKey(e) === sameKey(o.record)) matches.push({ o, file })
+    }
+    if (!matches.length) continue
+    const file = matches.find((m) => m.file)?.file
+    const named = matches
+      .map((m) => `${m.o.record.itemNumber} (${where(m.o.record, month.here)})`)
+      .join(', ')
+    out.push({
+      code: 'duplicate-item',
+      severity: 'attention',
+      expenseId: e.id,
+      message: file
+        ? `${e.itemNumber}: charged twice. The same file, ${file.fileName}, is the proof on ${named}.`
+        : `${e.itemNumber}: charged twice. The same vendor, amount and date as ${named} (${e.vendor}, ${money(e.totalCost)}, ${e.date}).`,
+      // The same on each expense's check, so one decision answers them all.
+      subject: file ? `file:${file.sha256}` : `same:${sameKey(e)}`,
+      records: {
+        expenses: [record(e), ...matches.map((m) => m.o.record)],
+        documents: file
+          ? [{ id: file.id, fileName: file.fileName, amount: null, readBy: null }]
+          : [],
+        how: file ? 'file' : 'same',
+      },
+    })
+  }
+
+  // A shared bill's shares, across every engagement and month that charges a part of it: they add up to the whole.
+  const parts = new Map<string, { record: CheckRecordExpense; bill: RuleBill }[]>()
+  for (const x of [
+    ...month.expenses
+      .filter((e) => e.bill && e.allocationType !== 'direct' && !isPayroll(e))
+      .map((e) => ({ record: record(e), bill: e.bill! })),
+    ...others
+      .filter((o) => o.bill && o.record.allocationType !== 'direct' && !o.payroll)
+      .map((o) => ({ record: { ...o.record, share: o.bill!.share }, bill: o.bill! })),
+  ])
+    parts.set(x.bill.key, [...(parts.get(x.bill.key) ?? []), x])
+  for (const e of month.expenses) {
+    if (!e.bill || e.allocationType === 'direct' || isPayroll(e)) continue
+    const all = parts.get(e.bill.key) ?? []
+    const total = e.bill.total
+    const shares = all.reduce((t, x) => t + x.bill.share, 0)
+    if (near(shares, total)) continue
+    const engagements = new Set(all.map((x) => x.record.engagementId)).size
+    out.push({
+      code: 'shares-not-whole',
+      severity: 'attention',
+      expenseId: e.id,
+      message: `${e.itemNumber}: the shares of this ${money(total)} bill add up to ${percent(shares, total)} (${money(shares)})${
+        engagements > 1 ? `, on ${engagements} engagements` : ''
+      }. ${shares > total ? `${money(shares - total)} more than the bill is charged.` : `${money(total - shares)} is on no engagement here.`}`,
+      subject: `bill:${e.bill.key}`,
+      records: { expenses: all.map((x) => x.record), documents: [], total, shares },
+    })
+  }
+  return out
 }

@@ -901,6 +901,9 @@ export const CHECK_CODES = [
   // An expense the cost rules apply to, and one whose kind of spending is not known yet (#116).
   'cost-rule',
   'spending-kind-unknown',
+  // Records checked against each other (#204): a receipt's amount and its ledger line, and a bill's shares.
+  'receipt-amount',
+  'shares-not-whole',
 ] as const
 export type CheckCode = (typeof CHECK_CODES)[number]
 
@@ -1479,7 +1482,71 @@ export const outsideCostRules = (e: {
   !!e.payrollKind
 
 /** The checks a person decides, Keep it or Fix it with a comment, and whose decision stays on file (#116). */
-export const DECIDED_CHECK_CODES: readonly CheckCode[] = ['cost-rule']
+export const DECIDED_CHECK_CODES: readonly CheckCode[] = [
+  'cost-rule',
+  'receipt-amount',
+  'duplicate-item',
+  'shares-not-whole',
+]
+/**
+ * The checks that compare records with each other (#204). Each keeps the records it compared, and opens a dialog that
+ * links each one.
+ */
+export const CROSS_CHECK_CODES: readonly CheckCode[] = [
+  'receipt-amount',
+  'duplicate-item',
+  'shares-not-whole',
+]
+/** Those that can be about expenses on other months: the same check shows on each, and one decision answers them all. */
+export const CROSS_MONTH_CHECK_CODES: readonly CheckCode[] = ['duplicate-item', 'shares-not-whole']
+/** What each is called where its decision is logged: "Kept the charged twice check on expense 2134". */
+export const CHECK_DECISION_NAMES: Partial<Record<CheckCode, string>> = {
+  'cost-rule': 'cost rule',
+  'receipt-amount': 'receipt amount',
+  'duplicate-item': 'charged twice',
+  'shares-not-whole': 'shares of a bill',
+}
+
+/** An expense a cross-check compared (#204), wherever it is in the workspace, with what it needs to be linked. */
+export interface CheckRecordExpense {
+  id: string
+  itemNumber: string
+  vendor: string
+  /** YYYY-MM-DD */
+  date: string
+  totalCost: number
+  allocatedAmount: number
+  allocationType: AllocationType
+  engagementId: string
+  engagementName: string
+  reportId: string
+  /** YYYY-MM */
+  period: string
+  /** Its share of the bill, for a shares check: its amount, plus the parts of bills dropped for want of proof. */
+  share?: number
+}
+
+/** A receipt or invoice a cross-check compared: its file, and the amount read from it. */
+export interface CheckRecordDocument {
+  id: string
+  fileName: string
+  /** Read from the file (or typed by a person); null: not read. */
+  amount: number | null
+  readBy: string | null
+  /** The ledger amount it was compared with: the expense's total, or its bill's on a books line. */
+  ledger?: number
+}
+
+/** The records a cross-check compared (#204), kept on the check so its dialog links each one. */
+export interface CheckRecordsDto {
+  expenses: CheckRecordExpense[]
+  documents: CheckRecordDocument[]
+  /** A duplicate: found by the same file, or by the same vendor, amount and date. */
+  how?: 'file' | 'same'
+  /** A shares check: the whole bill, and what the shares add up to. */
+  total?: number
+  shares?: number
+}
 export const CHECK_DECISIONS = ['keep', 'fix'] as const
 export type CheckDecision = (typeof CHECK_DECISIONS)[number]
 export const CHECK_DECISION_LABELS: Record<CheckDecision, string> = { keep: 'Kept', fix: 'Fixed' }
@@ -1530,6 +1597,8 @@ export interface CheckDto {
   wexPaymentId: string | null
   /** A cost rule check's rules (#116), for its dialog. */
   cost?: CheckCostDto
+  /** The records a cross-check compared (#204), for its dialog. */
+  records?: CheckRecordsDto
 }
 
 /** One of the engagement's budget lines in a month: approved, spent before, spent this month, and what is left. */

@@ -936,3 +936,43 @@
   opacity: 0.6;
   cursor: not-allowed;
 }
+
+/* A cross-check's records (#204): each record compared, with a link to it. */
+.ad-cross-recs {
+  display: grid;
+  gap: 6px;
+  margin-top: 6px;
+}
+.ad-cross-rec {
+  display: flex;
+  width: 100%;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 9px 12px;
+  font-size: 14px;
+  text-align: left;
+  color: inherit;
+  background: none;
+  text-decoration: none;
+}
+button.ad-cross-rec,
+a.ad-cross-rec {
+  cursor: pointer;
+}
+button.ad-cross-rec:hover,
+a.ad-cross-rec:hover {
+  border-color: var(--ink);
+}
+.ad-cross-rec b {
+  display: block;
+}
+.ad-cross-go {
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+  color: var(--accent);
+}

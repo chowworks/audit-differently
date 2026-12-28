@@ -22,6 +22,7 @@ import { MatchReceipts } from '@/components/MatchReceipts'
 import { PayrollProof } from '@/components/PayrollProof'
 import { LayoutC } from './report-layouts/LayoutC'
 import { CostCheckModal, CostCheckOpen } from './report-layouts/CostCheck'
+import { CrossCheckModal, isCrossCheck } from './report-layouts/CrossCheck'
 import { useRowEditing } from './report-layouts/row-editing'
 
 export function ReportPage() {
@@ -37,7 +38,7 @@ export function ReportPage() {
   const [notice, setNotice] = useState<{ tone: 'ok' | 'danger'; text: string } | null>(null)
   const [highlight, setHighlight] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
-  // The cost rule check whose dialog is open (#116).
+  // The check whose dialog is open: a cost rule check (#116), or one that compares records (#204).
   const [costCheck, setCostCheck] = useState<string | null>(null)
   const navigate = useNavigate()
 
@@ -59,6 +60,13 @@ export function ReportPage() {
     onNotice: setNotice,
     run: (fn, ok) => void run(fn, ok),
   })
+
+  // A check on another month links here at one of its expenses (#204): show it once the month is loaded.
+  const loaded = !!r
+  useEffect(() => {
+    const m = /^#expense-(.+)$/.exec(window.location.hash)
+    if (loaded && m) setHighlight(m[1]!)
+  }, [loaded, id])
 
   useEffect(() => {
     if (!highlight) return
@@ -258,19 +266,34 @@ export function ReportPage() {
         }}
       />
       {modals}
-      {costCheck && (
-        <CostCheckModal
-          // A fresh dialog for each check: a choice or comment begun on one never carries to the next.
+      {costCheck && r.checks.find((k) => k.id === costCheck && isCrossCheck(k)) ? (
+        <CrossCheckModal
           key={costCheck}
           r={r}
           checkId={costCheck}
           onClose={() => setCostCheck(null)}
           onGo={setCostCheck}
+          onShow={setHighlight}
           onSaved={(next) => {
             setData(next)
-            setNotice({ tone: 'ok', text: 'Decision saved.' })
+            setNotice({ tone: 'ok', text: 'Saved.' })
           }}
         />
+      ) : (
+        costCheck && (
+          <CostCheckModal
+            // A fresh dialog for each check: a choice or comment begun on one never carries to the next.
+            key={costCheck}
+            r={r}
+            checkId={costCheck}
+            onClose={() => setCostCheck(null)}
+            onGo={setCostCheck}
+            onSaved={(next) => {
+              setData(next)
+              setNotice({ tone: 'ok', text: 'Decision saved.' })
+            }}
+          />
+        )
       )}
     </CostCheckOpen.Provider>
   )

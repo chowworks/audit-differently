@@ -9,9 +9,14 @@ import {
   ruleSetsOf,
   PAYROLL_BUDGET_KINDS,
   PAYROLL_BUDGET_KIND_LABELS,
+  PAYROLL_REPORT_LINES,
   lineKey,
   payrollPlace,
+  CROSS_MONTH_CHECK_CODES,
+  type BooksSplitDto,
+  type BooksBillSaved,
   type CheckCostDto,
+  type CheckRecordsDto,
   type DocumentPurpose,
   type HighlightField,
   type PayrollBudgetKind,
@@ -30,8 +35,11 @@ import {
   booksBillsOf,
   runRules,
   type Finding,
+  type RuleBill,
   type RuleExpense,
+  type RuleFile,
   type RuleMonth,
+  type RuleOther,
   type RuleProof,
 } from './rules'
 import { kindOf } from '../aliases/resolve'
@@ -187,8 +195,35 @@ export function answeredBy(
   )
 }
 
-export async function refreshChecks(prisma: PrismaClient, reportId: string): Promise<Finding[]> {
+const spreadLog = new Logger('Checks')
+
+/** The other months a cross-check names (#204): its expenses' months, this one aside. */
+const monthsNamed = (records: unknown, reportId: string): string[] =>
+  ((records as CheckRecordsDto | null)?.expenses ?? [])
+    .map((x) => x.reportId)
+    .filter((id) => id && id !== reportId)
+
+/**
+ * Checks a month again and stores its findings. A check about another month's expenses (charged twice, a bill's shares,
+ * #204) shows on that month too, so the months it names now, or named before, are checked again after it: once, not
+ * on from there (`spread` false), each on its own, and one that fails keeps its old checks and is logged.
+ */
+export async function refreshChecks(
+  prisma: PrismaClient,
+  reportId: string,
+  spread = true
+): Promise<Finding[]> {
   const findings = await findingsOf(prisma, reportId)
+  const before = spread
+    ? await prisma.check.findMany({
+        where: {
+          monthlyReportId: reportId,
+          source: 'rule',
+          code: { in: [...CROSS_MONTH_CHECK_CODES] },
+        },
+        select: { records: true },
+      })
+    : []
   await prisma.$transaction(async (tx) => {
     // One at a time with a decision on the same month (lockMonthChecks): a decision saved meanwhile is read here, so
     // its check is never raised again beside it.
@@ -200,7 +235,32 @@ export async function refreshChecks(prisma: PrismaClient, reportId: string): Pro
       where: { monthlyReportId: reportId, source: 'rule', NOT: { status: 'open' } },
       select: { expenseId: true, code: true, subject: true },
     })
-    const answered = (f: Finding) => answeredBy(decided, f)
+    // A check about other months' expenses decided on one of them answers it here too (#204): the same bill or file.
+    const twins = findings.filter((f) => f.subject && CROSS_MONTH_CHECK_CODES.includes(f.code))
+    const workspaceId = twins.length
+      ? (
+          await tx.monthlyReport.findUniqueOrThrow({
+            where: { id: reportId },
+            select: { workspaceId: true },
+          })
+        ).workspaceId
+      : null
+    const decidedTwins = workspaceId
+      ? await tx.check.findMany({
+          where: {
+            workspaceId,
+            source: 'rule',
+            NOT: { status: 'open' },
+            code: { in: [...CROSS_MONTH_CHECK_CODES] },
+            subject: { in: twins.map((f) => f.subject!) },
+          },
+          select: { code: true, subject: true },
+        })
+      : []
+    const answered = (f: Finding) =>
+      answeredBy(decided, f) ||
+      (CROSS_MONTH_CHECK_CODES.includes(f.code) &&
+        decidedTwins.some((d) => d.code === f.code && d.subject === f.subject))
     await tx.check.deleteMany({
       where: { monthlyReportId: reportId, source: 'rule', status: 'open' },
     })
@@ -217,9 +277,24 @@ export async function refreshChecks(prisma: PrismaClient, reportId: string): Pro
           source: 'rule',
           message: f.message,
           subject: f.subject ?? null,
+          records: f.records ? (f.records as unknown as Prisma.InputJsonValue) : undefined,
         })),
     })
   })
+  if (spread) {
+    const named = new Set([
+      ...findings.flatMap((f) => monthsNamed(f.records, reportId)),
+      ...before.flatMap((k) => monthsNamed(k.records, reportId)),
+    ])
+    for (const id of named)
+      try {
+        await refreshChecks(prisma, id, false)
+      } catch (err) {
+        spreadLog.error(
+          `Checking month ${id} again after ${reportId} failed: ${(err as Error).message}`
+        )
+      }
+  }
   return findings
 }
 
@@ -403,6 +478,134 @@ export function payrollRematchOf(report: { payrollRematchNeeded?: boolean }): bo
   return report.payrollRematchNeeded === true
 }
 
+/** What the cross-checks read of an attached file (#204): its kind for the rules, and a receipt's amount. */
+const DOC_FIELDS = {
+  id: true,
+  kind: true,
+  sha256: true,
+  fileName: true,
+  receiptAmount: true,
+  receiptReadBy: true,
+} as const
+
+/** An expense's receipts and invoices (#204), with the amount read from each. */
+function filesOf(
+  links: {
+    purpose: string
+    document: {
+      id: string
+      sha256: string
+      fileName: string
+      receiptAmount: unknown
+      receiptReadBy: string | null
+    }
+  }[]
+): RuleFile[] {
+  return links
+    .filter((l) => l.purpose === 'invoice')
+    .map((l) => ({
+      id: l.document.id,
+      sha256: l.document.sha256,
+      fileName: l.document.fileName,
+      amount: l.document.receiptAmount == null ? null : Number(l.document.receiptAmount),
+      readBy: l.document.receiptReadBy,
+    }))
+}
+
+/** A books line's kept bills and the receipt each has (#204). */
+function billReceiptsOf(saved: unknown): RuleExpense['billReceipts'] {
+  if (!Array.isArray(saved)) return undefined
+  return (saved as BooksBillSaved[])
+    .filter((b) => !b.dropped)
+    .map((b) => ({ transactionId: b.transactionId, amount: b.amount, documentId: b.documentId }))
+}
+
+/**
+ * The bill a shared cost is a share of (#204). A books line's is the transaction its split came from, on its account,
+ * and its share is what it bills plus the parts of bills dropped for want of proof (dropped on purpose, not a wrong
+ * split); any other's is its vendor, total and date.
+ */
+export function billOf(e: {
+  allocationType: string
+  vendor: string
+  totalCost: unknown
+  allocatedAmount: unknown
+  date: Date
+  booksSplit?: unknown
+}): RuleBill | undefined {
+  if (e.allocationType === 'direct') return undefined
+  const split = e.booksSplit as BooksSplitDto | null | undefined
+  if (split?.transactionId)
+    return {
+      key: `tx:${split.transactionId}|${split.account}`,
+      total: split.total,
+      share: Number(e.allocatedAmount) + (split.less ?? []).reduce((t, l) => t + l.off, 0),
+    }
+  const total = Number(e.totalCost)
+  return {
+    key: `same:${e.vendor.trim().toLowerCase()}|${total.toFixed(2)}|${isoDate(e.date)}`,
+    total,
+    share: Number(e.allocatedAmount),
+  }
+}
+
+/**
+ * The workspace's expenses on other months and engagements (#204), for charged twice and a bill's shares: every
+ * engagement's, since the same bill may be charged to two awards. Read as the caller, so only what they may see.
+ */
+async function othersOf(
+  prisma: PrismaClient,
+  report: { id: string; engagementId: string; engagement: { workspaceId: string } }
+): Promise<RuleOther[]> {
+  const rows = await prisma.expense.findMany({
+    where: { workspaceId: report.engagement.workspaceId, NOT: { monthlyReportId: report.id } },
+    select: {
+      id: true,
+      itemNumber: true,
+      vendor: true,
+      date: true,
+      totalCost: true,
+      allocatedAmount: true,
+      allocationType: true,
+      engagementId: true,
+      monthlyReportId: true,
+      reportLine: true,
+      payrollKey: true,
+      payrollKind: true,
+      booksKey: true,
+      booksSplit: true,
+      engagement: { select: { name: true } },
+      monthlyReport: { select: { period: true } },
+      documents: {
+        where: { purpose: 'invoice' },
+        select: { document: { select: { id: true, sha256: true, fileName: true } } },
+      },
+    },
+  })
+  return rows.map((x) => ({
+    record: {
+      id: x.id,
+      itemNumber: x.itemNumber,
+      vendor: x.vendor,
+      date: isoDate(x.date),
+      totalCost: Number(x.totalCost),
+      allocatedAmount: Number(x.allocatedAmount),
+      allocationType: x.allocationType as RuleOther['record']['allocationType'],
+      engagementId: x.engagementId,
+      engagementName: x.engagement.name,
+      reportId: x.monthlyReportId,
+      period: x.monthlyReport.period,
+    },
+    sameEngagement: x.engagementId === report.engagementId,
+    payroll:
+      (PAYROLL_REPORT_LINES.has(x.reportLine as ReportLine) && !x.booksKey) ||
+      !!x.payrollKey ||
+      !!x.payrollKind,
+    files: x.documents.map((d) => d.document),
+    bill: billOf(x),
+  }))
+}
+
 async function findingsOf(prisma: PrismaClient, reportId: string): Promise<Finding[]> {
   {
     const report = await prisma.monthlyReport.findUniqueOrThrow({
@@ -411,7 +614,7 @@ async function findingsOf(prisma: PrismaClient, reportId: string): Promise<Findi
         engagement: {
           include: { budgetLines: true, workspace: { select: { name: true, ruleSets: true } } },
         },
-        expenses: { include: { documents: { include: { document: { select: { kind: true } } } } } },
+        expenses: { include: { documents: { include: { document: { select: DOC_FIELDS } } } } },
         wexPayments: {
           include: {
             participant: { select: { displayName: true } },
@@ -522,6 +725,9 @@ async function findingsOf(prisma: PrismaClient, reportId: string): Promise<Findi
             : null,
           documents: e.documents.map((d) => d.purpose as DocumentPurpose),
           proofs: e.documents.map(proofOf),
+          files: filesOf(e.documents),
+          billReceipts: billReceiptsOf(e.booksBills),
+          bill: billOf(e),
           cost: costOf(
             e,
             // The rule sets it follows (#116): its own list, or its workspace's.
@@ -546,12 +752,12 @@ async function findingsOf(prisma: PrismaClient, reportId: string): Promise<Findi
       payrollNotLinked: await payrollNotLinkedOf(prisma, report),
       payrollRematch: payrollRematchOf(report),
       payrollRematchEarlier: await earlierRematchOf(prisma, report),
-      earlierExpenses: earlier.map((e) => ({
-        id: e.id,
-        vendor: e.vendor,
-        totalCost: Number(e.totalCost),
-        date: isoDate(e.date),
-      })),
+      here: {
+        engagementId: report.engagementId,
+        engagementName: report.engagement.name,
+        reportId: report.id,
+      },
+      others: await othersOf(prisma, report),
     }
     return runRules(month)
   }
