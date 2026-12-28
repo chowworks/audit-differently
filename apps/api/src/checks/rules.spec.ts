@@ -490,7 +490,7 @@ describe('runRules', () => {
       expect(f).toEqual(
         expect.objectContaining({
           code: 'shares-not-whole',
-          subject: 'bill:tx:T9|6100 Rent|2850.00',
+          subject: 'bill:tx:T9|6100 Rent|3000.00|e1=1200.00,x2=1050.00,x3=600.00',
           message:
             'T-1: the shares of this $3000.00 bill add up to 95% ($2850.00), on 3 engagements. $150.00 is on no engagement here.',
         })
@@ -587,7 +587,7 @@ describe('runRules', () => {
       expect(found).not.toContain('duplicate-item')
     })
 
-    it('asks again about shares once what they add up to changes', () => {
+    it('asks again about shares once any share changes, even when they add up to the same', () => {
       const bill = { key: 'k', total: 100, share: 50 }
       const subject = (share: number) =>
         runRules(
@@ -606,8 +606,9 @@ describe('runRules', () => {
             ],
           })
         ).find((f) => f.code === 'shares-not-whole')?.subject
-      expect(subject(0)).toBe('bill:k|50.00')
-      expect(subject(100)).toBe('bill:k|150.00')
+      expect(subject(0)).toBe('bill:k|100.00|e1=50.00,x1=0.00')
+      expect(subject(100)).toBe('bill:k|100.00|e1=50.00,x1=100.00')
+      expect(subject(0)).not.toBe(subject(100))
     })
 
     it('never says 100% of shares that are not the whole', () => {
@@ -635,6 +636,20 @@ describe('runRules', () => {
       expect(f!.records!.documents).toEqual([
         expect.objectContaining({ id: 'd1', amount: 186.4, ledger: 168.4 }),
       ])
+    })
+
+    it('asks again when either side of a kept receipt comparison changes (#204)', () => {
+      const subject = (ledger: number) =>
+        runRules(
+          month({
+            here,
+            expenses: [
+              expense({ totalCost: ledger, allocatedAmount: ledger, files: [file('d1', 100)] }),
+            ],
+          })
+        ).find((f) => f.code === 'receipt-amount')?.subject
+      expect(subject(90)).toBe('receipt:d1=100.00/90.00')
+      expect(subject(10)).toBe('receipt:d1=100.00/10.00')
     })
 
     it('passes receipts that add up to the total, and skips ones not read', () => {

@@ -23,16 +23,18 @@ export function kindOfName(
   name: string,
   kinds: SpendingKindsDto | null
 ):
-  | { kind: SpendingKind; by: 'chosen'; who: string | null; at: string }
+  /** `exact`: chosen for this name itself; false: for its own part, written without its parents (6000 Ops:Travel → Travel). */
+  | { kind: SpendingKind; by: 'chosen'; who: string | null; at: string; exact: boolean }
   | { kind: SpendingKind; by: 'name' }
   | null {
   const key = aliasKey(name)
   const own = name.includes(':') ? aliasKey(name.split(':').pop()!) : ''
   const chosen = kinds?.chosen ?? []
+  const whole = chosen.find((c) => aliasKey(c.name) === key)
   const hit =
-    chosen.find((c) => aliasKey(c.name) === key) ??
-    (own && own !== key ? chosen.find((c) => aliasKey(c.name) === own) : undefined)
-  if (hit) return { kind: hit.kind as SpendingKind, by: 'chosen', who: hit.by, at: hit.at }
+    whole ?? (own && own !== key ? chosen.find((c) => aliasKey(c.name) === own) : undefined)
+  if (hit)
+    return { kind: hit.kind as SpendingKind, by: 'chosen', who: hit.by, at: hit.at, exact: !!whole }
   const read = kindFromName(name)
   return read ? { kind: read, by: 'name' } : null
 }
@@ -229,7 +231,9 @@ export function KindModal({
         >
           <select className={inputClass} value={pick} onChange={(e) => setPick(e.target.value)}>
             <option value="">Choose…</option>
-            {now?.by === 'chosen' && read && (
+            {/* Only a choice made for this very name can be taken back here; one made for its own part is overridden by
+                choosing a kind. */}
+            {now?.by === 'chosen' && now.exact && read && (
               <option value={FROM_NAME}>
                 Read it from the name ({SPENDING_KIND_LABELS[read]})
               </option>

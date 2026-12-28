@@ -119,6 +119,8 @@ export function CrossCheckModal({
         decision,
         comment,
         expenseId: check.expenseId ?? undefined,
+        code: check.code,
+        subject: check.subject ?? null,
       })
       onSaved(next)
       const rest = next.checks.filter(isCrossCheck)
@@ -189,7 +191,7 @@ export function CrossCheckModal({
         </p>
       )}
 
-      {r.can.edit && (
+      {r.can.decide && (
         <>
           <fieldset className="mt-4 border-t border-line pt-3">
             <legend className="sr-only">What will you do?</legend>
@@ -267,9 +269,9 @@ export function CrossCheckModal({
         </span>
         <span className="flex gap-2">
           <Button kind="ghost" onClick={close} disabled={busy}>
-            {r.can.edit ? 'Cancel' : 'Close'}
+            {r.can.decide ? 'Cancel' : 'Close'}
           </Button>
-          {r.can.edit && (
+          {r.can.decide && (
             <Button kind="navy" onClick={() => void save()} disabled={busy}>
               Save decision
             </Button>
@@ -435,7 +437,6 @@ function DocumentRecord({
 }) {
   const api = useApi()
   const doc = docOf(r, d.id)
-  const receipt = r.matching.receipts.find((x) => x.document.id === d.id)
   const [editing, setEditing] = useState(false)
   const [amount, setAmount] = useState(d.amount != null ? d.amount.toFixed(2) : '')
   const [busy, setBusy] = useState(false)
@@ -456,14 +457,9 @@ function DocumentRecord({
     setBusy(true)
     setError(null)
     try {
-      // Its date and vendor stay as they are: the same call sets all three.
-      onSaved(
-        await api.patch<ReportDetail>(`/receipts/${d.id}`, {
-          amount: n,
-          date: receipt?.date ?? null,
-          vendor: receipt?.vendor ?? null,
-        })
-      )
+      // The amount alone: its date and vendor stay as they are. From this month, so a receipt filed for the whole
+      // workspace (Month End Close) is corrected here too.
+      onSaved(await api.patch<ReportDetail>(`/receipts/${d.id}`, { amount: n, reportId: r.id }))
       setEditing(false)
     } catch (err) {
       setError((err as Error).message)
@@ -501,7 +497,7 @@ function DocumentRecord({
             View ›
           </DocumentLink>
         )}
-        {receipt && r.can.edit && !editing && d.amount != null && (
+        {r.can.edit && !editing && d.amount != null && (
           <Button kind="ghost" size="sm" onClick={() => setEditing(true)}>
             Correct the amount
           </Button>

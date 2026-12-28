@@ -3,7 +3,7 @@
  * the month page and inside each engagement on Month End Close: one heading per budget line with its count, total and
  * how many are proved, folded and opened on a click like an engagement's heading.
  */
-import { Fragment, useState, type ReactNode } from 'react'
+import { Fragment, useEffect, useState, type ReactNode } from 'react'
 import type { ReportDetail } from '@ad/types'
 import { money } from '@/lib/format'
 import './budget-groups.css'
@@ -65,6 +65,7 @@ export function LineSections<T>({
   provedOf,
   render,
   rowKey,
+  reveal,
 }: {
   groups: LineGroup<T>[]
   columns: number
@@ -73,8 +74,22 @@ export function LineSections<T>({
   provedOf: (t: T) => boolean
   render: (t: T) => ReactNode
   rowKey: (t: T) => string
+  /** A row to show (a check's link to it): its line opens if it was folded. */
+  reveal?: string | null
 }) {
   const [closed, setClosed] = useState<Set<string>>(new Set())
+  const revealIn = reveal
+    ? groups.find((g) => g.rows.some((t) => rowKey(t) === reveal))?.key
+    : undefined
+  useEffect(() => {
+    if (revealIn)
+      setClosed((c) => {
+        if (!c.has(revealIn)) return c
+        const n = new Set(c)
+        n.delete(revealIn)
+        return n
+      })
+  }, [revealIn])
   const flip = (key: string) =>
     setClosed((c) => {
       const n = new Set(c)

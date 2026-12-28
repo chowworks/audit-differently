@@ -133,6 +133,8 @@ export function CostCheckModal({
         decision,
         comment,
         expenseId: e.id,
+        code: check.code,
+        subject: check.subject ?? null,
       })
       onSaved(next)
       // On to the next one still open, as the month's list now stands.
@@ -245,7 +247,7 @@ export function CostCheckModal({
         </p>
       )}
 
-      {r.can.edit && (
+      {r.can.decide && (
         <>
           <fieldset className="mt-4 border-t border-line pt-3">
             <legend className="sr-only">What will you do?</legend>
@@ -323,9 +325,9 @@ export function CostCheckModal({
         </span>
         <span className="flex gap-2">
           <Button kind="ghost" onClick={close} disabled={busy}>
-            {r.can.edit ? 'Cancel' : 'Close'}
+            {r.can.decide ? 'Cancel' : 'Close'}
           </Button>
-          {r.can.edit && (
+          {r.can.decide && (
             <Button kind="navy" onClick={() => void save()} disabled={busy}>
               Save decision
             </Button>

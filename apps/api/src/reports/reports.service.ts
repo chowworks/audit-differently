@@ -595,6 +595,7 @@ export class ReportsService {
         reopen: writer && r.status === 'submitted',
         attachSigned: writer && !signed,
         readPersonal: workspaceRole(caller, c.workspaceId, [...PERSONAL_DOCUMENT_ROLES]),
+        decide: writer,
         deleteMonth: empty && workspaceRole(caller, c.workspaceId, ['owner']),
         // "Bookkeepers see staff payroll" off: the page shows a bookkeeper the payroll proofs as labels, not links to the
         // files. The screen only: the same data is answered.
@@ -1395,7 +1396,14 @@ export class ReportsService {
     caller: Caller,
     reportId: string,
     checkId: string,
-    input: { decision: CheckDecision; comment: string; expenseId?: string }
+    input: {
+      decision: CheckDecision
+      comment: string
+      expenseId?: string
+      /** The check as the screen showed it: found again by these when the month was checked since. */
+      code?: string
+      subject?: string | null
+    }
   ): Promise<ReportDetail> {
     const r = await this.load(caller, reportId)
     allow(
@@ -1415,12 +1423,17 @@ export class ReportsService {
         where: { id: checkId, monthlyReportId: r.id, code: codes },
         include,
       })) ??
-      (input.expenseId
+      // The month was checked since the screen loaded: the same check, by its code and what it is about, never another
+      // check of the expense; one whose records changed is not the one the person read, and is told to look again.
+      (input.expenseId &&
+      input.code &&
+      (DECIDED_CHECK_CODES as readonly string[]).includes(input.code)
         ? await this.prisma.check.findFirst({
             where: {
               monthlyReportId: r.id,
               expenseId: input.expenseId,
-              code: codes,
+              code: input.code,
+              ...(input.subject !== undefined ? { subject: input.subject } : {}),
               status: 'open',
             },
             include,
@@ -1479,7 +1492,13 @@ export class ReportsService {
         // a check of the month running meanwhile replaces the row.
         const done = await tx.check.updateMany({
           where: k.expenseId
-            ? { monthlyReportId: r.id, expenseId: k.expenseId, code: k.code, status: 'open' }
+            ? {
+                monthlyReportId: r.id,
+                expenseId: k.expenseId,
+                code: k.code,
+                subject: k.subject,
+                status: 'open',
+              }
             : { id: k.id, status: 'open' },
           data: {
             status,
@@ -1709,9 +1728,11 @@ function checkDto(k: {
   participantId: string | null
   wexPaymentId: string | null
   records?: unknown
+  subject?: string | null
 }): CheckDto {
   return {
     ...(k.records ? { records: k.records as CheckRecordsDto } : {}),
+    ...(k.subject ? { subject: k.subject } : {}),
     id: k.id,
     code: k.code as CheckDto['code'],
     severity: k.severity as CheckDto['severity'],

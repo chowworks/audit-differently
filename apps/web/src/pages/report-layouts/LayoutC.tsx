@@ -180,7 +180,19 @@ export function LayoutC({ r, busy, notice, highlight, sections: s, act }: MonthL
   const [payText, setPayText] = useState('')
   const [line, setLine] = useState<FilterToken | null>(null)
 
-  useEffect(() => scrollToExpense(highlight), [highlight])
+  // A check's link to one of the month's expenses (#204): a filter that hides its row is cleared first, then the page
+  // scrolls once the row is drawn (its budget line opens by itself, LineSections' reveal).
+  useEffect(() => {
+    if (!highlight) return
+    if (!document.getElementById(`expense-${highlight}`)) {
+      setQuick(null)
+      setExpTokens([])
+      setExpText('')
+      setLine(null)
+    }
+    const t = setTimeout(() => scrollToExpense(highlight), 60)
+    return () => clearTimeout(t)
+  }, [highlight])
 
   const draft = r.status === 'draft'
   const placed = placeChecks(r)
@@ -982,6 +994,7 @@ function ExpensesSection({
                 amountOf={(e) => e.allocatedAmount}
                 provedOf={(e) => missingOf(requiredPurposes(e), e.documents).length === 0}
                 rowKey={(e) => e.id}
+                reveal={highlight}
                 render={expenseRow}
               />
             </tbody>

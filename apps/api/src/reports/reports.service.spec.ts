@@ -333,6 +333,7 @@ describe('ReportsService', () => {
       monthlyReportId: 'r-1',
       expenseId: 'x-1',
       code: 'cost-rule',
+      subject: 'travel',
       status: 'open',
       expense: { itemNumber: '2118' },
     }
@@ -363,6 +364,7 @@ describe('ReportsService', () => {
         monthlyReportId: 'r-1',
         expenseId: 'x-1',
         code: 'cost-rule',
+        subject: 'travel',
         status: 'open',
       })
       expect(write.data).toMatchObject({
@@ -464,13 +466,41 @@ describe('ReportsService', () => {
         decision: 'keep',
         comment: 'Booking confirmation attached.',
         expenseId: 'x-1',
+        code: 'cost-rule',
+        subject: 'travel',
       })
+      // The same check, never another of the expense's: by its code and what it is about.
       expect(check.findFirst.mock.calls[1][0].where).toMatchObject({
         monthlyReportId: 'r-1',
         expenseId: 'x-1',
+        code: 'cost-rule',
+        subject: 'travel',
         status: 'open',
       })
       expect(check.updateMany).toHaveBeenCalledTimes(1)
+    })
+
+    it('never finds another kind of check of the expense in its place (#204)', async () => {
+      const { service: s, check } = deciding()
+      check.findFirst = jest.fn().mockResolvedValue(null)
+      await expect(
+        s.decideCheck(member('owner'), 'r-1', 'k-1', {
+          decision: 'keep',
+          comment: 'Fine.',
+          expenseId: 'x-1',
+        })
+      ).rejects.toThrow('This check no longer applies')
+      // Without the check's code, only its id is looked for.
+      expect(check.findFirst).toHaveBeenCalledTimes(1)
+      await expect(
+        s.decideCheck(member('owner'), 'r-1', 'k-1', {
+          decision: 'keep',
+          comment: 'Fine.',
+          expenseId: 'x-1',
+          code: 'budget-overrun',
+        })
+      ).rejects.toThrow('This check no longer applies')
+      expect(check.findFirst).toHaveBeenCalledTimes(2)
     })
 
     it('says in plain words when the check no longer applies', async () => {
@@ -642,6 +672,7 @@ describe('ReportsService', () => {
       submit: false,
       reopen: false,
       attachSigned: false,
+      decide: false,
       readPersonal: true,
       deleteMonth: false,
       seeStaffPayroll: true,
@@ -886,6 +917,7 @@ describe('ReportsService', () => {
       submit: false,
       reopen: false,
       attachSigned: false,
+      decide: false,
       readPersonal: true,
       deleteMonth: false,
       seeStaffPayroll: true,
@@ -908,6 +940,7 @@ describe('ReportsService', () => {
     expect((await submitted.service.get(owner, 'r-1')).can).toMatchObject({
       edit: false,
       attachSigned: true,
+      decide: true,
       readPersonal: true,
       deleteMonth: false,
       seeStaffPayroll: true,
@@ -932,6 +965,7 @@ describe('ReportsService', () => {
       submit: false,
       reopen: false,
       attachSigned: true,
+      decide: true,
       readPersonal: false,
       deleteMonth: false,
       seeStaffPayroll: true,
@@ -958,6 +992,7 @@ describe('ReportsService', () => {
       submit: true,
       reopen: false,
       attachSigned: true,
+      decide: true,
       readPersonal: false,
       deleteMonth: false,
       seeStaffPayroll: true,

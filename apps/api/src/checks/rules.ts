@@ -721,8 +721,9 @@ export function crossChecks(month: RuleMonth): Finding[] {
       severity: 'attention',
       expenseId: e.id,
       message: `${e.itemNumber}: ${says}. Check which is right.`,
+      // Each receipt with what it was compared with: a changed amount on either side asks again.
       subject: `receipt:${off
-        .map((d) => `${d.id}=${d.amount!.toFixed(2)}`)
+        .map((d) => `${d.id}=${d.amount!.toFixed(2)}/${d.ledger!.toFixed(2)}`)
         .sort()
         .join(',')}`,
       records: { expenses: [record(e)], documents: off },
@@ -850,8 +851,11 @@ export function crossChecks(month: RuleMonth): Finding[] {
       message: `${e.itemNumber}: the shares of this ${money(total)} bill add up to ${sharePercent(shares, total)} (${money(shares)})${
         engagements > 1 ? `, on ${engagements} engagements` : ''
       }. ${shares > total ? `${money(shares - total)} more than the bill is charged.` : `${money(total - shares)} is on no engagement here.`}`,
-      // The bill and what its shares add up to: a share changed later asks again.
-      subject: `bill:${e.bill.key}|${shares.toFixed(2)}`,
+      // The bill, its total and each share: a share changed later, or another expense in place of one, asks again.
+      subject: `bill:${e.bill.key}|${total.toFixed(2)}|${all
+        .map((x) => `${x.record.id}=${x.bill.share.toFixed(2)}`)
+        .sort()
+        .join(',')}`,
       records: { expenses: all.map((x) => x.record), documents: [], total, shares },
     })
   }

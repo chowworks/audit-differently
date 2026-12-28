@@ -1537,7 +1537,6 @@ export interface CheckRecordDocument {
   ledger?: number
 }
 
-/** The records a cross-check compared (#204), kept on the check so its dialog links each one. */
 /** A share in whole percent, or to a tenth when it isn't whole (95%, 99.5%), and never 100% when it isn't: 99.99%. */
 export const sharePercent = (part: number, whole: number) => {
   if (!whole) return '0%'
@@ -1546,6 +1545,7 @@ export const sharePercent = (part: number, whole: number) => {
   return `${p}%`
 }
 
+/** The records a cross-check compared (#204), kept on the check so its dialog links each one. */
 export interface CheckRecordsDto {
   expenses: CheckRecordExpense[]
   documents: CheckRecordDocument[]
@@ -1607,6 +1607,8 @@ export interface CheckDto {
   cost?: CheckCostDto
   /** The records a cross-check compared (#204), for its dialog. */
   records?: CheckRecordsDto
+  /** What a decided check is about (#204): sent back with the decision, so it answers this finding and no other. */
+  subject?: string | null
 }
 
 /** One of the engagement's budget lines in a month: approved, spent before, spent this month, and what is left. */
@@ -2554,6 +2556,8 @@ export interface ReportDetail {
     reopen: boolean
     attachSigned: boolean
     readPersonal: boolean
+    /** May decide a check with Keep it (an owner or bookkeeper, in any status); Fix it also needs `edit`. */
+    decide: boolean
     /** An owner may delete this month: a draft with no expenses, payroll or files, so nothing to submit. */
     deleteMonth: boolean
     /**
@@ -2781,9 +2785,15 @@ export interface ReceiptMatching {
 /** A receipt's fields as the person types or corrects them. */
 export interface ReceiptInput {
   amount: number | null
-  /** YYYY-MM-DD */
-  date: string | null
-  vendor: string | null
+  /** YYYY-MM-DD. Left out: kept as it is. */
+  date?: string | null
+  /** Left out: kept as it is. */
+  vendor?: string | null
+  /**
+   * The month the correction is made from, for a receipt filed for the whole workspace (Month End Close's Receipts):
+   * one of its expenses must have it as proof (#204).
+   */
+  reportId?: string
 }
 
 /** What a bulk upload of receipts did, and the month as it now stands. */

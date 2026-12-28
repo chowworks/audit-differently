@@ -562,7 +562,7 @@ export function billOf(e: {
   const split = e.booksSplit as BooksSplitDto | null | undefined
   if (split?.transactionId)
     return {
-      key: `tx:${split.transactionId}|${split.total.toFixed(2)}`,
+      key: `tx:${split.transactionId}|${split.how === 'entry' ? `${split.account}|` : ''}${split.total.toFixed(2)}`,
       total: split.total,
       share: Number(e.allocatedAmount) + (split.less ?? []).reduce((t, l) => t + l.off, 0),
     }

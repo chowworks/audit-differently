@@ -89,13 +89,23 @@ export function parseDecisionBody(body: unknown): {
   decision: CheckDecision
   comment: string
   expenseId?: string
+  code?: string
+  subject?: string | null
 } {
   const r = new BodyReader(body)
   const decision = r.string('decision')
   const comment = r.string('comment', optional) ?? ''
   const expenseId = r.string('expenseId', optional)
+  const code = r.string('code', optional)
+  const subject = r.string('subject', { optional: true, nullable: true })
   if (!(CHECK_DECISIONS as readonly string[]).includes(decision))
     r.problem('decision', 'must be keep or fix')
   r.done()
-  return { decision: decision as CheckDecision, comment, ...(expenseId ? { expenseId } : {}) }
+  return {
+    decision: decision as CheckDecision,
+    comment,
+    ...(expenseId ? { expenseId } : {}),
+    ...(code ? { code } : {}),
+    ...(subject !== undefined ? { subject } : {}),
+  }
 }
