@@ -10,6 +10,7 @@ import {
   type CheckRecordExpense,
   type DocumentDto,
   type ReportDetail,
+  sharePercent,
 } from '@ad/types'
 import { useApi } from '@/hooks/useApi'
 import { Button, Chip, ErrorNote, Field, Modal, inputClass } from '@/components/ui'
@@ -34,11 +35,8 @@ const TITLE: Record<string, (k: CheckDto) => string> = {
       : `${d.length} receipts don’t match the ledger`
   },
   'duplicate-item': () => 'This bill is charged twice',
-  'shares-not-whole': (k) => {
-    const { total = 0, shares = 0 } = k.records!
-    const p = total ? Math.round((shares / total) * 1000) / 10 : 0
-    return `The shares of this bill add up to ${p % 1 ? p.toFixed(1) : p}%`
-  },
+  'shares-not-whole': (k) =>
+    `The shares of this bill add up to ${sharePercent(k.records!.shares ?? 0, k.records!.total ?? 0)}`,
 }
 
 export function CrossCheckModal({
@@ -56,7 +54,7 @@ export function CrossCheckModal({
   onGo: (checkId: string) => void
   /** Shows one of this month's expenses on the page. */
   onShow: (expenseId: string) => void
-  onSaved: (next: ReportDetail) => void
+  onSaved: (next: ReportDetail, notice?: string) => void
 }) {
   const api = useApi()
   const list = r.checks.filter(isCrossCheck)
@@ -96,6 +94,20 @@ export function CrossCheckModal({
         : comment.length > DECISION_COMMENT_MAX
           ? `Keep it to ${DECISION_COMMENT_MAX} characters.`
           : null,
+  }
+  // A corrected amount checks the month again, which gives every check a new id: find this one again by its expense,
+  // or close when the correction cleared it.
+  const corrected = (next: ReportDetail) => {
+    const again = next.checks
+      .filter(isCrossCheck)
+      .find((k) => k.expenseId === check.expenseId && k.code === check.code)
+    if (again) {
+      onSaved(next, 'Amount saved.')
+      onGo(again.id)
+    } else {
+      onSaved(next, 'Amount saved; the check cleared.')
+      onClose()
+    }
   }
   const save = async () => {
     setTried(true)
@@ -144,17 +156,24 @@ export function CrossCheckModal({
 
       <h4 className="ad-cost-h">Records compared</h4>
       {check.code === 'shares-not-whole' ? (
-        <SharesTable r={r} check={check} onShow={onShow} onClose={close} />
+        <SharesTable r={r} check={check} busy={busy} onShow={onShow} onClose={close} />
       ) : (
         <ul className="ad-cross-recs">
           {rec.expenses.map((x) => (
             <li key={x.id}>
-              <ExpenseRecord r={r} x={x} me={x.id === mine.id} onShow={onShow} onClose={close} />
+              <ExpenseRecord
+                r={r}
+                x={x}
+                me={x.id === mine.id}
+                busy={busy}
+                onShow={onShow}
+                onClose={close}
+              />
             </li>
           ))}
           {rec.documents.map((d) => (
             <li key={d.id}>
-              <DocumentRecord r={r} d={d} how={rec.how} onSaved={onSaved} />
+              <DocumentRecord r={r} d={d} how={rec.how} onSaved={corrected} />
             </li>
           ))}
         </ul>
@@ -170,52 +189,56 @@ export function CrossCheckModal({
         </p>
       )}
 
-      <fieldset className="mt-4 border-t border-line pt-3">
-        <legend className="sr-only">What will you do?</legend>
-        <p className="text-sm font-bold">What will you do?</p>
-        <div className="mt-2 grid gap-2 sm:grid-cols-2">
-          {(
-            [
-              ['keep', 'Keep it', 'The records are right as they are'],
-              [
-                'fix',
-                'Fix it',
-                locked
-                  ? 'Reopen the month to change the expense'
-                  : 'I changed the amount or the share',
-              ],
-            ] as const
-          ).map(([v, label, sub]) => (
-            <label key={v} className={`ad-cost-opt ${decision === v ? 'is-on' : ''}`}>
-              <input
-                type="radio"
-                name="decision"
-                checked={decision === v}
-                disabled={v === 'fix' && locked}
-                onChange={() => setDecision(v)}
-              />
-              <span>
-                <b>{label}</b>
-                <span className="ad-table-sub">{sub}</span>
-              </span>
-            </label>
-          ))}
-        </div>
-        {problems.decision && (
-          <small className="ad-field-error" role="alert">
-            {problems.decision}
-          </small>
-        )}
-      </fieldset>
-      <Field label="Comment" required error={problems.comment} className="mt-3">
-        <textarea
-          className={inputClass}
-          rows={3}
-          value={comment}
-          maxLength={DECISION_COMMENT_MAX + 100}
-          onChange={(ev) => setComment(ev.target.value)}
-        />
-      </Field>
+      {r.can.edit && (
+        <>
+          <fieldset className="mt-4 border-t border-line pt-3">
+            <legend className="sr-only">What will you do?</legend>
+            <p className="text-sm font-bold">What will you do?</p>
+            <div className="mt-2 grid gap-2 sm:grid-cols-2">
+              {(
+                [
+                  ['keep', 'Keep it', 'The records are right as they are'],
+                  [
+                    'fix',
+                    'Fix it',
+                    locked
+                      ? 'Reopen the month to change the expense'
+                      : 'I changed the amount or the share',
+                  ],
+                ] as const
+              ).map(([v, label, sub]) => (
+                <label key={v} className={`ad-cost-opt ${decision === v ? 'is-on' : ''}`}>
+                  <input
+                    type="radio"
+                    name="decision"
+                    checked={decision === v}
+                    disabled={v === 'fix' && locked}
+                    onChange={() => setDecision(v)}
+                  />
+                  <span>
+                    <b>{label}</b>
+                    <span className="ad-table-sub">{sub}</span>
+                  </span>
+                </label>
+              ))}
+            </div>
+            {problems.decision && (
+              <small className="ad-field-error" role="alert">
+                {problems.decision}
+              </small>
+            )}
+          </fieldset>
+          <Field label="Comment" required error={problems.comment} className="mt-3">
+            <textarea
+              className={inputClass}
+              rows={3}
+              value={comment}
+              maxLength={DECISION_COMMENT_MAX + 100}
+              onChange={(ev) => setComment(ev.target.value)}
+            />
+          </Field>
+        </>
+      )}
 
       <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
         <span className="text-sm text-soft">
@@ -244,11 +267,13 @@ export function CrossCheckModal({
         </span>
         <span className="flex gap-2">
           <Button kind="ghost" onClick={close} disabled={busy}>
-            Cancel
+            {r.can.edit ? 'Cancel' : 'Close'}
           </Button>
-          <Button kind="navy" onClick={() => void save()} disabled={busy}>
-            Save decision
-          </Button>
+          {r.can.edit && (
+            <Button kind="navy" onClick={() => void save()} disabled={busy}>
+              Save decision
+            </Button>
+          )}
         </span>
       </div>
     </Modal>
@@ -332,12 +357,15 @@ function ExpenseRecord({
   r,
   x,
   me,
+  busy,
   onShow,
   onClose,
 }: {
   r: ReportDetail
   x: CheckRecordExpense
   me: boolean
+  /** While a decision saves, the links wait: leaving mid-save would lose its answer. */
+  busy: boolean
   onShow: (expenseId: string) => void
   onClose: () => void
 }) {
@@ -363,6 +391,7 @@ function ExpenseRecord({
     <button
       type="button"
       className="ad-cross-rec"
+      disabled={busy}
       onClick={() => {
         onClose()
         onShow(x.id)
@@ -372,7 +401,12 @@ function ExpenseRecord({
       <span className="ad-cross-go">Show ›</span>
     </button>
   ) : (
-    <Link className="ad-cross-rec" to={`/reports/${x.reportId}#expense-${x.id}`} onClick={onClose}>
+    <Link
+      className="ad-cross-rec"
+      to={`/reports/${x.reportId}#expense-${x.id}`}
+      aria-disabled={busy || undefined}
+      onClick={(e) => (busy ? e.preventDefault() : onClose())}
+    >
       {body}
       <span className="ad-cross-go">Open ›</span>
     </Link>
@@ -413,8 +447,9 @@ function DocumentRecord({
         ? `Amount ${d.readBy === 'person' ? 'typed by a person' : d.readBy === 'ai' ? 'read by AI' : 'read from the file’s text'}: ${money(d.amount)}${d.ledger != null ? ` · ledger ${money(d.ledger)}` : ''}`
         : 'Not read'
   const correct = async () => {
-    const n = Number(amount)
-    if (!amount.trim() || !Number.isFinite(n) || n < 0) {
+    const typed = amount.replace(/[$,\s]/g, '')
+    const n = Number(typed)
+    if (!/^\d+(\.\d{1,2})?$/.test(typed)) {
       setError('Type the amount on the receipt, like 186.40.')
       return
     }
@@ -462,7 +497,7 @@ function DocumentRecord({
       </span>
       <span className="flex flex-col items-end gap-1">
         {doc && (
-          <DocumentLink doc={doc} className="ad-cross-go">
+          <DocumentLink doc={doc} className="ad-cross-go ad-cross-tap">
             View ›
           </DocumentLink>
         )}
@@ -480,19 +515,18 @@ function DocumentRecord({
 function SharesTable({
   r,
   check,
+  busy,
   onShow,
   onClose,
 }: {
   r: ReportDetail
   check: CheckDto
+  busy: boolean
   onShow: (expenseId: string) => void
   onClose: () => void
 }) {
   const { expenses, total = 0, shares = 0 } = check.records!
-  const pct = (n: number) => {
-    const p = total ? Math.round((n / total) * 1000) / 10 : 0
-    return `${p % 1 ? p.toFixed(1) : p}%`
-  }
+  const pct = (n: number) => sharePercent(n, total)
   const allocation = expenses
     .filter((x) => x.reportId === r.id)
     .flatMap((x) => r.expenses.find((e) => e.id === x.id)?.documents ?? [])
@@ -530,6 +564,7 @@ function SharesTable({
                       <Button
                         kind="ghost"
                         size="sm"
+                        disabled={busy}
                         onClick={() => {
                           onClose()
                           onShow(x.id)
@@ -539,9 +574,10 @@ function SharesTable({
                       </Button>
                     ) : (
                       <Link
-                        className="font-bold"
+                        className="ad-cross-go ad-cross-tap"
                         to={`/reports/${x.reportId}#expense-${x.id}`}
-                        onClick={onClose}
+                        aria-disabled={busy || undefined}
+                        onClick={(e) => (busy ? e.preventDefault() : onClose())}
                       >
                         Open ›
                       </Link>

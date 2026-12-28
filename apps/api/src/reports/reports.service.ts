@@ -739,6 +739,8 @@ export class ReportsService {
     if (!existing) throw new NotFoundException()
     const r = await this.editable(caller, existing.monthlyReportId)
     refuseFromBooks(existing)
+    // The months its cross-checks name (#204), checked again once it is gone.
+    const named = await this.checks.monthsNamedBy([expenseId])
     await this.log.change(caller, (tx) => tx.expense.delete({ where: { id: expenseId } }), {
       workspaceId: r.workspaceId!,
       resource: 'expense',
@@ -752,6 +754,7 @@ export class ReportsService {
       ),
     })
     await this.checks.refresh(r.id)
+    await this.checks.refreshEach(named.filter((id) => id !== r.id))
     return this.fresh(caller, r.id)
   }
 
@@ -1430,13 +1433,37 @@ export class ReportsService {
     if (k.status !== 'open') throw new ConflictException('That check was already decided.')
     const status = input.decision === 'keep' ? 'waived' : 'resolved'
     const item = k.expense ? `expense ${k.expense.itemNumber}` : 'a check'
-    // A check about other months' expenses shows on each of them (#204): one decision answers them all.
+    // A check about other months' expenses shows on each of them (#204): one decision answers them all, this month's
+    // other open copies included. Fix it only where something could have been changed: on a draft month.
     const twin = CROSS_MONTH_CHECK_CODES.includes(k.code as CheckCode) && k.subject
+    const twinWhere = twin
+      ? {
+          workspaceId: r.workspaceId!,
+          code: k.code,
+          subject: k.subject,
+          status: 'open',
+          source: 'rule',
+          ...(input.decision === 'fix' ? { monthlyReport: { status: 'draft' } } : {}),
+        }
+      : null
+    const twinMonths = twinWhere
+      ? [
+          ...new Set(
+            (
+              await this.prisma.check.findMany({
+                where: twinWhere,
+                select: { monthlyReportId: true },
+              })
+            ).map((t) => t.monthlyReportId)
+          ),
+        ]
+      : []
     await this.log.change(
       caller,
       async (tx) => {
-        // Takes turns with a check of the month (lockMonthChecks), so the month's checks don't change underneath.
-        await lockMonthChecks(tx, r.id)
+        // Takes turns with a check of each month it changes (lockMonthChecks), in one order so two decisions at once
+        // never wait on each other, and the months' checks don't change underneath.
+        for (const id of [...new Set([r.id, ...twinMonths])].sort()) await lockMonthChecks(tx, id)
         // Fix it only on a draft, as the month stands now: closed meanwhile, the expense can no longer be changed.
         if (input.decision === 'fix') {
           const now = await tx.monthlyReport.findFirst({
@@ -1462,26 +1489,26 @@ export class ReportsService {
           },
         })
         if (!done.count) throw new ConflictException('That check was already decided.')
-        if (twin) {
-          const others = await tx.check.updateMany({
-            where: {
-              workspaceId: r.workspaceId!,
-              code: k.code,
-              subject: k.subject,
-              status: 'open',
-              source: 'rule',
-              NOT: { monthlyReportId: r.id },
-            },
-            data: {
-              status,
-              resolution: comment,
-              resolvedById: caller.userId,
-              resolvedAt: new Date(),
-            },
-          })
-          return others.count
-        }
-        return 0
+        if (!twinWhere || !twinMonths.length) return 0
+        // Only on the months locked above: a copy raised on another month since is decided when that month is
+        // checked again (a decided copy answers it).
+        const where = { ...twinWhere, monthlyReportId: { in: twinMonths } }
+        const months = new Set(
+          (await tx.check.findMany({ where, select: { monthlyReportId: true } })).map(
+            (t) => t.monthlyReportId
+          )
+        )
+        await tx.check.updateMany({
+          where,
+          data: {
+            status,
+            resolution: comment,
+            resolvedById: caller.userId,
+            resolvedAt: new Date(),
+          },
+        })
+        months.delete(r.id)
+        return months.size
       },
       (alsoOn) => ({
         workspaceId: r.workspaceId!,

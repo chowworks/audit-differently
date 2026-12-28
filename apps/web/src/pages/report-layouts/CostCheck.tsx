@@ -245,52 +245,56 @@ export function CostCheckModal({
         </p>
       )}
 
-      <fieldset className="mt-4 border-t border-line pt-3">
-        <legend className="sr-only">What will you do?</legend>
-        <p className="text-sm font-bold">What will you do?</p>
-        <div className="mt-2 grid gap-2">
-          {(
-            [
-              ['keep', 'Keep it', 'The proof shows it meets the rules'],
-              [
-                'fix',
-                'Fix it',
-                locked
-                  ? 'Reopen the month to change the expense'
-                  : 'I changed the amount or the budget line',
-              ],
-            ] as const
-          ).map(([v, label, sub]) => (
-            <label key={v} className={`ad-cost-opt ${decision === v ? 'is-on' : ''}`}>
-              <input
-                type="radio"
-                name="decision"
-                checked={decision === v}
-                disabled={v === 'fix' && locked}
-                onChange={() => setDecision(v)}
-              />
-              <span>
-                <b>{label}</b>
-                <span className="ad-table-sub">{sub}</span>
-              </span>
-            </label>
-          ))}
-        </div>
-        {problems.decision && (
-          <small className="ad-field-error" role="alert">
-            {problems.decision}
-          </small>
-        )}
-      </fieldset>
-      <Field label="Comment" required error={problems.comment} className="mt-3">
-        <textarea
-          className={inputClass}
-          rows={3}
-          value={comment}
-          maxLength={DECISION_COMMENT_MAX + 100}
-          onChange={(ev) => setComment(ev.target.value)}
-        />
-      </Field>
+      {r.can.edit && (
+        <>
+          <fieldset className="mt-4 border-t border-line pt-3">
+            <legend className="sr-only">What will you do?</legend>
+            <p className="text-sm font-bold">What will you do?</p>
+            <div className="mt-2 grid gap-2">
+              {(
+                [
+                  ['keep', 'Keep it', 'The proof shows it meets the rules'],
+                  [
+                    'fix',
+                    'Fix it',
+                    locked
+                      ? 'Reopen the month to change the expense'
+                      : 'I changed the amount or the budget line',
+                  ],
+                ] as const
+              ).map(([v, label, sub]) => (
+                <label key={v} className={`ad-cost-opt ${decision === v ? 'is-on' : ''}`}>
+                  <input
+                    type="radio"
+                    name="decision"
+                    checked={decision === v}
+                    disabled={v === 'fix' && locked}
+                    onChange={() => setDecision(v)}
+                  />
+                  <span>
+                    <b>{label}</b>
+                    <span className="ad-table-sub">{sub}</span>
+                  </span>
+                </label>
+              ))}
+            </div>
+            {problems.decision && (
+              <small className="ad-field-error" role="alert">
+                {problems.decision}
+              </small>
+            )}
+          </fieldset>
+          <Field label="Comment" required error={problems.comment} className="mt-3">
+            <textarea
+              className={inputClass}
+              rows={3}
+              value={comment}
+              maxLength={DECISION_COMMENT_MAX + 100}
+              onChange={(ev) => setComment(ev.target.value)}
+            />
+          </Field>
+        </>
+      )}
 
       <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
         <span className="text-sm text-soft">
@@ -319,11 +323,13 @@ export function CostCheckModal({
         </span>
         <span className="flex gap-2">
           <Button kind="ghost" onClick={close} disabled={busy}>
-            Cancel
+            {r.can.edit ? 'Cancel' : 'Close'}
           </Button>
-          <Button kind="navy" onClick={() => void save()} disabled={busy}>
-            Save decision
-          </Button>
+          {r.can.edit && (
+            <Button kind="navy" onClick={() => void save()} disabled={busy}>
+              Save decision
+            </Button>
+          )}
         </span>
       </div>
     </Modal>

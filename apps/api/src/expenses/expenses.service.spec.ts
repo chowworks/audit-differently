@@ -147,7 +147,11 @@ function setup(
     },
   }
   const log = fakeLog(prisma)
-  const checks = { refresh: jest.fn() }
+  const checks = {
+    refresh: jest.fn(),
+    monthsNamedBy: jest.fn().mockResolvedValue([]),
+    refreshEach: jest.fn().mockResolvedValue(undefined),
+  }
   const s = new ExpensesService(
     prisma as never,
     log as never,
@@ -712,7 +716,11 @@ describe("ExpensesService: removing a receipt from File Management (owner's deci
     }
     const log = fakeLog(prisma)
     const documents = { dropStored: jest.fn().mockResolvedValue(undefined) }
-    const checks = { refresh: jest.fn().mockResolvedValue(undefined) }
+    const checks = {
+      refresh: jest.fn().mockResolvedValue(undefined),
+      monthsNamedBy: jest.fn().mockResolvedValue([]),
+      refreshEach: jest.fn().mockResolvedValue(undefined),
+    }
     const s = new ExpensesService(
       prisma as never,
       log as never,
@@ -942,7 +950,11 @@ describe('ExpensesService: moving and renaming a file in File Management (issue 
     }
     const log = fakeLog(prisma)
     const documents = { dropStored: jest.fn().mockResolvedValue(undefined) }
-    const checks = { refresh: jest.fn().mockResolvedValue(undefined) }
+    const checks = {
+      refresh: jest.fn().mockResolvedValue(undefined),
+      monthsNamedBy: jest.fn().mockResolvedValue([]),
+      refreshEach: jest.fn().mockResolvedValue(undefined),
+    }
     const storage = {
       read: jest.fn().mockResolvedValue(Buffer.from('%PDF-1.4 fictional')),
       upload: jest.fn().mockResolvedValue(undefined),

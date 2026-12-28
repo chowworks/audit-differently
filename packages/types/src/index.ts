@@ -1538,6 +1538,14 @@ export interface CheckRecordDocument {
 }
 
 /** The records a cross-check compared (#204), kept on the check so its dialog links each one. */
+/** A share in whole percent, or to a tenth when it isn't whole (95%, 99.5%), and never 100% when it isn't: 99.99%. */
+export const sharePercent = (part: number, whole: number) => {
+  if (!whole) return '0%'
+  let p = Math.round((part / whole) * 1000) / 10
+  if (p === 100 && Math.abs(part - whole) >= 0.005) p = Math.round((part / whole) * 10000) / 100
+  return `${p}%`
+}
+
 export interface CheckRecordsDto {
   expenses: CheckRecordExpense[]
   documents: CheckRecordDocument[]

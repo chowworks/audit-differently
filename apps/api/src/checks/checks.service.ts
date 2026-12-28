@@ -172,6 +172,23 @@ export class ChecksService {
     return { months: reportIds.length, failed }
   }
 
+  /**
+   * The other months these expenses' cross-checks name (#204), read before the expenses are deleted (their checks go
+   * with them): those months are checked again afterwards, so no check there still names an expense that is gone.
+   */
+  async monthsNamedBy(expenseIds: string[]): Promise<string[]> {
+    if (!expenseIds.length) return []
+    const rows = await this.prisma.check.findMany({
+      where: {
+        expenseId: { in: expenseIds },
+        source: 'rule',
+        code: { in: [...CROSS_MONTH_CHECK_CODES] },
+      },
+      select: { monthlyReportId: true, records: true },
+    })
+    return [...new Set(rows.flatMap((k) => monthsNamed(k.records, k.monthlyReportId)))]
+  }
+
   /** What the rules find in the month as it stands, without storing it: to compare with what a change leaves. */
   findings(reportId: string): Promise<Finding[]> {
     return findingsOf(this.prisma, reportId)
@@ -250,7 +267,8 @@ export async function refreshChecks(
           where: {
             workspaceId,
             source: 'rule',
-            NOT: { status: 'open' },
+            // Kept as it is: a Fix it says something changed on its own month, so it answers only there.
+            status: 'waived',
             code: { in: [...CROSS_MONTH_CHECK_CODES] },
             subject: { in: twins.map((f) => f.subject!) },
           },
@@ -520,10 +538,17 @@ function billReceiptsOf(saved: unknown): RuleExpense['billReceipts'] {
     .map((b) => ({ transactionId: b.transactionId, amount: b.amount, documentId: b.documentId }))
 }
 
+/** A books line's transactions (#204): its kept bills'. */
+function transactionsOf(saved: unknown): string[] {
+  return (billReceiptsOf(saved) ?? []).map((b) => b.transactionId)
+}
+
 /**
- * The bill a shared cost is a share of (#204). A books line's is the transaction its split came from, on its account,
- * and its share is what it bills plus the parts of bills dropped for want of proof (dropped on purpose, not a wrong
- * split); any other's is its vendor, total and date.
+ * The bill a shared cost is a share of (#204). A books line's is the transaction its split came from, with its total:
+ * a transaction split by class is one bill however many accounts it touches (each line's total is the whole
+ * transaction), and a journal entry's pool is one bill per account (each its own total). Its share is what it bills
+ * plus the parts of bills dropped for want of proof (dropped on purpose, not a wrong split). Any other's bill is its
+ * vendor, total and date.
  */
 export function billOf(e: {
   allocationType: string
@@ -537,7 +562,7 @@ export function billOf(e: {
   const split = e.booksSplit as BooksSplitDto | null | undefined
   if (split?.transactionId)
     return {
-      key: `tx:${split.transactionId}|${split.account}`,
+      key: `tx:${split.transactionId}|${split.total.toFixed(2)}`,
       total: split.total,
       share: Number(e.allocatedAmount) + (split.less ?? []).reduce((t, l) => t + l.off, 0),
     }
@@ -574,6 +599,7 @@ async function othersOf(
       payrollKind: true,
       booksKey: true,
       booksSplit: true,
+      booksBills: true,
       engagement: { select: { name: true } },
       monthlyReport: { select: { period: true } },
       documents: {
@@ -596,13 +622,13 @@ async function othersOf(
       reportId: x.monthlyReportId,
       period: x.monthlyReport.period,
     },
-    sameEngagement: x.engagementId === report.engagementId,
     payroll:
       (PAYROLL_REPORT_LINES.has(x.reportLine as ReportLine) && !x.booksKey) ||
       !!x.payrollKey ||
       !!x.payrollKind,
     files: x.documents.map((d) => d.document),
     bill: billOf(x),
+    transactions: transactionsOf(x.booksBills),
   }))
 }
 
@@ -728,6 +754,7 @@ async function findingsOf(prisma: PrismaClient, reportId: string): Promise<Findi
           files: filesOf(e.documents),
           billReceipts: billReceiptsOf(e.booksBills),
           bill: billOf(e),
+          transactions: transactionsOf(e.booksBills),
           cost: costOf(
             e,
             // The rule sets it follows (#116): its own list, or its workspace's.

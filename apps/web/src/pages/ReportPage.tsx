@@ -62,11 +62,12 @@ export function ReportPage() {
   })
 
   // A check on another month links here at one of its expenses (#204): show it once the month is loaded.
-  const loaded = !!r
+  // This month, not the one before it: moving between months keeps the last one on screen until the next loads.
+  const loadedId = r?.id
   useEffect(() => {
     const m = /^#expense-(.+)$/.exec(window.location.hash)
-    if (loaded && m) setHighlight(m[1]!)
-  }, [loaded, id])
+    if (loadedId === id && m) setHighlight(m[1]!)
+  }, [loadedId, id])
 
   useEffect(() => {
     if (!highlight) return
@@ -274,9 +275,9 @@ export function ReportPage() {
           onClose={() => setCostCheck(null)}
           onGo={setCostCheck}
           onShow={setHighlight}
-          onSaved={(next) => {
+          onSaved={(next, text) => {
             setData(next)
-            setNotice({ tone: 'ok', text: 'Saved.' })
+            setNotice({ tone: 'ok', text: text ?? 'Decision saved.' })
           }}
         />
       ) : (

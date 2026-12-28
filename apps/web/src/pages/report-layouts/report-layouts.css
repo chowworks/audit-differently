@@ -970,6 +970,17 @@ a.ad-cross-rec:hover {
 .ad-cross-rec b {
   display: block;
 }
+.ad-cross-tap {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+.ad-cross-rec[aria-disabled='true'],
+.ad-cross-tap[aria-disabled='true'],
+button.ad-cross-rec:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
 .ad-cross-go {
   font-size: 13px;
   font-weight: 700;

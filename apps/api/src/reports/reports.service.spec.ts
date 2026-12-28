@@ -222,7 +222,11 @@ function service(status = 'draft', over: Record<string, unknown> = {}) {
   }
   // Only the month's own earlier expenses are read; the fake expense rows are for the id lookups.
   prisma.expense.findMany.mockResolvedValue([])
-  const checks = { refresh: jest.fn().mockResolvedValue([]) }
+  const checks = {
+    refresh: jest.fn().mockResolvedValue([]),
+    monthsNamedBy: jest.fn().mockResolvedValue([]),
+    refreshEach: jest.fn().mockResolvedValue(undefined),
+  }
   const log = fakeLog(prisma)
   const writes = [
     prisma.monthlyReport.update,
@@ -379,35 +383,66 @@ describe('ReportsService', () => {
       expectNoneOf(log.entries, ['760'])
     })
 
-    it('decides the same charged twice check on the other months with it, and says so in the log (#204)', async () => {
-      const {
-        service: s,
-        check,
-        log,
-      } = deciding('draft', {
-        ...open,
-        code: 'duplicate-item',
-        subject: 'file:abc',
-      })
-      check.updateMany = jest
+    function twins(status: string, months: string[], decision: 'keep' | 'fix' = 'keep') {
+      const t = deciding(status, { ...open, code: 'duplicate-item', subject: 'dup:x-1,x-9' })
+      t.check.findMany = jest
         .fn()
-        .mockResolvedValueOnce({ count: 1 })
-        .mockResolvedValueOnce({ count: 2 })
-      await s.decideCheck(member('owner'), 'r-1', 'k-1', {
-        decision: 'keep',
-        comment: 'Two printings, two invoices.',
-      })
-      expect(check.updateMany.mock.calls[1][0].where).toEqual({
+        .mockResolvedValue(months.map((monthlyReportId) => ({ monthlyReportId })))
+      return {
+        ...t,
+        decide: () =>
+          t.service.decideCheck(member('owner'), 'r-1', 'k-1', {
+            decision,
+            comment: 'Two printings, two invoices.',
+          }),
+      }
+    }
+
+    it('decides the same charged twice check on the other months with it, and says so in the log (#204)', async () => {
+      const { check, log, decide } = twins('draft', ['r-3', 'r-1', 'r-2'])
+      await decide()
+      const where = {
         workspaceId: W,
         code: 'duplicate-item',
-        subject: 'file:abc',
+        subject: 'dup:x-1,x-9',
         status: 'open',
         source: 'rule',
-        NOT: { monthlyReportId: 'r-1' },
+      }
+      // Read before, then only on the months it locked: this month's other copies included.
+      expect(check.findMany.mock.calls[0][0].where).toEqual(where)
+      expect(check.updateMany.mock.calls[1][0].where).toEqual({
+        ...where,
+        monthlyReportId: { in: ['r-3', 'r-1', 'r-2'] },
       })
       expect(log.entries[0]!.description).toBe(
         'Kept the charged twice check on expense 2118 of September 2026, and the same check on 2 other months'
       )
+    })
+
+    it('takes its turn on every month it changes, always in the same order (#204)', async () => {
+      const { prisma, decide } = twins('draft', ['r-3', 'r-1', 'r-2'])
+      const raw = prisma.$queryRaw
+      raw.mockClear()
+      await decide()
+      const locked = raw.mock.calls
+        .map((c) => c.slice(1).find((v: unknown) => String(v).startsWith('month-checks:')))
+        .filter(Boolean)
+      expect(locked).toEqual(['month-checks:r-1', 'month-checks:r-2', 'month-checks:r-3'])
+    })
+
+    it('fixes the copies only on months still in draft (#204)', async () => {
+      const { check, decide } = twins('draft', ['r-1'], 'fix')
+      await decide()
+      expect(check.findMany.mock.calls[0][0].where).toMatchObject({
+        monthlyReport: { status: 'draft' },
+      })
+      expect(check.updateMany.mock.calls[1][0].data.status).toBe('resolved')
+    })
+
+    it('keeps the copies on closed and submitted months too (#204)', async () => {
+      const { check, decide } = twins('draft', ['r-1', 'r-2'])
+      await decide()
+      expect(check.findMany.mock.calls[0][0].where).not.toHaveProperty('monthlyReport')
     })
 
     it('records Fix it as resolved', async () => {
