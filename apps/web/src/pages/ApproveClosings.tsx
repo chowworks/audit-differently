@@ -87,7 +87,15 @@ export function ApproveClosings({
           return row(
             x,
             !x.s.report ? 'Not started' : n ? `${n} to fix` : 'Nothing recorded yet',
-            see(!x.s.report ? 'Start the month' : grids ? 'Show what is left ↓' : 'Open'),
+            see(
+              !x.s.report
+                ? 'Start the month'
+                : grids
+                  ? 'Show what is left ↓'
+                  : n
+                    ? `See ${n} to fix`
+                    : 'Open'
+            ),
             grids
               ? () =>
                   grids({

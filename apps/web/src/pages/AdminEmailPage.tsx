@@ -10,6 +10,7 @@ import {
 } from '@ad/types'
 import { useApi, useLoad } from '@/hooks/useApi'
 import { shortDate } from '@/lib/format'
+import { Placeholder } from '@/components/Placeholder'
 import {
   Button,
   Card,
@@ -156,7 +157,7 @@ export function AdminEmailPage() {
   )
   const table = (
     <>
-      {!data && !error && <Empty>Loading…</Empty>}
+      {!data && !error && <Placeholder />}
       {data?.items.length === 0 && <Empty>No email to look at.</Empty>}
       {!!data?.items.length && (
         <div className="ad-tablewrap">
@@ -317,7 +318,7 @@ function ReceiptsAddresses() {
       <div className="ad-admin-cards">
         <Card title="Current addresses">
           {loadError}
-          {!data && !error && <Empty>Loading…</Empty>}
+          {!data && !error && <Placeholder />}
           {data && current.length === 0 && (
             <Empty>No workspace has set a documents address yet.</Empty>
           )}
@@ -353,7 +354,7 @@ function ReceiptsAddresses() {
             </Notice>
           )}
           {loadError}
-          {!data && !error && <Empty>Loading…</Empty>}
+          {!data && !error && <Placeholder />}
           {data && previous.length === 0 && <Empty>No address has been changed yet.</Empty>}
           {previous.length > 0 && (
             <div className="ad-tablewrap">

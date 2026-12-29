@@ -147,94 +147,96 @@ export function ReportFormPage() {
         <div className="mt-3 bg-alt px-2 text-center text-xs font-bold">
           SECTION II ACCOUNT OF EXPENDITURES BY LINE ITEM (INCLUDING ACCRUALS)
         </div>
-        <table className="mt-1 w-full border-collapse">
-          <thead>
-            <tr className="text-xs">
-              <th className="border border-ink px-1 py-0.5"></th>
-              <th className="border border-ink px-1 py-0.5 text-left"></th>
-              <th className="border border-ink px-1 py-0.5">Work Experience for 9130</th>
-              <th className="border border-ink px-1 py-0.5">Previously Billed</th>
-              <th className="border border-ink px-1 py-0.5">Billed this Period</th>
-              <th className="border border-ink px-1 py-0.5">Cumulative Expenses</th>
-              <th className="border border-ink px-1 py-0.5">Budget</th>
-              <th className="border border-ink px-1 py-0.5">Remaining Amount</th>
-            </tr>
-          </thead>
-          <tbody>
-            {r.lines.map((l) => (
-              <Fragment key={l.line}>
-                <tr>
-                  <td className="border border-ink px-1 py-0.5 text-center">
-                    {LINE_NUMBER[l.line] ?? ''}
-                  </td>
-                  <td className="border border-ink px-1 py-0.5">{l.label}</td>
-                  <td className="border border-ink px-1 py-0.5 text-center font-bold">
-                    {WEX_REPORT_LINES.has(l.line) ? 'X' : ''}
-                  </td>
-                  <td className="border border-ink px-1 py-0.5 text-right">
-                    {amount(l.previouslyBilled)}
-                  </td>
-                  <td className="border border-ink px-1 py-0.5 text-right">
-                    {amount(l.billedThisPeriod)}
-                  </td>
-                  <td className="border border-ink px-1 py-0.5 text-right">
-                    {amount(l.cumulative)}
-                  </td>
-                  <td className="border border-ink px-1 py-0.5 text-right">{amount(l.budget)}</td>
-                  <td
-                    className={`border border-ink px-1 py-0.5 text-right ${l.remaining < 0 ? 'font-bold text-danger' : ''}`}
-                  >
-                    {l.budget || l.cumulative ? remaining(l.remaining) : '-'}
-                  </td>
-                </tr>
-                {l.line === 'staff-fringe' && (
-                  <tr className="font-bold">
-                    <td className="border border-ink px-1 py-0.5 text-center">3a</td>
-                    <td className="border border-ink px-1 py-0.5">
-                      Total Staff Salary &amp; Fringe (1+2)
+        <div className="overflow-x-auto">
+          <table className="mt-1 w-full border-collapse">
+            <thead>
+              <tr className="text-xs">
+                <th className="border border-ink px-1 py-0.5"></th>
+                <th className="border border-ink px-1 py-0.5 text-left"></th>
+                <th className="border border-ink px-1 py-0.5">Work Experience for 9130</th>
+                <th className="border border-ink px-1 py-0.5">Previously Billed</th>
+                <th className="border border-ink px-1 py-0.5">Billed this Period</th>
+                <th className="border border-ink px-1 py-0.5">Cumulative Expenses</th>
+                <th className="border border-ink px-1 py-0.5">Budget</th>
+                <th className="border border-ink px-1 py-0.5">Remaining Amount</th>
+              </tr>
+            </thead>
+            <tbody>
+              {r.lines.map((l) => (
+                <Fragment key={l.line}>
+                  <tr>
+                    <td className="border border-ink px-1 py-0.5 text-center">
+                      {LINE_NUMBER[l.line] ?? ''}
                     </td>
-                    <td className="border border-ink px-1 py-0.5"></td>
-                    <td className="border border-ink px-1 py-0.5 text-right">
-                      {amount(sum(staff, 'previouslyBilled'))}
+                    <td className="border border-ink px-1 py-0.5">{l.label}</td>
+                    <td className="border border-ink px-1 py-0.5 text-center font-bold">
+                      {WEX_REPORT_LINES.has(l.line) ? 'X' : ''}
                     </td>
                     <td className="border border-ink px-1 py-0.5 text-right">
-                      {amount(sum(staff, 'billedThisPeriod'))}
+                      {amount(l.previouslyBilled)}
                     </td>
                     <td className="border border-ink px-1 py-0.5 text-right">
-                      {amount(sum(staff, 'cumulative'))}
+                      {amount(l.billedThisPeriod)}
                     </td>
                     <td className="border border-ink px-1 py-0.5 text-right">
-                      {amount(sum(staff, 'budget'))}
+                      {amount(l.cumulative)}
                     </td>
-                    <td className="border border-ink px-1 py-0.5 text-right">
-                      {sum(staff, 'budget') || sum(staff, 'cumulative')
-                        ? remaining(sum(staff, 'remaining'))
-                        : '-'}
+                    <td className="border border-ink px-1 py-0.5 text-right">{amount(l.budget)}</td>
+                    <td
+                      className={`border border-ink px-1 py-0.5 text-right ${l.remaining < 0 ? 'font-bold text-danger' : ''}`}
+                    >
+                      {l.budget || l.cumulative ? remaining(l.remaining) : '-'}
                     </td>
                   </tr>
-                )}
-              </Fragment>
-            ))}
-            <tr className="font-extrabold">
-              <td className="border border-ink px-1 py-1" colSpan={3}>
-                TOTAL
-              </td>
-              <td className="border border-ink px-1 py-1 text-right">
-                {money(total('previouslyBilled'))}
-              </td>
-              <td className="border border-ink px-1 py-1 text-right">
-                {money(total('billedThisPeriod'))}
-              </td>
-              <td className="border border-ink px-1 py-1 text-right">
-                {money(total('cumulative'))}
-              </td>
-              <td className="border border-ink px-1 py-1 text-right">{money(total('budget'))}</td>
-              <td className="border border-ink px-1 py-1 text-right">
-                {remaining(total('remaining'))}
-              </td>
-            </tr>
-          </tbody>
-        </table>
+                  {l.line === 'staff-fringe' && (
+                    <tr className="font-bold">
+                      <td className="border border-ink px-1 py-0.5 text-center">3a</td>
+                      <td className="border border-ink px-1 py-0.5">
+                        Total Staff Salary &amp; Fringe (1+2)
+                      </td>
+                      <td className="border border-ink px-1 py-0.5"></td>
+                      <td className="border border-ink px-1 py-0.5 text-right">
+                        {amount(sum(staff, 'previouslyBilled'))}
+                      </td>
+                      <td className="border border-ink px-1 py-0.5 text-right">
+                        {amount(sum(staff, 'billedThisPeriod'))}
+                      </td>
+                      <td className="border border-ink px-1 py-0.5 text-right">
+                        {amount(sum(staff, 'cumulative'))}
+                      </td>
+                      <td className="border border-ink px-1 py-0.5 text-right">
+                        {amount(sum(staff, 'budget'))}
+                      </td>
+                      <td className="border border-ink px-1 py-0.5 text-right">
+                        {sum(staff, 'budget') || sum(staff, 'cumulative')
+                          ? remaining(sum(staff, 'remaining'))
+                          : '-'}
+                      </td>
+                    </tr>
+                  )}
+                </Fragment>
+              ))}
+              <tr className="font-extrabold">
+                <td className="border border-ink px-1 py-1" colSpan={3}>
+                  TOTAL
+                </td>
+                <td className="border border-ink px-1 py-1 text-right">
+                  {money(total('previouslyBilled'))}
+                </td>
+                <td className="border border-ink px-1 py-1 text-right">
+                  {money(total('billedThisPeriod'))}
+                </td>
+                <td className="border border-ink px-1 py-1 text-right">
+                  {money(total('cumulative'))}
+                </td>
+                <td className="border border-ink px-1 py-1 text-right">{money(total('budget'))}</td>
+                <td className="border border-ink px-1 py-1 text-right">
+                  {remaining(total('remaining'))}
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
         <div className="mt-3 bg-alt px-2 text-center text-xs font-bold">SECTION III - Comments</div>
         <div className="min-h-[2.5rem] px-1 py-1">
           {r.comments && <p>{r.comments}</p>}

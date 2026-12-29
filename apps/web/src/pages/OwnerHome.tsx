@@ -37,9 +37,7 @@ import './owner-home.css'
 
 const monthWord = (period: string) => periodLabel(period).split(' ')[0]!
 const shortDay = (iso: string) => shortDate(iso).replace(/, \d{4}$/, '')
-const NUMBERS = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine']
-const few = (n: number, one: string, many = `${one}s`) =>
-  `${NUMBERS[n] ?? n} ${n === 1 ? one : many}`
+const few = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
 const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
 const listed = (parts: string[]) =>
   parts.length < 2 ? (parts[0] ?? '') : `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}`
@@ -421,7 +419,7 @@ export function OwnerHome({
         <p className="oh-foot ad-card !px-5 !py-3">
           <span>
             {toFile
-              ? `${capital(few(toFile, 'emailed document'))} to file`
+              ? `${few(toFile, 'emailed document')} to file`
               : 'Every emailed document is filed'}
           </span>
           <Link to={workspacePath(w.id, 'files')}>{toFile ? 'File them' : 'See them'} →</Link>

@@ -126,87 +126,14 @@
     text-underline-offset: 7px;
   }
 
-  /* Account menu (Learn Differently's shape) */
-  .ad-account {
-    position: relative;
-    z-index: 20;
-  }
-  .ad-account-trigger {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    padding: 4px 14px 4px 4px;
-    border: 1.5px solid var(--header-ink);
-    border-radius: 999px;
-    background: transparent;
-    color: var(--header-ink);
-    font: inherit;
-    font-size: 15px;
-    font-weight: 700;
-    cursor: pointer;
-  }
-  .ad-account-trigger:hover,
-  .ad-account-trigger[aria-expanded='true'] {
-    background: color-mix(in srgb, var(--header-ink) 10%, transparent);
-  }
-  .ad-account-avatar {
-    display: grid;
-    place-items: center;
-    width: 32px;
-    height: 32px;
-    border-radius: 50%;
-    background: var(--brand);
-    color: var(--ink);
-    font-size: 14px;
-    font-weight: 800;
-    object-fit: cover;
-  }
-  .ad-account-caret {
-    width: 7px;
-    height: 7px;
-    margin: 0 2px 3px 2px;
-    border-right: 2px solid currentColor;
-    border-bottom: 2px solid currentColor;
-    transform: rotate(45deg);
-  }
-  .ad-account-trigger[aria-expanded='true'] .ad-account-caret {
-    margin-bottom: -3px;
-    transform: rotate(-135deg);
-  }
-  .ad-account-menu {
-    position: absolute;
-    top: calc(100% + 8px);
-    right: 0;
-    min-width: 260px;
-    padding: 8px;
-    background: var(--surface);
-    color: var(--ink);
-    border: 1px solid var(--line);
-    border-radius: 16px;
-    box-shadow: 0 16px 40px rgba(11, 31, 46, 0.14);
-  }
-  .ad-account-who {
-    display: flex;
-    flex-direction: column;
-    padding: 8px 12px 12px;
-    margin-bottom: 6px;
-    border-bottom: 1px solid var(--line);
-    font-size: 15px;
-    line-height: 1.4;
-  }
-  .ad-account-who span {
-    color: var(--muted);
-    font-size: 13px;
-    overflow-wrap: anywhere;
-  }
+  /* The account menu's groups (theme picker). */
   .ad-account-group {
     margin: 0;
     padding: 0 0 6px;
     border: 0;
     min-width: 0;
   }
-  .ad-account-group + .ad-account-group,
-  .ad-account-out {
+  .ad-account-group + .ad-account-group {
     margin-top: 6px;
     padding-top: 6px;
     border-top: 1px solid var(--line);
@@ -224,13 +151,6 @@
     margin: 2px 4px 4px;
     width: calc(100% - 8px);
   }
-  .ad-account-menu ul {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-  }
-  .ad-account-menu button,
-  .ad-account-menu .ad-account-link,
   .ad-account-option {
     display: flex;
     align-items: center;
@@ -247,13 +167,6 @@
     text-align: left;
     cursor: pointer;
   }
-  .ad-account-menu .ad-account-link {
-    text-decoration: none;
-  }
-  .ad-account-menu button:hover,
-  .ad-account-menu button:focus-visible,
-  .ad-account-menu .ad-account-link:hover,
-  .ad-account-menu .ad-account-link:focus-visible,
   .ad-account-option:hover,
   .ad-account-option:has(:focus-visible) {
     background: var(--paper);
@@ -616,9 +529,6 @@
     border-top-color: var(--danger);
   }
   /* A tile that opens the list behind its number (#89). */
-  .ad-tiles-5 {
-    grid-template-columns: repeat(5, 1fr);
-  }
   .ad-tile-link {
     color: inherit;
     text-decoration: none;
@@ -631,49 +541,6 @@
     border-color: var(--navy);
     box-shadow: 0 2px 8px rgb(11 31 46 / 0.12);
     transform: translateY(-1px);
-  }
-  /* The Overview's shortcuts (#90): a row of link cards under the greeting. */
-  .ad-shortcuts {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 12px;
-    margin-bottom: 28px;
-  }
-  @media (max-width: 760px) {
-    .ad-shortcuts {
-      grid-template-columns: 1fr;
-    }
-  }
-  .ad-shortcut {
-    flex-direction: row;
-    align-items: center;
-    gap: 12px;
-    padding: 14px 16px;
-    border-top-width: 1px;
-    border-top-color: var(--line);
-  }
-  .ad-shortcut b {
-    display: block;
-    color: var(--navy);
-  }
-  .ad-shortcut-icon {
-    display: inline-grid;
-    flex: none;
-    place-items: center;
-    width: 36px;
-    height: 36px;
-    border-radius: 9px;
-    background: var(--tint);
-    color: var(--navy);
-  }
-  /* The one creating shortcut, green as the app's creating action is. */
-  .ad-shortcut-create .ad-shortcut-icon {
-    background: var(--ok-tint);
-    color: var(--ok);
-  }
-  .ad-shortcut-text {
-    font-size: 13px;
-    color: var(--muted);
   }
   .ad-tile-link:focus-visible {
     outline: 2px solid var(--navy);
@@ -1945,7 +1812,8 @@
   .ad-hand p {
     opacity: 0.88;
   }
-  .ad-hand a {
+  .ad-hand a:not(.ad-btn),
+  .ad-hand .ad-btn-quiet {
     color: var(--brand);
   }
   .ad-hand-address {
@@ -2324,27 +2192,6 @@
   .ad-row:last-child {
     border-bottom: 0;
   }
-  .ad-date {
-    flex: none;
-    width: 46px;
-    padding: 5px 0;
-    border: 1px solid var(--line);
-    border-radius: 8px;
-    text-align: center;
-    line-height: 1.1;
-  }
-  .ad-date b {
-    display: block;
-    color: var(--navy);
-    font-size: 17px;
-  }
-  .ad-date span {
-    color: var(--muted);
-    font-size: 10px;
-    font-weight: 700;
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
-  }
   .ad-row-main {
     flex: 1;
     min-width: 0;
@@ -2363,25 +2210,6 @@
   .ad-row-main span {
     color: var(--muted);
     font-size: 13px;
-  }
-  .ad-checklist {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-  }
-  .ad-checklist li {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    padding: 8px 0;
-    border-bottom: 1px solid var(--line);
-    font-size: 14px;
-  }
-  .ad-checklist li:last-child {
-    border-bottom: 0;
-  }
-  .ad-checklist li > span:nth-child(2) {
-    flex: 1;
   }
   .ad-check-dot {
     display: grid;
@@ -2416,23 +2244,7 @@
     display: grid;
     gap: 10px;
   }
-  /* An auditor's engagement card (#214): the whole card opens the final report, through its title's link. */
-  .ad-card-link {
-    position: relative;
-    transition: box-shadow 0.15s;
-  }
-  .ad-card-link:hover {
-    box-shadow: 0 4px 18px color-mix(in srgb, var(--navy) 14%, transparent);
-  }
-  .ad-card-link-target::after {
-    content: '';
-    position: absolute;
-    inset: 0;
-  }
   /* Sections of a long page */
-  .ad-section {
-    margin-top: 8px;
-  }
   .ad-section-head {
     display: flex;
     align-items: center;
@@ -2446,14 +2258,6 @@
     color: var(--navy);
     font-size: 18px;
     font-weight: 800;
-  }
-  .ad-section-head .ad-count {
-    padding: 1px 8px;
-    border-radius: 999px;
-    background: var(--surface-alt);
-    color: var(--muted);
-    font-size: 12px;
-    font-weight: 700;
   }
   .ad-req {
     margin-left: 3px;
@@ -2503,18 +2307,6 @@
     width: 120px;
     height: 6px;
   }
-  .ad-glance-strip {
-    display: grid;
-    grid-template-columns: repeat(2, 1fr);
-    grid-auto-rows: 1fr;
-    gap: 10px;
-  }
-  /* Full width (no workspace card beside it): the four facts in one row. */
-  @media (min-width: 1024px) {
-    .ad-glance-wide {
-      grid-template-columns: repeat(4, 1fr);
-    }
-  }
   .ad-roles-compact {
     display: grid;
     gap: 10px;
@@ -2543,24 +2335,6 @@
     color: var(--muted);
     font-size: 12.5px;
     line-height: 1.35;
-  }
-  .ad-glance-fact {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    padding: 10px 14px;
-    border: 1px solid var(--line);
-    border-radius: var(--radius);
-    background: var(--surface);
-    font-size: 13.5px;
-    color: var(--muted);
-  }
-  .ad-glance-fact b {
-    color: var(--navy);
-    font-size: 16px;
-  }
-  .ad-glance-fact .ad-head-icon {
-    margin: 0;
   }
   .ad-role-row {
     display: flex;
@@ -2693,13 +2467,6 @@
     color: var(--navy);
     border-bottom-color: var(--brand);
   }
-  .ad-tabs .ad-count {
-    padding: 1px 8px;
-    border-radius: 999px;
-    background: var(--surface-alt);
-    color: var(--muted);
-    font-size: 12px;
-  }
   /* Role cards */
   .ad-roles {
     display: grid;
@@ -2767,19 +2534,6 @@
     height: 26px;
     border-radius: 8px;
     grid-row: auto;
-  }
-  /* A workspace's initials */
-  .ad-ws-avatar {
-    display: grid;
-    place-items: center;
-    width: 52px;
-    height: 52px;
-    border-radius: 14px;
-    background: var(--navy);
-    color: var(--brand);
-    font-size: 20px;
-    font-weight: 800;
-    letter-spacing: -0.02em;
   }
   /* The vertical rule between a header's facts and its figure */
   .ad-rule-v {
@@ -3056,8 +2810,7 @@
     .ad-tools {
       grid-template-columns: repeat(2, minmax(0, 1fr));
     }
-    .ad-tiles,
-    .ad-tiles-5 {
+    .ad-tiles {
       grid-template-columns: repeat(2, 1fr);
     }
     .ad-wizard {
@@ -3078,18 +2831,6 @@
     .ad-header {
       padding-top: 14px;
       padding-bottom: 14px;
-    }
-    .ad-account-name {
-      display: none;
-    }
-    .ad-account-trigger {
-      padding-right: 10px;
-    }
-    /* The header wraps and the trigger sits at the left, so the menu opens to the right. */
-    .ad-account-menu {
-      left: 0;
-      right: auto;
-      min-width: min(300px, calc(100vw - 32px));
     }
     .ad-h1 {
       font-size: 24px;
@@ -3202,41 +2943,6 @@
 }
 
 /* Workspace Settings → Your role in month end reporting (WorkspacePage.tsx). */
-.ad-me-setting {
-  margin-bottom: 14px;
-  padding-bottom: 14px;
-  border-bottom: 1px solid var(--line);
-}
-.ad-me-setting small {
-  display: block;
-  margin: 4px 0 0 24px;
-}
-.ad-me-steps {
-  display: grid;
-  gap: 12px;
-}
-.ad-me-steps li {
-  display: grid;
-  grid-template-columns: 28px minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 12px;
-}
-.ad-me-steps small {
-  display: block;
-  color: var(--muted);
-  font-size: 12px;
-}
-.ad-me-n {
-  display: grid;
-  place-items: center;
-  width: 28px;
-  height: 28px;
-  border-radius: 999px;
-  background: var(--navy);
-  color: var(--on-dark);
-  font-size: 13px;
-  font-weight: 800;
-}
 
 /* What just happened, or a standing state (Notice): coloured text, no box. "That worked" fades (fade). */
 .ad-quiet {

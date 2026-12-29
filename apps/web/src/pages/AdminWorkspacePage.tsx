@@ -2,6 +2,7 @@ import { useParams } from 'react-router-dom'
 import type { AdminWorkspaceDetail } from '@ad/types'
 import { useLoad } from '@/hooks/useApi'
 import { shortDate } from '@/lib/format'
+import { Placeholder } from '@/components/Placeholder'
 import { Card, Chip, Empty, ErrorNote } from '@/components/ui'
 import { People, Rename, Tags } from '@/pages/WorkspacePage'
 import { ReceiptsAddress } from '@/components/ReceiptsInbox'
@@ -33,7 +34,7 @@ export function AdminWorkspacePage() {
     return (
       <>
         {crumbs()}
-        <Empty>Loading…</Empty>
+        <Placeholder />
       </>
     )
   const w = { ...data, canManage: true }

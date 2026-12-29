@@ -261,15 +261,15 @@ export function workflow(
         r.expenseCount === 0
           ? `Record the ${month} expenses and attach the proof`
           : r.openBlockers > 0
-            ? `Clear ${plural(r.openBlockers, 'blocking check')} on ${month}`
+            ? `Fix ${plural(r.openBlockers, 'thing')} on ${month}`
             : r.openAttention > 0
-              ? `Look at ${plural(r.openAttention, 'check')} on ${month}`
+              ? `Look at ${plural(r.openAttention, 'thing')} on ${month}`
               : `${month} is complete`,
       note:
         r.expenseCount === 0
           ? 'no expenses yet'
           : r.openBlockers > 0
-            ? `${r.openBlockers} blocking`
+            ? `${r.openBlockers} to fix`
             : r.openAttention > 0
               ? `${r.openAttention} to look at`
               : `${r.expenseCount} expenses, proof complete`,

@@ -1821,7 +1821,9 @@ export interface ReportSummary {
   lastReopenedAt: string | null
   billedThisPeriod: number
   expenseCount: number
+  /** Charges (or other things) to fix before the closing, each counted once however many checks it fails. */
   openBlockers: number
+  /** The rest that only need a look. */
   openAttention: number
 }
 

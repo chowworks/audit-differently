@@ -50,6 +50,7 @@ import {
   type ReportItem,
   type ZipNode,
 } from '@/lib/final-report'
+import { Placeholder } from '@/components/Placeholder'
 import { Button, Card, Empty, ErrorNote, Modal, Notice, inputClass } from '@/components/ui'
 import { DocumentLink } from '@/components/DocumentLink'
 import { HandCard } from '@/components/HandCard'
@@ -86,7 +87,7 @@ export function FinalReportPage() {
   const { id } = useParams()
   const { data: r, error } = useLoad<FinalReport>(`/engagements/${id}/final-report`)
   if (error) return <ErrorNote message={error} />
-  if (!r) return <Empty>Loading…</Empty>
+  if (!r) return <Placeholder />
   // Keyed by engagement: moving to another one's report starts its state (the retention shown) afresh.
   return <Report key={r.engagement.id} r={r} />
 }

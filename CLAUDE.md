@@ -51,12 +51,12 @@ Decided 2026-10-11 with the owner: one mental model, named from the bookkeeper's
 
 - **Workspace** = a `Workspace` row. The team's container and **the unit row-level security isolates**
   (`docs/tenant-isolation.md`). Its people are `Membership` rows with one role each (`ROLES` in
-  `packages/types`): `owner` (runs the workspace, signs the report), `bookkeeper` (records, attaches,
-  records the month-end closing, submits), `auditor` (read only, changes nothing). **The auditor sees the
+  `packages/types`): `owner` (runs the workspace, records the month-end closing, signs the report), `bookkeeper` (records,
+  attaches, submits), `auditor` (read only, changes nothing). **The auditor sees the
   interactive final report and the records it cites, never the work product before it** (owner's rule, restated
   2026-11-27): no working screens (month end, imports, unmapped or unallowable rows). Today the role still reads
-  most records, personal ones included; a new screen or route follows the rule, not that. Owners keep the workspace's tags (`Workspace.tagTypes`) under Configuration Data on the
-  workspace's page, and set its documents address (`receiptsAddress`); an owner may change it but never clear it, and admins don't set it.
+  most records, personal ones included; a new screen or route follows the rule, not that. Owners keep the workspace's tags (`Workspace.tagTypes`) under Configuration Data in
+  Workspace Settings, and set its documents address (`receiptsAddress`); an owner may change it but never clear it, and admins don't set it.
   Every address used is kept in `ReceiptsAddress` (migration `20261017000400`); one in use or used before and not
   released is never chosen again, and the owner is told only "That address isn't available; choose another". Mail to a
   previously used address is refused and kept with no sender or subject, so its count is worked out, never stored.
@@ -113,16 +113,22 @@ Decided 2026-10-11 with the owner: one mental model, named from the bookkeeper's
   the reconciliation's runs that differ (a yellow row in the engagement's Payroll & Proof group; a difference means the
   books are off, not the report);
   re-importing the file is how a row's choice is changed. Which tax types count is issue #29.
-- **Month End Close** (`/workspaces/:id/payroll`, renamed from Month End Payroll Processing 2026-11-13; layout owner's
-  choice 2026-10-20): Actions first (each with Review below; expense to-dos from the books export lead, with Upload
-  receipts right there), Engagement Budget Tracking, then the reconciliation laid out as the month page's (owner's decision
-  2026-11-14): three tiles, red (proof missing), yellow (an alert) and green (complete), over Expenses & Proof and
-  Payroll & Proof, each grouped by engagement, each engagement's group open with its complete rows shown and what is on no engagement yet folded and last (owner's decision 2026-11-14), every group open while a tile or search narrows the rows, a tile
-  filtering both and each with its own search, then File Management (one tree: the payroll folders and a Receipts folder, whose receipts an owner removes for
-  good; no file count or stat chips; Download zip gives every file in the payroll zip's own folders, Receipts included,
-  one export line; Add files lists the same folders as the tree) with Re-match with same files and Re-match with new files (the match wizard with
-  "Replace them" ticked, the only way to replace the set; owner's decisions, 2026-11-14); Save returns to this page. No
-  separate expenses card: Review expenses opens from the Actions rows or the month-end steps.
+- **Navigation** (owner's decisions, 2026-12-28, #216; `apps/web/src/nav/`): one header says where you are (workspace,
+  engagement, month, each switchable) over a row of tabs; clicking something zooms into it, and Zoom out (Esc) goes back up.
+  Levels and addresses are worked out in `places.ts`, never typed into a screen. A level with one thing to pick is
+  skipped. Each role lands on its own page: an owner on the workspace's Home, a bookkeeper on the month they are working
+  on, an auditor on the final reports. A red circle counts only what waits on the person looking. Owner's workspace tabs:
+  Home, Engagements, Month End Close, Budgets, Files, People. Engagement tabs follow the eight steps: Audit readiness,
+  Files, Budget, Participants, Monthly Monitoring, Final report. The month is one view (`report-layouts/MonthView.tsx`),
+  its page and the popup over a list the same. Workspace Settings opens over the page (`?settings=<part>`) and saves as
+  you go.
+- **Month End Close** (`/workspaces/:id/close`, owners only): Actions first (clicking one filters the grids below, the
+  filter shown in the filter box), Approve each closing (opens the month in a popup), then the reconciliation: Expenses &
+  Proof and Payroll & Proof, each grouped by engagement, every group open, what is on no engagement yet folded and last.
+  Budgets (Engagement Budget Tracking) and Files (emailed documents to file, then File Management: one tree, the payroll
+  folders and a Receipts folder, whose receipts an owner removes for good; Download zip gives every file in the payroll
+  zip's own folders; Add files lists the same folders) are their own tabs. Re-match with same files and Re-match with new
+  files are the only way to replace the set; Save returns to the page.
 - **The payroll zip's folders** are one list, `ZIP_FOLDER_LIST` in `packages/types` (owner's decision, 2026-11-14):
   each folder's name, older names, whether it is required, the file types it takes and whether its files are kept.
   The upload's check, the upload screens' words, File Management's tree, Add files and Download zip, and the sample
@@ -144,7 +150,7 @@ Decided 2026-10-11 with the owner: one mental model, named from the bookkeeper's
   (`apps/web/src/lib/workflow.ts`): proposal, award letter, budget narrative, contract and approved budget,
   participants and eligibility (step 5, from the day the program starts enrolling), monthly ledger and
   proof, signed report submitted by the due day, final audit package. Every record carries a `task` in
-  plain words; the overview's "records to check" and "next up" show the task, never the record's name.
+  plain words; Audit readiness shows the task, never the record's name.
 - **Platform admin** = a person whose Clerk `publicMetadata.role` is `admin` (`PLATFORM_ADMIN`; same convention as
   Interview Differently), not a `Membership` role. On the **Admin tools** page (`/admin`, from the account menu; an
   admin in no workspace lands there) an admin lists every workspace with its people, creates one for a customer
@@ -158,7 +164,7 @@ Decided 2026-10-11 with the owner: one mental model, named from the bookkeeper's
   database, `ReceiptsAddress_4_release`), its kept refused emails go, so its count starts again, and nothing is written
   in the workspace's access log (owner's decisions, 2026-10-17). A rerun of a workspace's
   row writes its access-log line in the same transaction, and the database refuses it without one (`app_admin_reran`,
-  migration `20261016000100`). The signed-in person's own list is "Workspace Manager"; Admin tools has tiles (Manage admins,
+  migration `20261016000100`). The signed-in person's own list is "Your workspaces"; Admin tools has tiles (Manage admins,
   Manage workspaces, Email administration, File Matching: the matchers' statistics, the payroll reading words and day
   windows, proof highlighting and every change to them, on one page). Workspace level
   only: an admin reads no engagement, record, access log or deletion summary and deletes no workspace, and where they
@@ -169,7 +175,7 @@ Decided 2026-10-11 with the owner: one mental model, named from the bookkeeper's
   renames their own workspace on its page.
 - **Funder** = text on the engagement (`funder`, `funderContact`). There is no funder table and no funder
   user, and the app does not record the funder's answer (owner's decision, 2026-10-15). Before a month is
-  submitted, the bookkeeper records its **month-end closing**: the company's own approval (usually the CEO's,
+  submitted, an owner records its **month-end closing** (owners only; owner's decision, 2026-12-28): the company's own approval (usually the CEO's,
   often given offline; `authorizedByName`, `authorizedAt`), or that it was sent back with a reason, which reopens
   the month. A month is `draft`, `closed` or `submitted`; a database trigger refuses ledger writes to a month
   that is not a draft. A submitted month can be reopened to correct it
@@ -232,7 +238,7 @@ Decided 2026-10-11 with the owner: one mental model, named from the bookkeeper's
   are kept on the run only, matches are worked out from them on request, nothing is a `Document` until Save, and
   Discard or 24 hours removes the run and its staged objects.
   **The workspace payroll match** (owner's decisions, 2026-10-17): an owner also matches one zip for the whole workspace
-  and a month (`/workspaces/:id/payroll`, `workspace-payroll.service.ts`) against every engagement's payroll items for
+  and a month (from Month End Close, `workspace-payroll.service.ts`) against every engagement's payroll items for
   that period; the per-engagement wizard stays. A workspace run has `period` and no month (`PayrollMatchRun`, migration
   `20261017000500`; owners only, by policy, its files included). Starting again for the same month answers the open run,
   and a file sent again (same kind and sha256) is skipped. Save files each file **once** as a workspace document
@@ -263,7 +269,7 @@ Decided 2026-10-11 with the owner: one mental model, named from the bookkeeper's
   lines of its run, never a payment. A time report with a program column (a job report) proves an engagement only by
   the rows whose program is one of its names. **Program names** (`Workspace.programNames`, owner's decision,
   2026-11-01): each program's names in the books (class) and the payroll company (project, job), merged from a mapping
-  file in the zip's optional "Program names" folder or added on the workspace page (read in memory, never stored);
+  file in the zip's optional "Program names" folder or added in Workspace Settings (read in memory, never stored);
   a group is an engagement's by one of its names or an owner's link. A payroll details charge that names a program
   (its job, else its class column) lands only on the engagement of that program, and only if the person is on it;
   one naming no program is the person's only engagement's. Payroll details is read by its header (amount, date,

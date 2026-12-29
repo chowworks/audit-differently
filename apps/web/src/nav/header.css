@@ -896,6 +896,12 @@ button.nv-seg:hover,
     flex: 1 0 100%;
     height: 0;
   }
+  .nv-month {
+    flex: 1 0 100%;
+  }
+  .nv-month .nv-brk {
+    display: none;
+  }
   .nv-anc .nv-lv {
     display: none;
   }

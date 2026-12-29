@@ -166,7 +166,12 @@ describe('EngagementsService', () => {
       dueDate: new Date(`${period}-12T00:00:00Z`),
       submittedAt: status === 'submitted' ? new Date(`${period}-10T00:00:00Z`) : null,
       expenses: [{ allocatedAmount: billed }],
-      checks: [{ severity: 'blocker' }, { severity: 'attention' }],
+      checks: [
+        { severity: 'blocker', code: 'a', expenseId: 'x' },
+        { severity: 'blocker', code: 'b', expenseId: 'x' },
+        { severity: 'attention', code: 'c', expenseId: 'x' },
+        { severity: 'attention', code: 'd', expenseId: 'y' },
+      ],
       reopenings: [],
     })
     const file = (id: string, period: string | null, kind = period ? 'receipt' : 'contract') => ({

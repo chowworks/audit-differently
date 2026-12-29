@@ -34,6 +34,7 @@
 }
 a.eg-step:hover {
   background: var(--surface-alt);
+  color: var(--ink);
 }
 .eg-mark {
   display: grid;

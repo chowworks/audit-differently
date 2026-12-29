@@ -15,6 +15,7 @@ import { EngagementMark } from '@/components/EngagementMark'
 import { periodLabel } from '@/lib/format'
 import { HandCard } from '@/components/HandCard'
 import { NotFoundPage } from '@/pages/NotFoundPage'
+import { Placeholder } from '@/components/Placeholder'
 import { Button, Card, Empty, ErrorNote, Field, Modal, Notice, inputClass } from '@/components/ui'
 import {
   besideField,
@@ -561,7 +562,7 @@ export function EngagementStaffingPage() {
   const [notice, setNotice] = useState<string | null>(null)
   if (status === 404) return <NotFoundPage />
   if (error) return <ErrorNote message={error} />
-  if (!list) return <Empty>Loading…</Empty>
+  if (!list) return <Placeholder />
   const colors = engagementColors(list.engagements.map((e) => e.id))
   const engagements: Engagement[] = list.engagements.map((e) => ({
     ...e,

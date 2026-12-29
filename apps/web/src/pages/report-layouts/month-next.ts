@@ -93,7 +93,7 @@ export function nextOf(r: ReportDetail, role: Role | null, n: MonthCounts, over:
     if (!r.expenses.length && !r.wexPayments.length)
       return {
         title: 'Nothing is recorded yet',
-        note: 'Import them from your accounting file, or add each expense.',
+        note: "Import the month's transactions from your accounting file, or add each expense.",
         ...(r.can.edit && { button: { label: 'Import transactions', do: 'import' } }),
         ...(r.can.deleteMonth && {
           links: [{ label: 'Delete this month', do: 'delete', danger: true }],
@@ -118,7 +118,7 @@ export function nextOf(r: ReportDetail, role: Role | null, n: MonthCounts, over:
       return {
         title: `${plural(n.expensesMissing, 'expense')} ${n.expensesMissing === 1 ? 'is' : 'are'} missing proof`,
         note: 'Drop the receipts all at once, or use emailed ones.',
-        ...(r.can.edit && { button: { label: 'Attach receipts', do: 'receipts' } }),
+        ...(r.can.edit && { button: { label: 'Match receipts', do: 'receipts' } }),
       }
     if (n.payrollMissing)
       return {

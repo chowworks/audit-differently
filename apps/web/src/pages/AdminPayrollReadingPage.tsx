@@ -9,7 +9,8 @@ import {
 import { useApi, useLoad } from '@/hooks/useApi'
 import { ApiError } from '@/services/api'
 import { shortDate } from '@/lib/format'
-import { Button, Card, Empty, ErrorNote, inputClass } from '@/components/ui'
+import { Placeholder } from '@/components/Placeholder'
+import { Button, Card, ErrorNote, inputClass } from '@/components/ui'
 import { AdminHow } from '@/pages/AdminPage'
 import './admin-highlights.css'
 
@@ -37,7 +38,7 @@ export function PayrollReadingSection({ onSaved }: { onSaved: () => void }) {
   const [saveError, setSaveError] = useState<string | null>(null)
   const [adding, setAdding] = useState<Partial<Record<Key, string>>>({})
   if (error) return <ErrorNote message={error} />
-  if (!data) return <Empty>Loading…</Empty>
+  if (!data) return <Placeholder />
 
   /** One change saves the whole set at once (a new row of the setting's history). */
   const save = async (key: Key | 'all', reading: PayrollReading) => {

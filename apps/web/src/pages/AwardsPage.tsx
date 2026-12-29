@@ -27,6 +27,7 @@ import {
   type ColumnKey,
   type TileKey,
 } from '@/lib/portfolio'
+import { Placeholder } from '@/components/Placeholder'
 import { Button, Card, Empty, ErrorNote, Modal } from '@/components/ui'
 
 /** A saved view's starting rows (#89): its tab, and a tile's tile, award and Accountant; a tile no longer known is every award. */
@@ -242,7 +243,7 @@ export function AwardsPage() {
         </div>
 
         {loading && !data ? (
-          <Empty>Loading…</Empty>
+          <Placeholder />
         ) : (
           <div className="ad-tablewrap">
             <table className="ad-table aw-table">

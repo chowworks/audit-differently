@@ -121,7 +121,7 @@
 }
 .fc-row {
   display: grid;
-  grid-template-columns: minmax(0, 220px) minmax(0, 1fr) minmax(0, 170px);
+  grid-template-columns: minmax(0, 220px) minmax(0, 1fr) minmax(0, 218px);
   gap: 8px 18px;
   align-items: center;
   padding: 14px 8px;
@@ -510,11 +510,6 @@
 }
 .fc-switch select.ad-select-accountant {
   width: min(280px, 80vw);
-}
-.fc-back {
-  display: inline-block;
-  padding-bottom: 10px;
-  font-weight: 700;
 }
 .fc-table-toggle summary {
   cursor: pointer;

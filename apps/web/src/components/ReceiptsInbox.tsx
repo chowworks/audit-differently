@@ -27,6 +27,7 @@ import { shortDate } from '@/lib/format'
 import { Fold } from '@/components/Fold'
 import { HandCard } from '@/components/HandCard'
 import { CopyPill } from '@/components/MatchReceipts'
+import { Placeholder } from '@/components/Placeholder'
 import {
   Button,
   Card,
@@ -471,7 +472,7 @@ export function ReceiptsInbox({
   const [moving, setMoving] = useState<InboundReceiptDto | null>(null)
   const [moved, setMoved] = useState<string | null>(null)
   if (error) return <ErrorNote message={error} />
-  if (!data) return <Empty>Loading…</Empty>
+  if (!data) return <Placeholder />
   const runAgain = async (id: string) => {
     setBusy(id)
     setActionError(null)

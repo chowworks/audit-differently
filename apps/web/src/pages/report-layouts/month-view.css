@@ -409,6 +409,16 @@ a.mf-side:hover em {
   }
 }
 @media (max-width: 760px) {
+  .mf-head {
+    position: relative;
+  }
+  .mf-all {
+    position: static;
+  }
+  .mf-all .nv-pop {
+    right: 0;
+    width: auto;
+  }
   .mf {
     display: block;
   }

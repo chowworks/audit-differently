@@ -9,6 +9,9 @@
 .oh-close + .oh-open {
   border-top: 1px solid var(--line);
 }
+.oh-close + .oh-open {
+  border-radius: 0 0 10px 10px;
+}
 .oh-close-head {
   display: flex;
   align-items: center;

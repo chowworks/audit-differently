@@ -300,7 +300,16 @@ export class EngagementsService {
     monthlyReports: {
       include: {
         expenses: { select: { allocatedAmount: true } },
-        checks: { where: { status: 'open' }, select: { severity: true } },
+        checks: {
+          where: { status: 'open' },
+          select: {
+            severity: true,
+            code: true,
+            expenseId: true,
+            wexPaymentId: true,
+            participantId: true,
+          },
+        },
         reopenings: {
           select: { reopenedAt: true },
           orderBy: { reopenedAt: 'desc' as const },
@@ -1196,7 +1205,7 @@ export class EngagementsService {
     return this.reportSummary({
       ...report,
       expenses: [],
-      checks: findings.map((f) => ({ severity: f.severity })),
+      checks: findings,
     })
   }
 
@@ -1344,7 +1353,7 @@ export class EngagementsService {
       dueDate: Date
       submittedAt: Date | null
       expenses: { allocatedAmount: unknown }[]
-      checks: { severity: string }[]
+      checks: OpenCheck[]
       /** The latest reopening first, if any. */
       reopenings?: { reopenedAt: Date }[]
     },
@@ -1360,9 +1369,32 @@ export class EngagementsService {
       lastReopenedAt: r.reopenings?.[0] ? iso(r.reopenings[0].reopenedAt) : null,
       billedThisPeriod: r.expenses.reduce((t, e) => t + Number(e.allocatedAmount), 0),
       expenseCount: r.expenses.length,
-      openBlockers: checks ? r.checks.filter((k) => k.severity === 'blocker').length : 0,
-      openAttention: checks ? r.checks.filter((k) => k.severity === 'attention').length : 0,
+      ...(checks ? toFix(r.checks) : { openBlockers: 0, openAttention: 0 }),
     }
+  }
+}
+
+interface OpenCheck {
+  severity: string
+  code: string
+  expenseId?: string | null
+  wexPaymentId?: string | null
+  participantId?: string | null
+}
+
+/**
+ * How many things a month's open checks ask someone to fix, as its page counts them: a charge once, however many of its
+ * documents are missing, and to fix before to look at.
+ */
+export function toFix(checks: OpenCheck[]): { openBlockers: number; openAttention: number } {
+  const of = (severity: string) =>
+    checks
+      .filter((k) => k.severity === severity)
+      .map((k) => k.expenseId ?? k.wexPaymentId ?? k.participantId ?? k.code)
+  const blocked = new Set(of('blocker'))
+  return {
+    openBlockers: blocked.size,
+    openAttention: new Set(of('attention').filter((x) => !blocked.has(x))).size,
   }
 }
 
