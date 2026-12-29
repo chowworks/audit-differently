@@ -1,0 +1,63 @@
+name: Source watch
+
+# Checks the official eCFR sections our rule sets cite against ops/source-watch-baselines.json once a week, and lists
+# any non-eCFR sources due for manual review (#228). Reports only: posts findings to the team's Google Chat space
+# (GOOGLE_CHAT_WEBHOOK) and the run summary so a person can file tickets by hand. Never opens GitHub issues and never
+# edits rules.
+#
+# Only main's own code runs here (schedule and manual runs), never a pull request's.
+on:
+  schedule:
+    # Mondays at 13:23 UTC: 8:23 AM in New York in winter. Off the hour, when GitHub's scheduler is busiest.
+    - cron: '23 13 * * 1'
+  workflow_dispatch:
+    inputs:
+      test_message:
+        description: 'Only post a test message to Google Chat'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  watch:
+    name: Weekly regulation source watch
+    if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && !inputs.test_message)
+    concurrency:
+      group: source-watch
+      cancel-in-progress: false
+    # Runs npm ci and builds @ad/types before checking eCFR, so it stays on ubuntu-latest (github-costs).
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      # main's own script and baselines, even when a manual run picks another branch.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: main
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: npm run build -w @ad/types
+      - run: bash scripts/source-watch-notify.sh run
+        env:
+          REPO: ${{ github.repository }}
+          GOOGLE_CHAT_WEBHOOK: ${{ secrets.GOOGLE_CHAT_WEBHOOK }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+
+  test-message:
+    name: Test message to Google Chat
+    if: github.event_name == 'workflow_dispatch' && inputs.test_message
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: main
+      - run: bash scripts/source-watch-notify.sh test
+        env:
+          REPO: ${{ github.repository }}
+          GOOGLE_CHAT_WEBHOOK: ${{ secrets.GOOGLE_CHAT_WEBHOOK }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
