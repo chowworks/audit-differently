@@ -121,7 +121,7 @@
 }
 .fc-row {
   display: grid;
-  grid-template-columns: minmax(0, 220px) minmax(0, 1fr) minmax(0, 170px);
+  grid-template-columns: minmax(0, 220px) minmax(0, 1fr) minmax(0, 218px);
   gap: 8px 18px;
   align-items: center;
   padding: 14px 8px;
@@ -191,11 +191,13 @@
 }
 .fc-pick button {
   display: flex;
+  flex-wrap: wrap;
+  position: relative;
   justify-content: space-between;
   gap: 8px;
   align-items: center;
   text-align: left;
-  padding: 10px 12px;
+  padding: 10px 30px 10px 12px;
   border: 1px solid var(--line);
   border-radius: 10px;
   background: var(--surface);
@@ -214,10 +216,13 @@
     transform 0.12s;
 }
 .fc-pick button > span:first-child {
-  flex: 1;
+  flex: 1 1 100px;
 }
 .fc-pick button::after {
   content: '›';
+  position: absolute;
+  right: 12px;
+  top: calc(50% - 9px);
   font-size: 18px;
   line-height: 1;
   color: var(--muted, #6b7785);
@@ -311,6 +316,9 @@
 .fc-key-spent {
   background: linear-gradient(180deg, #1d3a52, #0b1f2e);
 }
+.fc-key-open {
+  background: #4f7390;
+}
 .fc-key-proj {
   background: repeating-linear-gradient(
     135deg,
@@ -366,6 +374,13 @@
   color: #fff;
   font-size: 12px;
   font-weight: 800;
+}
+.fc-open {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-radius: 0 4px 4px 0;
+  background: #4f7390;
 }
 .fc-proj {
   position: absolute;
@@ -508,14 +523,6 @@
 .fc-switch select {
   width: min(420px, 80vw);
 }
-.fc-switch select.ad-select-accountant {
-  width: min(280px, 80vw);
-}
-.fc-back {
-  display: inline-block;
-  padding-bottom: 10px;
-  font-weight: 700;
-}
 .fc-table-toggle summary {
   cursor: pointer;
   font-size: 14px;
@@ -561,4 +568,88 @@
   background: none;
   border: 0;
   cursor: pointer;
+}
+
+/* Budget line explanations under each bar (#115). */
+.fc-row:has(.fc-why) {
+  align-items: start;
+}
+.fc-explain-note {
+  margin: 0;
+  font-size: 14px;
+  color: var(--muted);
+}
+.fc-explain-note b {
+  color: var(--ink);
+}
+.fc-why {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 8px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--paper, #f6f7f4);
+  font-size: 14px;
+  line-height: 1.45;
+  cursor: auto;
+}
+.fc-why-label {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.fc-why-carried {
+  color: var(--muted);
+}
+.fc-why-carried b {
+  color: var(--ink);
+}
+.fc-why-input {
+  width: 100%;
+  font: inherit;
+}
+.fc-why-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.fc-why-draft {
+  padding: 1px 8px;
+  border: 1px solid var(--muted);
+  border-radius: 999px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.fc-why-done {
+  font-size: 12px;
+  font-weight: 700;
+  color: #176b2c;
+}
+.fc-why-edit {
+  padding: 0 4px;
+  border: 0;
+  background: none;
+  color: var(--green, #1a7a42);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: underline;
+  cursor: pointer;
+}
+/* Before a forecast can be drawn (fewer than two counted months), the closed month's lines are still explained. */
+.fc-explain-early {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin-top: 16px;
+}
+.fc-explain-row p {
+  margin: 0;
 }

@@ -160,7 +160,7 @@ export function confirmationEmail(c: Confirmation, app: string): { subject: stri
     dateStyle: 'long',
     timeStyle: 'short',
   }).format(c.receivedAt)
-  const inbox = `${app}/workspaces/${c.workspaceId}#receipts`
+  const inbox = `${app}/workspaces/${c.workspaceId}/emailed`
   const payroll = c.kind !== 'receipt'
   const folder = emailedFolder(c.kind).name
   const label = payroll ? DOCUMENT_KIND_LABELS[c.kind] : 'receipt'
@@ -179,7 +179,7 @@ export function confirmationEmail(c: Confirmation, app: string): { subject: stri
       text: [
         `We could not tell where the files in your email of ${when} go: ${c.reason ?? 'see the inbox'}.`,
         '',
-        'File them from Emailed documents on your workspace page:',
+        'File them from Emailed documents:',
         inbox,
         '',
         ...tip,
@@ -197,14 +197,14 @@ export function confirmationEmail(c: Confirmation, app: string): { subject: stri
               .join(', ')} files.`
           : 'Receipts are PDF, PNG or JPG files.',
         '',
-        'See it in Emailed documents on your workspace page:',
+        'See it in Emailed documents:',
         inbox,
       ].join('\n'),
     }
   if (payroll) {
     const month = c.period ? monthName(c.period) : 'this month'
     const fix = c.owner
-      ? `${app}/workspaces/${c.workspaceId}/payroll${c.period ? `?period=${c.period}` : ''}`
+      ? `${app}/workspaces/${c.workspaceId}/files${c.period ? `?period=${c.period}` : ''}`
       : inbox
     const onFile = plural(c.alreadyOnFile, 'file was', 'files were')
     return {
@@ -216,7 +216,7 @@ export function confirmationEmail(c: Confirmation, app: string): { subject: stri
           ? `We filed ${plural(c.filed, 'file')} from your email of ${when}:`
           : `Every file in your email of ${when} was already on file, so nothing new was kept:`,
         '',
-        `Where: ${folder}, ${month}, in Month End Close's File Management.`,
+        `Where: ${folder}, ${month}, in the workspace's Files.`,
         ...(c.filed && c.alreadyOnFile ? [`${onFile} already on file in ${folder}.`] : []),
         ...(c.filed
           ? [`They count once an owner matches ${month} again (Re-match with same files).`]
@@ -225,7 +225,7 @@ export function confirmationEmail(c: Confirmation, app: string): { subject: stri
         '',
         c.owner
           ? 'Wrong folder or month? Open File Management and use the … menu beside a file to move or rename it:'
-          : 'Wrong folder or month? An owner can move it from Month End Close. Your inbox shows where it went:',
+          : 'Wrong folder or month? An owner can move it from Files. Your inbox shows where it went:',
         fix,
         '',
         ...tip,
@@ -238,7 +238,7 @@ export function confirmationEmail(c: Confirmation, app: string): { subject: stri
     const month = c.periods.length ? c.periods.map(monthName).join(', ') : 'this month'
     const one = c.periods.length === 1 ? c.periods[0]! : null
     const fix = c.owner
-      ? `${app}/workspaces/${c.workspaceId}/payroll${one ? `?period=${one}` : ''}`
+      ? `${app}/workspaces/${c.workspaceId}/close${one ? `?period=${one}` : ''}`
       : inbox
     const them = c.filed + c.alreadyOnFile === 1 ? 'it' : 'them'
     return {
@@ -250,7 +250,7 @@ export function confirmationEmail(c: Confirmation, app: string): { subject: stri
           ? `We filed ${plural(c.filed, 'receipt')} from your email of ${when}:`
           : `Every receipt in your email of ${when} was already on file, so nothing new was kept:`,
         '',
-        `Where: ${folder}, ${month}, in Month End Close. An owner matches ${them} to the books' bills.`,
+        `Where: ${folder}, ${month}, in the workspace's Files. An owner matches ${them} to the books' bills in Month End Close.`,
         ...(c.filed && c.alreadyOnFile
           ? [
               `${plural(c.alreadyOnFile, 'receipt was', 'receipts were')} already on file in ${folder}.`,

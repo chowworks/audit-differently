@@ -14,7 +14,7 @@ import {
 } from '@ad/types'
 import { member, OTHER, scoped, stranger, W } from '../core/testing/callers'
 import { expectNoneOf, fakeLog } from '../core/testing/log'
-import { EngagementsService } from './engagements.service'
+import { EngagementsService, toFix } from './engagements.service'
 
 /** Who may read and change an engagement, and that a foreign one is a 404 and nothing more. */
 const engagement = () => ({
@@ -91,15 +91,6 @@ function service() {
       create: jest.fn().mockResolvedValue({ id: 'e-1' }),
       update: jest.fn(),
     },
-    // The workspace's owners and bookkeepers, who may be an award's Accountant (#89).
-    membership: {
-      findMany: jest
-        .fn()
-        .mockResolvedValue([
-          { user: { id: 'u-kim', email: 'kim@example.org' } },
-          { user: { id: 'u-avery', email: 'avery@example.org' } },
-        ]),
-    },
     // The custom fields' lock a save of an engagement takes (pg_advisory_xact_lock).
     $queryRaw: jest.fn().mockResolvedValue([{ locked: 1 }]),
     monthlyReport: {
@@ -166,8 +157,16 @@ describe('EngagementsService', () => {
       status,
       dueDate: new Date(`${period}-12T00:00:00Z`),
       submittedAt: status === 'submitted' ? new Date(`${period}-10T00:00:00Z`) : null,
-      expenses: [{ allocatedAmount: billed }],
-      checks: [{ severity: 'blocker' }, { severity: 'attention' }],
+      expenses: [
+        { allocatedAmount: billed, monthlyReportId: id, payrollKey: null, payrollKind: null },
+      ],
+      wexPayments: [] as { grossAmount: number }[],
+      checks: [
+        { severity: 'blocker', code: 'a', expenseId: 'x' },
+        { severity: 'blocker', code: 'b', expenseId: 'x' },
+        { severity: 'attention', code: 'c', expenseId: 'x' },
+        { severity: 'attention', code: 'd', expenseId: 'y' },
+      ],
       reopenings: [],
     })
     const file = (id: string, period: string | null, kind = period ? 'receipt' : 'contract') => ({
@@ -229,6 +228,28 @@ describe('EngagementsService', () => {
     expect(owner.reports.map((r) => r.status)).toEqual(['submitted', 'closed', 'draft'])
     expect(owner.cumulativeBilled).toBe(700)
     expect(owner.reports[2]).toMatchObject({ openBlockers: 1, openAttention: 1 })
+
+    // September with a participant's payment: it counts, and the books' own row of that pay stops counting.
+    const wages = { reportLine: 'wages', amount: 900, payroll: ['participant-pay'] }
+    const paid = {
+      ...month('r-9', '2026-09', 'draft', 400),
+      expenses: [
+        { allocatedAmount: 400, monthlyReportId: 'r-9', payrollKey: null, payrollKind: null },
+        {
+          allocatedAmount: 75,
+          monthlyReportId: 'r-9',
+          payrollKey: null,
+          payrollKind: 'participant-pay',
+        },
+      ],
+      wexPayments: [{ grossAmount: 80.5 }],
+    }
+    prisma.engagement.findMany.mockResolvedValue([
+      { ...withMonths, budgetLines: [{ id: 'b-1', ...wages }], monthlyReports: [paid] },
+    ] as never)
+    const [counted] = await s.list(member('owner'))
+    expect(counted!.reports[0]!.billedThisPeriod).toBe(480.5)
+    prisma.engagement.findMany.mockResolvedValue([withMonths] as never)
     expect(owner.documents).toHaveLength(6)
     expect(owner.participantCount).toBe(2)
     expect(prisma.expense.findMany).toHaveBeenLastCalledWith(
@@ -266,37 +287,6 @@ describe('EngagementsService', () => {
     await expect(s.createReport(who, 'e-1', '2026-09')).rejects.toThrow(ForbiddenException)
     await expect(s.createParticipant(who, 'e-1', newcomer)).rejects.toThrow(ForbiddenException)
     for (const w of writes) expect(w).not.toHaveBeenCalled()
-  })
-
-  it("lets an owner name an award's Accountant, logs it by email, and refuses anyone else (#89)", async () => {
-    const { service: s, prisma, log } = service()
-    const owner = member('owner')
-    const detail = await s.get(owner, 'e-1')
-    expect(detail.accountant).toBeNull()
-    expect(detail.accountantOptions?.map((p) => p.email)).toEqual([
-      'avery@example.org',
-      'kim@example.org',
-    ])
-    log.entries.length = 0
-    await s.setAccountant(owner, 'e-1', 'u-kim')
-    expect(prisma.engagement.update).toHaveBeenCalledWith({
-      where: { id: 'e-1' },
-      data: { accountantId: 'u-kim' },
-    })
-    expect(log.entries[0]).toMatchObject({
-      action: 'update',
-      description: 'Made kim@example.org the Accountant of Coding Pathway',
-      changes: [{ field: 'Accountant', before: null, after: 'kim@example.org' }],
-    })
-    prisma.engagement.update.mockClear()
-    await expect(s.setAccountant(owner, 'e-1', 'u-auditor')).rejects.toThrow(BadRequestException)
-    await expect(s.setAccountant(member('bookkeeper'), 'e-1', 'u-kim')).rejects.toThrow(
-      ForbiddenException
-    )
-    await expect(s.setAccountant(stranger(), 'e-1', 'u-kim')).rejects.toThrow(NotFoundException)
-    expect(prisma.engagement.update).not.toHaveBeenCalled()
-    // A bookkeeper sees who it is, but gets no choices.
-    expect((await s.get(member('bookkeeper'), 'e-1')).accountantOptions).toBeNull()
   })
 
   it('marks only a proposal lost, logs it, undoes it, and starts no month on a lost one (#89)', async () => {
@@ -1027,6 +1017,24 @@ describe('EngagementsService', () => {
       [W, 'engagement', 'list', 'Viewed the list of engagements: 2 engagements, 3 records'],
       [OTHER, 'engagement', 'list', 'Viewed the list of engagements: 1 engagement, 0 records'],
     ])
+    // The header fetching them after the person's own change is the same read, not another.
+    expect(await s.list(both, true)).toHaveLength(3)
+    expect(log.entries).toHaveLength(2)
+    // Asked for by someone who never opened the list, it is a read like any other.
+    expect(await s.list({ ...both, userId: 'u-other' }, true)).toHaveLength(3)
+    expect(log.entries).toHaveLength(4)
+  })
+
+  it('counts a charge once, and each finding on the whole month as its own', () => {
+    const k = (over: object) => ({ severity: 'attention', code: 'x', message: 'm', ...over })
+    expect(
+      toFix([
+        k({ expenseId: 'e1', severity: 'blocker' }),
+        k({ expenseId: 'e1', code: 'y' }),
+        k({ code: 'budget-overrun', message: 'Supplies: over by $5.' }),
+        k({ code: 'budget-overrun', message: 'Travel: over by $9.' }),
+      ])
+    ).toEqual({ openBlockers: 1, openAttention: 2 })
   })
 
   it('saves ruleSets and awardTerms and leaves every month as it is, as no check reads them yet (#14)', async () => {

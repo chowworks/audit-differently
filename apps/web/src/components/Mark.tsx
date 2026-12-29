@@ -1,4 +1,4 @@
-/** The mark beside the wordmark: a receipt with a sealed tick, spending and its proof. Colours follow the theme. */
+/** The mark beside the wordmark: a receipt with a sealed tick, spending and its proof. */
 export function Mark({ size = 34 }: { size?: number }) {
   const ink = 'var(--mark-ink)'
   const fill = 'var(--mark-fill)'

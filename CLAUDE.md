@@ -51,12 +51,12 @@ Decided 2026-10-11 with the owner: one mental model, named from the bookkeeper's
 
 - **Workspace** = a `Workspace` row. The team's container and **the unit row-level security isolates**
   (`docs/tenant-isolation.md`). Its people are `Membership` rows with one role each (`ROLES` in
-  `packages/types`): `owner` (runs the workspace, signs the report), `bookkeeper` (records, attaches,
-  records the month-end closing, submits), `auditor` (read only, changes nothing). **The auditor sees the
+  `packages/types`): `owner` (runs the workspace, records the month-end closing, signs the report), `bookkeeper` (records,
+  attaches, submits), `auditor` (read only, changes nothing). **The auditor sees the
   interactive final report and the records it cites, never the work product before it** (owner's rule, restated
   2026-11-27): no working screens (month end, imports, unmapped or unallowable rows). Today the role still reads
-  most records, personal ones included; a new screen or route follows the rule, not that. Owners keep the workspace's tags (`Workspace.tagTypes`) under Configuration Data on the
-  workspace's page, and set its documents address (`receiptsAddress`); an owner may change it but never clear it, and admins don't set it.
+  most records, personal ones included; a new screen or route follows the rule, not that. Owners keep the workspace's tags (`Workspace.tagTypes`) under Configuration Data in
+  Workspace Settings, and set its documents address (`receiptsAddress`); an owner may change it but never clear it, and admins don't set it.
   Every address used is kept in `ReceiptsAddress` (migration `20261017000400`); one in use or used before and not
   released is never chosen again, and the owner is told only "That address isn't available; choose another". Mail to a
   previously used address is refused and kept with no sender or subject, so its count is worked out, never stored.
@@ -113,16 +113,22 @@ Decided 2026-10-11 with the owner: one mental model, named from the bookkeeper's
   the reconciliation's runs that differ (a yellow row in the engagement's Payroll & Proof group; a difference means the
   books are off, not the report);
   re-importing the file is how a row's choice is changed. Which tax types count is issue #29.
-- **Month End Close** (`/workspaces/:id/payroll`, renamed from Month End Payroll Processing 2026-11-13; layout owner's
-  choice 2026-10-20): Actions first (each with Review below; expense to-dos from the books export lead, with Upload
-  receipts right there), Engagement Budget Tracking, then the reconciliation laid out as the month page's (owner's decision
-  2026-11-14): three tiles, red (proof missing), yellow (an alert) and green (complete), over Expenses & Proof and
-  Payroll & Proof, each grouped by engagement, each engagement's group open with its complete rows shown and what is on no engagement yet folded and last (owner's decision 2026-11-14), every group open while a tile or search narrows the rows, a tile
-  filtering both and each with its own search, then File Management (one tree: the payroll folders and a Receipts folder, whose receipts an owner removes for
-  good; no file count or stat chips; Download zip gives every file in the payroll zip's own folders, Receipts included,
-  one export line; Add files lists the same folders as the tree) with Re-match with same files and Re-match with new files (the match wizard with
-  "Replace them" ticked, the only way to replace the set; owner's decisions, 2026-11-14); Save returns to this page. No
-  separate expenses card: Review expenses opens from the Actions rows or the month-end steps.
+- **Navigation** (owner's decisions, 2026-12-28, #216; `apps/web/src/nav/`): one header says where you are (workspace,
+  engagement, month, each switchable) over a row of tabs; clicking something zooms into it, and Zoom out (Esc) goes back up.
+  Levels and addresses are worked out in `places.ts`, never typed into a screen. A level with one thing to pick is
+  skipped. Each role lands on its own page: an owner on the workspace's Home, a bookkeeper on the month they are working
+  on, an auditor on the final reports. A red circle counts only what waits on the person looking. Owner's workspace tabs:
+  Home, Engagements, Month End Close, Budgets, Files, People. Engagement tabs follow the eight steps: Audit readiness,
+  Files, Budget, Participants, Monthly Monitoring, Final report. The month is one view (`report-layouts/MonthView.tsx`),
+  its page and the popup over a list the same. Workspace Settings opens over the page (`?settings=<part>`) and saves as
+  you go.
+- **Month End Close** (`/workspaces/:id/close`, owners only): Actions first (clicking one filters the grids below, the
+  filter shown in the filter box), Approve each closing (opens the month in a popup), then the reconciliation: Expenses &
+  Proof and Payroll & Proof, each grouped by engagement, every group open, what is on no engagement yet folded and last.
+  Budgets (Engagement Budget Tracking) and Files (emailed documents to file, then File Management: one tree, the payroll
+  folders and a Receipts folder, whose receipts an owner removes for good; Download zip gives every file in the payroll
+  zip's own folders; Add files lists the same folders) are their own tabs. Re-match with same files and Re-match with new
+  files are the only way to replace the set; Save returns to the page.
 - **The payroll zip's folders** are one list, `ZIP_FOLDER_LIST` in `packages/types` (owner's decision, 2026-11-14):
   each folder's name, older names, whether it is required, the file types it takes and whether its files are kept.
   The upload's check, the upload screens' words, File Management's tree, Add files and Download zip, and the sample
@@ -144,7 +150,7 @@ Decided 2026-10-11 with the owner: one mental model, named from the bookkeeper's
   (`apps/web/src/lib/workflow.ts`): proposal, award letter, budget narrative, contract and approved budget,
   participants and eligibility (step 5, from the day the program starts enrolling), monthly ledger and
   proof, signed report submitted by the due day, final audit package. Every record carries a `task` in
-  plain words; the overview's "records to check" and "next up" show the task, never the record's name.
+  plain words; Audit readiness shows the task, never the record's name.
 - **Platform admin** = a person whose Clerk `publicMetadata.role` is `admin` (`PLATFORM_ADMIN`; same convention as
   Interview Differently), not a `Membership` role. On the **Admin tools** page (`/admin`, from the account menu; an
   admin in no workspace lands there) an admin lists every workspace with its people, creates one for a customer
@@ -158,7 +164,7 @@ Decided 2026-10-11 with the owner: one mental model, named from the bookkeeper's
   database, `ReceiptsAddress_4_release`), its kept refused emails go, so its count starts again, and nothing is written
   in the workspace's access log (owner's decisions, 2026-10-17). A rerun of a workspace's
   row writes its access-log line in the same transaction, and the database refuses it without one (`app_admin_reran`,
-  migration `20261016000100`). The signed-in person's own list is "Workspace Manager"; Admin tools has tiles (Manage admins,
+  migration `20261016000100`). The signed-in person's own list is "Your workspaces"; Admin tools has tiles (Manage admins,
   Manage workspaces, Email administration, File Matching: the matchers' statistics, the payroll reading words and day
   windows, proof highlighting and every change to them, on one page). Workspace level
   only: an admin reads no engagement, record, access log or deletion summary and deletes no workspace, and where they
@@ -175,7 +181,7 @@ Decided 2026-10-11 with the owner: one mental model, named from the bookkeeper's
   writes `funder` and `funderContact` from the list, so every form and file names them all. A record only: one monthly
   form, no spending split, no primary funder, no amount paid, no workspace-wide funder list. There is no funder table and no funder
   user, and the app does not record the funder's answer (owner's decision, 2026-10-15). Before a month is
-  submitted, the bookkeeper records its **month-end closing**: the company's own approval (usually the CEO's,
+  submitted, an owner records its **month-end closing** (owners only; owner's decision, 2026-12-28): the company's own approval (usually the CEO's,
   often given offline; `authorizedByName`, `authorizedAt`), or that it was sent back with a reason, which reopens
   the month. A month is `draft`, `closed` or `submitted`; a database trigger refuses ledger writes to a month
   that is not a draft. A submitted month can be reopened to correct it
@@ -238,7 +244,7 @@ Decided 2026-10-11 with the owner: one mental model, named from the bookkeeper's
   are kept on the run only, matches are worked out from them on request, nothing is a `Document` until Save, and
   Discard or 24 hours removes the run and its staged objects.
   **The workspace payroll match** (owner's decisions, 2026-10-17): an owner also matches one zip for the whole workspace
-  and a month (`/workspaces/:id/payroll`, `workspace-payroll.service.ts`) against every engagement's payroll items for
+  and a month (from Month End Close, `workspace-payroll.service.ts`) against every engagement's payroll items for
   that period; the per-engagement wizard stays. A workspace run has `period` and no month (`PayrollMatchRun`, migration
   `20261017000500`; owners only, by policy, its files included). Starting again for the same month answers the open run,
   and a file sent again (same kind and sha256) is skipped. Save files each file **once** as a workspace document
@@ -269,7 +275,7 @@ Decided 2026-10-11 with the owner: one mental model, named from the bookkeeper's
   lines of its run, never a payment. A time report with a program column (a job report) proves an engagement only by
   the rows whose program is one of its names. **Program names** (`Workspace.programNames`, owner's decision,
   2026-11-01): each program's names in the books (class) and the payroll company (project, job), merged from a mapping
-  file in the zip's optional "Program names" folder or added on the workspace page (read in memory, never stored);
+  file in the zip's optional "Program names" folder or added in Workspace Settings (read in memory, never stored);
   a group is an engagement's by one of its names or an owner's link. A payroll details charge that names a program
   (its job, else its class column) lands only on the engagement of that program, and only if the person is on it;
   one naming no program is the person's only engagement's. Payroll details is read by its header (amount, date,
@@ -283,7 +289,7 @@ Decided 2026-10-11 with the owner: one mental model, named from the bookkeeper's
 - **Deleting is permanent and owner-only** (`apps/api/src/deletion/`; a bookkeeper or auditor gets 403, another
   workspace's row 404). An owner deletes an engagement, and the workspace once no engagement remains. A month with
   nothing to submit (a draft with no expense, payroll, file or reopening) is the one smaller delete: an owner removes
-  it from the month's More menu (`DELETE /reports/:id`), logged. The order is
+  it on the month itself (`DELETE /reports/:id`), logged. The order is
   fixed: `POST .../deletion` plans a full export, split into zips of about 1.5 GB of files each, and `GET .../deletion/:deletionId/parts/:n` sends each part (the audit package plus everything the owner may see: unfiled
   records, budget, months, checks; `AuditPackageService.plan` with `complete`) and writes a `DeletionRecord`; the
   record becomes `downloaded` only when every part's response has finished, and `DELETE` needs that record (this engagement,
@@ -341,7 +347,8 @@ an AI model unless a person said yes.
   owner turns on, off by default (`readEmailedReceiptsWithAi`), shown with who changed it in the access log.
 - **Marked the same way everywhere:** the control sits in an `ad-ai-optin` box with the purple
   `<span className="ad-ai-tag">✨ Optional AI Automation</span>` chip, and one line under it saying exactly what is
-  sent (which files, or column names only) and what is never sent. A new AI feature copies that markup.
+  sent (which files, or column names only) and what is never sent. A new AI feature copies that markup. In Workspace Settings an AI setting is a row like the
+  others there: the chip and that line, without the box (owner's decision, 2026-12-28).
 - **Shown only when it can run:** hidden when the server has no key (`aiAvailable`), never shown disabled.
 - **Checked by a person:** a person checks every result before it counts, and the screen says when AI made a
   suggestion.
@@ -476,95 +483,9 @@ at the top of the file. A feature a preparer or reviewer would notice gets an en
 says yes; say why when a change has none (a fix, wording, an admin-only tool, an internal refactor). An entry is
 written in the words of the screens as they are today. Fictional data only; name no competitor.
 
-## Admin tools
+## Screens and UI
 
-Every platform-admin tool looks the same (owner's decision, 2026-10-16). A tool is one entry in `TOOLS` in
-`apps/web/src/pages/AdminPage.tsx` (its tile on `/admin`: icon, title, tile text) plus its page under `/admin/...`,
-and the page:
-
-- opens with `<AdminToolHead to="/admin/..." />`: the breadcrumb "Admin tools / <tool>", then the tile's icon, the
-  title and **one line** (`sub`) saying what to do here. No eyebrow and no paragraph of directions above the work.
-- puts the longer explanation (`how`) behind `<AdminHow to="/admin/..." />` ("How this works", closed until asked
-  for) at the end of its main card.
-- uses solid controls: buttons are `kind="navy"` (the header's colour; a green `primary` only for the one creating
-  action, Cancel `ghost`, never an empty outline), and status chips are solid (`<Chip … fill>`: each with a sign:
-  🔄 waiting grey, ⚠️ failed amber, ⛔ refused red). The owners' own screens a tool reuses (a workspace's people and lists) keep their style.
-- keeps tables and actions as the other tools do; a new tool adds its entry, its route next to `/admin` in `App.tsx`
-  (an admin with no workspace reaches it too) and its admin routes in `route-gates.spec.ts`.
-
-## Messages, tips and notes on screen
-
-Never write a new kind of box. Every message the app shows is one of these, already designed (owner's
-instruction, 2026-10-16, after several plain boxes that looked bad):
-
-- **How to do something, a tip, a reminder** ("Email receipts in", "Need a hand?"): `HandCard`
-  (`components/HandCard.tsx`): navy, the yellow circle with a sign (`icon`), a title, one bold line (`lead`), then at
-  most a short paragraph or a numbered list of steps. An address or code to use goes in its pill with a Copy button
-  (`ad-hand-address`).
-- **Where a record stands** (edits requested, sent back, approved, submitted): the month page's `StatusPanel`
-  (`report-layouts/shared.tsx`): sign, heading, who and when, their own words quoted, then "What to do next".
-- **A word of encouragement beside the tiles:** `CheerCard`.
-- **Setting up a new workspace** (owners, until every item is set): its own light green card, "Set up your new workspace"
-  (`pages/WorkspaceSetup.tsx`, #143; owner's choice, 2026-11-28): a progress ring, the steps as tiles, "Next up" on the
-  first not done, and what a workspace is (`WORKSPACE_ABOUT`), which the navy "What's a workspace?" card says once it is gone.
-- **AI:** the `ad-ai-optin` box with its chip ("AI in the app").
-- **The end of a flow** (an import done, a batch uploaded): Import transactions' step 5: a green check with what
-  happened as a centred heading (`ad-done`), the numbers as the month page's tiles (`ad-done-tiles`), then a
-  `HandCard` "What to do next". Never a `Notice`.
-- **What just happened** after a small action on a page ("Matched to expense 2105."): `Notice`, one line of coloured
-  text with no box (`ad-quiet`, owner's decision, 2026-10-18): a green ✓ for "that worked", passed `fade` so it fades
-  after a few seconds; a warning or a standing state stays and is never faded. A `Notice` is never used for guidance, a
-  tip, a reminder, the end of a flow, or inside a dialog's steps (there, the problem goes beside its field, or as the
-  `ErrorNote` at the top).
-- **How to use a screen**, when it isn't obvious: a closed "How to …?" line under its controls with the navy `info` icon (a `<details>`, `.ss-help`), opened
-  on a click, never on hover alone. Inside a navy `HandCard` it is a "How it works" pill (`.ad-hand-help`: the "i"
-  circle and a chevron, lit when open; the emailed documents card, #197).
-- **Adding from a file** (Bulk Add Names, a mapping, a list): never a bare file button. The button opens a dialog
-  (`components/BulkAddModal.tsx`, owner's decision, 2026-11-27): the navy `HandCard` the payroll match's upload uses
-  (one bold line on what the file adds, the steps, then the columns and "Download a sample (CSV)" in its pill, fictional
-  rows to replace), each column explained under it, then a "Select file to upload" field and a navy "Add names"; a refusal shows at the dialog's top. Import transactions' first step and the payroll match's upload follow the same order.
-- **What went wrong** (a refusal, a failed save): `ErrorNote` (`ad-error`: a soft red band, ⚠️ then the message in
-  bold red), at the top of the form, dialog or section; a problem with one field goes beside that field. Never wrap an
-  error in `Notice` or style a new error box.
-
-- **Something wrong in a form:** say it beside the field, in red under it (`Field`'s `error`), and every problem at
-  once, before the person presses Next, with one line at the top of the form naming the fields still to fix. Never the
-  problems listed at the top, and never one problem per try. The server checks everything too and answers with every
-  problem in one message; its `ErrorNote` is only for what the screen could not know. A choice the screen knows cannot work
-  here (a saved mapping made for other columns) is not offered.
-
-- **Choosing several from a list that can grow** (engagements, people, tag values):
-  `MultiSelect` (`components/MultiSelect.tsx`; owner's decision, 2026-11-27; Add to staff's engagements converted, #136): a box showing the chosen ones as chips that opens a
-  searchable, tickable list drawn over the page. Never a column of checkboxes, which pushes the dialog down as the list
-  grows. A short fixed list (`ENGAGEMENT_TRACKS`, `TAG_TARGETS`) may stay checkboxes; "every one" is its own checkbox
-  beside the picker (the financial categories' Applies to).
-- **Buttons:** navy (`kind="navy"`) for actions, Next and Save; green (`primary`) only for a card's one creating
-  action ("+ Invite someone", "+ Add Tag Group"), placed beside the card's heading; Cancel `ghost`; a removal is a red
-  text link. A dialog saves when its form is done: no separate "Save all" button under a list.
-- **The two payroll match screens stay alike** (owner's decision, 2026-10-19): the bookkeeper's per-engagement wizard
-  (`PayrollProof.tsx`) and the owner's workspace match (`WorkspacePayrollPage.tsx`) are built from the same components
-  (`components/payroll-match/`) and read the same way. **Both are a stepper down the side** (owner's decision,
-  2026-11-15, `StepperDesign.tsx`): Upload your files / Analyzing and reconciling (animated, played once per run) /
-  Review staff payroll / Review participant pay / Find missing bank lines (skipped when every bank line was found) /
-  Review expenses (owner only) / Save and finish / Summary (owner only). Each step opens with its `StepHead` (step N
-  of M, its title, one line on what we checked); a step passed shows a green ✓ on the rail. The review steps are
-  the month end's reconciliation grid (`StaffReview`: the three tiles, rows grouped by engagement, complete rows
-  folded, each proof a chip and each problem one plain sentence with its fix beside it), and people on no list are
-  offered to the staff list or participants. Every footer is Back / Cancel / Next with the step it goes to ("Next:
-  review participant pay →"); Next saves quietly, and Save and finish celebrates what was saved, in plain words, one
-  unit per row. No "How Auto-Match decided" or "What Save will do" panels. Change one only with the other. They also
-  match the same way (owner's decision, 2026-11-14): the wizard's slots are worked out by the owner's rules for its one
-  month (`month-plan.ts`: `planMatch`, so a staff line takes only its tagged people's rows, then Auto-Match's sure
-  pick), it reads the month's workspace files beside the engagement's own (replacing removes only the engagement's),
-  both count an item complete as Payroll & Proof does, both skip a file already on the upload (same sha256), both file
-  a zip's Receipts folder (the wizard on its own month, `POST /reports/:id/receipts`; owner's decision, 2026-11-14;
-  the same receipt filed on both months counts once for the bills, `ExpensesService.receiptsOf`), both flag two files
-  that disagree, and both save a best guess only once it is confirmed (Confirm beside it, or the file chosen by hand;
-  owner's decision, 2026-11-14). Find missing bank lines lists each staff line with no bank line, found on the
-  statement or drawn by hand (`FindLineModal`, the month's workspace statements included).
-
-Keep the words short: one bold line that says the point, then steps as a list, never a paragraph that wraps three
-times. Look at it in the browser at the width it will be used before showing it to the owner.
+Before building or changing UI, read docs/ui-design-rules.md.
 
 ## Long-running work
 
@@ -586,7 +507,7 @@ an export) runs the way the payroll match does (`PayrollMatchRun`, `payroll-matc
   Discard, or 24 hours unsaved (every job, as the payroll match), removes the job and everything it staged.
 - **A worker has no signed-in caller**, so it is a new `runAsSystem` path: add it to that list in "Tenant isolation",
   and let the database allow it to change only what the job fills (as migration `20261016001300` does for the match).
-- Short actions keep their feedback from "Messages, tips and notes on screen": a fading `Notice` for a small action,
+- Short actions keep their feedback from docs/ui-design-rules.md, section 2: a fading `Notice` for a small action,
   the `ad-done` screen at the end of a flow.
 
 ## Changes to many records at once
@@ -626,6 +547,11 @@ between them:
   data. Say which one you would pick and why, and ask.
 - **Keep it deletable:** put the variants in their own file and CSS with a comment saying so. When the user
   chooses, delete the other options, the switch and the parameter handling in the same change.
+
+## GitHub Actions
+
+Before changing `.github/workflows` or the rulesets, read `.claude/skills/github-costs/SKILL.md`: the required check's
+name, which runs may not be cancelled, which jobs use the `production` environment, and how to keep the minutes down.
 
 ## Health checks and monitoring
 

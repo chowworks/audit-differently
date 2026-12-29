@@ -79,14 +79,8 @@ export function monthTone(missing: DocumentPurpose[], checks: CheckDto[]): Tone 
   return 'green'
 }
 
-/**
- * The payroll grid's rows: each engagement month's payroll rows as its month page shows them, then two files that
- * disagree on an item (yellow, in its engagement), each pay in the files not on an item (yellow to place; green once
- * marked not grant-funded), the staff charged or paid on no engagement, the decisions dropped with their files, and
- * each run whose expenses differ from the payroll files (yellow, in its engagement). People with neither a charge nor
- * a pay this month have no row.
- */
-export function payrollRows(d: PayrollReconciliationDto, months: ReportDetail[]): PayRow[] {
+/** Each engagement month's payroll rows, as its month page shows them. */
+export function monthPayrollRows(months: ReportDetail[]): PayRow[] {
   const rows: PayRow[] = []
   for (const r of months)
     for (const row of payRowsOf(r)) {
@@ -102,6 +96,18 @@ export function payrollRows(d: PayrollReconciliationDto, months: ReportDetail[])
         missing,
       })
     }
+  return rows
+}
+
+/**
+ * The payroll grid's rows: each engagement month's payroll rows as its month page shows them, then two files that
+ * disagree on an item (yellow, in its engagement), each pay in the files not on an item (yellow to place; green once
+ * marked not grant-funded), the staff charged or paid on no engagement, the decisions dropped with their files, and
+ * each run whose expenses differ from the payroll files (yellow, in its engagement). People with neither a charge nor
+ * a pay this month have no row.
+ */
+export function payrollRows(d: PayrollReconciliationDto, months: ReportDetail[]): PayRow[] {
+  const rows: PayRow[] = monthPayrollRows(months)
   const ofReport = new Map(months.map((r) => [r.id, r.engagement.id] as [string, string]))
   for (const t of d.twoProofs)
     rows.push({

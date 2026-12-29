@@ -2,7 +2,7 @@ import { useId, useState, type ReactNode } from 'react'
 import { addMonths, monthsBetween, type ForecastResult } from '@ad/types'
 import { ForecastChip } from '@/components/ForecastChip'
 import { money, periodLabel, shortDate } from '@/lib/format'
-import { monthTicks, niceTop, shortMonth } from '@/lib/forecast'
+import { monthTicks, niceTop, projectedSteps, shortMonth } from '@/lib/forecast'
 import '@/pages/forecast/forecast.css'
 
 /**
@@ -40,6 +40,11 @@ export interface LineSeries {
   /** The counted months, 'YYYY-MM', oldest first, and what each spent. */
   counted: string[]
   byMonth: number[]
+  /** The months still open and what each has charged so far. */
+  open?: string[]
+  openByMonth?: number[]
+  /** What each open month is expected to come to, where that is more than its own charges: a whole award's, its lines' added up. */
+  openExpected?: number[]
   /** Its forecast, where the page shows one. */
   forecast?: ForecastResult
   /** Beside its name in the list when there is no forecast. */
@@ -97,29 +102,43 @@ export function SpendingLine({
   const start = l.start
   const endP = l.end
   const last = l.counted[l.counted.length - 1] ?? start
+  const openMonths = (l.open ?? []).map((m, i) => {
+    const amount = l.openByMonth?.[i] ?? 0
+    return { m, amount, expected: l.openExpected?.[i] ?? amount }
+  })
+  // With a forecast, an open month after the last closed one is part of the projection; without, every month is spent.
+  const points = [
+    ...l.counted.map((m, i) => ({ m, amount: l.byMonth[i] ?? 0 })),
+    ...openMonths.filter((o) => !f || o.m <= last),
+  ].sort((a, b) => a.m.localeCompare(b.m))
   const months = monthsBetween(start, endP)
   const p = PAD
   // Spending to date, a point at the end of each counted month (k = months from the start).
   let cum = 0
   const act: [number, number][] = [[0, 0]]
   const atMonth = new Map<number, { cum: number; month: number }>()
-  l.counted.forEach((m, i) => {
-    cum += l.byMonth[i] ?? 0
+  points.forEach(({ m, amount }) => {
+    cum += amount
     const k = monthsBetween(start, m)
     act.push([k, cum])
-    atMonth.set(k, { cum, month: l.byMonth[i] ?? 0 })
+    atMonth.set(k, { cum, month: amount })
   })
   const lastX = act[act.length - 1][0]
   const over = f?.status === 'over'
   const tone = over ? '#9b1c1c' : '#4a5d6c'
-  const projAt = (k: number) => cum + (rate ?? 0) * Math.max(0, k - lastX)
-  const proj: [number, number][] =
-    rate == null
-      ? []
-      : [
-          [lastX, cum],
-          [months, projAt(months)],
-        ]
+  // The forecast's own months, from the last counted one on.
+  const steps: [number, number][] =
+    f?.projected == null
+      ? [[lastX, cum]]
+      : projectedSteps(
+          cum,
+          lastX,
+          months,
+          rate ?? 0,
+          new Map(openMonths.map((o) => [monthsBetween(start, o.m), o.expected]))
+        )
+  const projAt = (k: number) => steps.find(([at]) => at === k)?.[1] ?? cum
+  const proj: [number, number][] = f?.projected == null ? [] : steps
   // Sized to the highest point drawn: after a refund an earlier total can be higher than the latest.
   const top = niceTop(
     Math.max(l.budget, ...proj.map((q) => q[1]), ...act.map((q) => q[1])) * CHART_HEADROOM || 1
@@ -136,8 +155,18 @@ export function SpendingLine({
   // The end label sits above its point, or below it when it would sit on the approved line (and it does not run out).
   const endLabelY =
     y(endY) + (!over && Math.abs(y(endY) - y(l.budget)) < LABEL_CLEAR ? LABEL_BELOW : -LABEL_ABOVE)
-  const outK = over && rate ? lastX + (l.budget - cum) / rate : null
-  const outLabel = f?.runsOut ? `Runs out ${shortMonth(f.runsOut)}` : ''
+  // Where the projection crosses the approved amount, between the months on either side; at once when it is passed.
+  const cross = proj.findIndex((q) => q[1] >= l.budget)
+  const outK = !over
+    ? null
+    : cross <= 0
+      ? lastX
+      : proj[cross - 1][0] + (l.budget - proj[cross - 1][1]) / (proj[cross][1] - proj[cross - 1][1])
+  const outLabel = !f?.runsOut
+    ? ''
+    : f.spent >= f.budget
+      ? 'Over budget now'
+      : `Runs out ${shortMonth(f.runsOut)}`
   // Up to the last counted month the line holds its last counted total through a draft month (not counted).
   const cumAt = (k: number) => {
     let v = 0
@@ -146,7 +175,7 @@ export function SpendingLine({
   }
   const hv = hover == null || hover > lastX ? null : (atMonth.get(hover) ?? null)
   // Past the last counted month a series with no burn rate has nothing to project: no readout there.
-  const showTip = hover != null && (hover <= lastX || rate != null)
+  const showTip = hover != null && (hover <= lastX || proj.length > 0)
   const hoverValue = hover == null ? 0 : hover <= lastX ? cumAt(hover) : projAt(hover)
   const budgetLabel = `Approved ${money(l.budget).replace(/\.\d\d$/, '')}`
   return (
@@ -160,11 +189,7 @@ export function SpendingLine({
             onClick={() => setPick(r.id)}
           >
             <span>{r.name}</span>
-            {r.forecast ? (
-              <ForecastChip f={r.forecast} last={r.counted[r.counted.length - 1]} />
-            ) : (
-              r.chip
-            )}
+            {r.forecast ? <ForecastChip f={r.forecast} /> : r.chip}
           </button>
         ))}
       </div>
@@ -237,7 +262,7 @@ export function SpendingLine({
               strokeDasharray="5 4"
             />
             {/* No counted month yet (an award on the Every award view): no marker to place. */}
-            {l.counted.length > 0 && (
+            {points.length > 0 && (
               <>
                 <line
                   x1={x(lastX)}
@@ -248,11 +273,12 @@ export function SpendingLine({
                   strokeDasharray="3 4"
                 />
                 <text x={x(lastX) + 6} y={p.t + 12}>
-                  Last counted month · {shortMonth(last)}
+                  {f ? 'Last closed month' : 'Latest month'} ·{' '}
+                  {shortMonth(f ? last : points[points.length - 1].m)}
                 </text>
               </>
             )}
-            {rate != null ? (
+            {proj.length > 0 ? (
               <>
                 <path d={area(act)} fill={`url(#${gid}-a)`} />
                 <path d={area(proj)} fill={`url(#${gid}-p)`} />
@@ -288,7 +314,7 @@ export function SpendingLine({
               />
             ))}
             <Pill x={p.l + 15} y={y(l.budget) - 8} text={budgetLabel} />
-            {rate != null && (
+            {proj.length > 0 && (
               <>
                 <circle
                   cx={x(months)}
@@ -356,7 +382,7 @@ export function SpendingLine({
               {hover! <= lastX && (
                 <>
                   <br />
-                  {hv ? `That month: ${money(hv.month)}` : 'That month: not counted (a draft)'}
+                  {hv ? `That month: ${money(hv.month)}` : 'That month: not started'}
                 </>
               )}
               <br />
@@ -385,7 +411,7 @@ export function SpendingLine({
             "has no spending yet, so there's no burn rate or forecast."
           ) : (
             <>
-              spends about <b>{money(rate)}</b> a month. At that rate it reaches{' '}
+              spends about <b>{money(rate)}</b> a month and is set to reach{' '}
               <b>{money(f.projected ?? 0)}</b> by {shortDate(l.endDate)}:{' '}
               {(f.left ?? 0) >= 0 ? (
                 <>

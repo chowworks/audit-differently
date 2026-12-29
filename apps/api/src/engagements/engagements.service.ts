@@ -13,6 +13,7 @@ import {
   inUseWords,
   MAX_GRACE_DAYS,
   awardWindow,
+  cents,
   cleanAwardTerms,
   cleanFunders,
   funderContacts,
@@ -62,7 +63,6 @@ import {
 import { changesOf, howMany, monthName, type Fields } from '../core/changes'
 import { documentDto } from '../documents/document.dto'
 import { PrismaService } from '../prisma/prisma.service'
-import { accountantsOf } from './accountants'
 import { countsOnBudget, participantPaySpend, payrollCovers } from '../reports/report-lines'
 import { allTagTypes, cleanTags, tagWords } from '../workspaces/tags'
 import {
@@ -324,14 +324,28 @@ export class EngagementsService {
 
   private readonly summaryInclude = {
     workspace: true,
-    // Its Accountant (#89), and their roles, so someone no longer an owner or bookkeeper there reads as unassigned.
-    accountant: {
-      select: { id: true, email: true, memberships: { select: { workspaceId: true, role: true } } },
-    },
     monthlyReports: {
       include: {
-        expenses: { select: { allocatedAmount: true } },
-        checks: { where: { status: 'open' }, select: { severity: true } },
+        expenses: {
+          select: {
+            allocatedAmount: true,
+            monthlyReportId: true,
+            payrollKey: true,
+            payrollKind: true,
+          },
+        },
+        wexPayments: { select: { grossAmount: true } },
+        checks: {
+          where: { status: 'open' },
+          select: {
+            severity: true,
+            code: true,
+            message: true,
+            expenseId: true,
+            wexPaymentId: true,
+            participantId: true,
+          },
+        },
         reopenings: {
           select: { reopenedAt: true },
           orderBy: { reopenedAt: 'desc' as const },
@@ -356,15 +370,18 @@ export class EngagementsService {
         },
       },
     },
+    // Which line holds the participants' pay, for each month's total.
+    budgetLines: { select: { id: true, reportLine: true, payroll: true } },
     // The lines with an amount entered: a line a new engagement ticked starts at $0.
     _count: { select: { budgetLines: { where: { amount: { gt: 0 } } } } },
   }
 
   /**
    * The engagements of every workspace the caller belongs to (the overview, and a workspace's own page). One line in
-   * each workspace's log, with that workspace's own counts: no workspace learns another's size.
+   * each workspace's log, with that workspace's own counts: no workspace learns another's size. `again` is the page
+   * fetching them after the person's own change, which is not another read.
    */
-  async list(caller: Caller): Promise<EngagementSummary[]> {
+  async list(caller: Caller, again = false): Promise<EngagementSummary[]> {
     const rows = await this.prisma.engagement.findMany({
       where: tenantWhere(caller),
       include: this.summaryInclude,
@@ -374,7 +391,15 @@ export class EngagementsService {
     const byWorkspace = new Map<string, EngagementSummary[]>()
     for (const c of summaries)
       byWorkspace.set(c.workspaceId, [...(byWorkspace.get(c.workspaceId) ?? []), c])
+    // `again` comes from the browser, so it never skips a line by itself: only where this person's own line is on file.
+    const logged = again
+      ? await this.log.recentReads(caller, [...byWorkspace.keys()], {
+          resource: 'engagement',
+          action: 'list',
+        })
+      : new Set<string>()
     for (const [workspaceId, list] of byWorkspace) {
+      if (logged.has(workspaceId)) continue
       const records = list.reduce((t, c) => t + c.documents.length, 0)
       await this.log.log(caller, {
         workspaceId,
@@ -387,13 +412,18 @@ export class EngagementsService {
   }
 
   /** Opening an engagement's page: one line, with what the page lists. */
-  async get(caller: Caller, id: string): Promise<EngagementDetail> {
+  async get(caller: Caller, id: string, again = false): Promise<EngagementDetail> {
     const c = await this.detail(caller, id)
+    const read = { resource: 'engagement', subjectId: c.id, action: 'read' } as const
+    // `again`: the page fetching it after the person's own change, no second read where their own line is on file.
+    if (
+      again &&
+      (await this.log.recentReads(caller, [c.workspaceId], read, `Viewed ${c.name}: `)).size
+    )
+      return c
     await this.log.log(caller, {
       workspaceId: c.workspaceId,
-      resource: 'engagement',
-      subjectId: c.id,
-      action: 'read',
+      ...read,
       description: `Viewed ${c.name}: ${howMany(c.documents.length, 'record')}, ${howMany(c.participants.length, 'participant')}`,
     })
     return c
@@ -562,10 +592,8 @@ export class EngagementsService {
     )
     // The net of every saved budget modification per line (#93): the current budget is approved + this.
     const deltas = await savedDeltasByLine(this.prisma, c.id)
-    const owner = workspaceRole(caller, c.workspaceId, ['owner'])
     return {
       ...this.summary(caller, c),
-      accountantOptions: owner ? await accountantsOf(this.prisma, c.workspaceId) : null,
       funders: fundersOf(c),
       funderContact: c.funderContact,
       solicitation: c.solicitation,
@@ -624,49 +652,6 @@ export class EngagementsService {
           ? (c.emailedRead as unknown as EmailedReadValue[])
           : null,
     }
-  }
-
-  /** The award's Accountant (#89): an owner names one of the workspace's owners or bookkeepers, or none. Logged by email. */
-  async setAccountant(
-    caller: Caller,
-    id: string,
-    userId: string | null
-  ): Promise<EngagementDetail> {
-    const c = await this.prisma.engagement.findFirst({
-      where: { id, ...tenantWhere(caller) },
-      select: { id: true, workspaceId: true, name: true, accountantId: true },
-    })
-    if (!c) throw new NotFoundException()
-    allow(
-      workspaceRole(caller, c.workspaceId, ['owner']),
-      "Only an owner sets an award's Accountant"
-    )
-    const people = await accountantsOf(this.prisma, c.workspaceId)
-    const next = userId == null ? null : people.find((p) => p.id === userId)
-    if (next === undefined)
-      throw new BadRequestException(
-        'The Accountant must be an owner or bookkeeper of this workspace'
-      )
-    if ((next?.id ?? null) === c.accountantId) return this.detail(caller, c.id)
-    const before = people.find((p) => p.id === c.accountantId)
-    await this.log.change(
-      caller,
-      (tx) =>
-        tx.engagement.update({ where: { id: c.id }, data: { accountantId: next?.id ?? null } }),
-      () => ({
-        workspaceId: c.workspaceId,
-        resource: 'engagement',
-        subjectId: c.id,
-        action: 'update',
-        description: next
-          ? `Made ${next.email} the Accountant of ${c.name}`
-          : `Left ${c.name} with no Accountant`,
-        changes: [
-          { field: 'Accountant', before: before?.email ?? null, after: next?.email ?? null },
-        ],
-      })
-    )
-    return this.detail(caller, c.id)
   }
 
   /**
@@ -1273,11 +1258,15 @@ export class EngagementsService {
     )
     // A new month has no expenses; its checks are the findings this first run opens.
     const findings = await this.checks.refresh(report.id)
-    return this.reportSummary({
-      ...report,
-      expenses: [],
-      checks: findings.map((f) => ({ severity: f.severity })),
-    })
+    return this.reportSummary(
+      {
+        ...report,
+        expenses: [],
+        wexPayments: [],
+        checks: findings,
+      },
+      []
+    )
   }
 
   async createParticipant(
@@ -1349,18 +1338,15 @@ export class EngagementsService {
         budgetModifications?: { status: string }[]
       })[]
       participants: { documents: { purpose: string }[]; wexPayments: unknown[] }[]
+      budgetLines: { id: string; reportLine: string; payroll: string[] }[]
+      reportDueDay: number
       _count: { budgetLines: number }
-      accountant?: {
-        id: string
-        email: string | null
-        memberships: { workspaceId: string; role: string }[]
-      } | null
     }
   ): EngagementSummary {
     const auditor = isAuditor(caller, c.workspaceId)
     const months = c.monthlyReports.filter((r) => seesMonth(caller, c.workspaceId, r.status))
     const periods = new Set(months.map((r) => r.period))
-    const reports = months.map((r) => this.reportSummary(r, !auditor))
+    const reports = months.map((r) => this.reportSummary(r, c.budgetLines, !auditor))
     const required = eligibilityItemsOf(c).filter((i) => i.required)
     // An auditor's: the participants a submitted month pays, as their page lists them.
     const participants = auditor
@@ -1370,18 +1356,8 @@ export class EngagementsService {
       const have = new Set(p.documents.map((d) => d.purpose))
       return required.every((i) => have.has(i.key))
     }).length
-    const keeper = c.accountant
     return {
       id: c.id,
-      // Its Accountant (#89): an owner or bookkeeper of this workspace; not an auditor's to see (#186).
-      accountant:
-        !auditor &&
-        keeper?.email &&
-        keeper.memberships.some(
-          (m) => m.workspaceId === c.workspaceId && (m.role === 'owner' || m.role === 'bookkeeper')
-        )
-          ? { id: keeper.id, email: keeper.email }
-          : null,
       workspaceId: c.workspaceId,
       workspaceName: c.workspace.name,
       workspaceFeaturedDemo: c.workspace.featuredDemo,
@@ -1398,7 +1374,8 @@ export class EngagementsService {
       graceAfter: c.graceAfter,
       requestedAmount: c.requestedAmount == null ? null : Number(c.requestedAmount),
       awardAmount: c.awardAmount == null ? null : Number(c.awardAmount),
-      cumulativeBilled: reports.reduce((t, r) => t + r.billedThisPeriod, 0),
+      cumulativeBilled: cents(reports.reduce((t, r) => t + r.billedThisPeriod, 0)),
+      reportDueDay: c.reportDueDay,
       budgetLineCount: c._count.budgetLines,
       reports,
       // An auditor's: the engagement's records and the submitted months' signed copies and payroll files (#185).
@@ -1423,14 +1400,32 @@ export class EngagementsService {
       status: string
       dueDate: Date
       submittedAt: Date | null
-      expenses: { allocatedAmount: unknown }[]
-      checks: { severity: string }[]
+      expenses: {
+        allocatedAmount: unknown
+        monthlyReportId: string
+        payrollKey: string | null
+        payrollKind: string | null
+      }[]
+      wexPayments: { grossAmount: unknown }[]
+      checks: OpenCheck[]
       /** The latest reopening first, if any. */
       reopenings?: { reopenedAt: Date }[]
     },
+    /** The engagement's budget lines: which one holds the participants' pay. */
+    lines: { id: string; reportLine: string; payroll: string[] }[],
     /** Its open checks counted: not for an auditor, who sees none of the work (#185). */
     checks = true
   ): ReportSummary {
+    // What the month counts, as its page adds it up: the books' payroll rows the match covers left out, the
+    // participants' payments in.
+    const cover = payrollCovers(r.expenses, new Map([[r.id, r.wexPayments.length]])).get(r.id)
+    const counted = [
+      ...r.expenses.filter((e) => countsOnBudget(e, cover)),
+      ...participantPaySpend(
+        lines,
+        r.wexPayments.reduce((t, w) => t + Number(w.grossAmount), 0)
+      ),
+    ]
     return {
       id: r.id,
       period: r.period,
@@ -1438,11 +1433,37 @@ export class EngagementsService {
       dueDate: iso(r.dueDate),
       submittedAt: r.submittedAt ? iso(r.submittedAt) : null,
       lastReopenedAt: r.reopenings?.[0] ? iso(r.reopenings[0].reopenedAt) : null,
-      billedThisPeriod: r.expenses.reduce((t, e) => t + Number(e.allocatedAmount), 0),
+      billedThisPeriod: cents(counted.reduce((t, e) => t + Number(e.allocatedAmount), 0)),
       expenseCount: r.expenses.length,
-      openBlockers: checks ? r.checks.filter((k) => k.severity === 'blocker').length : 0,
-      openAttention: checks ? r.checks.filter((k) => k.severity === 'attention').length : 0,
+      paymentCount: r.wexPayments.length,
+      ...(checks ? toFix(r.checks) : { openBlockers: 0, openAttention: 0 }),
     }
+  }
+}
+
+interface OpenCheck {
+  severity: string
+  code: string
+  message: string
+  expenseId?: string | null
+  wexPaymentId?: string | null
+  participantId?: string | null
+}
+
+/**
+ * How many things a month's open checks ask someone to fix, as its page counts them: a charge once, however many of its
+ * documents are missing, and to fix before to look at. A finding on the whole month is its own thing (each budget line
+ * over its budget is one).
+ */
+export function toFix(checks: OpenCheck[]): { openBlockers: number; openAttention: number } {
+  const of = (severity: string) =>
+    checks
+      .filter((k) => k.severity === severity)
+      .map((k) => k.expenseId ?? k.wexPaymentId ?? k.participantId ?? `${k.code}:${k.message}`)
+  const blocked = new Set(of('blocker'))
+  return {
+    openBlockers: blocked.size,
+    openAttention: new Set(of('attention').filter((x) => !blocked.has(x))).size,
   }
 }
 

@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ROLE_LABELS, type Role, type WorkspaceDto } from '@ad/types'
 import { useLoad } from '@/hooks/useApi'
+import { Placeholder } from '@/components/Placeholder'
 import { FullDemoChip, Empty, ErrorNote } from '@/components/ui'
 import { DeleteModal } from '@/components/DeleteModal'
 import { HandCard } from '@/components/HandCard'
@@ -16,7 +17,7 @@ export function WorkspacesPage() {
     <>
       <div className="ad-head">
         <div>
-          <h1 className="ad-h1">Workspace Manager</h1>
+          <h1 className="ad-h1">Your workspaces</h1>
           <p className="ad-sub">
             A workspace is your team's set of grants and contracts, the people who work on them, and
             the lists they share. What one person records, the whole team sees.
@@ -24,12 +25,12 @@ export function WorkspacesPage() {
         </div>
       </div>
       <ErrorNote message={error} />
-      {loading && !data && <Empty>Loading…</Empty>}
+      {loading && !data && <Placeholder />}
       <div className="grid gap-4 lg:grid-cols-5">
         <div className="grid content-start gap-4 lg:col-span-3">
           {data?.length === 0 && <Empty>No workspace yet.</Empty>}
           {data?.map((w) => (
-            <section key={w.id} className="ad-card">
+            <section key={w.id} className="ad-card" data-zoom={`ws:${w.id}`}>
               <div className="ad-card-body ad-grant-card">
                 <div className="ad-head !mb-0">
                   <div>

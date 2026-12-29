@@ -1,4 +1,15 @@
-import { Body, Controller, Delete, Get, Param, Patch, Post, Res, UseGuards } from '@nestjs/common'
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  Param,
+  Patch,
+  Post,
+  Query,
+  Res,
+  UseGuards,
+} from '@nestjs/common'
 import { Throttle } from '@nestjs/throttler'
 import { Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
@@ -40,8 +51,12 @@ export class ReportsController {
   }
 
   @Get('reports/:id')
-  async get(@UserId() userId: string, @Param('id') id: string): Promise<ReportDetail> {
-    return this.reports.get(await this.callers.load(userId), id)
+  async get(
+    @UserId() userId: string,
+    @Param('id') id: string,
+    @Query('again') again?: string
+  ): Promise<ReportDetail> {
+    return this.reports.get(await this.callers.load(userId), id, again === '1')
   }
 
   /**

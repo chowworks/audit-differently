@@ -1,17 +1,27 @@
-import { Injectable, NotFoundException } from '@nestjs/common'
 import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common'
+import {
+  EXPLANATION_MAX,
   WRITE_ROLES,
   awardForecast,
   cents,
   type AwardFunds,
+  type ExplanationMonth,
   type ForecastData,
   type ForecastTransaction,
   type ForecastWatch,
   type ReportLine,
 } from '@ad/types'
-import type { Prisma } from '@prisma/client'
+import { Prisma } from '@prisma/client'
+import { ChecksService } from '../checks/checks.service'
 import { AccessLogService } from '../core/access-log.service'
 import { tenantWhere, workspaceRole, type Caller } from '../core/caller'
+import { monthName } from '../core/changes'
 import { PrismaService } from '../prisma/prisma.service'
 import { countsOnBudget, participantPaySpend, payrollCovers } from '../reports/report-lines'
 import { withCurrentAmounts } from './budget-current'
@@ -22,8 +32,6 @@ const COUNTED = ['closed', 'submitted']
 type EngagementRow = Prisma.EngagementGetPayload<{
   include: { workspace: { select: { name: true } }; budgetLines: true }
 }>
-/** An engagement on the Overview and the Every award view, with who keeps its books (#90). */
-type WritableRow = EngagementRow & { accountant: { id: string; email: string | null } | null }
 
 /**
  * Burn rate and forecast (#97): each budget line's spending in the closed and submitted months, counted as the month
@@ -34,24 +42,42 @@ type WritableRow = EngagementRow & { accountant: { id: string; email: string | n
 export class ForecastService {
   constructor(
     private readonly prisma: PrismaService,
-    private readonly log: AccessLogService
+    private readonly log: AccessLogService,
+    private readonly checks: ChecksService
   ) {}
 
-  /** The forecast page: one line in the access log when it is opened. */
-  async get(caller: Caller, engagementId: string): Promise<ForecastData> {
+  /** The engagement, when the caller owns or keeps the books of its workspace; else 404. */
+  private async engagement(caller: Caller, engagementId: string) {
     const c = await this.prisma.engagement.findFirst({
       where: { id: engagementId, ...tenantWhere(caller) },
       include: { workspace: { select: { name: true } }, budgetLines: true },
     })
     if (!c || c.workspaceId == null || !workspaceRole(caller, c.workspaceId, WRITE_ROLES))
       throw new NotFoundException()
+    return c
+  }
+
+  /**
+   * The forecast page: one line in the access log when it is opened. `again` is the page fetching it after the person's
+   * own change, no second read where their own line is on file.
+   */
+  async get(
+    caller: Caller,
+    engagementId: string,
+    reportId?: string,
+    again = false
+  ): Promise<ForecastData> {
+    const c = await this.engagement(caller, engagementId)
     const [data] = await this.data([c], true)
+    data.explain = await this.explainOf(c, reportId)
+    const read = { resource: 'engagement', subjectId: c.id, action: 'read' } as const
+    const words = `Viewed the burn rate and forecast of ${c.name}: `
+    if (again && (await this.log.recentReads(caller, [c.workspaceId!], read, words)).size)
+      return data
     await this.log.log(caller, {
       workspaceId: c.workspaceId,
-      resource: 'engagement',
-      subjectId: c.id,
-      action: 'read',
-      description: `Viewed the burn rate and forecast of ${c.name}: ${data.counted.length} counted month${data.counted.length === 1 ? '' : 's'}, ${data.transactions.length} transaction${data.transactions.length === 1 ? '' : 's'}`,
+      ...read,
+      description: `${words}${data.counted.length} counted month${data.counted.length === 1 ? '' : 's'}, ${data.transactions.length} transaction${data.transactions.length === 1 ? '' : 's'}`,
     })
     return data
   }
@@ -103,17 +129,20 @@ export class ForecastService {
       engagementId: d.engagement.id,
       name: d.engagement.name,
       number: byId.get(d.engagement.id)?.number ?? null,
-      accountant: byId.get(d.engagement.id)?.accountant ?? null,
       periodStart: d.engagement.periodStart,
       periodEnd: d.engagement.periodEnd,
       budget: cents(d.lines.reduce((t, l) => t + l.budget, 0)),
       counted: d.counted,
       spent: d.counted.map((_, i) => cents(d.lines.reduce((t, l) => t + l.byMonth[i], 0))),
+      open: d.open,
+      openSpent: d.open?.map((_, i) =>
+        cents(d.lines.reduce((t, l) => t + (l.openByMonth?.[i] ?? 0), 0))
+      ),
     }))
   }
 
   /** The engagements with a budget that the caller owns or keeps the books of, not closed or lost. */
-  private async writable(caller: Caller): Promise<WritableRow[]> {
+  private async writable(caller: Caller): Promise<EngagementRow[]> {
     const writable = caller.memberships
       .filter((m) => (WRITE_ROLES as readonly string[]).includes(m.role))
       .map((m) => m.workspaceId)
@@ -123,7 +152,6 @@ export class ForecastService {
       include: {
         workspace: { select: { name: true } },
         budgetLines: true,
-        accountant: { select: { id: true, email: true } },
       },
       orderBy: { name: 'asc' },
     })
@@ -131,7 +159,7 @@ export class ForecastService {
   }
 
   /**
-   * Each engagement's counted months and its lines' spending in them, in four queries for all of them. With
+   * Each engagement's counted and open months and its lines' spending in them, in four queries for all of them. With
    * `transactions`, also the rows behind the spending (the page); without, totals only (the Overview).
    */
   private async data(rows: EngagementRow[], transactions: boolean): Promise<ForecastData[]> {
@@ -144,14 +172,13 @@ export class ForecastService {
       where: {
         OR: rows.map((c) => ({
           engagementId: c.id,
-          status: { in: COUNTED },
           // Only the award period's months: a grace-period transaction is filed in its first or last month (#92).
           ...(c.periodStart && c.periodEnd
             ? { period: { gte: ym(c.periodStart), lte: ym(c.periodEnd) } }
             : {}),
         })),
       },
-      select: { id: true, period: true, engagementId: true },
+      select: { id: true, period: true, engagementId: true, status: true },
       orderBy: { period: 'asc' },
     })
     const ids = months.map((m) => m.id)
@@ -207,10 +234,11 @@ export class ForecastService {
       const own = lines
         .filter((l) => l.engagementId === c.id)
         .sort((a, b) => a.sortOrder - b.sortOrder)
-      const counted = months.filter((m) => m.engagementId === c.id)
+      const mine = months.filter((m) => m.engagementId === c.id)
+      const isOpen = mine.map((m) => m.status === 'draft')
       const list: ForecastTransaction[] = []
-      const byMonth = new Map(own.map((l) => [l.id, counted.map(() => 0)]))
-      counted.forEach((m, i) => {
+      const byMonth = new Map(own.map((l) => [l.id, mine.map(() => 0)]))
+      mine.forEach((m, i) => {
         for (const e of expensesOf.get(m.id) ?? []) {
           // An expense on no budget line counts on none, as on the month page, so it is not listed either.
           const row = e.budgetLineId ? byMonth.get(e.budgetLineId) : undefined
@@ -230,6 +258,7 @@ export class ForecastService {
               budgetLineId: e.budgetLineId,
               amount,
               files: e._count!.documents,
+              payroll: !!e.payrollKey || !!e.payrollKind,
             })
         }
         // The participants' payments are their pay: one row a month, on the line that holds it, and no names (personal).
@@ -256,6 +285,7 @@ export class ForecastService {
             budgetLineId: spend.budgetLineId,
             amount: total,
             files: pay.reduce((t, w) => t + w._count.documents, 0),
+            payroll: true,
           })
         }
       })
@@ -268,19 +298,173 @@ export class ForecastService {
           periodStart: c.periodStart ? c.periodStart.toISOString().slice(0, 10) : null,
           periodEnd: c.periodEnd ? c.periodEnd.toISOString().slice(0, 10) : null,
         },
-        counted: counted.map((m) => m.period),
+        counted: mine.filter((_, i) => !isOpen[i]).map((m) => m.period),
+        open: mine.filter((_, i) => isOpen[i]).map((m) => m.period),
         lines: own.map((l) => ({
           id: l.id,
           name: l.name,
           reportLine: l.reportLine as ReportLine,
           budget: cents(Number(l.amount)),
-          byMonth: (byMonth.get(l.id) ?? []).map(cents),
+          byMonth: byMonth
+            .get(l.id)!
+            .filter((_, i) => !isOpen[i])
+            .map(cents),
+          openByMonth: byMonth
+            .get(l.id)!
+            .filter((_, i) => isOpen[i])
+            .map(cents),
         })),
         transactions: list,
+        explain: null,
       }
     })
   }
+
+  /**
+   * The month whose explanations the page shows (#115): the one asked for (the month page's Explain button), else the
+   * oldest closed month not yet submitted, else the latest counted month (read only). Each closed month is explained
+   * for itself, so closing a later one never strands an earlier one.
+   */
+  private async explainMonth(c: EngagementRow, reportId?: string) {
+    const months = await this.prisma.monthlyReport.findMany({
+      where: {
+        engagementId: c.id,
+        status: { in: COUNTED },
+        ...(c.periodStart && c.periodEnd
+          ? { period: { gte: ym(c.periodStart), lte: ym(c.periodEnd) } }
+          : {}),
+      },
+      select: {
+        id: true,
+        period: true,
+        status: true,
+        explanations: {
+          select: {
+            budgetLineId: true,
+            text: true,
+            confirmedAt: true,
+            confirmedByEmail: true,
+          },
+        },
+      },
+      orderBy: { period: 'asc' },
+    })
+    return (
+      (reportId && months.find((m) => m.id === reportId)) ||
+      months.find((m) => m.status === 'closed') ||
+      months[months.length - 1] ||
+      null
+    )
+  }
+
+  /**
+   * Each budget line's explanation for the month the page shows (#115). A line with nothing written shows the app's
+   * draft on the page (`draftExplanation`), worked out there from the transactions up to that month.
+   */
+  private async explainOf(c: EngagementRow, reportId?: string): Promise<ExplanationMonth | null> {
+    const month = await this.explainMonth(c, reportId)
+    if (!month) return null
+    const lines = [...c.budgetLines].sort((a, b) => a.sortOrder - b.sortOrder)
+    return {
+      reportId: month.id,
+      period: month.period,
+      editable: month.status === 'closed',
+      lines: lines.map((l) => {
+        const own = month.explanations.find((x) => x.budgetLineId === l.id)
+        return {
+          budgetLineId: l.id,
+          text: own?.text ?? null,
+          confirmedAt: own?.confirmedAt?.toISOString() ?? null,
+          confirmedBy: own?.confirmedByEmail ?? null,
+        }
+      }),
+    }
+  }
+
+  /** The month the person was explaining, when its explanations can still change: closed, not submitted. */
+  private async editableMonth(c: EngagementRow, reportId: string) {
+    const month = await this.explainMonth(c, reportId)
+    if (!month || month.id !== reportId) throw new NotFoundException()
+    if (month.status !== 'closed')
+      throw new ConflictException(
+        `${monthName(month.period)} is submitted, so its explanations stay as they were printed on its form.`
+      )
+    return month
+  }
+
+  /**
+   * A person writes, edits or confirms a line's explanation for the latest counted month: it is confirmed in their
+   * name, and prints on that month's form. Returns the month's explanations as they now stand.
+   */
+  async saveExplanation(
+    caller: Caller,
+    engagementId: string,
+    budgetLineId: string,
+    reportId: string,
+    text: string
+  ): Promise<ExplanationMonth> {
+    const c = await this.engagement(caller, engagementId)
+    const line = c.budgetLines.find((l) => l.id === budgetLineId)
+    if (!line) throw new NotFoundException()
+    const clean = text.trim()
+    if (!clean) throw new BadRequestException('Write the explanation first.')
+    if (clean.length > EXPLANATION_MAX)
+      throw new BadRequestException(
+        `An explanation is at most ${EXPLANATION_MAX.toLocaleString('en-US')} characters.`
+      )
+    const month = await this.editableMonth(c, reportId)
+    const was = month.explanations.find((x) => x.budgetLineId === line.id)
+    const verb = was ? 'Changed the explanation of' : 'Explained'
+    // Staff are named by their email, never a display name.
+    const by = caller.email
+    if (!by) throw new ForbiddenException('Your account has no email address to confirm this in.')
+    await this.log
+      .change(
+        caller,
+        async (tx) => {
+          const data = {
+            text: clean,
+            confirmedAt: new Date(),
+            confirmedByEmail: by,
+          }
+          await tx.budgetLineExplanation.upsert({
+            where: {
+              monthlyReportId_budgetLineId: { monthlyReportId: month.id, budgetLineId: line.id },
+            },
+            create: { monthlyReportId: month.id, budgetLineId: line.id, ...data },
+            update: data,
+          })
+          return { workspaceId: c.workspaceId! }
+        },
+        {
+          workspaceId: c.workspaceId!,
+          resource: 'report',
+          subjectId: month.id,
+          action: 'update',
+          description: `${verb} ${line.name} for ${monthName(month.period)} on the burn rate page`,
+          changes: [{ field: 'Explanation' }],
+        }
+      )
+      .catch((e: unknown) => {
+        // Submitted between reading it and saving: the database keeps what printed (its trigger locks the month).
+        if (isCheckViolation(e))
+          throw new ConflictException(
+            `${monthName(month.period)} was just submitted, so its explanations stay as they were printed on its form.`
+          )
+        throw e
+      })
+    await this.checks.refresh(month.id)
+    return (await this.explainOf(c, month.id))!
+  }
 }
+
+/** A check the database keeps (a trigger's, SQLSTATE 23514) refused the change. */
+const isCheckViolation = (e: unknown) =>
+  (e instanceof Prisma.PrismaClientKnownRequestError &&
+    (e.meta as { code?: unknown } | undefined)?.code === '23514') ||
+  ((e instanceof Prisma.PrismaClientKnownRequestError ||
+    e instanceof Prisma.PrismaClientUnknownRequestError) &&
+    /\b23514\b/.test(e.message))
 
 /** A date's month, 'YYYY-MM'. */
 const ym = (d: Date) => d.toISOString().slice(0, 7)

@@ -5,7 +5,7 @@
  * open the same report, read only, as a preview of what the auditor sees.
  */
 import { useEffect, useMemo, useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { useParams } from 'react-router-dom'
 import {
   DOCUMENT_KIND_LABELS,
   personalRolesFor,
@@ -50,6 +50,7 @@ import {
   type ReportItem,
   type ZipNode,
 } from '@/lib/final-report'
+import { Placeholder } from '@/components/Placeholder'
 import { Button, Card, Empty, ErrorNote, Modal, Notice, inputClass } from '@/components/ui'
 import { DocumentLink } from '@/components/DocumentLink'
 import { HandCard } from '@/components/HandCard'
@@ -86,7 +87,7 @@ export function FinalReportPage() {
   const { id } = useParams()
   const { data: r, error } = useLoad<FinalReport>(`/engagements/${id}/final-report`)
   if (error) return <ErrorNote message={error} />
-  if (!r) return <Empty>Loading…</Empty>
+  if (!r) return <Placeholder />
   // Keyed by engagement: moving to another one's report starts its state (the retention shown) afresh.
   return <Report key={r.engagement.id} r={r} />
 }
@@ -256,12 +257,6 @@ function Report({ r }: { r: FinalReport }) {
 
   return (
     <div className={item ? 'fr-room' : undefined}>
-      <nav className="ad-crumbs" aria-label="Breadcrumb">
-        <Link to="/workspaces">Workspace Manager</Link> /{' '}
-        <Link to={`/workspaces/${e.workspaceId}`}>{e.workspaceName}</Link> /{' '}
-        {/* An auditor has no engagement page: the report is theirs (#214). */}
-        {audit ? e.name : <Link to={`/engagements/${e.id}`}>{e.name}</Link>} / Final report
-      </nav>
       <p className="ad-eyebrow">
         Final report{e.number && <span className="ad-mono"> · {e.number}</span>}
       </p>
