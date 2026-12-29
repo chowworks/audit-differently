@@ -1,8 +1,7 @@
 import type { ReactNode } from 'react'
-import { useNavigate, useSearchParams } from 'react-router-dom'
+import { useNavigate } from 'react-router-dom'
 import type { AwardFunds } from '@ad/types'
-import { burnRateTo, byAccountant } from '@/lib/funds'
-import { AwardFilters, accountantsOf, awardOption } from '@/components/AwardFilters'
+import { AwardFilters, awardOption } from '@/components/AwardFilters'
 
 /** The burn rate's one title, on every award and on one (#90). */
 export const BURN_RATE_TITLE = 'Burn rate and forecast'
@@ -20,9 +19,7 @@ export function BurnRateHead({
   onRefresh: () => void
 }) {
   const navigate = useNavigate()
-  // The Accountant filter is carried in the address.
-  const accountant = useSearchParams()[0].get('accountant') ?? ''
-  const listed = [...byAccountant(awards, accountant)].sort((a, b) => a.name.localeCompare(b.name))
+  const listed = [...awards].sort((a, b) => a.name.localeCompare(b.name))
   return (
     <div className="ad-head">
       <div>
@@ -33,10 +30,7 @@ export function BurnRateHead({
             className="ad-filters fc-switch"
             awards={listed.map((a) => awardOption({ ...a, id: a.engagementId }))}
             award=""
-            onAward={(id) => navigate(burnRateTo(id, accountant))}
-            accountants={accountantsOf(awards)}
-            accountant={accountant}
-            onAccountant={(id) => navigate(burnRateTo('', id))}
+            onAward={(id) => navigate(`/engagements/${id}/budget`)}
             onRefresh={onRefresh}
             refreshTitle="Count every number again"
           />

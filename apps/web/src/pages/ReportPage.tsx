@@ -388,7 +388,6 @@ export function Month({
         <MonthView
           r={r}
           role={role}
-          accountant={engagement?.accountant?.email ?? null}
           busy={busy}
           notice={notice && <Notice tone={notice.tone}>{notice.text}</Notice>}
           highlight={highlight}

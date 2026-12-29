@@ -34,7 +34,6 @@ import {
 import { useApi, useLoad } from '@/hooks/useApi'
 import { useDataChanged } from '@/hooks/useChanged'
 import { usePeopleSearch } from '@/hooks/usePeopleSearch'
-import { burnRateTo } from '@/lib/funds'
 import { useEngagementsOf, useNav } from '@/nav/NavData'
 import { EngagementsTable } from '@/pages/EngagementsTable'
 import { OwnerHome, useWatch } from '@/pages/OwnerHome'
@@ -89,7 +88,7 @@ function EngagementsPage({
           <Link to={`/awards`} className="font-semibold">
             Award list →
           </Link>
-          <Link to={burnRateTo('', '')} className="font-semibold">
+          <Link to={'/burn-rate'} className="font-semibold">
             Burn rate, every award →
           </Link>
         </div>

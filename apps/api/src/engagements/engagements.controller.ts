@@ -119,19 +119,6 @@ export class EngagementsController {
     return this.engagements.update(await this.callers.load(userId), id, input)
   }
 
-  /** The award's Accountant (#89): an owner names an owner or bookkeeper, or none (`userId: null`); logged. */
-  @Patch(':id/accountant')
-  async setAccountant(
-    @UserId() userId: string,
-    @Param('id') id: string,
-    @Body() body: unknown
-  ): Promise<EngagementDetail> {
-    const value = (body as { userId?: unknown } | null)?.userId
-    if (value !== null && (typeof value !== 'string' || !value.trim()))
-      throw new BadRequestException('Choose a person, or none')
-    return this.engagements.setAccountant(await this.callers.load(userId), id, value)
-  }
-
   /** "Mark as lost (not funded)" on a proposal, or its Undo (#89): `{ lost: true | false }`; logged. */
   @Post(':id/lost')
   async setLost(

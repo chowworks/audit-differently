@@ -93,11 +93,6 @@ export class PortfolioService {
     if (!writable.length) throw new NotFoundException()
     const rows = await this.prisma.engagement.findMany({
       where: { id: { in: ids }, workspaceId: { in: writable } },
-      include: {
-        accountant: {
-          select: { email: true, memberships: { select: { workspaceId: true, role: true } } },
-        },
-      },
     })
     if (!rows.length) throw new NotFoundException()
     const order = new Map(ids.map((id, i) => [id, i]))
@@ -110,7 +105,6 @@ export class PortfolioService {
       { header: 'Title', key: 'name', width: 36 },
       { header: 'Class', key: 'kind', width: 22 },
       { header: 'Funder', key: 'funder', width: 28 },
-      { header: 'Accountant', key: 'accountant', width: 28 },
       { header: 'Start', key: 'start', width: 12 },
       { header: 'End', key: 'end', width: 12 },
       { header: 'Amount', key: 'amount', width: 16, style: { numFmt: '$#,##0.00' } },
@@ -118,11 +112,6 @@ export class PortfolioService {
     ]
     sheet.getRow(1).font = { bold: true }
     for (const c of rows) {
-      const keeper = c.accountant?.memberships.some(
-        (m) => m.workspaceId === c.workspaceId && (m.role === 'owner' || m.role === 'bookkeeper')
-      )
-        ? c.accountant!.email
-        : null
       const amount = c.awardAmount ?? c.requestedAmount
       sheet.addRow({
         id: c.number ?? '',
@@ -140,7 +129,6 @@ export class PortfolioService {
         name: text(c.name),
         kind: ENGAGEMENT_KIND_LABELS[c.kind as EngagementKind] ?? c.kind,
         funder: text(c.funder ?? ''),
-        accountant: keeper ?? 'Unassigned',
         start: c.periodStart ? c.periodStart.toISOString().slice(0, 10) : '',
         end: c.periodEnd ? c.periodEnd.toISOString().slice(0, 10) : '',
         amount: amount == null ? null : Number(amount),
@@ -172,7 +160,6 @@ function cleanSettings(s: AwardListSettings | null | undefined): AwardListSettin
   if (str(s.tab, 40)) out.tab = str(s.tab, 40)
   if (str(s.tile, 40)) out.tile = str(s.tile, 40)
   if (str(s.award)) out.award = str(s.award)
-  if (str(s.accountant, 60)) out.accountant = str(s.accountant, 60)
   if (str(s.search)) out.search = str(s.search)
   if (s.filters && typeof s.filters === 'object') {
     const f: Record<string, string[]> = {}

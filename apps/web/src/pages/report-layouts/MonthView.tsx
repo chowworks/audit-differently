@@ -122,7 +122,6 @@ const STATE_CHIPS: Record<RowState, string> = {
 export function MonthView({
   r,
   role,
-  accountant,
   busy,
   notice,
   highlight,
@@ -132,8 +131,6 @@ export function MonthView({
 }: {
   r: ReportDetail
   role: Role | null
-  /** Who keeps the engagement's books, by email; null when unassigned. */
-  accountant: string | null
   busy: boolean
   notice: ReactNode
   highlight: string | null
@@ -269,7 +266,7 @@ export function MonthView({
             {count('attention', n.attention, n.attention ? 'to check' : 'nothing flagged')}
             {count('complete', n.complete, `of ${plural(n.all, 'charge')}`)}
           </div>
-          <Stages r={r} role={role} accountant={accountant} late={late} />
+          <Stages r={r} role={role} late={late} />
           <div className="mv-next" role="region" aria-label="What to do now">
             <div>
               <b>{next.title}</b>
@@ -518,21 +515,11 @@ function Badge({ n, what }: { n: number; what: string }) {
 }
 
 /** Proof, Approve, Sign, Submit: who has each, and when it was done. */
-function Stages({
-  r,
-  role,
-  accountant,
-  late,
-}: {
-  r: ReportDetail
-  role: Role | null
-  accountant: string | null
-  late: boolean
-}) {
+function Stages({ r, role, late }: { r: ReportDetail; role: Role | null; late: boolean }) {
   const at = stageOf(r)
   const day = (iso: string | null) => (iso ? shortDate(iso).replace(/, \d{4}$/, '') : '')
   const owner = role === 'owner' ? 'You' : 'An owner'
-  const books = role === 'bookkeeper' ? 'You' : (accountant ?? 'The bookkeeper')
+  const books = role === 'bookkeeper' ? 'You' : 'The bookkeeper'
   const steps: [string, string][] = [
     ['Proof', at > 0 ? 'Complete' : books],
     ['Approve', at > 1 ? `${r.authorizedByName ?? 'Approved'}, ${day(r.authorizedAt)}` : owner],

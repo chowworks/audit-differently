@@ -806,6 +806,56 @@
     background: var(--danger-tint);
     color: var(--danger);
   }
+  /* A page's Danger zone (components/DangerZone.tsx): what can't be undone, one row each. */
+  .ad-danger-zone {
+    margin-top: 28px;
+    padding: 16px 24px 6px;
+    border-color: color-mix(in srgb, var(--danger) 45%, white);
+    scroll-margin-top: 112px;
+  }
+  .ad-danger-zone h2 {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding-bottom: 12px;
+    color: var(--danger);
+    font-size: 18px;
+    font-weight: 800;
+  }
+  .ad-danger-zone h2 span {
+    display: grid;
+    place-items: center;
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    background: var(--danger-tint);
+  }
+  .ad-danger-zone h2 svg {
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  .ad-danger-zone .ad-action-row {
+    border-top: 1px solid var(--line);
+  }
+  .ad-action-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 20px;
+    padding: 12px 0;
+    font-size: 14px;
+  }
+  .ad-action-row > div {
+    flex: 1 1 320px;
+  }
+  .ad-action-row b {
+    color: var(--navy);
+    font-size: 15px;
+  }
   .ad-btn-quiet {
     padding: 6px 10px;
     border: 0;

@@ -748,12 +748,11 @@ export interface SavedAwardView {
 export interface AwardListSettings {
   /** The rows a view starts from, as the tab it was saved on: every award, the active ones, or a tile's (#89). */
   tab?: string
-  /** A tile's view: the tile, and the award and Accountant the Overview's filters had picked. */
+  /** A tile's view: the tile, and the award picked. */
   tile?: string
   award?: string
-  accountant?: string
   search?: string
-  /** Column key to the values kept, as the list shows them, e.g. { state: ['Active'], accountant: ['Unassigned'] }. */
+  /** Column key to the values kept, as the list shows them, e.g. { state: ['Active'] }. */
   filters?: Record<string, string[]>
   sort?: { key: string; desc: boolean }
 }
@@ -1656,8 +1655,6 @@ export interface AwardFunds {
   number: string | null
   periodStart: string | null
   periodEnd: string | null
-  /** Who keeps its books, as the Overview's Accountant filter picks it; null when unassigned. */
-  accountant: { id: string; email: string | null } | null
   /** The approved budget, saved modifications included. */
   budget: number
   /** The closed and submitted months, 'YYYY-MM', oldest first. */
@@ -1866,8 +1863,6 @@ export interface ReportSummary {
 
 export interface EngagementSummary {
   id: string
-  /** The owner or bookkeeper who keeps its books (#89), by email; null when unassigned. */
-  accountant: { id: string; email: string } | null
   workspaceId: string
   workspaceName: string
   /** Its workspace is the full demo: marked "Full demo". */
@@ -1912,8 +1907,6 @@ export interface EngagementSummary {
 export interface EngagementDetail extends EngagementSummary {
   /** How long its documents are kept, and whether that time is up (#238): the Danger zone says so. */
   retention: EngagementRetention
-  /** Who an owner may name as its Accountant: the workspace's owners and bookkeepers. Null for anyone else. */
-  accountantOptions: { id: string; email: string }[] | null
   funderContact: string | null
   solicitation: string | null
   proposalSubmittedOn: string | null

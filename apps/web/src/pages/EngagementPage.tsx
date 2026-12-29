@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import {
   Link,
   Navigate,
@@ -23,9 +23,10 @@ import {
 } from '@ad/types'
 import { useApi, useLoad } from '@/hooks/useApi'
 import { awardDatesWords } from '@/components/AwardWindowNote'
-import { money, shortDate } from '@/lib/format'
-import { workflow, type RecordItem, type Step, type StepKey } from '@/lib/workflow'
+import { money, periodLabel, shortDate } from '@/lib/format'
+import { nextDue, workflow, type RecordItem, type Step, type StepKey } from '@/lib/workflow'
 import { Button, Card, Chip, Empty, ErrorNote, FullDemoChip, Notice } from '@/components/ui'
+import { ActionRow, DangerZone } from '@/components/DangerZone'
 import { DeleteModal } from '@/components/DeleteModal'
 import { AttachModal } from '@/components/AttachModal'
 import { AddParticipantModal } from '@/components/AddParticipantModal'
@@ -48,7 +49,6 @@ import { roleIn } from '@/lib/auditor'
 import { useChangedOver } from '@/hooks/useChanged'
 import { useEngagementsOf, useNav } from '@/nav/NavData'
 import { currentMonth, monthPath } from '@/nav/places'
-import { StepBars } from '@/pages/EngagementsTable'
 import { AwardForecast } from '@/pages/forecast/AwardForecast'
 import { MonthToStart } from '@/pages/report-layouts/MonthFrame'
 import { awardTermsSummary, ruleSetLabel, ruleSetShortLabel } from '@/components/RuleSetsField'
@@ -115,8 +115,6 @@ export function EngagementPage() {
   // Set when the audit package is too big for one zip: the parts to download one by one.
   const [packageParts, setPackageParts] = useState<AuditPackagePartsDto['parts'] | null>(null)
   const [addingParticipant, setAddingParticipant] = useState(false)
-  // The award's own terms, listed under the rule-set chips.
-  const [termsOpen, setTermsOpen] = useState(false)
   // Manage Budget is open.
   const [managing, setManaging] = useState(false)
   // The budget upload and the budget history (GitHub issue #98), drafting the budget from a document (#113), and a
@@ -200,9 +198,65 @@ export function EngagementPage() {
     (d) => !d.period && !STEP_KINDS.includes(d.kind) && d.sensitivity !== 'personal'
   )
 
+  const download = (
+    <div id="audit" className="scroll-mt-28">
+      <ActionRow
+        title="Download everything"
+        action={
+          <Button kind="navy" size="sm" onClick={downloadPackage} disabled={!!busy}>
+            Download
+          </Button>
+        }
+      >
+        The audit package so far: every record, month and proof, in one zip. Every download is
+        logged.
+      </ActionRow>
+      {packageParts && (
+        <div className="mb-3 grid gap-2">
+          <p className="text-sm">
+            This package is too big for one zip, so it comes in {packageParts.length} parts.
+            Download each one; each opens on its own.
+          </p>
+          {packageParts.map((p) => (
+            <div key={p.n} className="flex flex-wrap items-center gap-3">
+              <span className="text-sm">
+                Part {p.n} of {packageParts.length}
+              </span>
+              <Button
+                size="sm"
+                onClick={() => downloadPackagePart(p.n, p.fileName)}
+                disabled={!!busy}
+              >
+                Download
+              </Button>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  )
   const ready = (
     <>
-      <section className="ad-card">
+      <Details
+        c={c}
+        onEdit={() => setEditing('all')}
+        busy={!!busy}
+        onLost={(lost) =>
+          void run(
+            async () =>
+              setData(await api.post<EngagementDetail>(`/engagements/${c.id}/lost`, { lost })),
+            lost ? 'Marked lost (not funded).' : 'No longer marked lost.'
+          )
+        }
+      />
+      <section className="ad-card mt-4">
+        <header className="ad-card-head">
+          <h2 className="ad-card-title">The path to Audit readiness</h2>
+          <span className="eg-at">
+            <b>Step {w.current.n} of 8</b> · {w.readiness.have} of {w.readiness.need} records on
+            file
+          </span>
+        </header>
         <ol className="eg-steps">
           {w.steps.map((s) => (
             <ReadyRow
@@ -215,75 +269,18 @@ export function EngagementPage() {
           ))}
         </ol>
       </section>
-      <div className="mt-4 grid gap-4 lg:grid-cols-3">
-        <div className="min-w-0 lg:col-span-2">
-          <Details
-            c={c}
-            onEdit={() => setEditing('all')}
-            terms={awardTermsSummary(c.awardTerms)}
-            termsOpen={termsOpen}
-            onTerms={() => setTermsOpen(!termsOpen)}
-            busy={!!busy}
-            onLost={(lost) =>
-              void run(
-                async () =>
-                  setData(await api.post<EngagementDetail>(`/engagements/${c.id}/lost`, { lost })),
-                lost ? 'Marked lost (not funded).' : 'No longer marked lost.'
-              )
-            }
-            onAccountant={(userId) =>
-              void run(
-                async () =>
-                  setData(
-                    await api.patch<EngagementDetail>(`/engagements/${c.id}/accountant`, { userId })
-                  ),
-                'Accountant saved.'
-              )
-            }
+      {role === 'owner' ? (
+        <DangerZone>
+          {download}
+          <DeleteRow
+            engagementId={c.id}
+            name={c.name}
+            retention={c.retention}
+            onDeleted={() => navigate(`/workspaces/${c.workspaceId}`)}
           />
-        </div>
-        <div id="audit" className="scroll-mt-28">
-          <Card title="Final audit package">
-            <p className="mb-3 text-sm text-soft">
-              One zip, laid out like the funder&apos;s own package: records by step, each month with
-              its ledger and proof, a participant list, eligibility files for owners and auditors, a
-              README and an index. Every download is logged.
-            </p>
-            <Button kind="navy" size="sm" onClick={downloadPackage} disabled={!!busy}>
-              Download the audit package
-            </Button>
-            {packageParts && (
-              <div className="mt-3 grid gap-2">
-                <p className="text-sm">
-                  This package is too big for one zip, so it comes in {packageParts.length} parts.
-                  Download each one; each opens on its own.
-                </p>
-                {packageParts.map((p) => (
-                  <div key={p.n} className="flex flex-wrap items-center gap-3">
-                    <span className="text-sm">
-                      Part {p.n} of {packageParts.length}
-                    </span>
-                    <Button
-                      size="sm"
-                      onClick={() => downloadPackagePart(p.n, p.fileName)}
-                      disabled={!!busy}
-                    >
-                      Download
-                    </Button>
-                  </div>
-                ))}
-              </div>
-            )}
-          </Card>
-        </div>
-      </div>
-      {role === 'owner' && (
-        <DangerZone
-          engagementId={c.id}
-          name={c.name}
-          retention={c.retention}
-          onDeleted={() => navigate(`/workspaces/${c.workspaceId}`)}
-        />
+        </DangerZone>
+      ) : (
+        <section className="ad-card mt-4 px-6 py-1">{download}</section>
       )}
     </>
   )
@@ -357,17 +354,6 @@ export function EngagementPage() {
             {c.number && ` · ${c.number}`} {c.workspaceFeaturedDemo && <FullDemoChip />}
           </p>
         </div>
-        {tab === 'ready' && (
-          <div className="eg-at">
-            <span>
-              Step {w.current.n} of 8
-              <small>
-                {w.readiness.have} of {w.readiness.need} records on file
-              </small>
-            </span>
-            <StepBars at={w.current.n} done={w.steps.map((s) => s.state === 'done')} />
-          </div>
-        )}
       </div>
 
       {notice && (
@@ -670,7 +656,7 @@ function ReadyRow({
           {mark}
           <span className="eg-what">
             <b>{s.title}</b>
-            <small>Not kept for this engagement</small>
+            <span className="eg-note">Not kept for this engagement</span>
           </span>
           <span className="eg-state">Not used</span>
           <span className="eg-to">
@@ -718,7 +704,8 @@ function ReadyRow({
         {mark}
         <span className="eg-what">
           <b>{s.title}</b>
-          <small>{waived?.note ?? s.blurb}</small>
+          {waived?.note && <span className="eg-note">{waived.note}</span>}
+          {s.state === 'current' && !waived && <small>{s.blurb}</small>}
         </span>
         <span className={`eg-state ${left.length && s.state === 'current' ? 'is-left' : ''}`}>
           {words}
@@ -729,130 +716,67 @@ function ReadyRow({
   )
 }
 
-/** The engagement's facts: funder, dates, award, who keeps its books, and the rules it is under. */
+/** One fact about the engagement: what it is, its value, and a second line under it. */
+function Fact({ label, children, note }: { label: string; children: ReactNode; note?: ReactNode }) {
+  return (
+    <div>
+      <dt>{label}</dt>
+      <dd className={children ? '' : 'is-empty'}>
+        {children || 'Not set'}
+        {note && <small>{note}</small>}
+      </dd>
+    </div>
+  )
+}
+
+/** The engagement itself, at the top of its page: who funds it, its dates and money, its next report; the rest opens. */
 function Details({
   c,
   onEdit,
-  terms,
-  termsOpen,
-  onTerms,
   busy,
   onLost,
-  onAccountant,
 }: {
   c: EngagementDetail
   onEdit: () => void
-  terms: string[]
-  termsOpen: boolean
-  onTerms: () => void
   busy: boolean
   onLost: (lost: boolean) => void
-  onAccountant: (userId: string | null) => void
 }) {
-  const remaining = (c.awardAmount ?? 0) - c.cumulativeBilled
-  const billedPct = c.awardAmount ? Math.min(100, (c.cumulativeBilled / c.awardAmount) * 100) : 0
-  const facts = [
-    c.funder ? `Funded by ${c.funder}` : 'Funder not named yet',
-    c.tags.length ? c.tags.map((t) => tagValueLabel(c.tagTypes, t)).join(', ') : null,
-    awardDatesWords(c),
-  ].filter(Boolean)
+  const [open, setOpen] = useState(false)
+  // What is charged to its budget lines, as its Budget tab and the Engagements list count it.
+  const spent = c.budgetLines.length
+    ? Math.round(c.budgetLines.reduce((t, l) => t + l.spent * 100, 0)) / 100
+    : c.cumulativeBilled
+  const left = (c.awardAmount ?? 0) - spent
+  const spentPct = c.awardAmount ? Math.min(100, (spent / c.awardAmount) * 100) : 0
+  const [dates, ...dateNotes] = (awardDatesWords(c) ?? '').split(' · ')
+  const due = nextDue(c)
+  const terms = awardTermsSummary(c.awardTerms)
+  const date = (d: string | null) => d && shortDate(d)
   return (
-    <Card
-      title="Details"
-      aside={
-        c.canManage && (
-          <button type="button" className="ad-linkbtn" onClick={onEdit}>
-            Edit details
-          </button>
-        )
-      }
-    >
-      <div className="grid gap-6 md:grid-cols-[1fr_auto]">
-        <div className="min-w-0">
-          <p className="mb-2">
-            <Chip
-              tone={
-                c.status === 'lost'
-                  ? 'muted'
-                  : c.status === 'proposed'
-                    ? 'warn'
-                    : remaining < 0
-                      ? 'danger'
-                      : 'ok'
-              }
-            >
-              {c.status === 'lost' ? 'lost: not funded' : c.status}
-            </Chip>
-          </p>
-          <p className="text-sm">{facts.join(' · ')}</p>
-          <CustomFieldPills fields={c.customFields} kind={c.kind} values={c.customValues} />
-          {(c.ruleSets.length > 0 || terms.length > 0) && (
-            <div className="mt-2 flex flex-wrap items-center gap-1.5 text-xs">
-              {c.ruleSets.map((id) => (
-                <Link
-                  key={id}
-                  to={`/rule-sets#${id}`}
-                  title={ruleSetLabel(id)}
-                  className="no-underline hover:opacity-80"
-                >
-                  <Chip tone="info">{ruleSetShortLabel(id)}</Chip>
-                </Link>
-              ))}
-              {terms.length > 0 && (
-                <button
-                  type="button"
-                  className="ad-chip cursor-pointer normal-case tracking-normal hover:bg-[var(--surface-alt)]"
-                  aria-expanded={termsOpen}
-                  aria-controls="award-terms"
-                  onClick={onTerms}
-                >
-                  {terms.length} award {terms.length === 1 ? 'term' : 'terms'}
-                  <span aria-hidden="true">{termsOpen ? '▴' : '▾'}</span>
-                </button>
-              )}
-            </div>
-          )}
-          {terms.length > 0 && (
-            <ul
-              id="award-terms"
-              hidden={!termsOpen}
-              aria-label="Award terms"
-              className="mt-2 list-disc pl-5 text-sm text-soft"
-            >
-              {terms.map((term, i) => (
-                <li key={i}>{term}</li>
-              ))}
-            </ul>
-          )}
-          {/* The award's Accountant (#89): an owner names one; a bookkeeper sees who. */}
-          {(c.accountantOptions || c.accountant) && (
-            <p className="mt-2 flex flex-wrap items-center gap-2 text-sm text-soft">
-              Accountant:
-              {c.accountantOptions ? (
-                <select
-                  className="ad-input ad-select !w-auto min-w-[240px]"
-                  aria-label="Accountant"
-                  value={c.accountant?.id ?? ''}
-                  disabled={busy}
-                  onChange={(e) => onAccountant(e.target.value || null)}
-                >
-                  <option value="">Unassigned</option>
-                  {c.accountantOptions.map((o) => (
-                    <option key={o.id} value={o.id}>
-                      {o.email}
-                    </option>
-                  ))}
-                </select>
-              ) : (
-                <b className="text-navy">{c.accountant?.email}</b>
-              )}
-            </p>
-          )}
+    <section className="ad-card">
+      <header className="ad-card-head">
+        <h2 className="ad-card-title flex flex-wrap items-center gap-3">
+          Engagement details
+          <Chip
+            tone={
+              c.status === 'lost'
+                ? 'muted'
+                : c.status === 'proposed'
+                  ? 'warn'
+                  : left < 0
+                    ? 'danger'
+                    : 'ok'
+            }
+          >
+            {c.status === 'lost' ? 'lost: not funded' : c.status}
+          </Chip>
+        </h2>
+        <span className="flex flex-wrap items-center gap-4">
           {/* A proposal that was not funded (#89): marked lost by hand, and undone the same way. */}
           {c.canManage && (c.status === 'proposed' || c.status === 'lost') && (
             <button
               type="button"
-              className="ad-linkbtn mt-3 text-sm"
+              className="ad-linkbtn"
               disabled={busy}
               onClick={() => {
                 const lost = c.status !== 'lost'
@@ -868,37 +792,117 @@ function Details({
               {c.status === 'lost' ? 'Undo lost' : 'Mark as lost (not funded)'}
             </button>
           )}
-        </div>
-        <div className="ad-rule-v ad-figure md:min-w-[260px]">
-          {c.awardAmount != null ? (
-            <>
-              <p className="ad-eyebrow !mb-0 md:text-right">Award</p>
-              <p className="ad-tile-value md:text-right">{money(c.awardAmount)}</p>
-              <div className="ad-progress">
-                <i style={{ width: `${billedPct}%` }} />
-              </div>
-              <dl className="ad-figure-rows">
-                <dt>Billed</dt>
-                <dd>{money(c.cumulativeBilled)}</dd>
-                <dt>Remaining</dt>
-                <dd className={remaining < 0 ? 'text-danger' : ''}>{money(remaining)}</dd>
-              </dl>
-            </>
-          ) : (
-            <>
-              <p className="ad-eyebrow !mb-0 md:text-right">Requested</p>
-              <p className="ad-tile-value md:text-right">
-                {c.requestedAmount != null ? money(c.requestedAmount) : '—'}
-              </p>
-              <dl className="ad-figure-rows">
-                <dt>Award</dt>
-                <dd>not received yet</dd>
-              </dl>
-            </>
+          {c.canManage && (
+            <button type="button" className="ad-linkbtn" onClick={onEdit}>
+              Edit details
+            </button>
           )}
+        </span>
+      </header>
+      <div className="ad-card-body">
+        <div className="eg-details">
+          <dl className="eg-facts">
+            <Fact label="Funder" note={c.funderContact}>
+              {c.funder}
+            </Fact>
+            <Fact label="Contract number">{c.number}</Fact>
+            <Fact label="Dates" note={dateNotes.join(' · ')}>
+              {dates}
+            </Fact>
+            <Fact label="Source of funds">
+              {c.tags.map((t) => tagValueLabel(c.tagTypes, t)).join(', ')}
+            </Fact>
+            <Fact label="Next report" note={due && `due ${shortDate(due.dueDate)}`}>
+              {due ? periodLabel(due.period) : 'None due'}
+            </Fact>
+            <Fact label="Submitted to">{c.reportTo}</Fact>
+            <Fact label="Prepared by">{c.preparerName}</Fact>
+            <Fact label="Authorized by">{c.authorizerName}</Fact>
+          </dl>
+          <div className="eg-money">
+            {c.awardAmount != null ? (
+              <>
+                <span>Award</span>
+                <b>{money(c.awardAmount)}</b>
+                <div className="ad-progress">
+                  <i style={{ width: `${spentPct}%` }} />
+                </div>
+                <dl className="ad-figure-rows">
+                  <dt>Spent</dt>
+                  <dd>{money(spent)}</dd>
+                  <dt>Left</dt>
+                  <dd className={left < 0 ? 'text-danger' : ''}>{money(left)}</dd>
+                </dl>
+              </>
+            ) : (
+              <>
+                <span>Requested</span>
+                <b>{c.requestedAmount != null ? money(c.requestedAmount) : '—'}</b>
+                <dl className="ad-figure-rows">
+                  <dt>Award</dt>
+                  <dd>not received yet</dd>
+                </dl>
+              </>
+            )}
+          </div>
+        </div>
+        <CustomFieldPills fields={c.customFields} kind={c.kind} values={c.customValues} />
+        {c.ruleSets.length > 0 && (
+          <div className="mt-3 flex flex-wrap items-center gap-1.5 text-xs">
+            {c.ruleSets.map((id) => (
+              <Link
+                key={id}
+                to={`/rule-sets#${id}`}
+                title={ruleSetLabel(id)}
+                className="no-underline hover:opacity-80"
+              >
+                <Chip tone="info">{ruleSetShortLabel(id)}</Chip>
+              </Link>
+            ))}
+          </div>
+        )}
+        <div className="eg-more">
+          <button
+            type="button"
+            className="ad-linkbtn"
+            aria-expanded={open}
+            aria-controls="all-details"
+            onClick={() => setOpen(!open)}
+          >
+            {open ? 'Show fewer details' : 'Show all details'}{' '}
+            <span aria-hidden="true">{open ? '▴' : '▾'}</span>
+          </button>
+          <div id="all-details" hidden={!open}>
+            <dl className="eg-facts">
+              <Fact label="Proposal name">{c.solicitation}</Fact>
+              <Fact label="Amount requested">
+                {c.requestedAmount != null && money(c.requestedAmount)}
+              </Fact>
+              <Fact label="Proposal submitted on">{date(c.proposalSubmittedOn)}</Fact>
+              <Fact label="Award letter dated">{date(c.awardedOn)}</Fact>
+              <Fact label="Monthly report due on day">{c.reportDueDay}</Fact>
+              <Fact label="How it is submitted">{c.submissionMethod}</Fact>
+              <Fact label="Preparer organization">{c.preparerOrganization}</Fact>
+              <Fact label="Authorizer organization">{c.authorizerOrganization}</Fact>
+              <Fact label="Indirect cost terms">{c.indirectTerms}</Fact>
+              <Fact label="Engagement code" note={c.code && 'for emailing documents in'}>
+                {c.code}
+              </Fact>
+            </dl>
+            {terms.length > 0 && (
+              <>
+                <p className="mt-4 text-sm font-semibold text-navy">The award&apos;s own terms</p>
+                <ul className="list-disc pl-5 text-sm text-soft">
+                  {terms.map((term, i) => (
+                    <li key={i}>{term}</li>
+                  ))}
+                </ul>
+              </>
+            )}
+          </div>
         </div>
       </div>
-    </Card>
+    </section>
   )
 }
 
@@ -936,7 +940,7 @@ function withParticipant(d: EngagementDetail, p: ParticipantDto): EngagementDeta
 }
 
 /** Owners only: delete this engagement for good. */
-function DangerZone({
+function DeleteRow({
   engagementId,
   name,
   retention,
@@ -949,10 +953,19 @@ function DangerZone({
 }) {
   const [open, setOpen] = useState(false)
   return (
-    <div id="danger-zone" className="mt-8 scroll-mt-28">
-      <Card title="Delete this engagement">
+    <>
+      <ActionRow
+        title="Delete this engagement"
+        action={
+          <Button kind="danger" size="sm" onClick={() => setOpen(true)}>
+            Delete this engagement…
+          </Button>
+        }
+      >
+        Permanent. You download a full export first, then every month, participant and document goes
+        with it.
         {retention.ended && (
-          <p className="mb-3 flex flex-wrap items-center gap-2 text-sm">
+          <span className="mt-1 flex flex-wrap items-center gap-2">
             <Chip tone="warn" fill>
               🗂️ Retention period ended
             </Chip>
@@ -960,16 +973,9 @@ function DangerZone({
               <b>{shortDate(retention.endsOn)}</b>, {retentionWords(retention.years)} after the
               award date. Export and delete it when you are ready.
             </span>
-          </p>
+          </span>
         )}
-        <p className="mb-3 text-sm text-soft">
-          Deleting is permanent. You download a full export first, and every month, participant and
-          document goes with it.
-        </p>
-        <Button kind="danger" onClick={() => setOpen(true)}>
-          Delete this engagement…
-        </Button>
-      </Card>
+      </ActionRow>
       {open && (
         <DeleteModal
           target={{ kind: 'engagement', id: engagementId, name }}
@@ -977,7 +983,7 @@ function DangerZone({
           onDeleted={onDeleted}
         />
       )}
-    </div>
+    </>
   )
 }
 

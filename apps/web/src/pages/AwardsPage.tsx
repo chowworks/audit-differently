@@ -8,7 +8,6 @@ import {
   type SavedAwardView,
 } from '@ad/types'
 import { useMemberships } from '@/auth/memberships'
-import { useSession } from '@/auth/session'
 import { useApi, useLoad } from '@/hooks/useApi'
 import { auditsIn } from '@/lib/auditor'
 import { money, shortDate } from '@/lib/format'
@@ -20,7 +19,6 @@ import {
   amountOf,
   applyList,
   cellText,
-  filterPortfolio,
   missingOf,
   onTile,
   stateOf,
@@ -30,16 +28,21 @@ import {
 import { Placeholder } from '@/components/Placeholder'
 import { Button, Card, Empty, ErrorNote, Modal } from '@/components/ui'
 
-/** A saved view's starting rows (#89): its tab, and a tile's tile, award and Accountant; a tile no longer known is every award. */
+/** A saved view's starting rows (#89): its tab, and a tile's tile and award; a tile no longer known is every award. */
 function baseOf(s: AwardListSettings): {
   tab: 'all' | 'active' | 'tile'
   tile: TileKey | null
   award: string
-  accountant: string
 } {
+  // "Active awards managed" is the active awards now that an award names no Accountant.
   const tile = (TILES as readonly string[]).includes(s.tile ?? '') ? (s.tile as TileKey) : null
-  const tab = s.tab === 'active' ? 'active' : s.tab === 'tile' && tile ? 'tile' : 'all'
-  return { tab, tile, award: s.award ?? '', accountant: s.accountant ?? '' }
+  const tab =
+    s.tab === 'active' || s.tile === 'managed'
+      ? 'active'
+      : s.tab === 'tile' && tile
+        ? 'tile'
+        : 'all'
+  return { tab, tile, award: s.award ?? '' }
 }
 
 /**
@@ -48,7 +51,6 @@ function baseOf(s: AwardListSettings): {
  */
 export function AwardsPage() {
   const api = useApi()
-  const { email } = useSession()
   const memberships = useMemberships()
   const [params, setParams] = useSearchParams()
   const { data, error, loading } = useLoad<EngagementSummary[]>('/engagements')
@@ -58,7 +60,7 @@ export function AwardsPage() {
   const tile = (TILES as readonly string[]).includes(params.get('tile') ?? '')
     ? (params.get('tile') as TileKey)
     : null
-  const fromTile = { award: params.get('award') ?? '', accountant: params.get('accountant') ?? '' }
+  const fromTile = { award: params.get('award') ?? '' }
   const [tab, setTab] = useState<string>(tile ? 'tile' : 'all')
   const [settings, setSettings] = useState<AwardListSettings>({})
   const [openMenu, setOpenMenu] = useState<ColumnKey | null>(null)
@@ -76,12 +78,10 @@ export function AwardsPage() {
           tab: tab === 'active' ? ('active' as const) : ('all' as const),
           tile: null,
           award: '',
-          accountant: '',
         }
-  const ctx = { today, me: email, accountant: sel.accountant }
   const base =
     sel.tab === 'tile' && sel.tile
-      ? filterPortfolio(working, sel).filter((c) => onTile(sel.tile!, c, ctx))
+      ? working.filter((c) => (!sel.award || c.id === sel.award) && onTile(sel.tile!, c, today))
       : sel.tab === 'active'
         ? working.filter((c) => stateOf(c, today) === 'active')
         : working
@@ -118,8 +118,8 @@ export function AwardsPage() {
           ...settings,
           tab: sel.tab,
           ...(sel.tab === 'tile' && sel.tile
-            ? { tile: sel.tile, award: sel.award, accountant: sel.accountant }
-            : { tile: undefined, award: undefined, accountant: undefined }),
+            ? { tile: sel.tile, award: sel.award }
+            : { tile: undefined, award: undefined }),
         },
       })
       views.setData((list) => [...(list ?? []).filter((x) => x.name !== v.name), v])
@@ -145,7 +145,9 @@ export function AwardsPage() {
       `Awards ${today.toISOString().slice(0, 10)}.xlsx`
     )
 
-  const filtersOn = Object.entries(settings.filters ?? {}).filter(([, v]) => v.length)
+  const filtersOn = Object.entries(settings.filters ?? {}).filter(
+    ([k, v]) => v.length && k in COLUMN_LABELS
+  )
 
   return (
     <>
@@ -205,7 +207,7 @@ export function AwardsPage() {
           <input
             className="ad-input"
             type="search"
-            placeholder="Search ID, title, funder or Accountant"
+            placeholder="Search ID, title or funder"
             value={settings.search ?? ''}
             onChange={(e) => setSettings({ ...settings, search: e.target.value })}
             aria-label="Search the awards"
@@ -328,9 +330,6 @@ export function AwardsPage() {
                       </td>
                       <td>{cellText(c, 'kind', today)}</td>
                       <td>{c.funder ?? '—'}</td>
-                      <td>
-                        {c.accountant?.email ?? <span className="text-soft">Unassigned</span>}
-                      </td>
                       <td>{c.periodStart ? shortDate(c.periodStart) : '—'}</td>
                       <td>{c.periodEnd ? shortDate(c.periodEnd) : '—'}</td>
                       <td className="text-right tabular-nums">

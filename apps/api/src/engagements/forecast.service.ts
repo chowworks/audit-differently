@@ -32,8 +32,6 @@ const COUNTED = ['closed', 'submitted']
 type EngagementRow = Prisma.EngagementGetPayload<{
   include: { workspace: { select: { name: true } }; budgetLines: true }
 }>
-/** An engagement on the Overview and the Every award view, with who keeps its books (#90). */
-type WritableRow = EngagementRow & { accountant: { id: string; email: string | null } | null }
 
 /**
  * Burn rate and forecast (#97): each budget line's spending in the closed and submitted months, counted as the month
@@ -131,7 +129,6 @@ export class ForecastService {
       engagementId: d.engagement.id,
       name: d.engagement.name,
       number: byId.get(d.engagement.id)?.number ?? null,
-      accountant: byId.get(d.engagement.id)?.accountant ?? null,
       periodStart: d.engagement.periodStart,
       periodEnd: d.engagement.periodEnd,
       budget: cents(d.lines.reduce((t, l) => t + l.budget, 0)),
@@ -145,7 +142,7 @@ export class ForecastService {
   }
 
   /** The engagements with a budget that the caller owns or keeps the books of, not closed or lost. */
-  private async writable(caller: Caller): Promise<WritableRow[]> {
+  private async writable(caller: Caller): Promise<EngagementRow[]> {
     const writable = caller.memberships
       .filter((m) => (WRITE_ROLES as readonly string[]).includes(m.role))
       .map((m) => m.workspaceId)
@@ -155,7 +152,6 @@ export class ForecastService {
       include: {
         workspace: { select: { name: true } },
         budgetLines: true,
-        accountant: { select: { id: true, email: true } },
       },
       orderBy: { name: 'asc' },
     })

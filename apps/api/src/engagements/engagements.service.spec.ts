@@ -90,15 +90,6 @@ function service() {
       create: jest.fn().mockResolvedValue({ id: 'e-1' }),
       update: jest.fn(),
     },
-    // The workspace's owners and bookkeepers, who may be an award's Accountant (#89).
-    membership: {
-      findMany: jest
-        .fn()
-        .mockResolvedValue([
-          { user: { id: 'u-kim', email: 'kim@example.org' } },
-          { user: { id: 'u-avery', email: 'avery@example.org' } },
-        ]),
-    },
     // The custom fields' lock a save of an engagement takes (pg_advisory_xact_lock).
     $queryRaw: jest.fn().mockResolvedValue([{ locked: 1 }]),
     monthlyReport: {
@@ -271,37 +262,6 @@ describe('EngagementsService', () => {
     await expect(s.createReport(who, 'e-1', '2026-09')).rejects.toThrow(ForbiddenException)
     await expect(s.createParticipant(who, 'e-1', newcomer)).rejects.toThrow(ForbiddenException)
     for (const w of writes) expect(w).not.toHaveBeenCalled()
-  })
-
-  it("lets an owner name an award's Accountant, logs it by email, and refuses anyone else (#89)", async () => {
-    const { service: s, prisma, log } = service()
-    const owner = member('owner')
-    const detail = await s.get(owner, 'e-1')
-    expect(detail.accountant).toBeNull()
-    expect(detail.accountantOptions?.map((p) => p.email)).toEqual([
-      'avery@example.org',
-      'kim@example.org',
-    ])
-    log.entries.length = 0
-    await s.setAccountant(owner, 'e-1', 'u-kim')
-    expect(prisma.engagement.update).toHaveBeenCalledWith({
-      where: { id: 'e-1' },
-      data: { accountantId: 'u-kim' },
-    })
-    expect(log.entries[0]).toMatchObject({
-      action: 'update',
-      description: 'Made kim@example.org the Accountant of Coding Pathway',
-      changes: [{ field: 'Accountant', before: null, after: 'kim@example.org' }],
-    })
-    prisma.engagement.update.mockClear()
-    await expect(s.setAccountant(owner, 'e-1', 'u-auditor')).rejects.toThrow(BadRequestException)
-    await expect(s.setAccountant(member('bookkeeper'), 'e-1', 'u-kim')).rejects.toThrow(
-      ForbiddenException
-    )
-    await expect(s.setAccountant(stranger(), 'e-1', 'u-kim')).rejects.toThrow(NotFoundException)
-    expect(prisma.engagement.update).not.toHaveBeenCalled()
-    // A bookkeeper sees who it is, but gets no choices.
-    expect((await s.get(member('bookkeeper'), 'e-1')).accountantOptions).toBeNull()
   })
 
   it('marks only a proposal lost, logs it, undoes it, and starts no month on a lost one (#89)', async () => {
