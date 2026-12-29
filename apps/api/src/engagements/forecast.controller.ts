@@ -31,13 +31,15 @@ export class ForecastController {
   async get(
     @UserId() userId: string,
     @Param('id') id: string,
-    @Query('month') month?: string
+    @Query('month') month?: string,
+    @Query('again') again?: string
   ): Promise<ForecastData> {
     // ?month=<report id>: the month the Why boxes explain (the month page's Explain button, #115).
     return this.forecasts.get(
       await this.callers.load(userId),
       id,
-      typeof month === 'string' ? month : undefined
+      typeof month === 'string' ? month : undefined,
+      again === '1'
     )
   }
 

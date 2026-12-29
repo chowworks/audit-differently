@@ -63,7 +63,8 @@ export function fakeLog(db: unknown) {
       async (
         caller: unknown,
         ids: string[],
-        read: Pick<LogEntry, 'resource' | 'action' | 'subjectId'>
+        read: Pick<LogEntry, 'resource' | 'action' | 'subjectId'>,
+        begins = ''
       ) =>
         new Set(
           entries
@@ -72,7 +73,8 @@ export function fakeLog(db: unknown) {
                 actors[i] === caller &&
                 e.resource === read.resource &&
                 e.action === read.action &&
-                (!read.subjectId || e.subjectId === read.subjectId)
+                (!read.subjectId || e.subjectId === read.subjectId) &&
+                (e.description ?? '').startsWith(begins)
             )
             .map((e) => e.workspaceId)
             .filter((id) => ids.includes(id))

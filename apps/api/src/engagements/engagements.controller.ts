@@ -101,8 +101,12 @@ export class EngagementsController {
   }
 
   @Get(':id')
-  async get(@UserId() userId: string, @Param('id') id: string): Promise<EngagementDetail> {
-    return this.engagements.get(await this.callers.load(userId), id)
+  async get(
+    @UserId() userId: string,
+    @Param('id') id: string,
+    @Query('again') again?: string
+  ): Promise<EngagementDetail> {
+    return this.engagements.get(await this.callers.load(userId), id, again === '1')
   }
 
   @Patch(':id')

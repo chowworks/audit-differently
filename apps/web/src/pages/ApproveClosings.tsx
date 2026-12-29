@@ -83,7 +83,12 @@ export function ApproveClosings({
         )}
         {s.working.map((x) => {
           const n = x.s.report?.openBlockers ?? 0
-          const grids = n > 0 && onShow
+          // The grids show charges and payments; a month held only by a check on the whole month is opened instead.
+          const blocks = byId
+            ?.get(x.s.report?.id ?? '')
+            ?.checks.filter((k) => k.status === 'open' && k.severity === 'blocker')
+          const rows = !blocks || blocks.some((k) => k.expenseId || k.wexPaymentId)
+          const grids = n > 0 && rows && onShow
           return row(
             x,
             !x.s.report ? 'Not started' : n ? `${n} to fix` : 'Nothing recorded yet',

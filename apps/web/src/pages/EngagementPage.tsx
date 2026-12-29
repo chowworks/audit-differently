@@ -45,6 +45,7 @@ import { RecordModal } from '@/components/RecordModal'
 import { CustomFieldPills } from '@/components/CustomFields'
 import { useMemberships } from '@/auth/memberships'
 import { roleIn } from '@/lib/auditor'
+import { useChangedOver } from '@/hooks/useChanged'
 import { useEngagementsOf, useNav } from '@/nav/NavData'
 import { currentMonth, monthPath } from '@/nav/places'
 import { StepBars } from '@/pages/EngagementsTable'
@@ -90,8 +91,15 @@ export function EngagementPage() {
   const navigate = useNavigate()
   const api = useApi()
   // Opening the page is the one read the access log records. After an action here, the page shows what that action
-  // returned (setData) and never fetches the engagement again: a re-fetch would log a read nobody made.
+  // returned (setData) and does not fetch the engagement again.
   const { data: c, error, setData } = useLoad<EngagementDetail>(id ? `/engagements/${id}` : null)
+  // Workspace Settings opens over the page, and a tag or a custom field changed there is offered here.
+  useChangedOver(query.has('settings'), () => {
+    void api
+      .get<EngagementDetail>(`/engagements/${id}?again=1`)
+      .then((d) => setData((was) => (was?.id === d.id ? d : was)))
+      .catch(() => undefined)
+  })
   const memberships = useMemberships()
   const [busy, setBusy] = useState<string | null>(null)
   const [notice, setNotice] = useState<{

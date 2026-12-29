@@ -376,13 +376,18 @@ export class EngagementsService {
   }
 
   /** Opening an engagement's page: one line, with what the page lists. */
-  async get(caller: Caller, id: string): Promise<EngagementDetail> {
+  async get(caller: Caller, id: string, again = false): Promise<EngagementDetail> {
     const c = await this.detail(caller, id)
+    const read = { resource: 'engagement', subjectId: c.id, action: 'read' } as const
+    // `again`: the page fetching it after the person's own change, no second read where their own line is on file.
+    if (
+      again &&
+      (await this.log.recentReads(caller, [c.workspaceId], read, `Viewed ${c.name}: `)).size
+    )
+      return c
     await this.log.log(caller, {
       workspaceId: c.workspaceId,
-      resource: 'engagement',
-      subjectId: c.id,
-      action: 'read',
+      ...read,
       description: `Viewed ${c.name}: ${howMany(c.documents.length, 'record')}, ${howMany(c.participants.length, 'participant')}`,
     })
     return c

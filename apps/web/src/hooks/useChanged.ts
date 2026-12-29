@@ -19,6 +19,20 @@ export function useChanged(data: unknown, onChanged?: () => void) {
   }, [data])
 }
 
+/**
+ * Calls `again` once after a change made while something was open over the page (Workspace Settings, a month's popup),
+ * even when it is closed before the calls settle; a change on the page itself shows already.
+ */
+export function useChangedOver(open: boolean, again: () => void) {
+  const was = useRef(open)
+  if (open) was.current = true
+  useDataChanged(() => {
+    if (!was.current) return
+    was.current = open
+    again()
+  })
+}
+
 /** Calls `again` once after the person's own change on any page, when the calls it makes have settled. */
 export function useDataChanged(again: () => void) {
   const latest = useRef(again)

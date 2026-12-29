@@ -28,6 +28,7 @@ const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`
 /** The words for where an award stands, as its bar says them. */
 function paceWords(r: AwardRow): string {
   if (r.watch === 'over') return `${money(-r.left)} over budget`
+  if (!r.f.counted.length) return 'No closed month yet'
   if (r.watch === 'on') return 'On pace'
   return `${money(r.paceAmount)} ${r.watch === 'ahead' ? 'ahead of' : 'behind'} pace`
 }
@@ -62,7 +63,7 @@ export function BurnRatePage() {
   return (
     <div>
       <BurnRateHead
-        sub={`Every award · ${plural(rows.length, 'award')} with an approved budget · closed and submitted months only`}
+        sub={`Every award · ${plural(rows.length, 'award')} with an approved budget`}
         awards={funds.data ?? []}
         onRefresh={funds.reload}
       />
@@ -93,7 +94,9 @@ export function BurnRatePage() {
               value={watch.total}
               note={
                 watchNote ||
-                (totals.overRows.length ? 'The rest are on pace' : 'Every award is on pace')
+                (totals.overRows.length
+                  ? 'None of the rest ahead or behind'
+                  : 'None ahead of or behind pace')
               }
             />
             {/* Only while an award is over its budget: across the row, each such award a chip opening its burn rate. */}
@@ -167,6 +170,7 @@ export function BurnRatePage() {
                       sub: `${r.f.number ?? 'No ID yet'} · ${money(r.f.budget)} approved`,
                       budget: r.f.budget,
                       spent: r.spent,
+                      open: r.open,
                       pace: r.pace,
                       right: (
                         <b className={r.left < 0 ? 'fc-left over' : 'fc-left'}>
@@ -213,7 +217,7 @@ export function BurnRatePage() {
                 />
               )}
               <p className="text-soft mt-3">
-                Closed and submitted months only, as each award&apos;s burn rate counts them.
+                Open months count as spent. Pace is measured at each award&apos;s last closed month.
                 {undated > 0 &&
                   view === 'line' &&
                   ` ${plural(undated, 'award')} with no start or end date left out of the line chart.`}

@@ -95,6 +95,53 @@ describe('forecast math', () => {
     expect(f.total).toMatchObject({ rate: null, projected: null, left: null, status: 'none' })
   })
 
+  it('takes an open month as what it has charged or a usual month, whichever is higher', () => {
+    const three = (amount: number, period = '2026-10') =>
+      forecastOf(12000, 3000, 3, 9, '2026-09', [{ period, amount }])
+    // Half entered: the pace and the end stay as they were, and it counts as spent.
+    expect(three(200)).toMatchObject({ spent: 3200, rate: 1000, projected: 12000, status: 'ok' })
+    // More than a usual month: the forecast moves now, not when the month closes.
+    expect(three(4000)).toMatchObject({ rate: 1000, projected: 15000, left: -3000 })
+    expect(three(4000).runsOut).toBe('2027-03')
+    // Skipped over by a later closed month: never counted, so added as it stands.
+    expect(three(500, '2026-08')).toMatchObject({ projected: 12500 })
+  })
+
+  it("adds an award's lines up to its own forecast, an open month included", () => {
+    const f = awardForecast({
+      engagement: {
+        id: 'e-1',
+        name: 'x',
+        workspaceId: W,
+        workspaceName: 'x',
+        periodStart: '2026-07-01',
+        periodEnd: '2027-06-30',
+      },
+      counted: ['2026-07', '2026-08'],
+      open: ['2026-09'],
+      lines: [
+        {
+          id: 'a',
+          name: 'a',
+          reportLine: 'program-costs',
+          budget: 9000,
+          byMonth: [100, 100],
+          openByMonth: [900],
+        },
+        {
+          id: 'b',
+          name: 'b',
+          reportLine: 'program-costs',
+          budget: 9000,
+          byMonth: [500, 500],
+          openByMonth: [0],
+        },
+      ],
+    })
+    expect(f.total.projected).toBe(f.lines[0].projected! + f.lines[1].projected!)
+    expect(f.total).toMatchObject({ spent: 2100, projected: 8000 })
+  })
+
   it('adds months across a year', () => {
     expect(addMonths('2026-11', 2)).toBe('2027-01')
     expect(addMonths('2027-01', -1)).toBe('2026-12')
@@ -210,12 +257,11 @@ describe('ForecastService', () => {
     }
   }
 
-  it('counts only closed and submitted months, as the month pages count spending', async () => {
+  it('counts the closed and submitted months, as the month pages count spending', async () => {
     const { prisma, svc } = setup()
     const d = await svc.get(member('bookkeeper'), 'e-1')
     expect(prisma.monthlyReport.findMany.mock.calls[0][0]!.where!.OR[0]).toMatchObject({
       engagementId: 'e-1',
-      status: { in: ['closed', 'submitted'] },
       period: { gte: '2026-07', lte: '2027-06' },
     })
     expect(d.counted).toEqual(['2026-07', '2026-08'])
@@ -241,6 +287,24 @@ describe('ForecastService', () => {
     await svc.get(member('owner'), 'e-1')
     expect(log.entries).toHaveLength(1)
     expect(log.entries[0]).toMatchObject({ workspaceId: W, action: 'read', subjectId: 'e-1' })
+  })
+
+  it('is not another read when the page fetches it again after a change, unless it was never opened', async () => {
+    const { svc, log } = setup()
+    const who = member('owner')
+    // The engagement's own page is another read: it does not stand in for this one.
+    log.entries.push({
+      workspaceId: W,
+      resource: 'engagement',
+      action: 'read',
+      subjectId: 'e-1',
+      description: 'Viewed Award',
+    } as never)
+    log.actors.push(who)
+    await svc.get(who, 'e-1', undefined, true)
+    expect(log.entries).toHaveLength(2)
+    await svc.get(who, 'e-1', undefined, true)
+    expect(log.entries).toHaveLength(2)
   })
 
   it('is not there for an auditor or another workspace', async () => {
@@ -278,6 +342,8 @@ describe('ForecastService', () => {
         budget: 80000,
         counted: ['2026-07', '2026-08'],
         spent: [1250, 300],
+        open: [],
+        openSpent: [],
       },
     ])
     // A proposal has nothing to spend yet.
@@ -319,6 +385,26 @@ describe('ForecastService', () => {
     prisma.wexPayment.findMany.mockResolvedValue([])
     const [w] = await svc.watch(member('owner'))
     expect(w.firstUnder).toEqual({ name: 'Supplies', left: 5600 })
+  })
+
+  it('counts the open months as spent, never in the burn rate', async () => {
+    const { svc, prisma } = setup()
+    prisma.monthlyReport.findMany.mockResolvedValue([
+      ...months,
+      { id: 'r-9', period: '2026-09', engagementId: 'e-1', status: 'draft' } as never,
+    ])
+    prisma.expense.findMany.mockResolvedValue([
+      expense({}),
+      expense({ id: 'x-4', monthlyReportId: 'r-9', allocatedAmount: 90000 }),
+    ])
+    prisma.wexPayment.findMany.mockResolvedValue([])
+    const [w] = await svc.watch(member('owner'))
+    expect(w).toMatchObject({
+      counted: 2,
+      total: { spent: 90250, rate: 125, status: 'over', runsOut: '2026-09' },
+    })
+    const [a] = await svc.funds(member('owner'))
+    expect(a).toMatchObject({ spent: [250, 0], open: ['2026-09'], openSpent: [90000] })
   })
 
   it('groups many rows of one month without losing any', async () => {

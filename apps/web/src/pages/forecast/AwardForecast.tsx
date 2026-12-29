@@ -3,13 +3,15 @@ import { Link, useNavigate } from 'react-router-dom'
 import {
   FORECAST_MIN_MONTHS,
   awardForecast,
+  cents,
   draftExplanation,
   monthsBetween,
   type ExplanationMonth,
   type ForecastData,
   type ForecastResult,
 } from '@ad/types'
-import { useLoad } from '@/hooks/useApi'
+import { useApi, useLoad } from '@/hooks/useApi'
+import { useDataChanged } from '@/hooks/useChanged'
 import { Chip, Empty, ErrorNote, Modal, Tile } from '@/components/ui'
 import { ForecastChip } from '@/components/ForecastChip'
 import { ProgressBars } from '@/components/ProgressBars'
@@ -20,17 +22,24 @@ import { forecastCsv, matchesTransaction, safeFileName, shortMonth } from '@/lib
 import { ExplanationsHead, WhyBox } from './Explanations'
 import './forecast.css'
 
-type Row = ForecastResult & { id: string; name: string; byMonth: number[] }
+type Row = ForecastResult & {
+  id: string
+  name: string
+  byMonth: number[]
+  openByMonth?: number[]
+}
 
 /**
- * Burn rate and forecast (#97): the whole award and each budget line, projected to the end of the award from what was
- * spent in the closed and submitted months. On the engagement's Budget tab; owners and bookkeepers only.
+ * Burn rate and forecast (#97): the whole award and each budget line, projected to the end of the award at the pace of
+ * the closed and submitted months, with what the open months have charged. On the engagement's Budget tab; owners and bookkeepers only.
  */
 export function AwardForecast({ id, month }: { id: string; month: string | null }) {
+  const api = useApi()
   const {
     data: d,
     error,
     status,
+    setData,
   } = useLoad<ForecastData>(
     `/engagements/${id}/forecast${month ? `?month=${encodeURIComponent(month)}` : ''}`
   )
@@ -38,6 +47,17 @@ export function AwardForecast({ id, month }: { id: string; month: string | null 
   const [open, setOpen] = useState<string | null>(null)
   // The explanations as the person's last action left them (#115): each action answers with the month's explanations.
   const [explained, setExplained] = useState<ExplanationMonth | null>(null)
+  // The budget is changed beside it, which can also send closed months back to a draft.
+  useDataChanged(() => {
+    const q = new URLSearchParams({ again: '1', ...(month ? { month } : {}) })
+    void api
+      .get<ForecastData>(`/engagements/${id}/forecast?${q}`)
+      .then((next) => {
+        setData(next)
+        setExplained(null)
+      })
+      .catch(() => undefined)
+  })
   const f = useMemo(() => (d ? awardForecast(d) : null), [d])
 
   if (status === 404) return <Empty>Not found.</Empty>
@@ -69,7 +89,9 @@ export function AwardForecast({ id, month }: { id: string; month: string | null 
   const asOf = {
     engagement: d.engagement,
     counted: d.counted.slice(0, upTo),
-    transactions: d.transactions.filter((t) => !explain || t.period <= explain.period),
+    transactions: d.transactions.filter(
+      (t) => d.counted.includes(t.period) && (!explain || t.period <= explain.period)
+    ),
   }
   const whyOf = (row: { id: string; name: string; budget: number; byMonth: number[] }) => {
     const line = explain?.lines.find((l) => l.budgetLineId === row.id)
@@ -89,7 +111,7 @@ export function AwardForecast({ id, month }: { id: string; month: string | null 
   return (
     <div>
       <p className="ad-sub !mt-0 mb-3">
-        {d.counted.length} of {f.monthsTotal || '?'} months counted.{' '}
+        {d.counted.length} of {f.monthsTotal || '?'} months closed.{' '}
         <Link to="/burn-rate">Every award&apos;s burn rate</Link>
       </p>
 
@@ -123,7 +145,11 @@ export function AwardForecast({ id, month }: { id: string; month: string | null 
               label="Burn rate"
               value={f.total.rate == null ? '—' : money(f.total.rate)}
               note={
-                f.total.rate == null ? 'No spending yet' : `a month, average of ${countedWords}`
+                f.total.rate == null
+                  ? f.total.spent > 0
+                    ? 'Nothing spent in the closed months'
+                    : 'No spending yet'
+                  : `a month, average of ${countedWords}`
               }
             />
             <Tile
@@ -182,8 +208,9 @@ export function AwardForecast({ id, month }: { id: string; month: string | null 
                     sub: `${money(l.budget)} approved`,
                     budget: l.budget,
                     spent: l.spent,
+                    open: cents((l.openByMonth ?? []).reduce((t, v) => t + v, 0)),
                     pace,
-                    forecast: { ...l, last, end },
+                    forecast: { ...l, end },
                     below: whyOf(l),
                   }))}
                   projectedLabel={`Projected to ${end}`}
@@ -199,6 +226,9 @@ export function AwardForecast({ id, month }: { id: string; month: string | null 
                       byMonth: d.counted.map((_, i) =>
                         rows.reduce((t, r) => t + (r.byMonth[i] ?? 0), 0)
                       ),
+                      openByMonth: (d.open ?? []).map((_, i) =>
+                        rows.reduce((t, r) => t + (r.openByMonth?.[i] ?? 0), 0)
+                      ),
                     },
                     ...rows,
                   ].map((r) => ({
@@ -210,6 +240,8 @@ export function AwardForecast({ id, month }: { id: string; month: string | null 
                     endDate: e.periodEnd!,
                     counted: d.counted,
                     byMonth: r.byMonth,
+                    open: d.open,
+                    openByMonth: r.openByMonth,
                     forecast: r,
                   }))}
                   openLabel="View transactions"
@@ -261,7 +293,7 @@ export function AwardForecast({ id, month }: { id: string; month: string | null 
                           </td>
                           <td className="ad-num">{l.left == null ? '—' : money(l.left)}</td>
                           <td>
-                            <ForecastChip f={l} last={last} />
+                            <ForecastChip f={l} />
                           </td>
                           <td className="whitespace-nowrap">
                             {click && (
@@ -312,21 +344,23 @@ export function AwardForecast({ id, month }: { id: string; month: string | null 
                   <dd>No burn rate yet.</dd>
                 </dl>
                 <ul>
+                  <li>Spent to date is everything charged so far, open months included.</li>
                   <li>
-                    Counts only months that are closed or submitted ({countedWords}). Drafts aren't
-                    counted.
+                    Burn rate is what a line spent in its closed and submitted months (
+                    {countedWords}) divided by how many there are ({d.counted.length}). A month
+                    still open isn&apos;t averaged in, because it may be half entered.
                   </li>
                   <li>
-                    Burn rate is what a line spent in those months divided by the months counted (
-                    {d.counted.length}).
+                    An open month counts in the forecast as what is charged so far or a usual month,
+                    whichever is higher.
                   </li>
                   <li>
                     The forecast assumes each line keeps spending at its burn rate until the award
                     ends ({f.monthsLeft} month{f.monthsLeft === 1 ? '' : 's'} left).
                   </li>
                   <li>
-                    Needs at least {FORECAST_MIN_MONTHS} counted months; before then the page says
-                    "Not enough data yet".
+                    Needs at least {FORECAST_MIN_MONTHS} closed or submitted months; before then the
+                    page says "Not enough data yet".
                   </li>
                   <li>Approved amounts include saved budget modifications.</li>
                 </ul>
@@ -335,26 +369,23 @@ export function AwardForecast({ id, month }: { id: string; month: string | null 
           </section>
         </>
       )}
-      {openRow && (
-        <TransactionsModal d={d} row={openRow} last={last} onClose={() => setOpen(null)} />
-      )}
+      {openRow && <TransactionsModal d={d} row={openRow} onClose={() => setOpen(null)} />}
     </div>
   )
 }
 
-/** A line's transactions in the counted months, as the month page's grid lists them, with an export. */
+/** A line's transactions in every month so far, as the month page's grid lists them, with an export. */
 function TransactionsModal({
   d,
   row,
-  last,
   onClose,
 }: {
   d: ForecastData
   row: Row
-  last: string
   onClose: () => void
 }) {
   const all = row.id === 'all'
+  const months = [...d.counted, ...(d.open ?? [])].sort()
   const names = new Map(d.lines.map((l) => [l.id, l.name]))
   const list = d.transactions.filter((t) => all || t.budgetLineId === row.id)
   const navigate = useNavigate()
@@ -378,10 +409,9 @@ function TransactionsModal({
     <Modal title={`${row.name}: transactions`} onClose={onClose} full>
       <div className="fc-tx-top">
         <p>
-          {money(row.spent)} spent in {d.counted.length} counted month
-          {d.counted.length === 1 ? '' : 's'} (closed or submitted)
-          {row.rate != null && <> · {money(row.rate)} a month</>} ·{' '}
-          <ForecastChip f={row} last={last} />
+          {money(row.spent)} spent in {months.length} month{months.length === 1 ? '' : 's'}
+          {!!d.open?.length && `, ${d.open.length} of them still open`}
+          {row.rate != null && <> · {money(row.rate)} a month</>} · <ForecastChip f={row} />
         </p>
         <div className="fc-tx-tools">
           <select
@@ -390,8 +420,8 @@ function TransactionsModal({
             value={month}
             onChange={(e) => setMonth(e.target.value)}
           >
-            <option value="">All counted months</option>
-            {d.counted.map((m) => (
+            <option value="">All months</option>
+            {months.map((m) => (
               <option key={m} value={m}>
                 {periodLabel(m)}
               </option>

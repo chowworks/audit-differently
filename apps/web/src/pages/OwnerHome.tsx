@@ -8,7 +8,6 @@ import type {
   WorkspaceDetail,
 } from '@ad/types'
 import { Fold } from '@/components/Fold'
-import { ForecastChip } from '@/components/ForecastChip'
 import { EmailInBox } from '@/components/ReceiptsInbox'
 import { Card, Chip, FullDemoChip } from '@/components/ui'
 import { useLoad } from '@/hooks/useApi'
@@ -26,7 +25,13 @@ import {
   readyToClose,
   workspacePath,
 } from '@/nav/places'
-import { ForecastBar, budgetWords, EngagementsTable } from '@/pages/EngagementsTable'
+import {
+  BudgetChip,
+  ForecastBar,
+  budgetWords,
+  EngagementsTable,
+  overNow,
+} from '@/pages/EngagementsTable'
 import { closingsOf } from '@/pages/closings'
 import { useMonthModal } from '@/pages/MonthModal'
 import { AddEngagement } from '@/pages/WorkspacePage'
@@ -86,16 +91,19 @@ export function OwnerHome({
   const payrollKnown = !!months
   const due = of.length ? of.map((x) => dueOf(x.c, period)).sort()[0]! : null
 
-  const projected = (watch ?? []).filter((f) => !f.notReady)
-  const early = (watch?.length ?? 0) - projected.length
+  // Over already comes first, open months counted; the rest are what the forecast projects.
+  const gone = (watch ?? []).filter(overNow)
+  const projected = (watch ?? []).filter((f) => !f.notReady && !overNow(f))
+  const early = (watch?.length ?? 0) - projected.length - gone.length
   const out = projected
     .filter((f) => f.total.status === 'over')
     .sort((a, b) => (a.total.left ?? 0) - (b.total.left ?? 0))
   const under = projected
     .filter((f) => f.total.status === 'under')
     .sort((a, b) => (b.total.left ?? 0) - (a.total.left ?? 0))
-  const look = [...out, ...under.slice(0, Math.max(0, 4 - out.length))]
-  const others = under.length + out.length - look.length
+  const red = [...gone, ...out]
+  const look = [...red, ...under.slice(0, Math.max(0, 4 - red.length))]
+  const others = under.length + red.length - look.length
 
   const waits = [
     toApprove.length &&
@@ -106,6 +114,7 @@ export function OwnerHome({
       `${few(approved.length, 'month')} ${approved.length === 1 ? 'is' : 'are'} approved and ready to sign`,
     working.length &&
       `${few(working.length, 'engagement')} still ${working.length === 1 ? 'needs' : 'need'} work`,
+    gone.length && `${few(gone.length, 'budget')} ${gone.length === 1 ? 'is' : 'are'} over`,
     out.length && `${few(out.length, 'budget')} will run out early`,
   ].filter((x): x is string => !!x)
 
@@ -387,10 +396,10 @@ export function OwnerHome({
                   <Link to={`/engagements/${f.engagementId}/budget`}>
                     <span className="oh-budget-head">
                       <b className="ad-name2">{f.name}</b>
-                      <ForecastChip f={f.total} />
+                      <BudgetChip w={f} />
                     </span>
                     <ForecastBar w={f} />
-                    <small>{budgetWords(f)} spent</small>
+                    <small>{budgetWords(f)} charged</small>
                   </Link>
                 </li>
               ))}

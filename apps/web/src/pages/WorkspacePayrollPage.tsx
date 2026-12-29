@@ -33,7 +33,7 @@ import {
 } from '@ad/types'
 import { useApi, useLoad } from '@/hooks/useApi'
 import { WorkspaceRetention } from '@/components/Retention'
-import { useDataChanged } from '@/hooks/useChanged'
+import { useChangedOver } from '@/hooks/useChanged'
 import { ApiError } from '@/services/api'
 import {
   StaffReview,
@@ -217,7 +217,9 @@ export function WorkspacePayrollPage({ part }: { part: MonthEndPart }) {
   // The month in the header: the one asked for, else the one the workspace is closing.
   const asked = params.get('period') ?? (engagements ? closingMonth(engagements) : null)
   /** Whether any engagement has started it: there is nothing to read before. */
-  const started = !!periods?.some((p) => p.period === asked)
+  const started =
+    !!periods?.some((p) => p.period === asked) ||
+    !!engagements?.some((c) => c.reports.some((r) => r.period === asked))
   const period = started ? asked : null
   const recon = useLoad<PayrollReconciliationDto>(
     period ? `/workspaces/${id}/payroll/${period}/reconciliation` : null
@@ -307,13 +309,10 @@ export function WorkspacePayrollPage({ part }: { part: MonthEndPart }) {
     document.getElementById('wpd-tabs')?.scrollIntoView({ behavior: 'smooth' })
   }
   const { openMonth, monthModal } = useMonthModal()
-  // A change made in the month's popup moves the actions, the cards and the files here, as one made in the grids does.
-  const popup = !!params.get('open')
-  const inPopup = useRef(popup)
-  if (popup) inPopup.current = true
-  useDataChanged(() => {
-    if (!inPopup.current) return
-    inPopup.current = popup
+  // A change made in the month's popup or in Workspace Settings moves the actions, the cards and the files here, as one
+  // made in the grids does.
+  useChangedOver(params.has('open') || params.has('settings'), () => {
+    void programNames.reload()
     setCardsVersion((n) => n + 1)
     void files.reload()
     void expenses.reload()

@@ -1433,9 +1433,10 @@ export interface BudgetLineRow {
 }
 
 /**
- * Burn rate and forecast (#97; owner's decisions, 2026-12-14). Counts only the months that are closed or submitted;
- * drafts change. A line's burn rate is what it spent in those months divided by how many there are; the forecast keeps
- * that rate to the end of the award period. Never shown to an auditor, and it never changes a budget.
+ * Burn rate and forecast (#97; owner's decisions, 2026-12-14 and 2026-12-28). A line's burn rate is what it spent in
+ * the closed and submitted months divided by how many there are: a month half entered would drag it down. What an open
+ * month has charged still counts as spent, and the forecast takes that month as what is charged or a usual month,
+ * whichever is higher; every month after it goes on at the burn rate. Never shown to an auditor, and it never changes a budget.
  */
 export const FORECAST_MIN_MONTHS = 2
 
@@ -1465,6 +1466,8 @@ export interface ForecastLineData {
   budget: number
   /** Spent in each counted month, in the order of `counted`. */
   byMonth: number[]
+  /** Charged so far in each open month, in the order of `open`. */
+  openByMonth?: number[]
 }
 
 /** What the forecast page reads: the counted months, each line's spending in them, and the transactions behind it. */
@@ -1479,6 +1482,8 @@ export interface ForecastData {
   }
   /** The closed and submitted months, 'YYYY-MM', oldest first. */
   counted: string[]
+  /** The months still open (drafts), 'YYYY-MM', oldest first. */
+  open?: string[]
   lines: ForecastLineData[]
   transactions: ForecastTransaction[]
   /** Each line's explanation for the latest counted month (#115); null when no month is counted. */
@@ -1628,8 +1633,9 @@ export type ForecastStatus = 'over' | 'under' | 'ok' | 'none'
 
 export interface ForecastResult {
   budget: number
+  /** Everything charged so far, the open months included. */
   spent: number
-  /** Spent a month; null when nothing was spent. */
+  /** Spent a month, from the closed and submitted months; null when they spent nothing. */
   rate: number | null
   projected: number | null
   /** Approved less projected: negative when it runs out. */
@@ -1658,6 +1664,9 @@ export interface AwardFunds {
   counted: string[]
   /** What each counted month spent, in the order of `counted`. */
   spent: number[]
+  /** The months still open, 'YYYY-MM', and what each has charged so far. */
+  open?: string[]
+  openSpent?: number[]
 }
 
 /** An engagement on the Overview's "Forecasts to watch": its whole award, and the line that runs out first. */
@@ -1688,43 +1697,55 @@ export function addMonths(period: string, n: number): string {
   return `${Math.floor(i / 12)}-${String((i % 12) + 1).padStart(2, '0')}`
 }
 
-/** One budget line's (or the whole award's) forecast: `counted` months of spending, `monthsLeft` to go. */
+/**
+ * One budget line's (or the whole award's) forecast: `counted` months of spending, `monthsLeft` to go, and what the open
+ * months have charged so far. An open month after the last counted one takes the place of a usual month when it has
+ * charged more; an earlier one was never counted, so it is added as it stands. `expected` is a whole award's month, its
+ * lines' own added up, so the award's forecast is the sum of its lines'.
+ */
 export function forecastOf(
   budget: number,
-  spent: number,
+  closed: number,
   counted: number,
   monthsLeft: number,
-  lastCounted: string
+  lastCounted: string,
+  open: { period: string; amount: number; expected?: number }[] = []
 ): ForecastResult {
-  if (spent <= 0 || counted <= 0)
+  const spent = cents(open.reduce((t, m) => t + m.amount, closed))
+  const hasPace = closed > 0 && counted > 0
+  if (!hasPace && spent <= 0)
     return {
       budget,
-      spent: cents(spent),
+      spent,
       rate: null,
       projected: null,
       left: null,
       runsOut: null,
       status: 'none',
     }
-  const rate = spent / counted
-  const projected = spent + rate * Math.max(0, monthsLeft)
+  const rate = hasPace ? closed / counted : 0
+  const before = open.filter((m) => m.period <= lastCounted)
+  const after = new Map(
+    open.filter((m) => m.period > lastCounted).map((m) => [m.period, m.expected ?? m.amount])
+  )
+  let total = before.reduce((t, m) => t + m.amount, closed)
+  let runsOut: string | null = cents(total) >= budget ? lastCounted : null
+  for (let k = 1; k <= Math.max(0, monthsLeft); k++) {
+    const month = addMonths(lastCounted, k)
+    total += Math.max(rate, after.get(month) ?? 0)
+    if (!runsOut && cents(total) >= budget) runsOut = month
+  }
   // Rounded to the cent before its sign is read: a line spent to the cent has nothing left, never a hair over.
-  const left = cents(budget - projected)
-  const runsOut =
-    left >= 0
-      ? null
-      : cents(spent) >= budget
-        ? lastCounted
-        : addMonths(lastCounted, Math.ceil((budget - spent) / rate))
+  const left = cents(budget - total)
   // Over is over and under is under, to the cent: no percent and no threshold.
   const status: ForecastStatus = left < 0 ? 'over' : left > 0 ? 'under' : 'ok'
   return {
     budget,
-    spent: cents(spent),
-    rate: cents(rate),
-    projected: cents(projected),
+    spent,
+    rate: hasPace ? cents(rate) : null,
+    projected: cents(total),
     left,
-    runsOut,
+    runsOut: status === 'over' ? runsOut : null,
     status,
   }
 }
@@ -1740,7 +1761,7 @@ export interface AwardForecast {
 
 /** The whole award's forecast and each line's, from what the forecast page reads. */
 export function awardForecast(
-  d: Pick<ForecastData, 'engagement' | 'counted' | 'lines'>
+  d: Pick<ForecastData, 'engagement' | 'counted' | 'open' | 'lines'>
 ): AwardForecast {
   const start = d.engagement.periodStart?.slice(0, 7)
   const end = d.engagement.periodEnd?.slice(0, 7)
@@ -1752,16 +1773,30 @@ export function awardForecast(
   const monthsLeft = end && last ? Math.max(0, monthsBetween(last, end) - 1) : 0
   const notReady = !monthsTotal ? 'no-dates' : n < FORECAST_MIN_MONTHS ? 'too-few' : null
   const sum = (a: number[]) => a.reduce((t, v) => t + v, 0)
+  const open = d.open ?? []
+  const charged = (l: ForecastLineData, i: number) => l.openByMonth?.[i] ?? 0
   const lines = d.lines.map((l) => ({
     ...l,
-    ...forecastOf(l.budget, sum(l.byMonth), n, monthsLeft, last),
+    ...forecastOf(
+      l.budget,
+      sum(l.byMonth),
+      n,
+      monthsLeft,
+      last,
+      open.map((period, i) => ({ period, amount: charged(l, i) }))
+    ),
   }))
   const total = forecastOf(
     sum(d.lines.map((l) => l.budget)),
     sum(d.lines.map((l) => sum(l.byMonth))),
     n,
     monthsLeft,
-    last
+    last,
+    open.map((period, i) => ({
+      period,
+      amount: sum(d.lines.map((l) => charged(l, i))),
+      expected: sum(lines.map((l) => Math.max(l.rate ?? 0, charged(l, i)))),
+    }))
   )
   return { notReady, monthsTotal, monthsLeft, lines, total }
 }

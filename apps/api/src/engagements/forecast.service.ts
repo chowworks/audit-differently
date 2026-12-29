@@ -59,17 +59,27 @@ export class ForecastService {
     return c
   }
 
-  /** The forecast page: one line in the access log when it is opened. */
-  async get(caller: Caller, engagementId: string, reportId?: string): Promise<ForecastData> {
+  /**
+   * The forecast page: one line in the access log when it is opened. `again` is the page fetching it after the person's
+   * own change, no second read where their own line is on file.
+   */
+  async get(
+    caller: Caller,
+    engagementId: string,
+    reportId?: string,
+    again = false
+  ): Promise<ForecastData> {
     const c = await this.engagement(caller, engagementId)
     const [data] = await this.data([c], true)
     data.explain = await this.explainOf(c, reportId)
+    const read = { resource: 'engagement', subjectId: c.id, action: 'read' } as const
+    const words = `Viewed the burn rate and forecast of ${c.name}: `
+    if (again && (await this.log.recentReads(caller, [c.workspaceId!], read, words)).size)
+      return data
     await this.log.log(caller, {
       workspaceId: c.workspaceId,
-      resource: 'engagement',
-      subjectId: c.id,
-      action: 'read',
-      description: `Viewed the burn rate and forecast of ${c.name}: ${data.counted.length} counted month${data.counted.length === 1 ? '' : 's'}, ${data.transactions.length} transaction${data.transactions.length === 1 ? '' : 's'}`,
+      ...read,
+      description: `${words}${data.counted.length} counted month${data.counted.length === 1 ? '' : 's'}, ${data.transactions.length} transaction${data.transactions.length === 1 ? '' : 's'}`,
     })
     return data
   }
@@ -127,6 +137,10 @@ export class ForecastService {
       budget: cents(d.lines.reduce((t, l) => t + l.budget, 0)),
       counted: d.counted,
       spent: d.counted.map((_, i) => cents(d.lines.reduce((t, l) => t + l.byMonth[i], 0))),
+      open: d.open,
+      openSpent: d.open?.map((_, i) =>
+        cents(d.lines.reduce((t, l) => t + (l.openByMonth?.[i] ?? 0), 0))
+      ),
     }))
   }
 
@@ -149,7 +163,7 @@ export class ForecastService {
   }
 
   /**
-   * Each engagement's counted months and its lines' spending in them, in four queries for all of them. With
+   * Each engagement's counted and open months and its lines' spending in them, in four queries for all of them. With
    * `transactions`, also the rows behind the spending (the page); without, totals only (the Overview).
    */
   private async data(rows: EngagementRow[], transactions: boolean): Promise<ForecastData[]> {
@@ -162,14 +176,13 @@ export class ForecastService {
       where: {
         OR: rows.map((c) => ({
           engagementId: c.id,
-          status: { in: COUNTED },
           // Only the award period's months: a grace-period transaction is filed in its first or last month (#92).
           ...(c.periodStart && c.periodEnd
             ? { period: { gte: ym(c.periodStart), lte: ym(c.periodEnd) } }
             : {}),
         })),
       },
-      select: { id: true, period: true, engagementId: true },
+      select: { id: true, period: true, engagementId: true, status: true },
       orderBy: { period: 'asc' },
     })
     const ids = months.map((m) => m.id)
@@ -225,10 +238,11 @@ export class ForecastService {
       const own = lines
         .filter((l) => l.engagementId === c.id)
         .sort((a, b) => a.sortOrder - b.sortOrder)
-      const counted = months.filter((m) => m.engagementId === c.id)
+      const mine = months.filter((m) => m.engagementId === c.id)
+      const isOpen = mine.map((m) => m.status === 'draft')
       const list: ForecastTransaction[] = []
-      const byMonth = new Map(own.map((l) => [l.id, counted.map(() => 0)]))
-      counted.forEach((m, i) => {
+      const byMonth = new Map(own.map((l) => [l.id, mine.map(() => 0)]))
+      mine.forEach((m, i) => {
         for (const e of expensesOf.get(m.id) ?? []) {
           // An expense on no budget line counts on none, as on the month page, so it is not listed either.
           const row = e.budgetLineId ? byMonth.get(e.budgetLineId) : undefined
@@ -288,13 +302,21 @@ export class ForecastService {
           periodStart: c.periodStart ? c.periodStart.toISOString().slice(0, 10) : null,
           periodEnd: c.periodEnd ? c.periodEnd.toISOString().slice(0, 10) : null,
         },
-        counted: counted.map((m) => m.period),
+        counted: mine.filter((_, i) => !isOpen[i]).map((m) => m.period),
+        open: mine.filter((_, i) => isOpen[i]).map((m) => m.period),
         lines: own.map((l) => ({
           id: l.id,
           name: l.name,
           reportLine: l.reportLine as ReportLine,
           budget: cents(Number(l.amount)),
-          byMonth: (byMonth.get(l.id) ?? []).map(cents),
+          byMonth: byMonth
+            .get(l.id)!
+            .filter((_, i) => !isOpen[i])
+            .map(cents),
+          openByMonth: byMonth
+            .get(l.id)!
+            .filter((_, i) => isOpen[i])
+            .map(cents),
         })),
         transactions: list,
         explain: null,

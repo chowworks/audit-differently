@@ -50,13 +50,16 @@ export class AccessLogService {
   async recentReads(
     caller: Caller,
     workspaceIds: string[],
-    read: Pick<LogEntry, 'resource' | 'action' | 'subjectId'>
+    read: Pick<LogEntry, 'resource' | 'action' | 'subjectId'>,
+    /** How the line's words begin, where one record has more than one page. */
+    begins?: string
   ): Promise<Set<string>> {
     const lines = await this.prisma.dataAccessLog.findMany({
       where: {
         actorId: caller.userId,
         workspaceId: { in: workspaceIds },
         ...read,
+        ...(begins ? { description: { startsWith: begins } } : {}),
         createdAt: { gte: new Date(Date.now() - 12 * 60 * 60 * 1000) },
       },
       select: { workspaceId: true },

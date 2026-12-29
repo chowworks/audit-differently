@@ -52,6 +52,15 @@ describe('the burn rate, every award (#90)', () => {
     ])
   })
 
+  it('counts an open month as spent, and never against an even pace', () => {
+    const f = award('open', 12000, [1000, 1000, 1000], { open: ['2026-10'], openSpent: [600] })
+    expect(awardRows([f])[0]).toMatchObject({ spent: 3600, open: 600, left: 8400, watch: 'on' })
+    expect(lineSeries(awardRows([f])).series[0]).toMatchObject({
+      counted: ['2026-07', '2026-08', '2026-09', '2026-10'],
+      byMonth: [1000, 1000, 1000, 600],
+    })
+  })
+
   it('places the even pace at the last counted month, as the burn rate does', () => {
     expect(awardPace(all[0])).toBe(0.25)
     expect(awardPace(award('x', 100, [], { periodStart: null }))).toBe(0)

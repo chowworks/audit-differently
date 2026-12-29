@@ -18,6 +18,7 @@ import { chipMoney } from '@/lib/forecast'
 import { money, periodLabel, shortDate, titleCase } from '@/lib/format'
 import { daysUntil, nextDue, workflow } from '@/lib/workflow'
 import { engagementPath } from '@/nav/places'
+import { useZoom } from '@/nav/zoom'
 import {
   FilterBar,
   searchOf,
@@ -26,17 +27,25 @@ import {
 } from '@/pages/report-layouts/FilterBar'
 import '@/pages/report-layouts/report-layouts.css'
 
-/** Spent against approved as one thin bar, in the forecast's colour: red runs out, yellow leaves money, green is on track. */
+/** More is charged than the budget holds, whatever the forecast says. */
+export const overNow = (w: ForecastWatch) => w.total.budget > 0 && w.total.spent > w.total.budget
+
+/**
+ * Charged against approved as one thin bar, in the forecast's colour: red runs out or is over already, yellow leaves
+ * money, green is on track.
+ */
 export function ForecastBar({ w }: { w: ForecastWatch }) {
-  const { budget, spent, status } = w.total
-  const pct = budget > 0 ? Math.min(100, (spent / budget) * 100) : 0
-  const tone = w.notReady
-    ? ''
-    : status === 'over'
-      ? 'is-over'
-      : status === 'under'
-        ? 'is-under'
-        : ''
+  const { budget, status } = w.total
+  const pct = budget > 0 ? Math.min(100, (w.total.spent / budget) * 100) : 0
+  const tone = overNow(w)
+    ? 'is-over'
+    : w.notReady
+      ? ''
+      : status === 'over'
+        ? 'is-over'
+        : status === 'under'
+          ? 'is-under'
+          : ''
   return (
     <span className={`ad-progress ad-fbar ${tone}`}>
       <i style={{ width: `${pct}%` }} />
@@ -46,6 +55,12 @@ export function ForecastBar({ w }: { w: ForecastWatch }) {
 
 export function budgetWords(w: ForecastWatch) {
   return `${chipMoney(w.total.spent)} of ${chipMoney(w.total.budget)}`
+}
+
+/** The forecast's chip, or that the budget is gone already; nothing while there is too little to project. */
+export function BudgetChip({ w }: { w: ForecastWatch }) {
+  if (overNow(w)) return <Chip tone="danger">Over budget now</Chip>
+  return w.notReady ? null : <ForecastChip f={w.total} />
 }
 
 /** The eight steps as eight short bars: green is done, yellow is the one it is on. */
@@ -78,6 +93,7 @@ export function EngagementsTable({
   /** Each open engagement's budget and forecast; null while it loads, or for an auditor. */
   watch: ForecastWatch[] | null
 }) {
+  const zoom = useZoom()
   const [filter, setFilter] = useState('')
   // The filters, as the month grids' search makes them ("award type: Grant", a custom field's value).
   const [tokens, setTokens] = useState<FilterToken[]>([])
@@ -223,7 +239,19 @@ export function EngagementsTable({
             </thead>
             <tbody>
               {shown.map((c) => (
-                <tr key={c.id} data-zoom={`eng:${c.id}`}>
+                // The whole row opens on a click; the keyboard and a screen reader use the name's link.
+                <tr
+                  key={c.id}
+                  data-zoom={`eng:${c.id}`}
+                  className="ad-row-go"
+                  onClick={(e) => {
+                    if ((e.target as Element).closest('a') || window.getSelection()?.toString())
+                      return
+                    const to = engagementPath(c.id, audit ? 'report' : 'ready')
+                    if (e.metaKey || e.ctrlKey) window.open(to, '_blank', 'noopener')
+                    else zoom.go(to, e.currentTarget)
+                  }}
+                >
                   <td>
                     {/* An auditor's row opens the final report (#214). */}
                     <Link
@@ -372,7 +400,7 @@ function Working({
           <>
             <span className="mb-1 flex flex-wrap items-center justify-between gap-x-2 text-sm">
               {budgetWords(w)}
-              {w.notReady ? null : <ForecastChip f={w.total} />}
+              <BudgetChip w={w} />
             </span>
             <ForecastBar w={w} />
           </>

@@ -191,11 +191,13 @@
 }
 .fc-pick button {
   display: flex;
+  flex-wrap: wrap;
+  position: relative;
   justify-content: space-between;
   gap: 8px;
   align-items: center;
   text-align: left;
-  padding: 10px 12px;
+  padding: 10px 30px 10px 12px;
   border: 1px solid var(--line);
   border-radius: 10px;
   background: var(--surface);
@@ -214,10 +216,13 @@
     transform 0.12s;
 }
 .fc-pick button > span:first-child {
-  flex: 1;
+  flex: 1 1 100px;
 }
 .fc-pick button::after {
   content: '›';
+  position: absolute;
+  right: 12px;
+  top: calc(50% - 9px);
   font-size: 18px;
   line-height: 1;
   color: var(--muted, #6b7785);
@@ -311,6 +316,9 @@
 .fc-key-spent {
   background: linear-gradient(180deg, #1d3a52, #0b1f2e);
 }
+.fc-key-open {
+  background: #4f7390;
+}
 .fc-key-proj {
   background: repeating-linear-gradient(
     135deg,
@@ -366,6 +374,13 @@
   color: #fff;
   font-size: 12px;
   font-weight: 800;
+}
+.fc-open {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-radius: 0 4px 4px 0;
+  background: #4f7390;
 }
 .fc-proj {
   position: absolute;

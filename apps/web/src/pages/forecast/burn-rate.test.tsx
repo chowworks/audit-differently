@@ -8,12 +8,14 @@ import { BurnRatePage } from './BurnRatePage'
 // What each page loads, by the address it asks for.
 const loaded: { one?: ForecastData; funds?: AwardFunds[] } = {}
 vi.mock('@/hooks/useApi', () => ({
+  useApi: () => ({}),
   useLoad: (path: string | null) => ({
     data: !path ? null : path.startsWith('/forecasts') ? loaded.funds : loaded.one,
     error: null,
     status: 200,
     loading: false,
     reload: () => {},
+    setData: () => {},
   }),
 }))
 
@@ -59,7 +61,7 @@ function render(at: string, counted: string[], byMonth: number[]) {
 // An award with no spending once showed a blank page (#90).
 describe('the burn rate with no spending', () => {
   for (const [at, words] of [
-    ['/engagements/e1/budget', 'months counted'],
+    ['/engagements/e1/budget', 'months closed'],
     ['/burn-rate', 'Burn rate and forecast'],
   ] as const) {
     it(`${at}: no month counted yet`, () => {

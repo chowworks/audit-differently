@@ -184,7 +184,15 @@ export function Header({ hdr }: { hdr: RefObject<HTMLElement> }) {
     return () => window.removeEventListener('scroll', onScroll)
   }, [])
 
-  const tabs = tabsFor(role, place.level, engagement, mine, place.workspaceId, toFile)
+  const tabs = tabsFor(
+    role,
+    place.level,
+    engagement,
+    mine,
+    place.workspaceId,
+    toFile,
+    job ? place.period : null
+  )
   const levels = levelsFor(memberships, place.workspaceId, all)
 
   const row = useRef<HTMLDivElement>(null)
@@ -436,7 +444,9 @@ function tabsFor(
   c: EngagementSummary | null,
   mine: EngagementSummary[],
   workspaceId: string | null,
-  toFile: number
+  toFile: number,
+  /** The month Month End Close, Budgets and Files are on, kept between the three. */
+  period: string | null
 ): Tab[] {
   if (!role || !workspaceId) return []
   if (level >= 2 && c) {
@@ -483,6 +493,7 @@ function tabsFor(
       },
     ]
   const waits = mine.reduce((n, e) => n + waitingOn(e, role), 0)
+  const on = period ? `?period=${period}` : ''
   return [
     {
       key: 'home',
@@ -493,11 +504,11 @@ function tabsFor(
       why: waitWords(waits, role),
     },
     { key: 'engagements', to: workspacePath(workspaceId, 'engagements'), label: 'Engagements' },
-    { key: 'close', to: workspacePath(workspaceId, 'close'), label: 'Month End Close' },
-    { key: 'budgets', to: workspacePath(workspaceId, 'budgets'), label: 'Budgets' },
+    { key: 'close', to: workspacePath(workspaceId, 'close') + on, label: 'Month End Close' },
+    { key: 'budgets', to: workspacePath(workspaceId, 'budgets') + on, label: 'Budgets' },
     {
       key: 'files',
-      to: workspacePath(workspaceId, 'files'),
+      to: workspacePath(workspaceId, 'files') + on,
       label: 'Files',
       n: toFile,
       act: true,
