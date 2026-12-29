@@ -672,6 +672,12 @@ button.nv-seg:hover,
 .nv-dot-bad {
   background: var(--alert);
 }
+.nv-more {
+  margin: 0;
+  padding: 2px 10px 8px 46px;
+  font-size: 13px;
+  color: var(--muted);
+}
 .nv-none {
   margin: 0;
   padding: 12px 10px;
