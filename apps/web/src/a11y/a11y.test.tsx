@@ -61,6 +61,9 @@ afterEach(() => {
   host?.remove()
   root = null
   document.body.innerHTML = ''
+  document.head.innerHTML = ''
+  document.documentElement.lang = ''
+  vi.restoreAllMocks()
 })
 
 function render(ui: React.ReactNode) {
@@ -71,13 +74,15 @@ function render(ui: React.ReactNode) {
   return host
 }
 
-/** axe's WCAG 2.1 A and AA rules (no colour here), with the page-level ones left out for a part shown alone. */
+/**
+ * axe's WCAG 2.1 A and AA rules (no colour here). A whole page also gets its best-practice rules, which hold the
+ * landmarks and headings (one main, one banner, everything inside a landmark); a part shown alone doesn't.
+ */
 async function violations(context: axe.ElementContext, part = true) {
   const result = await axe.run(context, {
-    runOnly: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'],
+    runOnly: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', ...(part ? [] : ['best-practice'])],
     // The footer's status badge is another site's page.
     iframes: false,
-    rules: part ? { region: { enabled: false } } : {},
   })
   return result.violations.map(
     (v) => `${v.id}: ${v.help} (${v.nodes.map((n) => n.target.join(' ')).join(', ')})`
@@ -102,14 +107,13 @@ describe('the shared parts every screen is built from', () => {
         <ChartTable caption="Spending" head={['Month', 'Spent']} rows={[['July 2026', '$10.00']]} />
       </main>
     )
-    act(() => (el.querySelector('.ad-chart-table button') as HTMLButtonElement).click())
     expect(el.querySelector('table caption')?.textContent).toBe('Spending')
     expect(await violations(el)).toEqual([])
   })
 })
 
 describe('a dialog', () => {
-  function Opener() {
+  function Opener({ autoFocus = false }: { autoFocus?: boolean }) {
     const [open, setOpen] = useState(false)
     return (
       <main>
@@ -119,7 +123,7 @@ describe('a dialog', () => {
         {open && (
           <Modal title="Add a budget line" onClose={() => setOpen(false)}>
             <Field label="Name">
-              <input className="ad-input" />
+              <input className="ad-input" autoFocus={autoFocus} />
             </Field>
             <Button kind="navy">Save</Button>
           </Modal>
@@ -157,7 +161,30 @@ describe('a dialog', () => {
     })
     expect(el.querySelector('[role="dialog"]')).toBeNull()
     expect(document.activeElement).toBe(opener)
-    vi.restoreAllMocks()
+  })
+
+  it('gives the focus back when a field inside took it, and takes it back in when it was lost', () => {
+    const el = render(<Opener autoFocus />)
+    vi.spyOn(HTMLElement.prototype, 'getClientRects').mockReturnValue([
+      {},
+    ] as unknown as DOMRectList)
+    const opener = el.querySelector('button')!
+    opener.focus()
+    act(() => opener.click())
+    const dialog = el.querySelector<HTMLElement>('[role="dialog"]')!
+    expect(document.activeElement?.tagName).toBe('INPUT')
+
+    // The focus dropped to the page (a button that removed its own row): Tab brings it back inside.
+    ;(document.activeElement as HTMLElement).blur()
+    act(() => {
+      document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true }))
+    })
+    expect(dialog.contains(document.activeElement)).toBe(true)
+
+    act(() => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+    })
+    expect(document.activeElement).toBe(opener)
   })
 })
 
@@ -165,10 +192,20 @@ describe('the public pages', () => {
   it('the homepage', async () => {
     const { HomePage } = await import('@/home/HomePage')
     const el = render(<HomePage />)
+    expect(el.querySelector('h1')).not.toBeNull()
     expect(await violations(el, false)).toEqual([])
+    // The video, once Play is pressed, carries its captions.
+    vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue(undefined)
+    act(() => el.querySelector<HTMLButtonElement>('.adh-cover')!.click())
+    expect(el.querySelector('video track[kind="captions"]')).not.toBeNull()
   })
 
-  for (const page of ['docs/terms/index.html', 'docs/release-notes/index.html']) {
+  // Their markup only: a page's own script (the release notes' chips and picture viewer) doesn't run here.
+  for (const page of [
+    'docs/terms/index.html',
+    'docs/privacy/index.html',
+    'docs/release-notes/index.html',
+  ]) {
     it(page, async () => {
       const html = readFileSync(resolve(__dirname, '../../../../', page), 'utf8')
       document.documentElement.innerHTML = new DOMParser().parseFromString(

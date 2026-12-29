@@ -1,8 +1,10 @@
-import { useId, useState, type ReactNode } from 'react'
+import type { ReactNode } from 'react'
+import '@/pages/forecast/forecast.css'
 
 /**
- * A chart's numbers as a table, behind a "Show as table" button under it (#118: every chart has a table alternative,
- * for a screen reader and for anyone who would rather read the figures than the drawing).
+ * A chart's numbers as a table, behind "Show as a table" under it (#118: every chart has a table alternative, for a
+ * screen reader and for anyone who would rather read the figures than the drawing). Drawn like the burn rate page's
+ * own table toggle (`fc-table-toggle`).
  */
 export function ChartTable({
   caption,
@@ -15,52 +17,40 @@ export function ChartTable({
   /** One row per item; the first cell names it (a row header). */
   rows: ReactNode[][]
 }) {
-  const [open, setOpen] = useState(false)
-  const id = useId()
   return (
-    <div className="ad-chart-table">
-      <button
-        type="button"
-        className="ad-linkbtn"
-        aria-expanded={open}
-        aria-controls={id}
-        onClick={() => setOpen(!open)}
-      >
-        {open ? 'Hide table' : 'Show as table'}
-      </button>
-      {open && (
-        <div className="ad-tablewrap mt-2">
-          <table id={id} className="ad-table">
-            <caption className="sr-only">{caption}</caption>
-            <thead>
-              <tr>
-                {head.map((h, i) => (
-                  <th key={i} scope="col" className={i > 0 ? 'ad-num' : undefined}>
-                    {h}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((r, i) => (
-                <tr key={i}>
-                  {r.map((c, j) =>
-                    j === 0 ? (
-                      <th key={j} scope="row">
-                        {c}
-                      </th>
-                    ) : (
-                      <td key={j} className="ad-num">
-                        {c}
-                      </td>
-                    )
-                  )}
-                </tr>
+    <details className="fc-table-toggle mt-3">
+      <summary>Show as a table</summary>
+      <div className="ad-tablewrap">
+        <table className="ad-table">
+          <caption className="sr-only">{caption}</caption>
+          <thead>
+            <tr>
+              {head.map((h, i) => (
+                <th key={i} scope="col" className={i > 0 ? 'ad-num' : undefined}>
+                  {h}
+                </th>
               ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-    </div>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r, i) => (
+              <tr key={i}>
+                {r.map((c, j) =>
+                  j === 0 ? (
+                    <th key={j} scope="row">
+                      {c}
+                    </th>
+                  ) : (
+                    <td key={j} className="ad-num">
+                      {c}
+                    </td>
+                  )
+                )}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </details>
   )
 }

@@ -798,7 +798,7 @@ export function ImportTransactionsModal({
                     <th className="ad-num">Transactions</th>
                     <th className="ad-num">Amount</th>
                     <th>
-                      <span className="sr-only">Actions</span>
+                      <span className="sr-only">Note</span>
                     </th>
                   </tr>
                 </thead>

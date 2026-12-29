@@ -432,24 +432,26 @@ export function SpendingLine({
             </>
           )}
         </p>
-        <ChartTable
-          caption={`${l.name}: spending by month, approved ${money(l.budget)}`}
-          head={[
-            'Month',
-            'Spent that month',
-            'Spent to date',
-            ...(proj.length ? ['Projected'] : []),
-          ]}
-          rows={Array.from({ length: proj.length ? months : lastX }, (_, i) => i + 1).map((k) => {
-            const at = atMonth.get(k)
-            return [
-              periodLabel(addMonths(start, k - 1)),
-              at ? money(at.month) : k <= lastX ? money(0) : '',
-              k <= lastX ? money(cumAt(k)) : '',
-              ...(proj.length ? [k > lastX ? money(projAt(k)) : ''] : []),
-            ]
-          })}
-        />
+        {(proj.length ? months : lastX) > 0 && (
+          <ChartTable
+            caption={`${l.name}: spending by month, approved ${money(l.budget)}`}
+            head={[
+              'Month',
+              'Spent that month',
+              'Spent to date',
+              ...(proj.length ? ['Projected'] : []),
+            ]}
+            rows={Array.from({ length: proj.length ? months : lastX }, (_, i) => i + 1).map((k) => {
+              const at = atMonth.get(k)
+              return [
+                periodLabel(addMonths(start, k - 1)),
+                at ? money(at.month) : k <= lastX ? money(0) : '',
+                k <= lastX ? money(cumAt(k)) : '',
+                ...(proj.length ? [k > lastX ? money(projAt(k)) : ''] : []),
+              ]
+            })}
+          />
+        )}
         {canOpen(l.id) && (
           <div className="fc-more-row">
             <button

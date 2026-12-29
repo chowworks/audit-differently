@@ -1,6 +1,5 @@
 import { useState, type ReactNode } from 'react'
 import type { ForecastResult } from '@ad/types'
-import { ChartTable } from '@/components/ChartTable'
 import { ForecastChip } from '@/components/ForecastChip'
 import { money } from '@/lib/format'
 import { paceOf, percentText } from '@/lib/forecast'
@@ -224,27 +223,6 @@ export function ProgressBars({
           )
         })}
       </div>
-      <ChartTable
-        caption="Spent against approved"
-        head={[
-          'Name',
-          'Approved',
-          'Spent to date',
-          ...(rows.some((l) => (l.open ?? 0) > 0) ? ['Of it, in open months'] : []),
-          'Even pace',
-          ...(projectedLabel ? [projectedLabel] : []),
-        ]}
-        rows={rows.map((l) => [
-          l.name,
-          money(l.budget),
-          `${money(l.spent)} (${percentText(l.spent, l.budget)})`,
-          ...(rows.some((r) => (r.open ?? 0) > 0) ? [money(Math.max(0, l.open ?? 0))] : []),
-          l.pace > 0 ? money(l.budget * l.pace) : 'No closed month yet',
-          ...(projectedLabel
-            ? [l.forecast?.projected != null ? money(l.forecast.projected) : '']
-            : []),
-        ])}
-      />
     </>
   )
 }

@@ -139,6 +139,6 @@ it; the rest is checked by hand with the keyboard. Neither is a screen reader te
   a picture gets `alt` (`alt=""` when it only decorates).
 - **5.4 Colour never says it alone.** A tone goes with words or a sign (a chip's text, ✓, ⚠️), and a highlight has a
   label. New text colours come from the tokens in `index.css` (`src/a11y/contrast.test.ts` holds them to 4.5 to 1).
-- **5.5 Every chart has "Show as table"** (`components/ChartTable.tsx`) and the drawing a `role="img"` with an
-  `aria-label`.
+- **5.5 Every chart has "Show as a table"** under it (`components/ChartTable.tsx`, or the page's own table, as the
+  burn rate's bars have) and the drawing a `role="img"` with an `aria-label`.
 - **5.6 A video has captions** (a `.vtt` `<track>` beside it).
