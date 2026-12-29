@@ -866,6 +866,38 @@ describe('EngagementsService', () => {
       expect(has.written()).not.toHaveProperty('indirectTerms')
     })
 
+    it("keeps the last funder's number and rate when the same save clears the award's own", async () => {
+      const own = { ...city, awardNumber: 'CF-1', indirectRate: '5%' }
+      const made = over({
+        funder: 'Demo Workforce Board and Demo City Fund',
+        funders: [board, own],
+        number: 'DEMO-1',
+        indirectTerms: 'none',
+      })
+      const cleared = { number: null, indirectTerms: null }
+      await made.service.update(member('owner'), 'e-1', { funders: [own], ...cleared })
+      expect(made.written()).toMatchObject({ number: 'CF-1', indirectTerms: '5%' })
+    })
+
+    it('does not bring back a number cleared on an award of one funder', async () => {
+      const made = over({})
+      const [one] = (await made.service.detail(member('owner'), 'e-1')).funders
+      const funders = [{ ...one!, city: 'Dover' }]
+      await made.service.update(member('owner'), 'e-1', { funders, number: null })
+      expect(made.written()).toMatchObject({ number: null })
+    })
+
+    it('refuses the old funder text when a list was added while the save waited', async () => {
+      const { service: s, prisma } = service()
+      prisma.engagement.findFirst
+        .mockResolvedValueOnce({ ...engagement(), funders: [] } as never)
+        .mockResolvedValue({ ...engagement(), funders: [board, city] } as never)
+      await expect(s.update(member('owner'), 'e-1', { funder: 'Someone else' })).rejects.toThrow(
+        'This award keeps a list of funders'
+      )
+      expect(prisma.engagement.update).not.toHaveBeenCalled()
+    })
+
     it('saves an unrelated change to an old award whose contact is long or has no funder', async () => {
       const old = over({ funder: null, funderContact: 'c'.repeat(300) })
       const { funders } = await old.service.detail(member('owner'), 'e-1')

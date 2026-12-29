@@ -21,11 +21,15 @@ export const withPercent = (f: AwardFunder, percent: number | null, award: numbe
   amount: award == null ? f.amount : percent == null ? null : round2((award * percent) / 100),
 })
 /** A funder's amount typed: its percentage follows. */
-export const withAmount = (f: AwardFunder, amount: number | null, award: number | null) => ({
-  ...f,
-  amount,
-  percent: award == null ? f.percent : amount == null ? null : round2((amount / award) * 100),
-})
+export const withAmount = (f: AwardFunder, typed: number | null, award: number | null) => {
+  // To the cent, as it is saved: the totals on screen are the ones the API will check.
+  const amount = typed == null ? null : round2(typed)
+  return {
+    ...f,
+    amount,
+    percent: award == null ? f.percent : amount == null ? null : round2((amount / award) * 100),
+  }
+}
 
 /**
  * Funder `i` with a share typed. Of two funders the other takes what is left, unless its share was typed: `auto` is the
@@ -289,7 +293,8 @@ export function FundersField({
                       onBlurCapture={() => leave(i, 'amount')}
                       onChange={(v) => {
                         // Leaving the field reports the amount again: only a new one moves the percentage.
-                        if (v !== f.amount) share(i, withAmount(f, v, awardAmount))
+                        const next = withAmount(f, v, awardAmount)
+                        if (next.amount !== f.amount) share(i, next)
                       }}
                     />
                   </Field>

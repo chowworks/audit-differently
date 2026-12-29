@@ -248,6 +248,17 @@ describe('an award of several funders', () => {
     expect(settlePercents(short, 100)).toEqual(short)
   })
 
+  it('rounds a typed amount to cents, so the screen checks what will be saved', () => {
+    let list = [funder('a'), funder('b'), funder('c')]
+    ;[33.334, 33.334, 33.332].forEach((amount, i) => {
+      list = withShare(list, i, withAmount(list[i]!, amount, 100), 100, null).funders
+    })
+    expect(list.map((f) => f.amount)).toEqual([33.33, 33.33, 33.33])
+    expect(funderProblemWords(list, 100)).toContain(
+      'The amounts total $99.99; the award is $100.00'
+    )
+  })
+
   it('accepts what "Work out the amounts" gives on a small award', () => {
     const ten = Array.from({ length: 10 }, (_, i) => funder(`t${i}`, { percent: 10 }))
     expect(funderProblemWords(amountsFromPercents(ten, 10.01), 10.01)).toEqual([])

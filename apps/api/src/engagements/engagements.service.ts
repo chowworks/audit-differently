@@ -178,12 +178,32 @@ function withFunderText(
   if (funderContacts(funders) === funderContacts(cleanFunders(storedFunders(before))))
     delete out.funderContact
   const only = funders.length === 1 ? input.funders?.[0] : undefined
-  if (only?.awardNumber?.trim() && !before.number && !out.number)
-    out.number = only.awardNumber.trim()
-  if (only?.indirectRate?.trim() && !before.indirectTerms && !out.indirectTerms)
-    out.indirectTerms = only.indirectRate.trim()
+  if (!only) return out
+  // One funder all along only carries a copy of the award's own, which a person who clears it means to lose.
+  const wasSeveral = cleanFunders(storedFunders(before)).length > 1
+  for (const [theirs, mine] of [
+    ['awardNumber', 'number'],
+    ['indirectRate', 'indirectTerms'],
+  ] as const) {
+    const value = only[theirs]?.trim()
+    // What the award will hold after this save: a field cleared by it is empty.
+    const kept = out[mine] !== undefined ? out[mine] : before[mine]
+    if (value && !kept && (wasSeveral || value !== before[mine])) out[mine] = value
+  }
   return out
 }
+
+const LIST_KEPT =
+  'This award keeps a list of funders. Change them under Edit details, Award and funders'
+
+/** Whether a change to the funder's own text would leave an award's list of funders saying something else (#96). */
+const overwritesList = (
+  row: { funders?: unknown; funder: string | null; funderContact: string | null },
+  data: Prisma.EngagementUncheckedUpdateInput
+) =>
+  data.funders === undefined &&
+  cleanFunders(row.funders).length > 0 &&
+  (['funder', 'funderContact'] as const).some((k) => data[k] !== undefined && data[k] !== row[k])
 
 /** Which unique field a duplicate broke: the engagement code, or the contract number. */
 function duplicateWords(
@@ -1091,13 +1111,7 @@ export class EngagementsService {
         delete data.funder
         delete data.funderContact
       }
-    } else if (
-      cleanFunders(c.funders).length > 0 &&
-      (['funder', 'funderContact'] as const).some((k) => data[k] !== undefined && data[k] !== c[k])
-    )
-      throw new BadRequestException(
-        'This award keeps a list of funders. Change them under Edit details, Award and funders'
-      )
+    } else if (overwritesList(c, data)) throw new BadRequestException(LIST_KEPT)
     if (this.changeOf(c, withFunderText(c, data, input), fields).changes.length === 0)
       return this.detail(caller, id)
     // The contract number written, which may be the last funder's own: a duplicate's message names it.
@@ -1118,6 +1132,7 @@ export class EngagementsService {
           await tx.$queryRaw`SELECT "id" FROM "Engagement" WHERE "id" = ${id} FOR UPDATE`
           const before = await tx.engagement.findFirst({ where: { id, ...tenantWhere(caller) } })
           if (!before) throw new NotFoundException()
+          if (overwritesList(before, data)) throw new BadRequestException(LIST_KEPT)
           const facts = withFunderText(before, data, input)
           number = (facts.number as string | null | undefined) ?? input.number
           const next = now
