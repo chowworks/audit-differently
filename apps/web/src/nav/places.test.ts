@@ -1,6 +1,15 @@
 import { describe, expect, it } from 'vitest'
 import type { EngagementSummary, ReportSummary } from '@ad/types'
-import { closingMonth, currentMonth, landing, levelsFor, outOf, placeOf, waitingOn } from './places'
+import {
+  closingMonth,
+  currentMonth,
+  landing,
+  levelsFor,
+  otherOpenMonths,
+  outOf,
+  placeOf,
+  waitingOn,
+} from './places'
 import { findable } from './find'
 import { closingsOf } from '@/pages/closings'
 
@@ -75,6 +84,27 @@ describe('where each role lands', () => {
     expect(landing('w1', 'bookkeeper', both, today)).toBe('/reports/b11')
     expect(landing('w1', 'auditor', both, today)).toBe('/workspaces/w1')
     expect(landing('w1', 'auditor', [a], today)).toBe('/engagements/a/report')
+  })
+  it('a bookkeeper never on an award with every month submitted', () => {
+    const done = engagement('0', [report('010', '2026-10', { status: 'submitted' })], {
+      periodEnd: '2026-10-31T00:00:00.000Z',
+    })
+    const next = engagement('z', [])
+    expect(landing('w1', 'bookkeeper', [done, next], today)).toBe(
+      '/engagements/z/months?period=2026-10'
+    )
+    expect(landing('w1', 'bookkeeper', [done], today)).toBe('/workspaces/w1/engagements')
+  })
+})
+
+describe('the other open months on Home', () => {
+  it('keeps a month reopened after its engagement was closed', () => {
+    const ended = engagement('e', [report('e09', '2026-09')], { status: 'closed' })
+    expect(otherOpenMonths([ended], '2026-11', today)).toEqual(['2026-09'])
+    const sent = engagement('s', [report('s09', '2026-09', { status: 'submitted' })], {
+      status: 'closed',
+    })
+    expect(otherOpenMonths([sent], '2026-11', today)).toEqual([])
   })
 })
 

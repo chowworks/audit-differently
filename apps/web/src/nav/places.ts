@@ -189,6 +189,20 @@ const works = (c: EngagementSummary) => c.status === 'active' || c.status === 'a
 const submittedIn = (c: EngagementSummary, period: string) =>
   c.reports.some((r) => r.period === period && r.status === 'submitted')
 
+/** Its started months not submitted yet. */
+const unsubmittedOf = (c: EngagementSummary) =>
+  c.reports.filter((r) => r.status !== 'submitted').map((r) => r.period)
+
+/** Whether a month of it is open, or could be started by now. */
+const hasWork = (c: EngagementSummary, today: Date) => {
+  const span = monthsOf(c)
+  const now = ymd(today).slice(0, 7)
+  return (
+    unsubmittedOf(c).length > 0 ||
+    (!!span && periodsBetween(span.from, span.to).some((p) => p <= now && !submittedIn(c, p)))
+  )
+}
+
 /** Every engagement with work in this month: its contract covers it, or the month was started. */
 export const inMonth = (engagements: EngagementSummary[], period: string) =>
   engagements.filter(
@@ -202,14 +216,18 @@ export function otherOpenMonths(
   today = new Date()
 ): string[] {
   const now = ymd(today).slice(0, 7)
+  // A month reopened after its engagement ended is still to submit; only an awarded or active one has months to start.
   const first = engagements
-    .filter((c) => works(c))
-    .map((c) => monthsOf(c)?.from)
+    .flatMap((c) => [works(c) ? monthsOf(c)?.from : undefined, ...unsubmittedOf(c)])
     .filter((p): p is string => !!p)
     .sort()[0]
   if (!first) return []
   return periodsBetween(first, now).filter(
-    (p) => p !== period && inMonth(engagements, p).some((c) => works(c) && !submittedIn(c, p))
+    (p) =>
+      p !== period &&
+      engagements.some(
+        (c) => unsubmittedOf(c).includes(p) || (works(c) && runsIn(c, p) && !submittedIn(c, p))
+      )
   )
 }
 
@@ -287,7 +305,10 @@ export function landing(
   const mine = engagements.filter((c) => c.workspaceId === workspaceId)
   if (role === 'auditor' && mine.length === 1) return engagementPath(mine[0]!.id, 'report')
   if (role === 'bookkeeper') {
-    const first = byWork(activeIn(mine, workspaceId), role)[0]
+    const first = byWork(
+      activeIn(mine, workspaceId).filter((c) => hasWork(c, today)),
+      role
+    )[0]
     const period = first && currentMonth(first, today)
     return first && period ? monthPath(first, period) : workspacePath(workspaceId, 'engagements')
   }
