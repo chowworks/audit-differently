@@ -20,10 +20,10 @@ export class ForecastController {
     return this.forecasts.watch(await this.callers.load(userId))
   }
 
-  /** The burn rate's Every award view (#90): every award's budget and its spending by month. */
-  @Get('forecasts/funds')
-  async funds(@UserId() userId: string): Promise<AwardFunds[]> {
-    return this.forecasts.funds(await this.callers.load(userId))
+  /** The burn rate on a workspace's Budgets tab (#90): each of its awards' budget and spending by month. */
+  @Get('workspaces/:id/funds')
+  async funds(@UserId() userId: string, @Param('id') id: string): Promise<AwardFunds[]> {
+    return this.forecasts.funds(await this.callers.load(userId), id)
   }
 
   /** One engagement's forecast page. */

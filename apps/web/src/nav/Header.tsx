@@ -15,7 +15,7 @@ import { useMemberships } from '@/auth/memberships'
 import { Icon, type IconName } from '@/components/icons'
 import { initials } from '@/lib/initials'
 import { Mark } from '@/components/Mark'
-import { Chip, inputClass } from '@/components/ui'
+import { Button, Chip, inputClass } from '@/components/ui'
 import { useRole } from '@/hooks/useRole'
 import { nextPeriod, periodLabel } from '@/lib/format'
 import { FindAnything } from './FindAnything'
@@ -40,9 +40,9 @@ import { useZoom } from './zoom'
 import './header.css'
 
 const LEVEL_NAMES = ['Your workspaces', 'Workspace', 'Engagement', 'Record']
+/** The workspace pages that are one month's. Budgets is not: only its tracking by month is, with its own control. */
 const JOBS: Partial<Record<WorkspaceTab, string>> = {
   close: 'Month End Close',
-  budgets: 'Budgets',
   files: 'Files',
 }
 
@@ -191,9 +191,9 @@ export function Header({ hdr }: { hdr: RefObject<HTMLElement> }) {
     mine,
     place.workspaceId,
     toFile,
-    job ? place.period : null
+    place.level === 1 ? place.period : null
   )
-  const levels = levelsFor(memberships, place.workspaceId, all)
+  const levels = levelsFor(memberships, place.workspaceId)
 
   const row = useRef<HTMLDivElement>(null)
   useFit(hdr, row, [pathname, search, engagement, workspace, compact, tabs.length])
@@ -211,19 +211,15 @@ export function Header({ hdr }: { hdr: RefObject<HTMLElement> }) {
         name: workspace.workspaceName,
         list: memberships.length > 1,
       })
-    if (place.other) segments.push({ key: 'other', label: 'Page', name: place.other })
+    // Always Workspace / Engagement / Month, each only where the page has one (owner's rule, 2026-12-29).
+    if (place.other) segments.push({ key: 'other', label: 'Engagement', name: place.other })
     if (engagement)
       segments.push({
         key: 'engagements',
-        label: auditor ? 'Final report' : 'Engagement',
+        label: 'Engagement',
         name: engagement.name,
-        list: mine.length > 1,
-      })
-    if (job)
-      segments.push({
-        key: 'job',
-        label: place.tab === 'close' ? 'Workspace job' : 'Page',
-        name: job,
+        // Always a menu, with one engagement too: it has "See all" (owner's decision, 2026-12-29).
+        list: true,
       })
     // On a phone the month page has its own month and arrows, right under the header.
     if (month && !(narrow && engagement))
@@ -448,7 +444,7 @@ function tabsFor(
   if (!role || !workspaceId) return []
   if (level >= 2 && c) {
     const report: Tab = { key: 'report', to: engagementPath(c.id, 'report'), label: 'Final report' }
-    if (role === 'auditor') return mine.length === 1 ? [report] : []
+    if (role === 'auditor') return []
     const waits = waitingOn(c, role)
     const gaps = c.participantCount - c.participantsComplete
     return [
@@ -480,6 +476,7 @@ function tabsFor(
   if (role === 'bookkeeper')
     return [
       { key: 'engagements', to: workspacePath(workspaceId, 'engagements'), label: 'Engagements' },
+      { key: 'budgets', to: workspacePath(workspaceId, 'budgets'), label: 'Budgets' },
       {
         key: 'emailed',
         to: workspacePath(workspaceId, 'emailed'),
@@ -502,7 +499,7 @@ function tabsFor(
     },
     { key: 'engagements', to: workspacePath(workspaceId, 'engagements'), label: 'Engagements' },
     { key: 'close', to: workspacePath(workspaceId, 'close') + on, label: 'Month End Close' },
-    { key: 'budgets', to: workspacePath(workspaceId, 'budgets') + on, label: 'Budgets' },
+    { key: 'budgets', to: workspacePath(workspaceId, 'budgets'), label: 'Budgets' },
     {
       key: 'files',
       to: workspacePath(workspaceId, 'files') + on,
@@ -815,7 +812,7 @@ export function MonthGrid({
 }) {
   const now = new Date().toISOString().slice(0, 7)
   const span = engagement ? monthsOf(engagement) : workspaceMonths(list, now)
-  const [year, setYear] = useState(Number(month.slice(0, 4)))
+  const [year, setYear] = useState(Number((month || now).slice(0, 4)))
   if (!span) return null
   const first = Number(span.from.slice(0, 4))
   const last = Number(span.to.slice(0, 4))
@@ -886,6 +883,57 @@ export function MonthGrid({
         )}
       </div>
     </>
+  )
+}
+
+/** "All months", or the one chosen: for a page that is not one month's but can show one (Budgets). */
+export function AllMonths({
+  list,
+  month,
+  onPick,
+}: {
+  list: EngagementSummary[]
+  /** Null: every month together. */
+  month: string | null
+  onPick: (period: string | null) => void
+}) {
+  const [open, setOpen] = useState(false)
+  return (
+    <span className="mf-all">
+      <Button
+        size="sm"
+        aria-haspopup="true"
+        aria-expanded={open}
+        onClick={() => setOpen((on) => !on)}
+      >
+        {month ? periodLabel(month) : 'All months'} ▾
+      </Button>
+      {open && (
+        <Pop onClose={() => setOpen(false)} label="Months" className="nv-pop-months">
+          <button
+            type="button"
+            className="nv-it"
+            aria-current={month ? undefined : true}
+            onClick={() => {
+              setOpen(false)
+              onPick(null)
+            }}
+          >
+            <b>All months</b>
+          </button>
+          <MonthGrid
+            engagement={null}
+            list={list}
+            month={month ?? ''}
+            to={(p) => p}
+            onPick={(p) => {
+              setOpen(false)
+              onPick(p)
+            }}
+          />
+        </Pop>
+      )}
+    </span>
   )
 }
 
@@ -1018,8 +1066,7 @@ export function AccountButton({
                 workspacePath(workspaceId, 'engagements'),
                 tab === 'engagements'
               )}
-              {role === 'owner' &&
-                item('dollar', 'Budgets', workspacePath(workspaceId, 'budgets'), tab === 'budgets')}
+              {item('dollar', 'Budgets', workspacePath(workspaceId, 'budgets'), tab === 'budgets')}
               {role === 'owner' &&
                 item('folder', 'Files', workspacePath(workspaceId, 'files'), tab === 'files')}
               {role === 'owner' &&

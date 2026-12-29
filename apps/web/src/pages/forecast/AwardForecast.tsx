@@ -1,3 +1,4 @@
+import { workspacePath } from '@/nav/places'
 import { useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import {
@@ -113,7 +114,7 @@ export function AwardForecast({ id, month }: { id: string; month: string | null 
     <div>
       <p className="ad-sub !mt-0 mb-3">
         {d.counted.length} of {f.monthsTotal || '?'} months closed.{' '}
-        <Link to="/burn-rate">Every award&apos;s burn rate</Link>
+        <Link to={workspacePath(e.workspaceId, 'budgets')}>Every engagement&apos;s burn rate</Link>
       </p>
 
       {f.notReady ? (

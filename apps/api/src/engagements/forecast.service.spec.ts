@@ -355,13 +355,14 @@ describe('ForecastService', () => {
 
   it("gives the Every award view each award's budget and spending by month, without a log line (#90)", async () => {
     const { svc, log, prisma } = setup()
-    const list = await svc.funds(member('bookkeeper'))
+    const list = await svc.funds(member('bookkeeper'), 'ws-1')
     // Every line added up: July's supplies and participants' pay, August's supplies; the covered books row never counts.
     expect(list).toEqual([
       {
         engagementId: 'e-1',
         name: 'Youth Jobs Pathways',
         number: null,
+        closed: false,
         periodStart: expect.stringMatching(/^2026-07-01/),
         periodEnd: expect.stringMatching(/^2027-06-30/),
         budget: 80000,
@@ -369,13 +370,28 @@ describe('ForecastService', () => {
         spent: [1250, 300],
         open: [],
         openSpent: [],
+        lines: expect.any(Array),
       },
     ])
+    // Its lines over every month add up to the same money.
+    expect(list[0]!.lines.reduce((t, l) => t + l.spent, 0)).toBe(1550)
+    expect(list[0]!.lines.reduce((t, l) => t + l.budget, 0)).toBe(80000)
     // A proposal has nothing to spend yet.
-    prisma.engagement.findMany.mockResolvedValue([{ ...engagement, status: 'proposed' }])
-    expect(await svc.funds(member('bookkeeper'))).toEqual([])
+    expect(prisma.engagement.findMany.mock.calls[0]![0].where.status).toEqual({
+      notIn: ['proposed', 'lost'],
+    })
+    // A closed one keeps its budget and spending, marked closed.
+    prisma.engagement.findMany.mockResolvedValue([{ ...engagement, status: 'closed' }])
+    expect(await svc.funds(member('bookkeeper'), 'ws-1')).toEqual([{ ...list[0], closed: true }])
     expect(log.entries).toHaveLength(0)
-    expect(await svc.funds(member('auditor'))).toEqual([])
+    await expect(svc.funds(member('auditor'), 'ws-1')).rejects.toThrow('Not Found')
+    await expect(svc.funds(member('owner'), 'ws-other')).rejects.toThrow('Not Found')
+    // Only the workspace asked for is read, though the person keeps the books of two.
+    prisma.engagement.findMany.mockClear()
+    const two = member('owner')
+    two.memberships.push({ ...two.memberships[0]!, workspaceId: 'ws-2' })
+    await svc.funds(two, 'ws-1')
+    expect(prisma.engagement.findMany.mock.calls[0]![0].where.workspaceId).toEqual({ in: ['ws-1'] })
   })
 
   it('reads every engagement of the Overview in one query per table', async () => {
@@ -428,7 +444,7 @@ describe('ForecastService', () => {
       counted: 2,
       total: { spent: 90250, rate: 125, status: 'over', runsOut: '2026-09' },
     })
-    const [a] = await svc.funds(member('owner'))
+    const [a] = await svc.funds(member('owner'), 'ws-1')
     expect(a).toMatchObject({ spent: [250, 0], open: ['2026-09'], openSpent: [90000] })
   })
 
