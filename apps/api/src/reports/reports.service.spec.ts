@@ -326,7 +326,7 @@ describe('ReportsService', () => {
     expect(log.entries).toEqual([])
   })
 
-  describe('a cost rule check (#116): Keep it or Fix it, with a comment, made once', () => {
+  describe('a cost rule check (#116): Keep it or Fix it, with a comment, changed on its own row', () => {
     const open = {
       id: 'k-1',
       monthlyReportId: 'r-1',
@@ -486,14 +486,51 @@ describe('ReportsService', () => {
       ).rejects.toThrow(NotFoundException)
     })
 
-    it('says so when it was already decided, before or meanwhile', async () => {
-      const done = deciding('draft', { ...open, status: 'waived' })
+    it("changes a decision on its own row, in the new decider's name, and logs the change", async () => {
+      const at = new Date('2026-12-28T15:00:00Z')
+      const {
+        service: s,
+        check,
+        log,
+      } = deciding('submitted', {
+        ...open,
+        status: 'waived',
+        resolvedAt: at,
+      })
+      const who = member('bookkeeper')
+      await s.decideCheck(who, 'r-1', 'k-1', { decision: 'keep', comment: 'Rate sheet attached.' })
+      const write = check.updateMany.mock.calls[0][0]
+      // By its id and the decision it had: a decided check keeps its row through every later check.
+      expect(write.where).toEqual({ id: 'k-1', status: 'waived', resolvedAt: at })
+      expect(write.data).toMatchObject({
+        status: 'waived',
+        resolution: 'Rate sheet attached.',
+        resolvedById: who.userId,
+      })
+      expect(log.entries[0].description).toBe(
+        'Changed the decision on the cost rule check on expense 2118 of September 2026 to Kept'
+      )
+    })
+
+    it('refuses changing a decision to Fix it on a locked month, and says so when changed meanwhile', async () => {
+      const locked = deciding('closed', { ...open, status: 'waived', resolvedAt: new Date() })
       await expect(
-        done.service.decideCheck(member('owner'), 'r-1', 'k-1', {
+        locked.service.decideCheck(member('owner'), 'r-1', 'k-1', {
+          decision: 'fix',
+          comment: 'Changed it.',
+        })
+      ).rejects.toThrow('Reopen the month to change the expense, then choose Fix it.')
+      const changed = deciding('draft', { ...open, status: 'resolved', resolvedAt: new Date() }, 0)
+      await expect(
+        changed.service.decideCheck(member('owner'), 'r-1', 'k-1', {
           decision: 'keep',
           comment: 'Fine',
         })
-      ).rejects.toThrow(ConflictException)
+      ).rejects.toThrow('Someone changed this decision meanwhile.')
+      expect(changed.log.entries).toEqual([])
+    })
+
+    it('says so when it was decided meanwhile', async () => {
       const raced = deciding('draft', open, 0)
       await expect(
         raced.service.decideCheck(member('owner'), 'r-1', 'k-1', {

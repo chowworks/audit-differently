@@ -1497,6 +1497,8 @@ export interface CheckDecisionDto {
   /** Who decided, by email. */
   by: string | null
   at: string
+  /** A cost rule check's rules, for its dialog beside the decision. */
+  cost?: CheckCostDto
 }
 
 /** What a cost rule check's dialog shows (#116): the expense's kind of spending and every rule that applies to it. */

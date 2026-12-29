@@ -1,4 +1,4 @@
-import { createContext, useState } from 'react'
+import { createContext, useContext, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
   CHECK_DECISION_LABELS,
@@ -6,7 +6,9 @@ import {
   RULE_OUTCOME_DESCRIPTIONS,
   RULE_OUTCOME_LABELS,
   SPENDING_KIND_LABELS,
+  type CheckCostDto,
   type CheckDecision,
+  type CheckDecisionDto,
   type CostRule,
   type ExpenseDto,
   type ReportDetail,
@@ -20,10 +22,11 @@ import { money, shortDate } from '@/lib/format'
 
 /**
  * A cost rule check (#116): what we found, why it matters, how to clear it and every rule behind it, then Keep it or
- * Fix it with a comment. It opens from the check's line on the month's grid; the decision stays on file.
+ * Fix it with a comment. It opens from the expense's chip on the month's grid (yellow while open, green once
+ * decided); the decision stays on file, and Change decision replaces it.
  */
 
-/** Opens a cost rule check's dialog. Absent where no page shows the dialog (the month end's grid): no button then. */
+/** Opens a cost rule check's dialog. Absent where no page shows the dialog (the month end's grid): no chip then. */
 export const CostCheckOpen = createContext<((checkId: string) => void) | null>(null)
 
 const money2 = (n: number) => money(n)
@@ -69,10 +72,14 @@ export function CostCheckModal({
   onSaved: (next: ReportDetail) => void
 }) {
   const api = useApi()
-  const list = r.checks.filter((k) => k.code === 'cost-rule')
+  const list = costChecksOf(r)
   const at = list.findIndex((k) => k.id === checkId)
   const check = list[at]
   const e: ExpenseDto | undefined = r.expenses.find((x) => x.id === check?.expenseId)
+  const decided = check?.decided
+  // A decided check shows its decision; Change decision opens the choice again, with the comment as it was.
+  const [changing, setChanging] = useState(false)
+  const choosing = !decided || changing
   const [decision, setDecision] = useState<CheckDecision | null>(null)
   const [comment, setComment] = useState('')
   const [tried, setTried] = useState(false)
@@ -81,8 +88,17 @@ export function CostCheckModal({
 
   if (!check || !e || !check.cost) {
     return (
-      <Modal title="Cost rule check" onClose={onClose}>
-        <p className="text-sm">This check was decided or no longer applies.</p>
+      <Modal title="Cost Rule Check" onClose={onClose}>
+        <p className="text-sm">This check no longer applies.</p>
+        {decided && (
+          <p className="mt-2 text-sm text-ok">
+            <b>
+              ✓ {CHECK_DECISION_LABELS[decided.decision]}
+              {decided.by ? ` · ${decided.by}` : ''} · {shortDate(decided.at)}
+            </b>
+            <span className="ad-table-sub">{decided.comment}</span>
+          </p>
+        )}
         <div className="mt-4 flex justify-end">
           <Button kind="navy" onClick={onClose}>
             Close
@@ -135,9 +151,15 @@ export function CostCheckModal({
         expenseId: e.id,
       })
       onSaved(next)
+      // A changed decision stays on its check (same row, same id), now showing the new decision.
+      if (decided) {
+        setChanging(false)
+        setTried(false)
+        return
+      }
       // On to the next one still open, as the month's list now stands.
-      const rest = next.checks.filter((k) => k.code === 'cost-rule')
-      const after = rest[Math.min(at, rest.length - 1)]
+      const rest = costChecksOf(next).filter((k) => !k.decided)
+      const after = rest.find((k) => k.order > check.order) ?? rest[0]
       // The page opens each check afresh (keyed by its id), so nothing typed here carries over.
       if (after) onGo(after.id)
       else onClose()
@@ -149,7 +171,7 @@ export function CostCheckModal({
   }
 
   return (
-    <Modal title="Cost rule check" onClose={close} wide>
+    <Modal title="Cost Rule Check" onClose={close} wide>
       <ErrorNote message={error} />
       <div className="grid gap-1">
         <div>
@@ -172,7 +194,7 @@ export function CostCheckModal({
             Not {kindWords}?{' '}
             <Link
               className="font-bold"
-              to={`/workspaces/${r.engagement.workspace.id}#financial-categories`}
+              to={`/workspaces/${r.engagement.workspace.id}?settings=financial-categories`}
               onClick={close}
             >
               Change what {c.account} is
@@ -245,56 +267,85 @@ export function CostCheckModal({
         </p>
       )}
 
-      <fieldset className="mt-4 border-t border-line pt-3">
-        <legend className="sr-only">What will you do?</legend>
-        <p className="text-sm font-bold">What will you do?</p>
-        <div className="mt-2 grid gap-2">
-          {(
-            [
-              ['keep', 'Keep it', 'The proof shows it meets the rules'],
-              [
-                'fix',
-                'Fix it',
-                locked
-                  ? 'Reopen the month to change the expense'
-                  : 'I changed the amount or the budget line',
-              ],
-            ] as const
-          ).map(([v, label, sub]) => (
-            <label key={v} className={`ad-cost-opt ${decision === v ? 'is-on' : ''}`}>
-              <input
-                type="radio"
-                name="decision"
-                checked={decision === v}
-                disabled={v === 'fix' && locked}
-                onChange={() => setDecision(v)}
-              />
-              <span>
-                <b>{label}</b>
-                <span className="ad-table-sub">{sub}</span>
-              </span>
-            </label>
-          ))}
+      {decided && !changing && (
+        <div className="mt-4 border-t border-line pt-3">
+          <p className="text-sm font-bold">What was decided</p>
+          <div className="ad-cost-opt is-on mt-2" data-testid="cost-decision">
+            <span>
+              <b className="text-ok">
+                ✓ {CHECK_DECISION_LABELS[decided.decision]}
+                {decided.by ? ` · ${decided.by}` : ''} · {shortDate(decided.at)}
+              </b>
+              <span className="ad-table-sub">{decided.comment}</span>
+            </span>
+          </div>
+          <button
+            type="button"
+            className="ad-linkbtn mt-2 text-sm font-bold"
+            onClick={() => {
+              setChanging(true)
+              setDecision(decided.decision === 'fix' && locked ? null : decided.decision)
+              setComment(decided.comment)
+            }}
+          >
+            Change decision
+          </button>
         </div>
-        {problems.decision && (
-          <small className="ad-field-error" role="alert">
-            {problems.decision}
-          </small>
-        )}
-      </fieldset>
-      <Field label="Comment" required error={problems.comment} className="mt-3">
-        <textarea
-          className={inputClass}
-          rows={3}
-          value={comment}
-          maxLength={DECISION_COMMENT_MAX + 100}
-          onChange={(ev) => setComment(ev.target.value)}
-        />
-      </Field>
+      )}
+      {choosing && (
+        <>
+          <fieldset className="mt-4 border-t border-line pt-3">
+            <legend className="sr-only">What will you do?</legend>
+            <p className="text-sm font-bold">What will you do?</p>
+            <div className="mt-2 grid gap-2">
+              {(
+                [
+                  ['keep', 'Keep it', 'The proof shows it meets the rules'],
+                  [
+                    'fix',
+                    'Fix it',
+                    locked
+                      ? 'Reopen the month to change the expense'
+                      : 'I changed the amount or the budget line',
+                  ],
+                ] as const
+              ).map(([v, label, sub]) => (
+                <label key={v} className={`ad-cost-opt ${decision === v ? 'is-on' : ''}`}>
+                  <input
+                    type="radio"
+                    name="decision"
+                    checked={decision === v}
+                    disabled={v === 'fix' && locked}
+                    onChange={() => setDecision(v)}
+                  />
+                  <span>
+                    <b>{label}</b>
+                    <span className="ad-table-sub">{sub}</span>
+                  </span>
+                </label>
+              ))}
+            </div>
+            {problems.decision && (
+              <small className="ad-field-error" role="alert">
+                {problems.decision}
+              </small>
+            )}
+          </fieldset>
+          <Field label="Comment" required error={problems.comment} className="mt-3">
+            <textarea
+              className={inputClass}
+              rows={3}
+              value={comment}
+              maxLength={DECISION_COMMENT_MAX + 100}
+              onChange={(ev) => setComment(ev.target.value)}
+            />
+          </Field>
+        </>
+      )}
 
       <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
         <span className="text-sm text-soft">
-          Check {at + 1} of {list.length} this month
+          Cost rule check {at + 1} of {list.length} this month
           {list.length > 1 && (
             <>
               {' · '}
@@ -317,14 +368,24 @@ export function CostCheckModal({
             </>
           )}
         </span>
-        <span className="flex gap-2">
-          <Button kind="ghost" onClick={close} disabled={busy}>
-            Cancel
+        {choosing ? (
+          <span className="flex gap-2">
+            <Button
+              kind="ghost"
+              onClick={changing ? () => setChanging(false) : close}
+              disabled={busy}
+            >
+              Cancel
+            </Button>
+            <Button kind="navy" onClick={() => void save()} disabled={busy}>
+              Save decision
+            </Button>
+          </span>
+        ) : (
+          <Button kind="navy" onClick={close}>
+            Close
           </Button>
-          <Button kind="navy" onClick={() => void save()} disabled={busy}>
-            Save decision
-          </Button>
-        </span>
+        )}
       </div>
     </Modal>
   )
@@ -344,23 +405,61 @@ export function RowAwardAllowed({ r, e }: { r: ReportDetail; e: ExpenseDto }) {
   )
 }
 
-/** The decided cost rule checks on an expense's row: what was decided, by whom and when, and the comment. */
-export function RowDecisions({ r, e }: { r: ReportDetail; e: ExpenseDto }) {
-  const mine = (r.decisions ?? []).filter((d) => d.expenseId === e.id)
-  if (!mine.length) return null
+/** One of the month's cost rule checks, open or decided, in the order of its expense on the grid. */
+interface CostCheckItem {
+  id: string
+  expenseId: string | null
+  cost?: CheckCostDto
+  decided: CheckDecisionDto | null
+  order: number
+}
+
+/** The month's cost rule checks the dialog steps through: open ones and decided ones, by the grid's order. */
+export function costChecksOf(r: ReportDetail): CostCheckItem[] {
+  const order = new Map(r.expenses.map((e, i) => [e.id, i]))
+  const at = (id: string | null) => order.get(id ?? '') ?? Number.MAX_SAFE_INTEGER
+  return [
+    ...r.checks
+      .filter((k) => k.code === 'cost-rule')
+      .map((k) => ({ id: k.id, expenseId: k.expenseId ?? null, cost: k.cost, decided: null })),
+    ...(r.decisions ?? [])
+      .filter((d) => d.code === 'cost-rule')
+      .map((d) => ({ id: d.checkId, expenseId: d.expenseId, cost: d.cost, decided: d })),
+  ]
+    .map((k) => ({ ...k, order: at(k.expenseId) }))
+    .sort((a, b) => a.order - b.order)
+}
+
+/**
+ * An expense's cost rule chip, beside its proofs (#116): yellow "Cost Rule Warning" while a check is open, green "Cost
+ * Rule Explained" once every one is decided. Either opens the check's dialog. None where the page shows no dialog.
+ */
+export function CostRuleChip({ r, e }: { r: ReportDetail; e: ExpenseDto }) {
+  const openCost = useContext(CostCheckOpen)
+  if (!openCost) return null
+  const open = r.checks.find((k) => k.code === 'cost-rule' && k.expenseId === e.id && k.cost)
+  if (open)
+    return (
+      <button
+        type="button"
+        className="ad-chip ad-chip-missing ad-chip-caution"
+        onClick={() => openCost(open.id)}
+        data-testid={`cost-rule-${e.itemNumber}`}
+      >
+        ⚠ Cost Rule Warning
+      </button>
+    )
+  const done = (r.decisions ?? []).find((d) => d.code === 'cost-rule' && d.expenseId === e.id)
+  if (!done) return null
   return (
-    <ul className="rl-c-rowchecks">
-      {mine.map((d) => (
-        <li key={d.checkId} className="text-ok">
-          <span>
-            <b>
-              ✓ {CHECK_DECISION_LABELS[d.decision]}
-              {d.by ? ` · ${d.by}` : ''}, {shortDate(d.at)}
-            </b>
-            <span className="ad-table-sub">“{d.comment}”</span>
-          </span>
-        </li>
-      ))}
-    </ul>
+    <button
+      type="button"
+      className="ad-chip ad-chip-ok ad-chip-fill"
+      onClick={() => openCost(done.checkId)}
+      title={`${CHECK_DECISION_LABELS[done.decision]}${done.by ? ` by ${done.by}` : ''}`}
+      data-testid={`cost-rule-${e.itemNumber}`}
+    >
+      ✓ Cost Rule Explained
+    </button>
   )
 }

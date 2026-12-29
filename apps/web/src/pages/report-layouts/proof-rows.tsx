@@ -4,7 +4,7 @@
  * one table row; each page keeps its own filters, grouping and dialogs.
  */
 import { useContext, useState, type ReactNode } from 'react'
-import { CostCheckOpen, RowAwardAllowed, RowDecisions } from './CostCheck'
+import { CostCheckOpen, CostRuleChip, RowAwardAllowed } from './CostCheck'
 import {
   ALLOCATION_TYPE_LABELS,
   DOCUMENT_KIND_LABELS,
@@ -153,6 +153,7 @@ export function ProofChips({
   proofOf,
   files = true,
   noteFirst = false,
+  after,
 }: {
   can: boolean
   needed: DocumentPurpose[]
@@ -165,6 +166,8 @@ export function ProofChips({
   files?: boolean
   /** A split staff line: its pay stub's copy opens with the note of the split. */
   noteFirst?: boolean
+  /** A chip that wraps with the proofs (the cost rule chip, #116). */
+  after?: ReactNode
 }) {
   const { have, extra } = proofsShown(needed, docs)
   return (
@@ -218,6 +221,7 @@ export function ProofChips({
           </Chip>
         )
       })}
+      {after}
     </div>
   )
 }
@@ -324,7 +328,12 @@ export function ExpenseRow({
   /** What the last column shows in place of edit and remove (the month end's link to the month). */
   end?: ReactNode
 }) {
-  const checks = checksOfExpense(r, e)
+  // A cost rule check is its own chip beside the proofs where the page opens its dialog (#116); the rest fold behind
+  // "see checks".
+  const openCost = useContext(CostCheckOpen)
+  const checks = checksOfExpense(r, e).filter(
+    (k) => !(openCost && k.code === 'cost-rule' && k.cost)
+  )
   return (
     <tr
       id={`expense-${e.id}`}
@@ -362,10 +371,10 @@ export function ExpenseRow({
           testId={e.itemNumber}
           onAdd={onAdd}
           proofOf={e.fromBooks ? { target: 'expense', id: e.id } : undefined}
+          after={<CostRuleChip r={r} e={e} />}
         />
         <SeeChecks checks={checks} open={checksOpen} onToggle={onToggleChecks} />
         <RowChecks checks={checks} open={checksOpen} />
-        <RowDecisions r={r} e={e} />
         <RowAwardAllowed r={r} e={e} />
       </td>
       {actions && (

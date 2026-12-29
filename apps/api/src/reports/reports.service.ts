@@ -587,7 +587,7 @@ export class ReportsService {
         )
         .map(checkDto)
         .map((k) => (k.code === 'cost-rule' ? { ...k, cost: costs.get(k.expenseId ?? '') } : k)),
-      decisions: auditor ? [] : await this.decisionsOf(r.checks),
+      decisions: auditor ? [] : await this.decisionsOf(r.checks, costs),
       awardAllowed: allowed,
       // An auditor's: the participants this month pays, not everyone enrolled.
       participants: (auditor
@@ -1347,16 +1347,15 @@ export class ReportsService {
     r: ReportRow,
     lineNames: Map<string, string>
   ): Promise<{ costs: Map<string, CheckCostDto>; allowed: AwardAllowedDto[] }> {
-    const ids = new Set(
-      r.checks.filter((k) => k.code === 'cost-rule' && k.status === 'open').map((k) => k.expenseId)
-    )
+    // Open and decided: a decided check's dialog shows the same rules beside its decision.
+    const ids = new Set(r.checks.filter((k) => k.code === 'cost-rule').map((k) => k.expenseId))
     const costs = new Map<string, CheckCostDto>()
     const allowed: AwardAllowedDto[] = []
     const engagement = {
       ruleSets: ruleSetsOf(r.engagement, r.engagement.workspace),
       awardTerms: r.engagement.awardTerms,
     }
-    // No open check and no rules: nothing to show, and nothing to read.
+    // No cost check and no rules: nothing to show, and nothing to read.
     if (!ids.size && !engagement.ruleSets?.length && !r.engagement.awardTerms)
       return { costs, allowed }
     const chosen = await this.prisma.lineAlias.findMany({
@@ -1380,7 +1379,10 @@ export class ReportsService {
   }
 
   /** The month's decided checks, each with who decided by email (#116). */
-  private async decisionsOf(checks: ReportRow['checks']): Promise<CheckDecisionDto[]> {
+  private async decisionsOf(
+    checks: ReportRow['checks'],
+    costs: Map<string, CheckCostDto>
+  ): Promise<CheckDecisionDto[]> {
     const decided = checks.filter((k) => k.status !== 'open' && k.resolvedAt)
     const ids = [...new Set(decided.map((k) => k.resolvedById).filter((x): x is string => !!x))]
     const users = ids.length
@@ -1398,6 +1400,7 @@ export class ReportsService {
       comment: k.resolution ?? '',
       by: k.resolvedById ? (email.get(k.resolvedById) ?? null) : null,
       at: k.resolvedAt!.toISOString(),
+      cost: k.code === 'cost-rule' ? costs.get(k.expenseId ?? '') : undefined,
     }))
   }
 
@@ -1408,7 +1411,8 @@ export class ReportsService {
    * or submitted month. Fix it only on a draft: a locked month's expense can't be changed until it is reopened.
    *
    * Every change to the month checks it again, which replaces its open checks with new rows; so the check is the
-   * expense's open one of that code, whatever its id is now (the id the screen loaded may be gone).
+   * expense's open one of that code, whatever its id is now (the id the screen loaded may be gone). A decided check
+   * keeps its row, so Change decision finds it by its id and replaces the decision, comment, who and when.
    */
   async decideCheck(
     caller: Caller,
@@ -1449,7 +1453,7 @@ export class ReportsService {
       throw new NotFoundException(
         "This check no longer applies: the month's checks have changed. Open the month again."
       )
-    if (k.status !== 'open') throw new ConflictException('That check was already decided.')
+    const changing = k.status !== 'open'
     const status = input.decision === 'keep' ? 'waived' : 'resolved'
     const item = k.expense ? `expense ${k.expense.itemNumber}` : 'a check'
     await this.log.change(
@@ -1468,12 +1472,15 @@ export class ReportsService {
               'Reopen the month to change the expense, then choose Fix it.'
             )
         }
-        // Only while it is still open: two people deciding at once, the second is told. By the expense, not the id:
-        // a check of the month running meanwhile replaces the row.
+        // Only while it is as the screen saw it: two people deciding at once, the second is told. An open one by the
+        // expense, not the id: a check of the month running meanwhile replaces the row. A decided one keeps its row,
+        // so by its id and the decision it had.
         const done = await tx.check.updateMany({
-          where: k.expenseId
-            ? { monthlyReportId: r.id, expenseId: k.expenseId, code: k.code, status: 'open' }
-            : { id: k.id, status: 'open' },
+          where: changing
+            ? { id: k.id, status: k.status, resolvedAt: k.resolvedAt }
+            : k.expenseId
+              ? { monthlyReportId: r.id, expenseId: k.expenseId, code: k.code, status: 'open' }
+              : { id: k.id, status: 'open' },
           data: {
             status,
             resolution: comment,
@@ -1481,14 +1488,21 @@ export class ReportsService {
             resolvedAt: new Date(),
           },
         })
-        if (!done.count) throw new ConflictException('That check was already decided.')
+        if (!done.count)
+          throw new ConflictException(
+            changing
+              ? 'Someone changed this decision meanwhile. Open the month again.'
+              : 'That check was already decided.'
+          )
       },
       {
         workspaceId: r.workspaceId!,
         resource: 'expense',
         subjectId: k.expenseId,
         action: 'update',
-        description: `${CHECK_DECISION_LABELS[input.decision]} the cost rule check on ${item} of ${monthName(r.period)}`,
+        description: changing
+          ? `Changed the decision on the cost rule check on ${item} of ${monthName(r.period)} to ${CHECK_DECISION_LABELS[input.decision]}`
+          : `${CHECK_DECISION_LABELS[input.decision]} the cost rule check on ${item} of ${monthName(r.period)}`,
         changes: [{ field: 'Decision' }, { field: 'Comment' }],
       }
     )
