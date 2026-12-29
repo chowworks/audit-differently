@@ -46,12 +46,6 @@ const JOBS: Partial<Record<WorkspaceTab, string>> = {
   files: 'Files',
 }
 
-/** An engagement chosen from a workspace page opens on its own page of the same kind. */
-const SAME_PAGE: Partial<Record<WorkspaceTab, EngagementTab>> = {
-  budgets: 'budget',
-  files: 'files',
-}
-
 type PopKey = 'workspaces' | 'engagements' | 'months' | 'me' | 'find'
 
 /** One of the header's lists: closes on a press outside it, on Escape and when something in it is picked. */
@@ -225,15 +219,6 @@ export function Header({ hdr }: { hdr: RefObject<HTMLElement> }) {
         name: engagement.name,
         list: mine.length > 1,
       })
-    // A workspace page: any engagement is one press away, as another workspace or month is.
-    else if (workspace && !place.other && mine.length)
-      segments.push({
-        key: 'engagements',
-        label: 'Engagement',
-        name: 'Choose an engagement',
-        list: true,
-        none: true,
-      })
     // On a phone the month page has its own month and arrows, right under the header.
     if (month && !(narrow && engagement))
       segments.push({ key: 'months', label: 'Month', name: periodLabel(month), list: true })
@@ -260,7 +245,7 @@ export function Header({ hdr }: { hdr: RefObject<HTMLElement> }) {
             const words = (
               <>
                 <span className="nv-lv">{s.label}</span>
-                <span className={`nv-nm ${s.none ? 'nv-choose' : ''}`}>
+                <span className="nv-nm">
                   <span title={s.name}>{s.name}</span>
                   {s.list && (
                     <i className="nv-tri" aria-hidden="true">
@@ -301,19 +286,14 @@ export function Header({ hdr }: { hdr: RefObject<HTMLElement> }) {
                   {pop === key && key === 'workspaces' && (
                     <WorkspacesPop onClose={shut} here={place.workspaceId} all={all} />
                   )}
-                  {pop === key && key === 'engagements' && workspace && (
+                  {pop === key && key === 'engagements' && engagement && (
                     <EngagementsPop
                       onClose={shut}
                       here={engagement}
-                      workspace={workspace}
                       list={mine}
                       role={role}
-                      tab={
-                        engagement
-                          ? (place.tab as EngagementTab)
-                          : (SAME_PAGE[place.tab as WorkspaceTab] ?? 'ready')
-                      }
-                      month={engagement || place.tab === 'close' ? month : null}
+                      tab={place.tab as EngagementTab}
+                      month={month}
                     />
                   )}
                   {pop === key && key === 'months' && month && (
@@ -412,8 +392,6 @@ interface Segment {
   label: string
   name: string
   list?: boolean
-  /** Nothing is chosen at this level yet: the words ask for a choice, dimmer than a name. */
-  none?: boolean
 }
 
 /** The month and its two arrows stay on one line; everything else in the path may wrap on a phone. */
@@ -729,16 +707,13 @@ const DOT = {
 function EngagementsPop({
   onClose,
   here,
-  workspace,
   list,
   role,
   tab,
   month,
 }: {
   onClose: () => void
-  /** The one open; null on a workspace page. */
-  here: EngagementSummary | null
-  workspace: { workspaceId: string; workspaceName: string }
+  here: EngagementSummary
   list: EngagementSummary[]
   role: Role | null
   tab: EngagementTab
@@ -785,7 +760,7 @@ function EngagementsPop({
               key={c.id}
               to={to(c)}
               className="nv-it"
-              aria-current={c.id === here?.id || undefined}
+              aria-current={c.id === here.id || undefined}
               onClick={onClose}
             >
               <span>
@@ -805,10 +780,10 @@ function EngagementsPop({
       </div>
       <div className="nv-foot">
         <span>
-          {list.length} in {workspace.workspaceName}
+          {list.length} in {here.workspaceName}
         </span>
         <Link
-          to={workspacePath(workspace.workspaceId, auditor ? 'home' : 'engagements')}
+          to={workspacePath(here.workspaceId, auditor ? 'home' : 'engagements')}
           onClick={onClose}
         >
           See all →
