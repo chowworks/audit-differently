@@ -11,6 +11,7 @@ import {
   awardForecast,
   cents,
   type AwardFunds,
+  type EngagementStatus,
   type ExplanationMonth,
   type ForecastData,
   type ForecastTransaction,
@@ -87,7 +88,7 @@ export class ForecastService {
    * only, no transaction, so it writes no line.
    */
   async watch(caller: Caller): Promise<ForecastWatch[]> {
-    const withLines = await this.writable(caller)
+    const withLines = await this.writable(caller, ['closed', 'lost'])
     // Totals only, every engagement at once: four queries in all, however many engagements there are.
     const all = await this.data(withLines, false)
     return withLines.map((c, i) => {
@@ -123,14 +124,15 @@ export class ForecastService {
    */
   async funds(caller: Caller, workspaceId: string): Promise<AwardFunds[]> {
     if (!workspaceRole(caller, workspaceId, WRITE_ROLES)) throw new NotFoundException()
-    // A proposal has nothing to spend yet: only awards (#90).
-    const rows = (await this.writable(caller, workspaceId)).filter((c) => c.status !== 'proposed')
+    // A proposal has nothing to spend yet: only awards (#90). A closed one keeps its spending in view.
+    const rows = await this.writable(caller, ['proposed', 'lost'], workspaceId)
     const byId = new Map(rows.map((c) => [c.id, c]))
     const all = await this.data(rows, false)
     return all.map((d) => ({
       engagementId: d.engagement.id,
       name: d.engagement.name,
       number: byId.get(d.engagement.id)?.number ?? null,
+      closed: byId.get(d.engagement.id)?.status === 'closed',
       periodStart: d.engagement.periodStart,
       periodEnd: d.engagement.periodEnd,
       budget: cents(d.lines.reduce((t, l) => t + l.budget, 0)),
@@ -149,15 +151,19 @@ export class ForecastService {
     }))
   }
 
-  /** The engagements with a budget that the caller owns or keeps the books of, not closed or lost; one workspace's. */
-  private async writable(caller: Caller, only?: string): Promise<EngagementRow[]> {
+  /** The engagements with a budget that the caller owns or keeps the books of, but for those statuses; one workspace's. */
+  private async writable(
+    caller: Caller,
+    but: EngagementStatus[],
+    only?: string
+  ): Promise<EngagementRow[]> {
     const writable = caller.memberships
       .filter((m) => (WRITE_ROLES as readonly string[]).includes(m.role))
       .filter((m) => !only || m.workspaceId === only)
       .map((m) => m.workspaceId)
     if (!writable.length) return []
     const rows = await this.prisma.engagement.findMany({
-      where: { workspaceId: { in: writable }, status: { notIn: ['closed', 'lost'] } },
+      where: { workspaceId: { in: writable }, status: { notIn: but } },
       include: {
         workspace: { select: { name: true } },
         budgetLines: true,

@@ -362,6 +362,7 @@ describe('ForecastService', () => {
         engagementId: 'e-1',
         name: 'Youth Jobs Pathways',
         number: null,
+        closed: false,
         periodStart: expect.stringMatching(/^2026-07-01/),
         periodEnd: expect.stringMatching(/^2027-06-30/),
         budget: 80000,
@@ -376,8 +377,12 @@ describe('ForecastService', () => {
     expect(list[0]!.lines.reduce((t, l) => t + l.spent, 0)).toBe(1550)
     expect(list[0]!.lines.reduce((t, l) => t + l.budget, 0)).toBe(80000)
     // A proposal has nothing to spend yet.
-    prisma.engagement.findMany.mockResolvedValue([{ ...engagement, status: 'proposed' }])
-    expect(await svc.funds(member('bookkeeper'), 'ws-1')).toEqual([])
+    expect(prisma.engagement.findMany.mock.calls[0]![0].where.status).toEqual({
+      notIn: ['proposed', 'lost'],
+    })
+    // A closed one keeps its budget and spending, marked closed.
+    prisma.engagement.findMany.mockResolvedValue([{ ...engagement, status: 'closed' }])
+    expect(await svc.funds(member('bookkeeper'), 'ws-1')).toEqual([{ ...list[0], closed: true }])
     expect(log.entries).toHaveLength(0)
     await expect(svc.funds(member('auditor'), 'ws-1')).rejects.toThrow('Not Found')
     await expect(svc.funds(member('owner'), 'ws-other')).rejects.toThrow('Not Found')

@@ -34,6 +34,7 @@ import {
   engagementsWithoutProgram,
 } from '@ad/types'
 import { useApi, useLoad } from '@/hooks/useApi'
+import { useFunds } from '@/hooks/useFunds'
 import { WorkspaceRetention } from '@/components/Retention'
 import { useChangedOver } from '@/hooks/useChanged'
 import { ApiError } from '@/services/api'
@@ -336,6 +337,7 @@ export function WorkspacePayrollPage({ part }: { part: MonthEndPart }) {
     setResolve(null)
     setOnly(null)
   }
+  const funds = useFunds(part === 'budgets' && reader ? id : null)
   const watch = useWatch(part === 'budgets' && reader ? id : null)
   const d = useCards(id, period ?? '', period ? cardsVersion : 0, !!period)
   // Save and finish: its lines land first, then each is stamped saved.
@@ -743,9 +745,9 @@ export function WorkspacePayrollPage({ part }: { part: MonthEndPart }) {
             </>
           ) : (
             <>
-              <WorkspaceBurnRate workspaceId={id} />
+              <WorkspaceBurnRate funds={funds} />
               {allMonths ? (
-                <AllMonthsTracking workspaceId={id} pick={pickMonth} colors={colors} />
+                <AllMonthsTracking funds={funds} pick={pickMonth} colors={colors} />
               ) : (
                 <BudgetTracking
                   pick={pickMonth}
@@ -835,9 +837,9 @@ export function WorkspacePayrollPage({ part }: { part: MonthEndPart }) {
               />
             </>
           )}
-          {!focus && part === 'budgets' && <WorkspaceBurnRate workspaceId={id} />}
+          {!focus && part === 'budgets' && <WorkspaceBurnRate funds={funds} />}
           {!focus && allMonths && (
-            <AllMonthsTracking workspaceId={id} pick={pickMonth} colors={colors} />
+            <AllMonthsTracking funds={funds} pick={pickMonth} colors={colors} />
           )}
           {!focus && part === 'budgets' && !allMonths && (
             <BudgetTracking

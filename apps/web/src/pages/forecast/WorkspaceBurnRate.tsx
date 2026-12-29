@@ -1,9 +1,8 @@
 import { Placeholder } from '@/components/Placeholder'
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { cents, type AwardFunds } from '@ad/types'
-import { useLoad } from '@/hooks/useApi'
-import { useDataChanged } from '@/hooks/useChanged'
+import { cents } from '@ad/types'
+import type { Funds } from '@/hooks/useFunds'
 import { Empty, ErrorNote, Tile } from '@/components/ui'
 import { ProgressBars } from '@/components/ProgressBars'
 import { SpendingLine } from '@/components/SpendingLine'
@@ -28,17 +27,15 @@ function paceWords(r: AwardRow): string {
 /**
  * The burn rate across a workspace's awards (#90), on its Budgets tab: each award drawn as the burn rate draws a
  * budget line, spent against approved with an even pace marked, and no forecast. Clicking an award opens its own burn
- * rate. This workspace only (owner's hard rule, 2026-12-29); owners and bookkeepers, as the burn rate is.
+ * rate. An engagement that is closed has no pace to keep, so it is only in the tracking. This workspace only (owner's hard rule, 2026-12-29); owners and bookkeepers, as the burn rate is.
  */
-export function WorkspaceBurnRate({ workspaceId }: { workspaceId: string }) {
+export function WorkspaceBurnRate({ funds }: { funds: Funds }) {
   const navigate = useNavigate()
   const burnRateOf = (id: string) => `/engagements/${id}/budget`
-  const funds = useLoad<AwardFunds[]>(`/workspaces/${workspaceId}/funds`)
-  useDataChanged(() => void funds.reload())
   const [view, setView] = useState<'progress' | 'line'>('progress')
   // Awards over budget past the first few are folded until asked for.
   const [allOver, setAllOver] = useState(false)
-  const rows = awardRows(funds.data ?? [])
+  const rows = awardRows((funds.data ?? []).filter((f) => !f.closed))
   const watch = watchCounts(rows)
   const totals = awardTotals(rows)
   const { series, undated } = lineSeries(rows)

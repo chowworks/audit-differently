@@ -6,7 +6,6 @@ import { Link } from 'react-router-dom'
 import {
   BOOKS_LINE_STATUS_LABELS,
   cents,
-  type AwardFunds,
   DOCUMENT_PURPOSE_LABELS,
   type DocumentPurpose,
   type ReportDetail,
@@ -22,7 +21,7 @@ import {
   type WorkspacePayrollOutputDto,
 } from '@ad/types'
 import { useLoad } from '@/hooks/useApi'
-import { useDataChanged } from '@/hooks/useChanged'
+import type { Funds } from '@/hooks/useFunds'
 import { SettingsLink } from '@/nav/SettingsLink'
 import { engagementPath } from '@/nav/places'
 import { ENGAGEMENT_COLORS } from '@/lib/engagement-colors'
@@ -459,16 +458,14 @@ function UsedBar({
 
 /** The tracking over every month so far: one card per engagement, each budget line's whole spending (open months too). */
 export function AllMonthsTracking({
-  workspaceId,
+  funds: { data, error },
   pick,
   colors,
 }: {
-  workspaceId: string
+  funds: Funds
   pick: ReactNode
   colors: Map<string, string>
 }) {
-  const { data, error, reload } = useLoad<AwardFunds[]>(`/workspaces/${workspaceId}/funds`)
-  useDataChanged(() => void reload())
   return (
     <section className="grid gap-3" aria-label="Engagement Budget Tracking">
       <div className="wpd-month">
@@ -507,6 +504,7 @@ export function AllMonthsTracking({
                   <EngagementMark color={color} />
                   {f.name}
                 </span>
+                {f.closed && <Chip tone="muted">Closed</Chip>}
               </header>
               <div className="ad-tablewrap">
                 <table className="ad-table wpd-table">

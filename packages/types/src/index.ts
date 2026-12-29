@@ -1607,6 +1607,8 @@ export interface AwardFunds {
   name: string
   /** The funder's contract number, once there is one. */
   number: string | null
+  /** Closed: its spending still shows, but it has no pace to keep. */
+  closed: boolean
   periodStart: string | null
   periodEnd: string | null
   /** The approved budget, saved modifications included. */

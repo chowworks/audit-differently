@@ -8,6 +8,7 @@ import { ErrorNote } from '@/components/ui'
 import { auditorOnly, roleIn } from '@/lib/auditor'
 import { NotFoundPage } from '@/pages/NotFoundPage'
 import { OwnersOnly } from '@/pages/OwnersOnly'
+import { useFunds } from '@/hooks/useFunds'
 import { WorkspaceBurnRate } from '@/pages/forecast/WorkspaceBurnRate'
 import { WorkspacePayrollPage } from '@/pages/WorkspacePayrollPage'
 import { WorkspacePage } from '@/pages/WorkspacePage'
@@ -73,7 +74,9 @@ export function Emailed() {
 /** Budgets: an owner's month tracking under the burn rate; a bookkeeper has the burn rate. */
 export function Budgets() {
   const { id = '' } = useParams()
-  return roleIn(useMemberships(), id) === 'owner' ? (
+  const owner = roleIn(useMemberships(), id) === 'owner'
+  const funds = useFunds(owner ? null : id)
+  return owner ? (
     <WorkspacePayrollPage key="budgets" part="budgets" />
   ) : (
     <>
@@ -83,7 +86,7 @@ export function Budgets() {
           <p className="ad-sub">Every engagement&apos;s spending against its approved budget.</p>
         </div>
       </div>
-      <WorkspaceBurnRate workspaceId={id} />
+      <WorkspaceBurnRate funds={funds} />
     </>
   )
 }
