@@ -49,14 +49,17 @@ export interface Watch {
   citation: string
   url: string
   lastHash: string | null
+  // Set while the source has been failing to download, so later runs don't draft a repeat ticket.
+  lastFailure?: string | null
 }
 
 export interface WatchDeps {
   fetchText: (url: string) => Promise<{ text: string | null; reason: string }>
   saveHash: (watchId: string, hash: string) => Promise<void>
+  saveFailure?: (watchId: string, reason: string | null) => Promise<void>
 }
 
-export type WatchAction = 'none' | 'saved-start' | 'would-save-start'
+export type WatchAction = 'none' | 'saved-start' | 'would-save-start' | 'still-failing'
 
 export interface Ticket {
   title: string
@@ -84,9 +87,13 @@ export async function runWatch(
     const j = judge(text, w.lastHash, reason)
 
     if (j.kind === 'unchanged') {
+      if (w.lastFailure && !opts.dryRun) await deps.saveFailure?.(w.id, null)
       reports.push({ citation: w.citation, kind: j.kind, action: 'none', ticket: null })
     } else if (j.kind === 'first-run') {
-      if (!opts.dryRun) await deps.saveHash(w.id, j.hash)
+      if (!opts.dryRun) {
+        await deps.saveHash(w.id, j.hash)
+        if (w.lastFailure) await deps.saveFailure?.(w.id, null)
+      }
       reports.push({
         citation: w.citation,
         kind: j.kind,
@@ -94,6 +101,7 @@ export async function runWatch(
         ticket: null,
       })
     } else if (j.kind === 'changed') {
+      if (w.lastFailure && !opts.dryRun) await deps.saveFailure?.(w.id, null)
       reports.push({
         citation: w.citation,
         kind: j.kind,
@@ -103,7 +111,16 @@ export async function runWatch(
           body: `Source: ${w.url}\n\nThe official text differs from the saved copy. A person checks whether the rule is affected.`,
         },
       })
+    } else if (w.lastFailure) {
+      // Already failing on an earlier run: report it in the summary, but don't draft a repeat ticket.
+      reports.push({
+        citation: w.citation,
+        kind: j.kind,
+        action: 'still-failing',
+        ticket: null,
+      })
     } else {
+      if (!opts.dryRun) await deps.saveFailure?.(w.id, j.reason)
       reports.push({
         citation: w.citation,
         kind: j.kind,

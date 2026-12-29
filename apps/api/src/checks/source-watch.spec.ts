@@ -25,6 +25,7 @@ function deps(text: string | null, reason = 'HTTP 503') {
   return {
     fetchText: jest.fn().mockResolvedValue({ text, reason }),
     saveHash: jest.fn().mockResolvedValue(undefined),
+    saveFailure: jest.fn().mockResolvedValue(undefined),
   } satisfies WatchDeps
 }
 
@@ -97,10 +98,40 @@ describe('runWatch', () => {
     expect(d.saveHash).not.toHaveBeenCalled()
   })
 
-  it('in dry-run mode, saves no starting copy', async () => {
+  it('in dry-run mode, saves no starting copy and records no failure', async () => {
     const d = deps(FIXTURE_V1)
     const [r] = await runWatch([WATCH], d, { dryRun: true })
     expect(r.action).toBe('would-save-start')
     expect(d.saveHash).not.toHaveBeenCalled()
+
+    const f = deps(null, 'HTTP 503')
+    await runWatch([WATCH], f, { dryRun: true })
+    expect(f.saveFailure).not.toHaveBeenCalled()
+  })
+
+  it('records a failure once and stops drafting repeat tickets while the source stays broken', async () => {
+    const first = deps(null, 'HTTP 503')
+    const [r1] = await runWatch([WATCH], first, { dryRun: false })
+    expect(r1.kind).toBe('could-not-check')
+    expect(r1.ticket?.title).toBe('[Checks] Could not check: FIXTURE 1 CFR 1.1')
+    expect(first.saveFailure).toHaveBeenCalledWith('w1', 'HTTP 503')
+
+    const second = deps(null, 'timeout')
+    const [r2] = await runWatch([{ ...WATCH, lastFailure: 'HTTP 503' }], second, { dryRun: false })
+    expect(r2.kind).toBe('could-not-check')
+    expect(r2.action).toBe('still-failing')
+    expect(r2.ticket).toBeNull()
+    expect(second.saveFailure).not.toHaveBeenCalled()
+    expect(second.saveHash).not.toHaveBeenCalled()
+  })
+
+  it('clears a recorded failure once the source downloads again', async () => {
+    const { hash } = judge(FIXTURE_V1, null) as { hash: string }
+    const d = deps(FIXTURE_V1)
+    const [r] = await runWatch([{ ...WATCH, lastHash: hash, lastFailure: 'HTTP 503' }], d, {
+      dryRun: false,
+    })
+    expect(r.kind).toBe('unchanged')
+    expect(d.saveFailure).toHaveBeenCalledWith('w1', null)
   })
 })
