@@ -221,7 +221,7 @@ export function Header({ hdr }: { hdr: RefObject<HTMLElement> }) {
     if (engagement)
       segments.push({
         key: 'engagements',
-        label: auditor ? 'Final report' : 'Engagement',
+        label: 'Engagement',
         name: engagement.name,
         list: mine.length > 1,
       })
@@ -229,9 +229,10 @@ export function Header({ hdr }: { hdr: RefObject<HTMLElement> }) {
     else if (workspace && !place.other && mine.length)
       segments.push({
         key: 'engagements',
-        label: auditor ? 'Final report' : 'Engagement',
-        name: mine.length === 1 ? mine[0]!.name : auditor ? 'Choose a report' : 'All engagements',
+        label: 'Engagement',
+        name: 'Choose an engagement',
         list: true,
+        none: true,
       })
     // On a phone the month page has its own month and arrows, right under the header.
     if (month && !(narrow && engagement))
@@ -259,7 +260,7 @@ export function Header({ hdr }: { hdr: RefObject<HTMLElement> }) {
             const words = (
               <>
                 <span className="nv-lv">{s.label}</span>
-                <span className="nv-nm">
+                <span className={`nv-nm ${s.none ? 'nv-choose' : ''}`}>
                   <span title={s.name}>{s.name}</span>
                   {s.list && (
                     <i className="nv-tri" aria-hidden="true">
@@ -411,6 +412,8 @@ interface Segment {
   label: string
   name: string
   list?: boolean
+  /** Nothing is chosen at this level yet: the words ask for a choice, dimmer than a name. */
+  none?: boolean
 }
 
 /** The month and its two arrows stay on one line; everything else in the path may wrap on a phone. */

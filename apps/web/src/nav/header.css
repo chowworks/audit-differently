@@ -138,6 +138,10 @@ button.nv-seg:hover,
   white-space: nowrap;
   transition: font-size 0.25s var(--nv-ease);
 }
+.nv-choose {
+  font-weight: 600;
+  color: rgb(255 255 255 / 0.72);
+}
 .nv-nm > span {
   overflow: hidden;
   text-overflow: ellipsis;
