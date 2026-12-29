@@ -110,7 +110,7 @@ export function WorkspaceSetup({ w }: { w: Pick<WorkspaceDetail, 'id' | 'setup'>
                 <Link
                   to={
                     item.at === 'staff'
-                      ? `/workspaces/${w.id}/staff`
+                      ? `/workspaces/${w.id}/people#staff`
                       : `/workspaces/${w.id}?settings=${item.at}`
                   }
                   className={cls}

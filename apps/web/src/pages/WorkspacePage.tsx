@@ -14,7 +14,6 @@ import {
   type WorkspaceDetail,
   type WorkspaceMemberDto,
 } from '@ad/types'
-import { ActivityModal } from '@/components/ActivityModal'
 import { HandCard } from '@/components/HandCard'
 import { Icon, type IconName } from '@/components/icons'
 import { Placeholder } from '@/components/Placeholder'
@@ -37,6 +36,7 @@ import { usePeopleSearch } from '@/hooks/usePeopleSearch'
 import { useEngagementsOf, useNav } from '@/nav/NavData'
 import { EngagementsTable } from '@/pages/EngagementsTable'
 import { OwnerHome, useWatch } from '@/pages/OwnerHome'
+import { EngagementStaffing } from '@/pages/staffing/EngagementStaffing'
 import { TagsTable } from '@/pages/TagsTable'
 
 const ROLE_ICON: Record<Role, IconName> = { owner: 'key', bookkeeper: 'pencil', auditor: 'shield' }
@@ -150,41 +150,19 @@ function FinalReports({
   )
 }
 
-/** Who works here and in which role; its owners invite people and read the access log. */
+/** Who can sign in and in which role, then the engagement staffing: an instructor may be on one and never sign in. */
 function PeoplePage({ w, onChange }: { w: WorkspaceDetail; onChange: () => Promise<void> }) {
-  const [log, setLog] = useState(false)
   return (
     <>
       <div className="ad-head">
         <div>
           <h1 className="ad-h1">People</h1>
-          <p className="ad-sub">Who works in {w.name}, and their role.</p>
-        </div>
-        <div className="ad-actions">
-          <Link to={`/workspaces/${w.id}/staff`} className="ad-btn ad-btn-navy ad-btn-sm">
-            Tag Staff
-          </Link>
+          <p className="ad-sub">Who can sign in to {w.name}, and who works on each engagement.</p>
         </div>
       </div>
       <div className="grid gap-4 lg:grid-cols-3">
         <div className="min-w-0 lg:col-span-2">
           <People w={w} onChange={onChange} />
-          <div className="mt-3 flex flex-wrap items-center gap-3">
-            <Button size="sm" kind="navy" onClick={() => setLog(true)}>
-              View Workspace Access Log
-            </Button>
-            <span className="text-xs text-soft">
-              Who opened, downloaded, exported or changed what, and when. Searchable, exportable,
-              never editable.
-            </span>
-          </div>
-          {log && (
-            <ActivityModal
-              workspaceId={w.id}
-              workspaceName={w.name}
-              onClose={() => setLog(false)}
-            />
-          )}
         </div>
         <Card eyebrow="Three roles" title="What each role can do">
           <ul className="ad-roles-compact">
@@ -200,6 +178,7 @@ function PeoplePage({ w, onChange }: { w: WorkspaceDetail; onChange: () => Promi
           </ul>
         </Card>
       </div>
+      <EngagementStaffing workspaceId={w.id} />
     </>
   )
 }
@@ -263,7 +242,7 @@ export function People({
   }
   return (
     <Card
-      title="People"
+      title="Who can sign in"
       aside={
         w.canManage && (
           <Button kind="primary" size="sm" onClick={() => setOpen(true)}>
@@ -273,7 +252,7 @@ export function People({
       }
     >
       <ErrorNote message={error} />
-      <table className="ad-table">
+      <table className="ad-table ad-people-table">
         <thead>
           <tr>
             <th>Person</th>

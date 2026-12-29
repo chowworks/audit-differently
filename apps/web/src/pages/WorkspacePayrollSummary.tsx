@@ -1493,7 +1493,7 @@ function PayrollLine({
           </td>
           <td className="whitespace-nowrap">
             {r.s.charged !== null && (
-              <Link to={`/workspaces/${workspaceId}/staff`}>Tag to an engagement →</Link>
+              <Link to={`/workspaces/${workspaceId}/people#staff`}>Tag to an engagement →</Link>
             )}
           </td>
         </tr>

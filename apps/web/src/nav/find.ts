@@ -102,13 +102,14 @@ export function findable(
   )
   if (owner) add(go, '💰', 'Budgets', workspace.name, workspacePath(workspace.id, 'budgets'))
   if (owner) add(go, '👥', 'People', workspace.name, workspacePath(workspace.id, 'people'))
-  add(
-    go,
-    '👥',
-    'Engagement staffing',
-    'Who works on which engagement',
-    `/workspaces/${workspace.id}/staff`
-  )
+  if (owner)
+    add(
+      go,
+      '👥',
+      'Engagement staffing',
+      'Who works on which engagement',
+      `${workspacePath(workspace.id, 'people')}#staff`
+    )
   add(go, '📁', 'Award list', 'Saved views and the Excel export', '/awards')
   add(go, '📈', 'Burn rate, every award', 'Spending against each budget', '/burn-rate')
   add(go, '📖', 'Rule sets', 'The regulations the checks read', '/rule-sets')

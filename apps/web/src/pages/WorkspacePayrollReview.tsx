@@ -70,7 +70,7 @@ export function PlanWords({
                       .join('; ')}
                   </span>
                   {x.missing.includes('people') && (
-                    <Link to={`/workspaces/${run.workspaceId}/staff`}>Tag staff →</Link>
+                    <Link to={`/workspaces/${run.workspaceId}/people#staff`}>Tag staff →</Link>
                   )}
                   {x.missing.includes('budget') && (
                     <SettingsLink at="payroll-rollup">Map Payroll Budget Line Items →</SettingsLink>

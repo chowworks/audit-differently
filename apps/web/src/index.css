@@ -2359,6 +2359,26 @@
     color: var(--muted);
     font-size: 13px;
   }
+  /* On a phone, a person's role and remove go under their name. */
+  @media (max-width: 639px) {
+    .ad-people-table thead {
+      display: none;
+    }
+    .ad-people-table tr {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      align-items: center;
+      padding: 8px 0;
+      border-bottom: 1px solid var(--line);
+    }
+    .ad-people-table td {
+      padding: 4px 0;
+      border: 0;
+    }
+    .ad-people-table td:first-child {
+      grid-column: 1 / -1;
+    }
+  }
   .ad-role-chip {
     display: inline-flex;
     align-items: center;

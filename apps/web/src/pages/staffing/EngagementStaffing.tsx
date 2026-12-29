@@ -1,6 +1,6 @@
 import { Icon } from '@/components/icons'
 import { useEffect, useState } from 'react'
-import { useParams } from 'react-router-dom'
+import { useLocation } from 'react-router-dom'
 import type {
   StaffInputProblem,
   StaffListDto,
@@ -14,7 +14,6 @@ import { engagementColors } from '@/lib/engagement-colors'
 import { EngagementMark } from '@/components/EngagementMark'
 import { periodLabel } from '@/lib/format'
 import { HandCard } from '@/components/HandCard'
-import { NotFoundPage } from '@/pages/NotFoundPage'
 import { Placeholder } from '@/components/Placeholder'
 import { Button, Card, Empty, ErrorNote, Field, Modal, Notice, inputClass } from '@/components/ui'
 import {
@@ -146,69 +145,67 @@ function EngagementView({ staff, engagements, change, busy, tag, untag }: ViewPr
 function PersonView({ staff, engagements, change, busy, tag, untag, edit }: ViewProps) {
   if (!staff.length) return <Empty>Nobody is on the staff list yet.</Empty>
   return (
-    <Card>
-      <ul className="ss-person-list">
-        {staff.map((p) => (
-          <li key={p.id}>
-            <span>
-              <b>{p.name}</b>
-              <small>
-                {personLine(p) || '—'}
-                {change && (
-                  <>
-                    {' '}
+    <ul className="ss-person-list">
+      {staff.map((p) => (
+        <li key={p.id}>
+          <span>
+            <b>{p.name}</b>
+            <small>
+              {personLine(p) || '—'}
+              {change && (
+                <>
+                  {' '}
+                  <button
+                    type="button"
+                    className="ss-edit"
+                    onClick={() => edit(p)}
+                    aria-label={`Edit ${p.name}`}
+                  >
+                    Edit
+                  </button>
+                </>
+              )}
+            </small>
+          </span>
+          <span className="ss-chips">
+            {engagements
+              .filter((e) => onIt(p, e.id))
+              .map((e) => (
+                <span key={e.id} className="ss-tag" style={{ borderColor: e.color }}>
+                  <EngagementMark color={e.color} />
+                  {e.name}
+                  {change && (
                     <button
                       type="button"
-                      className="ss-edit"
-                      onClick={() => edit(p)}
-                      aria-label={`Edit ${p.name}`}
+                      aria-label={`Take ${p.name} off ${e.name}`}
+                      disabled={busy}
+                      onClick={() => untag(p, e)}
                     >
-                      Edit
+                      remove
                     </button>
-                  </>
-                )}
-              </small>
-            </span>
-            <span className="ss-chips">
-              {engagements
-                .filter((e) => onIt(p, e.id))
-                .map((e) => (
-                  <span key={e.id} className="ss-tag" style={{ borderColor: e.color }}>
-                    <EngagementMark color={e.color} />
-                    {e.name}
-                    {change && (
-                      <button
-                        type="button"
-                        aria-label={`Take ${p.name} off ${e.name}`}
-                        disabled={busy}
-                        onClick={() => untag(p, e)}
-                      >
-                        remove
-                      </button>
-                    )}
-                  </span>
-                ))}
-              {!p.engagements.length && <span className="text-soft">No engagement yet</span>}
-              {change && (
-                <AddMenu
-                  label="+ Add engagement"
-                  disabled={busy}
-                  choices={engagements
-                    .filter((e) => !onIt(p, e.id))
-                    .map((e) => ({ id: e.id, name: e.name }))}
-                  onPick={(id) =>
-                    tag(
-                      p,
-                      engagements.find((e) => e.id === id)!
-                    )
-                  }
-                />
-              )}
-            </span>
-          </li>
-        ))}
-      </ul>
-    </Card>
+                  )}
+                </span>
+              ))}
+            {!p.engagements.length && <span className="text-soft">No engagement yet</span>}
+            {change && (
+              <AddMenu
+                label="+ Add engagement"
+                disabled={busy}
+                choices={engagements
+                  .filter((e) => !onIt(p, e.id))
+                  .map((e) => ({ id: e.id, name: e.name }))}
+                onPick={(id) =>
+                  tag(
+                    p,
+                    engagements.find((e) => e.id === id)!
+                  )
+                }
+              />
+            )}
+          </span>
+        </li>
+      ))}
+    </ul>
   )
 }
 
@@ -544,14 +541,13 @@ function EditStaffModal({
 }
 
 /**
- * Engagement staffing (GitHub issue #22): the workspace's staff and which engagements each works on. The workspace
- * payroll upload files each person's timecard and pay as proof for the engagements they are on. Owners change it,
- * auditors read it, and to anyone else the page is not there.
+ * Engagement staffing (GitHub issue #22): the workspace's staff and which engagements each works on. On the People page. The workspace
+ * payroll upload files each person's timecard and pay as proof for the engagements they are on. Owners alone
+ * see and change it.
  */
-export function EngagementStaffingPage() {
-  const { id = '' } = useParams()
+export function EngagementStaffing({ workspaceId: id }: { workspaceId: string }) {
   const api = useApi()
-  const { data: list, error, status, setData } = useLoad<StaffListDto>(`/workspaces/${id}/staff`)
+  const { data: list, error, setData } = useLoad<StaffListDto>(`/workspaces/${id}/staff`)
   const change = !!list?.can.change
   const suggestions = useSuggestions(id, change)
   const [view, setView] = useState<View>('engagement')
@@ -560,7 +556,12 @@ export function EngagementStaffingPage() {
   const [busy, setBusy] = useState(false)
   const [actionError, setActionError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
-  if (status === 404) return <NotFoundPage />
+  // A link to the staff list (`#staff`) opens the People page with it in view.
+  const { hash } = useLocation()
+  const ready = !!list
+  useEffect(() => {
+    if (ready && hash === '#staff') document.getElementById('staff')?.scrollIntoView()
+  }, [ready, hash])
   if (error) return <ErrorNote message={error} />
   if (!list) return <Placeholder />
   const colors = engagementColors(list.engagements.map((e) => e.id))
@@ -602,15 +603,22 @@ export function EngagementStaffingPage() {
     edit: (p) => setEditing(p),
   }
   return (
-    <>
+    <Card
+      id="staff"
+      className="ss-staff"
+      title="Engagement staffing"
+      aside={
+        change && (
+          <Button kind="primary" size="sm" onClick={() => setAdding(true)}>
+            + Add All Staff
+          </Button>
+        )
+      }
+    >
       <div className="ss-head">
-        <div>
-          <p className="ad-eyebrow">Workspace</p>
-          <h1 className="ad-h1">Engagement staffing</h1>
-          <p className="ss-month">
-            Who works on which engagement. Their timecards and pay are filed to those engagements.
-          </p>
-        </div>
+        <p className="ss-month">
+          Who works on which engagement. Their timecards and pay are filed to those engagements.
+        </p>
         {change && list.staff.length === 0 && (
           <div className="w-full">
             <HandCard
@@ -631,7 +639,7 @@ export function EngagementStaffingPage() {
             </HandCard>
           </div>
         )}
-        <div className="flex w-full flex-wrap items-center gap-3 border-t border-line pt-4">
+        <div className="flex w-full flex-wrap items-center gap-3">
           <div className="ss-mode" role="group" aria-label="Show">
             {(
               [
@@ -650,11 +658,6 @@ export function EngagementStaffingPage() {
               </button>
             ))}
           </div>
-          {change && (
-            <Button kind="primary" size="sm" className="ml-auto" onClick={() => setAdding(true)}>
-              + Add All Staff
-            </Button>
-          )}
         </div>
       </div>
       {change && (
@@ -718,6 +721,6 @@ export function EngagementStaffingPage() {
           }}
         />
       )}
-    </>
+    </Card>
   )
 }

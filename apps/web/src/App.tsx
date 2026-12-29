@@ -42,7 +42,6 @@ import { AdminEmailPage } from '@/pages/AdminEmailPage'
 import { AdminMatchingPage } from '@/pages/AdminMatchingPage'
 import { useRole } from '@/hooks/useRole'
 import { Mark } from '@/components/Mark'
-import { EngagementStaffingPage } from '@/pages/staffing/EngagementStaffingPage'
 import { WorkspacePayrollPage } from '@/pages/WorkspacePayrollPage'
 import { MembershipsProvider } from '@/auth/memberships'
 import { RuleSetsPage } from '@/pages/RuleSetsPage'
@@ -103,8 +102,6 @@ const APP_ROUTES: { path: string; element: ReactNode }[] = [
       </WorkspaceTabPage>
     ),
   },
-  // Engagement staffing: who works on which engagement (GitHub issue #22).
-  { path: '/workspaces/:id/staff', element: <EngagementStaffingPage /> },
   { path: '/workspaces/:id/payroll', element: <OldClose /> },
   { path: '/engagements/new', element: <NotForAuditors page={<NewEngagementPage />} /> },
   { path: '/awards', element: <NotForAuditors page={<AwardsPage />} /> },

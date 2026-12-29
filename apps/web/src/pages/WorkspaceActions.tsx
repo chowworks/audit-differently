@@ -65,7 +65,7 @@ export function useOwnerActions(workspaceId: string, bookkeepersSeeStaffPayroll:
       line: 'Their timecards and pay are filed to the engagements they are tagged to.',
       count: untagged.length,
       action: 'Tag staff',
-      href: `/workspaces/${workspaceId}/staff`,
+      href: `/workspaces/${workspaceId}/people#staff`,
     })
   const missing = (periods ?? []).filter(
     (p) => p.period < thisMonth() && p.months > 0 && p.payLines === 0
