@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import type { WorkspaceDetail } from '@ad/types'
 import { ActivityModal } from '@/components/ActivityModal'
+import { ActionRow, DangerZone } from '@/components/DangerZone'
 import { Fold } from '@/components/Fold'
 import { HandCard } from '@/components/HandCard'
 import { ReceiptsAddress } from '@/components/ReceiptsInbox'
@@ -93,15 +94,15 @@ function Sheet({
     </Fold>
   )
   return (
-    <Modal title={w?.name ?? 'Workspace settings'} onClose={onClose} wide className="set-sheet">
+    <Modal title="Workspace Settings" onClose={onClose} wide className="set-sheet">
       <ErrorNote message={error} />
       {!w && !error && <Empty>Loading…</Empty>}
       {w && (
         <div ref={body}>
-          <h3 className="ad-eyebrow">Workspace Settings</h3>
+          <h3 className="ad-eyebrow">{w.name}</h3>
           {part(
             'workspace',
-            'Workspace Settings',
+            'General',
             owner ? 'Name, documents email, payroll' : 'Documents email',
             <div className="grid gap-5">
               {w.canManage && <NameField w={w} onChange={reload} />}
@@ -110,18 +111,6 @@ function Sheet({
               </div>
               {owner && <BookkeeperPayroll w={w} onChange={reload} />}
               {owner && <WorkspaceRetention workspace={w} onSaved={setData} />}
-              {/* Here too, since a person's only workspace has no list of workspaces to delete it from. */}
-              {owner && mine && (
-                <div>
-                  <button
-                    type="button"
-                    className="ad-quiet-delete"
-                    onClick={() => setDeleting(true)}
-                  >
-                    Delete workspace…
-                  </button>
-                </div>
-              )}
             </div>
           )}
           <h3 className="ad-eyebrow mt-6">Configuration Data</h3>
@@ -166,6 +155,21 @@ function Sheet({
           <div className="mt-5">
             <MoreLists w={w} onChange={reload} />
           </div>
+          {/* Here too, since a person's only workspace has no list of workspaces to delete it from. */}
+          {owner && mine && (
+            <DangerZone>
+              <ActionRow
+                title="Delete this workspace"
+                action={
+                  <Button kind="danger" size="sm" onClick={() => setDeleting(true)}>
+                    Delete workspace…
+                  </Button>
+                }
+              >
+                Permanent, and only once it has no engagements. You download a full export first.
+              </ActionRow>
+            </DangerZone>
+          )}
           <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
             {owner ? (
               <button type="button" className="ad-linkbtn" onClick={() => setLog(true)}>
