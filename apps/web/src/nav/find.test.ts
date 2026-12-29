@@ -66,4 +66,39 @@ describe('Find anything', () => {
     ])
     expect(found[0]!.sub).toBe('$1,200.00 · 2026-09-14 · Coding Pathway · September 2026')
   })
+
+  it("opens a participant's file on Participants and a month's document on its month", () => {
+    const none = {
+      transaction: 0,
+      participant: 0,
+      staff: 0,
+      document: 2,
+      'budget-line': 0,
+      finding: 0,
+    }
+    const doc = {
+      kind: 'document' as const,
+      title: 'a.pdf',
+      detail: '',
+      engagementId: 'E1',
+      engagementName: 'Coding Pathway',
+      period: null,
+    }
+    const found = recordsOf(
+      {
+        hits: [
+          { ...doc, id: 'D1', reportId: null, participantFile: true },
+          { ...doc, id: 'D2', reportId: 'R9', period: '2026-09' },
+          { ...doc, id: 'D3', reportId: null },
+        ],
+        total: { ...none, document: 3 },
+      },
+      'W1'
+    )
+    expect(found.map((f) => f.to)).toEqual([
+      '/engagements/E1/participants',
+      '/reports/R9',
+      '/engagements/E1/files',
+    ])
+  })
 })

@@ -198,8 +198,14 @@ function recordPath(h: FindHit, workspaceId: string): string {
       return on('participants')
     case 'staff':
       return `${workspacePath(workspaceId, 'people')}#staff`
+    // The Files tab holds only the award files and other papers of no month: a participant's file opens on
+    // Participants, a month's document on its month.
     case 'document':
-      return on('files')
+      return h.participantFile
+        ? on('participants')
+        : h.reportId
+          ? `/reports/${h.reportId}`
+          : on('files')
     case 'budget-line':
       return on('budget')
   }

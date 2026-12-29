@@ -2,7 +2,7 @@ import { NotFoundException } from '@nestjs/common'
 import { Prisma } from '@prisma/client'
 import type { Role } from '@ad/types'
 import { member, stranger, W } from '../core/testing/callers'
-import { FindService, amountOf, wordsOf } from './find.service'
+import { FindService, amountOf, literal, wordsOf } from './find.service'
 
 /** A Prisma fake that answers each list with its rows and records every `where` it was asked. */
 function setup(over: { bookkeepersSeeStaffPayroll?: boolean; inbox?: string[] } = {}) {
@@ -53,10 +53,15 @@ function setup(over: { bookkeepersSeeStaffPayroll?: boolean; inbox?: string[] } 
         receiptVendor: 'Northwind Supplies',
         receiptAmount: null,
         period: '2026-09',
+        engagementId: 'E1',
         engagement,
+        _count: { participants: 0 },
       },
     ]),
     budgetLine: delegate('budgetLine', []),
+    monthlyReport: {
+      findMany: jest.fn(async () => [{ id: 'R1', engagementId: 'E1', period: '2026-09' }]),
+    },
     check: delegate('check', []),
   }
   const log = { log: jest.fn(async () => undefined) }
@@ -120,6 +125,31 @@ describe('Find anything records', () => {
     expect(tag!.OR).toEqual(
       expect.arrayContaining([{ tags: { hasSome: ['funding-source:youth-fund'] } }])
     )
+  })
+
+  it("opens a month's document on its month", async () => {
+    const { service } = setup()
+    const out = await service.find(as('owner'), W, 'northwind')
+    expect(out.hits.find((h) => h.kind === 'document')).toMatchObject({
+      reportId: 'R1',
+      participantFile: false,
+    })
+  })
+
+  it('finds a budget line by its report line as the Budget screen names it', async () => {
+    const { service, asked } = setup()
+    await service.find(as('owner'), W, 'fringe')
+    const [fringe] = (asked.budgetLine![0] as { AND: { OR: unknown[] }[] }).AND
+    expect(fringe!.OR).toEqual(
+      expect.arrayContaining([{ reportLine: { in: expect.arrayContaining(['staff-fringe']) } }])
+    )
+  })
+
+  it('takes a typed % or _ as itself, and keeps every word', async () => {
+    expect(literal('ISY_12 50%')).toBe('ISY\\_12 50\\%')
+    const { service, asked } = setup()
+    await service.find(as('owner'), W, 'a1 a2 a3 a4 a5 a6 a7 a8 a9 a10')
+    expect((asked.expense![0] as { AND: unknown[] }).AND).toHaveLength(10)
   })
 
   it('asks nothing and logs nothing for one letter', async () => {
