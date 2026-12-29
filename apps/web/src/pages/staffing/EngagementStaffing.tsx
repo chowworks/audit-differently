@@ -577,6 +577,132 @@ function EditStaffModal({
  * payroll upload files each person's timecard and pay as proof for the engagements they are on. Owners alone
  * see and change it.
  */
+/**
+ * One reserved time for many people at once (Chow, 2026-12-29): tick them, give the percent, save. One change on the
+ * server, so it is all of them or none.
+ */
+function ReservedTimeModal({
+  list,
+  onDone,
+  onClose,
+}: {
+  list: StaffListDto
+  onDone: (out: StaffListDto, words: string) => void
+  onClose: () => void
+}) {
+  const api = useApi()
+  const [ticked, setTicked] = useState<Set<string>>(new Set())
+  const [percent, setPercent] = useState('')
+  const [error, setError] = useState<string | null>(null)
+  const [saving, setSaving] = useState(false)
+  const value = percent.trim() === '' ? NaN : Number(percent)
+  const bad = !(Number.isFinite(value) && value >= 0 && value <= 90)
+  const all = ticked.size === list.staff.length
+  const tick = (id: string) =>
+    setTicked((t) => {
+      const n = new Set(t)
+      if (n.has(id)) n.delete(id)
+      else n.add(id)
+      return n
+    })
+  const save = async () => {
+    setSaving(true)
+    setError(null)
+    try {
+      const out = await api.post<StaffListDto>(
+        `/workspaces/${list.workspaceId}/staff/reserved-time`,
+        { staffIds: [...ticked], reservedPercent: value }
+      )
+      onDone(
+        out,
+        `Set reserved time to ${value}% for ${ticked.size} ${ticked.size === 1 ? 'person' : 'people'}.`
+      )
+    } catch (e) {
+      setError((e as Error).message)
+    } finally {
+      setSaving(false)
+    }
+  }
+  return (
+    <Modal title="Set reserved time" onClose={onClose} wide>
+      <form
+        className="grid gap-3"
+        onSubmit={(e) => {
+          e.preventDefault()
+          if (!bad && ticked.size) void save()
+        }}
+      >
+        <ErrorNote message={error} />
+        <p className="text-sm">
+          Time no program pays for, such as professional development. Payroll hours shares take it
+          off their program hours. Leave it at 0 for anyone who logs that time to its own project on
+          the time report, or it comes off twice.
+        </p>
+        <Field
+          label="Reserved time (%)"
+          required
+          error={percent.trim() !== '' && bad ? 'Reserved time is a percent from 0 to 90' : null}
+        >
+          <input
+            className={inputClass}
+            type="number"
+            min="0"
+            max="90"
+            step="0.01"
+            value={percent}
+            onChange={(e) => setPercent(e.target.value)}
+            autoFocus
+          />
+        </Field>
+        <table className="ad-table">
+          <thead>
+            <tr>
+              <th>
+                <label className="flex items-center gap-2">
+                  <input
+                    type="checkbox"
+                    checked={all}
+                    onChange={() =>
+                      setTicked(all ? new Set() : new Set(list.staff.map((p) => p.id)))
+                    }
+                  />
+                  Name
+                </label>
+              </th>
+              <th>Role</th>
+              <th className="text-right">Reserved now</th>
+            </tr>
+          </thead>
+          <tbody>
+            {list.staff.map((p) => (
+              <tr key={p.id}>
+                <td>
+                  <label className="flex items-center gap-2">
+                    <input type="checkbox" checked={ticked.has(p.id)} onChange={() => tick(p.id)} />
+                    {p.name}
+                  </label>
+                </td>
+                <td>{p.role ?? ''}</td>
+                <td className="text-right">{p.reservedPercent ?? 0}%</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        <div className="ad-actions justify-end">
+          <Button kind="ghost" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button kind="primary" type="submit" disabled={saving || bad || !ticked.size}>
+            {ticked.size
+              ? `Set for ${ticked.size} ${ticked.size === 1 ? 'person' : 'people'}`
+              : 'Tick who it is for'}
+          </Button>
+        </div>
+      </form>
+    </Modal>
+  )
+}
+
 export function EngagementStaffing({ workspaceId: id }: { workspaceId: string }) {
   const api = useApi()
   const { data: list, error, setData } = useLoad<StaffListDto>(`/workspaces/${id}/staff`)
@@ -585,6 +711,7 @@ export function EngagementStaffing({ workspaceId: id }: { workspaceId: string })
   const [view, setView] = useState<View>('engagement')
   const [adding, setAdding] = useState(false)
   const [editing, setEditing] = useState<StaffMemberDto | null>(null)
+  const [reserving, setReserving] = useState(false)
   const [busy, setBusy] = useState(false)
   const [actionError, setActionError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
@@ -642,9 +769,16 @@ export function EngagementStaffing({ workspaceId: id }: { workspaceId: string })
       title="Engagement staffing"
       aside={
         change && (
-          <Button kind="primary" size="sm" onClick={() => setAdding(true)}>
-            + Add All Staff
-          </Button>
+          <span className="flex flex-wrap gap-2">
+            {list.staff.length > 0 && (
+              <Button kind="secondary" size="sm" onClick={() => setReserving(true)}>
+                Set reserved time
+              </Button>
+            )}
+            <Button kind="primary" size="sm" onClick={() => setAdding(true)}>
+              + Add All Staff
+            </Button>
+          </span>
         )
       }
     >
@@ -715,6 +849,10 @@ export function EngagementStaffing({ workspaceId: id }: { workspaceId: string })
             <li>
               <b>Add More Staff:</b> + Add All Staff.
             </li>
+            <li>
+              <b>Reserved time for several people:</b> Set reserved time, tick them, give the
+              percent.
+            </li>
           </ul>
         </details>
       )}
@@ -737,6 +875,19 @@ export function EngagementStaffing({ workspaceId: id }: { workspaceId: string })
             setAdding(false)
             setActionError(null)
             setNotice(`Added ${count} ${count === 1 ? 'person' : 'people'} to the staff list.`)
+            setView('person')
+          }}
+        />
+      )}
+      {reserving && (
+        <ReservedTimeModal
+          list={list}
+          onClose={() => setReserving(false)}
+          onDone={(out, words) => {
+            setData(out)
+            setReserving(false)
+            setActionError(null)
+            setNotice(words)
             setView('person')
           }}
         />

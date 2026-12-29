@@ -1,7 +1,11 @@
 import { Zip, ZipDeflate, ZipPassThrough } from 'fflate'
 
-/** One file of a package: its bytes, or a function that fetches them when its turn comes. */
-export type ZipSource = Uint8Array | (() => Promise<Uint8Array>)
+/**
+ * One file of a package: its bytes, or a function that fetches them when its turn comes. The function may name the
+ * file otherwise: an item's own copy that could not be made goes in as the original, under the original's extension.
+ */
+export type ZipSource =
+  Uint8Array | (() => Promise<Uint8Array | { bytes: Uint8Array; name: string }>)
 
 const TEXT = /\.(csv|txt)$/i
 
@@ -24,8 +28,9 @@ export async function* zipEntries(
     if (failure) throw failure
     while (queue.length > 0) yield queue.shift()!
   }
-  for (const [name, source] of entries) {
-    const data = typeof source === 'function' ? await source() : source
+  for (const [given, source] of entries) {
+    const got = typeof source === 'function' ? await source() : source
+    const [name, data] = got instanceof Uint8Array ? [given, got] : [got.name, got.bytes]
     const file = TEXT.test(name) ? new ZipDeflate(name, { level: 6 }) : new ZipPassThrough(name)
     zip.add(file)
     file.push(data, true)

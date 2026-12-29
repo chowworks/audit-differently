@@ -4060,6 +4060,12 @@ export interface StaffInput {
   reservedPercent?: number
 }
 
+/** POST /workspaces/:id/staff/reserved-time: one reserved time for the people ticked, in one change. */
+export interface StaffReservedInput {
+  staffIds: string[]
+  reservedPercent: number
+}
+
 /** POST /workspaces/:id/staff: the paste import, every row at once. */
 export interface StaffAddInput {
   staff: StaffInput[]

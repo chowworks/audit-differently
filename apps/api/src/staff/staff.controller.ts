@@ -1,5 +1,5 @@
 import { Body, Controller, Delete, Get, Param, Patch, Post, Put, UseGuards } from '@nestjs/common'
-import type { StaffAddInput, StaffInput, StaffListDto } from '@ad/types'
+import type { StaffAddInput, StaffInput, StaffListDto, StaffReservedInput } from '@ad/types'
 import { AuthenticatedGuard } from '../auth/authenticated.guard'
 import { CallerService, UserId } from '../core/caller'
 import { StaffService } from './staff.service'
@@ -26,6 +26,16 @@ export class StaffController {
     @Body() body: StaffAddInput
   ): Promise<StaffListDto> {
     return this.staff.add(await this.callers.load(userId), id, body)
+  }
+
+  /** One reserved time for the people ticked. */
+  @Post('workspaces/:id/staff/reserved-time')
+  async setReserved(
+    @UserId() userId: string,
+    @Param('id') id: string,
+    @Body() body: StaffReservedInput
+  ): Promise<StaffListDto> {
+    return this.staff.setReserved(await this.callers.load(userId), id, body)
   }
 
   @Patch('staff/:staffId')

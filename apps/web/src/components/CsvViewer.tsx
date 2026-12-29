@@ -41,7 +41,16 @@ export function csvRows(text: string): string[][] {
  * included), like a PDF in the statement viewer,
  * with Download under its own name (owner's decision, 2026-11-14). The bytes come through the API, which logs the open.
  */
-export function CsvViewer({ src, downloadName }: { src: string; downloadName: string }) {
+export function CsvViewer({
+  src,
+  downloadName,
+  bytes,
+}: {
+  src: string
+  downloadName: string
+  /** Bytes already fetched (an item's own copy, read once to tell its type): shown without fetching again. */
+  bytes?: ArrayBuffer
+}) {
   const api = useApi()
   const apiRef = useRef(api)
   apiRef.current = api
@@ -56,7 +65,7 @@ export function CsvViewer({ src, downloadName }: { src: string; downloadName: st
     setRows(null)
     ;(async () => {
       try {
-        const data = await apiRef.current.bytes(src)
+        const data = bytes ?? (await apiRef.current.bytes(src))
         if (done) return
         kept.current = new Blob([data], { type: 'text/csv' })
         setRows(csvRows(new TextDecoder().decode(data)))
@@ -67,7 +76,7 @@ export function CsvViewer({ src, downloadName }: { src: string; downloadName: st
     return () => {
       done = true
     }
-  }, [src])
+  }, [src, bytes])
 
   const columns = Math.max(0, ...(rows ?? []).map((r) => r.length))
   return (

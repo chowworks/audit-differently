@@ -1,3 +1,4 @@
+import { NotFoundException } from '@nestjs/common'
 import type { StaffInputProblem } from '@ad/types'
 import { member, stranger, W } from '../core/testing/callers'
 import { StaffService } from './staff.service'
@@ -71,6 +72,13 @@ function setup() {
           data
         )
       ),
+      updateMany: jest.fn(
+        async ({ where, data }: { where: { id: { in: string[] } }; data: Partial<Row> }) => {
+          const hit = staff.filter((s) => where.id.in.includes(s.id))
+          for (const s of hit) Object.assign(s, data)
+          return { count: hit.length }
+        }
+      ),
       delete: jest.fn(async ({ where }: { where: { id: string } }) => {
         staff.splice(
           staff.findIndex((s) => s.id === where.id),
@@ -99,8 +107,12 @@ function setup() {
     workspaceIds.includes(s.workspaceId)
   const prisma = {
     staffMember: {
-      findMany: jest.fn(async ({ where }: { where: { workspaceId: string } }) =>
-        staff.filter((s) => s.workspaceId === where.workspaceId).map(asRow)
+      findMany: jest.fn(
+        async ({ where }: { where: { workspaceId: string; id?: { in: string[] } } }) =>
+          staff
+            .filter((s) => s.workspaceId === where.workspaceId)
+            .filter((s) => !where.id || where.id.in.includes(s.id))
+            .map(asRow)
       ),
       findFirst: jest.fn(
         async ({ where }: { where: { id: string; workspaceId: { in: string[] } } }) =>
@@ -366,6 +378,32 @@ describe('StaffService', () => {
           message: 'Row 1: reserved time is a percent from 0 to 90',
         },
       ])
+    })
+
+    it('sets one reserved time for the people ticked, in one change with one line', async () => {
+      const s = setup()
+      const ids = s.staff.filter((x) => x.workspaceId === W).map((x) => x.id)
+      await s.service.setReserved(owner, W, { staffIds: ids, reservedPercent: 10 })
+      expect(s.log.change).toHaveBeenCalledTimes(1)
+      expect(s.tx.staffMember.updateMany).toHaveBeenCalledTimes(1)
+      expect(s.lines.at(-1)!.description).toBe(`Set reserved time to 10% for ${ids.length} staff`)
+      // Again at the same percent: nothing to change, no line.
+      await s.service.setReserved(owner, W, { staffIds: ids, reservedPercent: 10 })
+      expect(s.log.change).toHaveBeenCalledTimes(1)
+      expect(
+        await problemsOf(s.service.setReserved(owner, W, { staffIds: ids, reservedPercent: 95 }))
+      ).toEqual([
+        { row: 1, field: 'reservedPercent', message: 'Reserved time is a percent from 0 to 90' },
+      ])
+      // Another workspace's person in the list changes nobody.
+      const other = s.staff.find((x) => x.workspaceId !== W)
+      if (other)
+        await expect(
+          s.service.setReserved(owner, W, { staffIds: [ids[0]!, other.id], reservedPercent: 5 })
+        ).rejects.toThrow(NotFoundException)
+      await expect(
+        s.service.setReserved(member('auditor'), W, { staffIds: ids, reservedPercent: 5 })
+      ).rejects.toThrow()
     })
 
     it('keeps a name as it is when a participant of that name was added since', async () => {

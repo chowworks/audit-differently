@@ -10,6 +10,7 @@ import type {
   StaffInput,
   StaffInputProblem,
   StaffListDto,
+  StaffReservedInput,
 } from '@ad/types'
 import { AccessLogService } from '../core/access-log.service'
 import { allow, tenantWhere, workspaceRole, type Caller } from '../core/caller'
@@ -253,6 +254,57 @@ export class StaffService {
         }
       )
       .catch((e) => this.taken(e))
+    return this.listOf(caller, workspaceId)
+  }
+
+  /**
+   * One reserved time for the people the owner ticked (Chow, 2026-12-29): at most the list's size, all of them in one
+   * transaction with one line naming how many changed. Someone already at that percent is left as they are.
+   */
+  async setReserved(
+    caller: Caller,
+    workspaceId: string,
+    input: StaffReservedInput
+  ): Promise<StaffListDto> {
+    this.owner(caller, workspaceId)
+    const ids = Array.isArray(input?.staffIds)
+      ? [...new Set(input.staffIds.filter((x) => typeof x === 'string'))]
+      : []
+    if (!ids.length) throw new BadRequestException('Tick at least one person')
+    if (ids.length > MAX_STAFF_ROWS)
+      throw new BadRequestException(`Change at most ${MAX_STAFF_ROWS} people at a time`)
+    const percent = input?.reservedPercent
+    if (typeof percent !== 'number' || !Number.isFinite(percent) || percent < 0 || percent > 90)
+      this.refuse([
+        { row: 1, field: 'reservedPercent', message: 'Reserved time is a percent from 0 to 90' },
+      ])
+    const value = Math.round(percent * 100) / 100
+    const people = await this.prisma.staffMember.findMany({
+      where: { id: { in: ids }, workspaceId },
+      select: { id: true, name: true, reservedPercent: true },
+    })
+    // Another workspace's person, or one removed meanwhile, is not on this list: nothing changes.
+    if (people.length !== ids.length) throw new NotFoundException()
+    const changing = people.filter((p) => Number(p.reservedPercent) !== value)
+    if (changing.length)
+      await this.log.change(
+        caller,
+        (tx) =>
+          tx.staffMember.updateMany({
+            where: { id: { in: changing.map((p) => p.id) }, workspaceId },
+            data: { reservedPercent: value },
+          }),
+        {
+          workspaceId,
+          resource: 'staff',
+          subjectId: workspaceId,
+          action: 'update',
+          description:
+            changing.length === 1
+              ? `Set ${changing[0]!.name}'s reserved time to ${value}%`
+              : `Set reserved time to ${value}% for ${changing.length} staff`,
+        }
+      )
     return this.listOf(caller, workspaceId)
   }
 

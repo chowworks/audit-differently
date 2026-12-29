@@ -307,6 +307,8 @@ export class AuditPackageService {
     // A shared cost's own copy of its proof opens with the note of its share, by its path: the accounting export of a
     // books line (how the books charge it), and a shared cost's receipt or payment (owner's decision, 2026-12-29).
     const shares = new Map<string, NoteText>()
+    // An own copy's path named for its converted type (a picture's PDF), with the extension of the file as stored.
+    const originals = new Map<string, string>()
     // The record behind each stored file, and the item whose own copy it is, by its path (#214).
     const sources = new Map<string, PackageSource>()
     const reopened: string[] = []
@@ -353,6 +355,8 @@ export class AuditPackageService {
       if (itemMarks?.length) marks.set(path, itemMarks)
       if (note) notes.set(path, note)
       if (shared) shares.set(path, shared)
+      if ((itemMarks?.length || note || shared) && ext(path) !== ext(doc.fileName))
+        originals.set(path, ext(doc.fileName))
       placedDocs.add(doc.id)
       if (doc.sensitivity === 'personal') personalPaths.add(path)
       count++
@@ -907,6 +911,7 @@ export class AuditPackageService {
       marks,
       notes,
       shares,
+      originals,
       notDrawn,
     }
   }
@@ -916,13 +921,28 @@ export class AuditPackageService {
    * file as stored. A copy the plan found it cannot draw on (encrypted, damaged) goes in as stored, and the README says
    * so. Should a copy carry fewer highlights than the README was written for, the download fails rather than claim them.
    */
-  private async object(plan: PackagePlan, key: string, path: string): Promise<Uint8Array> {
+  private async object(
+    plan: PackagePlan,
+    key: string,
+    path: string
+  ): Promise<Uint8Array | { bytes: Uint8Array; name: string }> {
     const bytes = new Uint8Array(await this.storage.read(key))
     const marks = plan.marks?.get(path) ?? []
     const note = plan.notes?.get(path)
     const shared = plan.shares?.get(path)
-    if ((!marks.length && !note && !shared) || plan.notDrawn?.has(path)) return bytes
+    // The stored file in place of a copy that could not be made: named as the stored file is.
+    const original = plan.originals?.get(path)
+    const asStored = () => (original ? { bytes, name: path.replace(/\.[^.]+$/, original) } : bytes)
+    if (!marks.length && !note && !shared) return bytes
+    if (plan.notDrawn?.has(path)) return asStored()
     const marked = await itemCopy(bytes, marks, note, shared)
+    if (marked.asStored) {
+      if (marks.length) {
+        this.logger.error('A statement could not be marked as its plan said it would be')
+        throw new Error('A marked statement changed while the package was made')
+      }
+      return asStored()
+    }
     if (marked.notDrawn.length) {
       this.logger.error('A statement could not be marked as its plan said it would be')
       throw new Error('A marked statement changed while the package was made')
@@ -937,7 +957,11 @@ export class AuditPackageService {
   ): Promise<{ name: string; bytes: Buffer; files: number; personal: boolean }> {
     const p = await this.plan(caller, engagementId)
     const files: Zippable = { ...p.text }
-    for (const [path, key] of p.objects) files[path] = await this.object(p, key, path)
+    for (const [path, key] of p.objects) {
+      const got = await this.object(p, key, path)
+      if (got instanceof Uint8Array) files[path] = got
+      else files[got.name] = got.bytes
+    }
     const bytes = zipSync(files, { level: 6 })
     await this.log.log(caller, {
       workspaceId: p.workspaceId,
@@ -1059,4 +1083,6 @@ export interface PackagePlan {
   notes?: Map<string, PayrollSplitDto>
   /** A shared cost's own copy of its proof (receipt, payment, books export), by path: the note of its share goes first. */
   shares?: Map<string, NoteText>
+  /** An own copy's path whose file, should the copy not be made, goes in under the stored file's extension. */
+  originals?: Map<string, string>
 }

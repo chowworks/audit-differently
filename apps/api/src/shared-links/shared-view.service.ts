@@ -470,10 +470,14 @@ export class SharedViewService {
             () =>
               runAsSharedLink(l.workspaceId!, l.id, async () => {
                 await this.stillOpen(l.id, opened)
-                return own
-                  ? (await this.payroll.proofCopy(caller, i.target, i.id, doc.id, { quiet: true }))
-                      .bytes
-                  : (await this.documents.file(caller, doc.id, { quiet: true })).bytes
+                if (!own) return (await this.documents.file(caller, doc.id, { quiet: true })).bytes
+                const copy = await this.payroll.proofCopy(caller, i.target, i.id, doc.id, {
+                  quiet: true,
+                })
+                // A copy that could not be made is the original: named as the original is.
+                return copy.fileName === fileName
+                  ? copy.bytes
+                  : { bytes: copy.bytes, name: `${folders[n]}/${asNamed(name, copy.fileName)}` }
               }),
           ])
           lines.push({
@@ -499,3 +503,7 @@ export class SharedViewService {
     })
   }
 }
+
+/** A file's name in a zip with the extension of the file it turned out to be. */
+const asNamed = (name: string, actual: string) =>
+  name.replace(/(\.[^.]+)?$/, /\.[^.]+$/.exec(actual)?.[0] ?? '')

@@ -420,6 +420,8 @@ export class MonthBundleService {
     // A shared cost's spreadsheet or Word file goes in as its own copy, the note of its share first, as the audit
     // package files it (a CSV becomes a workbook, as `ownCopyFile` says).
     const supporting: [string, string, NoteText | null][] = []
+    // A supporting copy's path named for its converted type, with the extension of the file as uploaded.
+    const originals = new Map<string, string>()
     const seen = new Set<string>()
     const supportingPath = (s: Section) => {
       const first = s.supports[0]
@@ -431,6 +433,7 @@ export class MonthBundleService {
       let path = `Supporting files/${name}${ext(fileName)}`
       for (let n = 2; seen.has(path); n++) path = `Supporting files/${name} (${n})${ext(fileName)}`
       seen.add(path)
+      if (ext(fileName) !== ext(s.doc.fileName)) originals.set(path, ext(s.doc.fileName))
       supporting.push([path, s.doc.storageKey, s.shared ?? null])
       return path
     }
@@ -756,11 +759,15 @@ export class MonthBundleService {
             async () => {
               const bytes = new Uint8Array(await this.storage.read(key))
               if (!shared) return bytes
-              // A file the note cannot be added to goes in as uploaded, never stopping the zip.
+              const original = originals.get(path)
+              // A file the note cannot be added to goes in as uploaded, under its own extension, never stopping the zip.
+              const asUploaded = () =>
+                original ? { bytes, name: `${root}/${path.replace(/\.[^.]+$/, original)}` } : bytes
               try {
-                return (await itemCopy(bytes, [], null, shared)).bytes
+                const copy = await itemCopy(bytes, [], null, shared)
+                return copy.asStored ? asUploaded() : copy.bytes
               } catch {
-                return bytes
+                return asUploaded()
               }
             },
           ]
