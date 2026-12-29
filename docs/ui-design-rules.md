@@ -123,3 +123,22 @@ Short, and none at all with reduced motion on (`prefers-reduced-motion`).
 - **S11, pin the main button on phones:** "don't love that for this app" (owner, 2026-12-26).
 - **S16, search forgives typos:** a financial app needs exact results more than convenience (owner, 2026-12-26).
   Payee, payroll and QuickBooks name matching stay exact as well.
+
+## 5. Accessibility
+
+What every screen keeps to (#118; the issue lists what is still open). The lint (`eslint-plugin-jsx-a11y`) and the
+web tests (`src/a11y/`: axe over the public pages and the shared parts, and the colour tokens' contrast) catch some of
+it; the rest is checked by hand with the keyboard. Neither is a screen reader test, so we don't claim WCAG 2.1 AA.
+
+- **5.1 The keyboard reaches everything.** Every action is a `<button>` or a link. A row or a card that opens on a
+  click also has a button or link inside it that does the same, and the row's own click is only a shortcut for the
+  mouse (budget-groups.tsx, ProgressBars.tsx). Never an `onClick` on a `div`, `span` or `tr` alone.
+- **5.2 Dialogs are `Modal`.** It takes the focus as it opens, keeps Tab inside, closes on Escape and gives the focus
+  back. Don't build a dialog of your own.
+- **5.3 Every control has a name.** A field goes in `Field` (its label), an icon-only button gets an `aria-label`, and
+  a picture gets `alt` (`alt=""` when it only decorates).
+- **5.4 Colour never says it alone.** A tone goes with words or a sign (a chip's text, ✓, ⚠️), and a highlight has a
+  label. New text colours come from the tokens in `index.css` (`src/a11y/contrast.test.ts` holds them to 4.5 to 1).
+- **5.5 Every chart has "Show as table"** (`components/ChartTable.tsx`) and the drawing a `role="img"` with an
+  `aria-label`.
+- **5.6 A video has captions** (a `.vtt` `<track>` beside it).
