@@ -220,6 +220,8 @@ function PageView({
   const [near, setNear] = useState(false)
   const [viewport, setViewport] = useState<PageViewport | null>(null)
   const [drawing, setDrawing] = useState<{ x: number; y: number; box: Box } | null>(null)
+  // The page's words, line by line, for a screen reader: the page itself is a picture on a canvas.
+  const [lines, setLines] = useState<string[]>([])
 
   useEffect(() => {
     const el = holder.current
@@ -257,6 +259,20 @@ function PageView({
         })
         await task.promise.catch(() => undefined)
         if (!cancelled) setViewport(v)
+        const words = await p.getTextContent().catch(() => null)
+        if (cancelled || !words) return
+        const read: string[] = []
+        let line = ''
+        for (const it of words.items) {
+          if (!('str' in it)) continue
+          line += it.str
+          if (it.hasEOL) {
+            if (line.trim()) read.push(line.trim())
+            line = ''
+          }
+        }
+        if (line.trim()) read.push(line.trim())
+        setLines(read)
       } catch (e) {
         // The document was closed while the page was drawing (another statement was chosen), or the page failed.
         if (!cancelled) onError(`The page could not be drawn: ${(e as Error).message}`)
@@ -282,7 +298,7 @@ function PageView({
         </p>
       )}
       <div className="ad-statement-page" style={viewport ? undefined : { height: guess, width }}>
-        <canvas ref={canvas} />
+        <canvas ref={canvas} aria-hidden="true" />
         <div
           className={`ad-statement-overlay ${onDraw ? 'ad-statement-draw' : ''}`}
           onPointerDown={(e) => {
@@ -313,11 +329,25 @@ function PageView({
           }}
         >
           {shown && <div className="ad-statement-mark" style={shown} />}
+          {shown && (
+            <p className="sr-only">
+              {mark?.text
+                ? `Highlighted line: ${mark.text}`
+                : 'A line on this page is highlighted.'}
+            </p>
+          )}
           {(drawing?.box ?? drawn) && (
             <div className="ad-statement-mark" style={drawing?.box ?? drawn ?? undefined} />
           )}
         </div>
       </div>
+      {lines.length > 0 && (
+        <div className="sr-only">
+          {lines.map((l, i) => (
+            <p key={i}>{l}</p>
+          ))}
+        </div>
+      )}
     </div>
   )
 }

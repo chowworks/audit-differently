@@ -1736,7 +1736,7 @@
     gap: 10px;
     margin-bottom: 6px;
   }
-  .ad-hand h3 {
+  .ad-hand :is(h1, h2) {
     margin: 0;
     color: var(--navy);
     font-size: 16px;
@@ -1761,7 +1761,7 @@
     background: var(--navy);
     color: var(--on-dark);
   }
-  .ad-hand h3,
+  .ad-hand :is(h1, h2),
   .ad-hand p {
     color: var(--on-dark);
   }
@@ -1794,7 +1794,8 @@
     padding: 1px 8px;
     border-radius: 999px;
     background: rgba(255, 255, 255, 0.16);
-    color: var(--brand);
+    /* A lighter green: the brand green on this chip was 3.3 to 1 */
+    color: #5fd08c;
     font-family: 'IBM Plex Mono', ui-monospace, monospace;
     font-size: 14px;
     font-weight: 700;

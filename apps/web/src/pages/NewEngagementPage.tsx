@@ -799,12 +799,18 @@ export function NewEngagementPage() {
                     <Fragment key={g.num}>
                       <li
                         className={`ad-step ad-step-${mainStatus}${g.subs.length ? ' ad-step-hassub' : ''}`}
+                        aria-current={
+                          mainStatus === 'current' && !g.subs.length ? 'step' : undefined
+                        }
                       >
                         <span className="ad-step-dot" aria-hidden="true">
                           {mainStatus === 'done' ? '✓' : g.num}
                         </span>
                         <div className="ad-step-body">
-                          <h3 className="ad-step-title">{g.title}</h3>
+                          <h2 className="ad-step-title">
+                            {g.title}
+                            {mainStatus === 'done' && <span className="sr-only">, done</span>}
+                          </h2>
                           <p className="ad-step-blurb !mb-0">{g.blurb}</p>
                         </div>
                       </li>
@@ -814,12 +820,16 @@ export function NewEngagementPage() {
                           <li
                             key={s.key}
                             className={`ad-step ad-substep ad-step-${st}${j === g.subs.length - 1 ? ' ad-substep-last' : ''}`}
+                            aria-current={st === 'current' ? 'step' : undefined}
                           >
                             <span className="ad-step-dot" aria-hidden="true">
                               {st === 'done' ? '✓' : '•'}
                             </span>
                             <div className="ad-step-body">
-                              <h3 className="ad-step-title">{s.title}</h3>
+                              <h2 className="ad-step-title">
+                                {s.title}
+                                {st === 'done' && <span className="sr-only">, done</span>}
+                              </h2>
                             </div>
                           </li>
                         )
@@ -835,12 +845,19 @@ export function NewEngagementPage() {
                   const cls =
                     i < at ? 'ad-step-done' : i === at ? 'ad-step-current' : 'ad-step-later'
                   return (
-                    <li key={s.key} className={`ad-step ${cls}`}>
+                    <li
+                      key={s.key}
+                      className={`ad-step ${cls}`}
+                      aria-current={i === at ? 'step' : undefined}
+                    >
                       <span className="ad-step-dot" aria-hidden="true">
                         {i < at ? '✓' : i + 1}
                       </span>
                       <div className="ad-step-body">
-                        <h3 className="ad-step-title">{s.title}</h3>
+                        <h2 className="ad-step-title">
+                          {s.title}
+                          {i < at && <span className="sr-only">, done</span>}
+                        </h2>
                         <p className="ad-step-blurb !mb-0">{s.blurb}</p>
                       </div>
                     </li>
