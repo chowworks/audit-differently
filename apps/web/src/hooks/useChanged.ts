@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react'
+import { DATA_CHANGED_EVENT } from '@/services/api'
 
 /**
  * Calls `onChanged` each time `data` changes after it first loaded: a card on the workspace page tells the page it
@@ -16,4 +17,22 @@ export function useChanged(data: unknown, onChanged?: () => void) {
     // Only a change of the data calls it, not a new callback.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data])
+}
+
+/** Calls `again` once after the person's own change on any page, when the calls it makes have settled. */
+export function useDataChanged(again: () => void) {
+  const latest = useRef(again)
+  latest.current = again
+  useEffect(() => {
+    let timer = 0
+    const changed = () => {
+      window.clearTimeout(timer)
+      timer = window.setTimeout(() => latest.current(), 700)
+    }
+    window.addEventListener(DATA_CHANGED_EVENT, changed)
+    return () => {
+      window.clearTimeout(timer)
+      window.removeEventListener(DATA_CHANGED_EVENT, changed)
+    }
+  }, [])
 }

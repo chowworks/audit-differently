@@ -1,3 +1,4 @@
+import { Placeholder } from '@/components/Placeholder'
 import { useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { cents, type AwardFunds } from '@ad/types'
@@ -16,7 +17,7 @@ import {
   watchCounts,
   type AwardRow,
 } from '@/lib/funds'
-import { BURN_RATE_TITLE, BurnRateHead } from './BurnRateHead'
+import { BurnRateHead } from './BurnRateHead'
 import './forecast.css'
 
 /** How many awards over budget show as chips before the rest fold behind Show N more. */
@@ -61,19 +62,13 @@ export function BurnRatePage() {
   return (
     <div>
       <BurnRateHead
-        crumbs={
-          <>
-            <Link to="/overview">Overview</Link> / {BURN_RATE_TITLE}
-          </>
-        }
         sub={`Every award · ${plural(rows.length, 'award')} with an approved budget · closed and submitted months only`}
-        award=""
         awards={funds.data ?? []}
         onRefresh={funds.reload}
       />
       <ErrorNote message={funds.error} />
       {!funds.data ? (
-        !funds.error && <p className="text-soft">Loading…</p>
+        !funds.error && <Placeholder title={false} />
       ) : rows.length === 0 ? (
         <Empty>
           {accountant

@@ -8,7 +8,7 @@
   --primary: var(--navy);
   --primary-hover: var(--brand-text);
   --rule: var(--navy);
-  --header-bg: transparent;
+  --header-bg: var(--paper);
   --header-ink: var(--ink);
   --mark-fill: var(--surface);
 }
@@ -28,7 +28,7 @@
   --primary: #0f5132;
   --primary-hover: #137a46;
   --rule: #2ecc71;
-  --header-bg: transparent;
+  --header-bg: var(--paper);
   --header-ink: var(--ink);
   --mark-fill: var(--surface);
 }
@@ -45,7 +45,7 @@
   --primary: var(--navy);
   --primary-hover: #137a46;
   --rule: #19c37d;
-  --header-bg: transparent;
+  --header-bg: var(--paper);
   --header-ink: var(--ink);
   --mark-fill: var(--surface);
 }

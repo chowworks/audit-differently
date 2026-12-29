@@ -46,9 +46,13 @@ export class EngagementsController {
     private readonly callers: CallerService
   ) {}
 
+  // `again=1` is the header fetching them after the person's own change, which is not another read.
   @Get()
-  async list(@UserId() userId: string): Promise<EngagementSummary[]> {
-    return this.engagements.list(await this.callers.load(userId))
+  async list(
+    @UserId() userId: string,
+    @Query('again') again?: string
+  ): Promise<EngagementSummary[]> {
+    return this.engagements.list(await this.callers.load(userId), again === '1')
   }
 
   @Post()

@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { renderToString } from 'react-dom/server'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import type { AwardFunds, ForecastData } from '@ad/types'
-import { ForecastPage } from './ForecastPage'
+import { AwardForecast } from './AwardForecast'
 import { BurnRatePage } from './BurnRatePage'
 
 // What each page loads, by the address it asks for.
@@ -49,7 +49,7 @@ function render(at: string, counted: string[], byMonth: number[]) {
   return renderToString(
     <MemoryRouter initialEntries={[at]}>
       <Routes>
-        <Route path="/engagements/:id/forecast" element={<ForecastPage />} />
+        <Route path="/engagements/:id/budget" element={<AwardForecast id="e1" month={null} />} />
         <Route path="/burn-rate" element={<BurnRatePage />} />
       </Routes>
     </MemoryRouter>
@@ -58,14 +58,15 @@ function render(at: string, counted: string[], byMonth: number[]) {
 
 // An award with no spending once showed a blank page (#90).
 describe('the burn rate with no spending', () => {
-  for (const at of ['/engagements/e1/forecast', '/burn-rate']) {
+  for (const [at, words] of [
+    ['/engagements/e1/budget', 'months counted'],
+    ['/burn-rate', 'Burn rate and forecast'],
+  ] as const) {
     it(`${at}: no month counted yet`, () => {
-      expect(render(at, [], [])).toContain('Burn rate and forecast')
+      expect(render(at, [], [])).toContain(words)
     })
     it(`${at}: counted months that spent nothing`, () => {
-      expect(render(at, ['2026-07', '2026-08', '2026-09'], [0, 0, 0])).toContain(
-        'Burn rate and forecast'
-      )
+      expect(render(at, ['2026-07', '2026-08', '2026-09'], [0, 0, 0])).toContain(words)
     })
   }
 })

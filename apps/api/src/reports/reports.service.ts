@@ -506,6 +506,8 @@ export class ReportsService {
       }),
       signedCopy: signed ? documentDto(signed) : null,
       isFinal: r.isFinal,
+      payrollMatched:
+        !auditor && (!!r.payrollMatchedAt || !c.budgetLines.some((b) => b.payroll.length)),
       engagement: {
         id: c.id,
         kind: c.kind as ReportDetail['engagement']['kind'],
@@ -575,7 +577,7 @@ export class ReportsService {
       payrollDocuments: payrollDocuments.map(documentDto),
       can: {
         edit: writer && r.status === 'draft',
-        close: writer && r.status === 'draft',
+        close: workspaceRole(caller, c.workspaceId, ['owner']) && r.status === 'draft',
         sendBack: writer && r.status === 'closed',
         requestEdits: writer && (r.status === 'draft' || r.status === 'closed'),
         submit: writer && r.status === 'closed',
@@ -1066,8 +1068,8 @@ export class ReportsService {
   ): Promise<ReportDetail> {
     const r = await this.load(caller, reportId)
     allow(
-      workspaceRole(caller, r.engagement.workspaceId, WRITE_ROLES),
-      'Only an owner or bookkeeper records the month-end closing'
+      workspaceRole(caller, r.engagement.workspaceId, ['owner']),
+      'Only a workspace owner approves the month-end closing'
     )
     if (r.status !== 'draft')
       throw new ConflictException(`The ${r.period} report is ${r.status}, not a draft`)

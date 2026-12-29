@@ -1,0 +1,25 @@
+/* The settings sheet (SettingsSheet.tsx): each part is the live card, without the frame and title its fold already is. */
+.set-sheet .ad-fold {
+  border-top: 1px solid var(--line);
+}
+.set-part .ad-card {
+  border: 0;
+  box-shadow: none;
+}
+.set-part .ad-card-head {
+  padding: 0 0 10px;
+  border: 0;
+}
+.set-part .ad-card-head > :first-child:not(.ad-card-aside) {
+  display: none;
+}
+.set-part .ad-card-aside {
+  margin-left: auto;
+}
+.set-part .ad-card-body {
+  padding: 0;
+}
+/* The documents email sits among other settings, so it keeps its name. */
+.set-part .set-keep .ad-card-head > :first-child {
+  display: block;
+}

@@ -115,7 +115,7 @@ export function ContactForm({
             <Button onClick={() => setSent(null)}>Send another message</Button>
             {signedIn && (
               <Link className="ad-btn" to="/overview">
-                Back to overview
+                Back to your work
               </Link>
             )}
           </div>

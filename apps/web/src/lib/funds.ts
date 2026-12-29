@@ -137,5 +137,5 @@ export function byAccountant(funds: AwardFunds[], accountant: string): AwardFund
 /** A burn rate address, every award ('') or one, keeping the Accountant filter. */
 export function burnRateTo(award: string, accountant: string): string {
   const q = accountant ? `?${new URLSearchParams({ accountant })}` : ''
-  return `${award ? `/engagements/${award}/forecast` : '/burn-rate'}${q}`
+  return `${award ? `/engagements/${award}/budget` : '/burn-rate'}${q}`
 }

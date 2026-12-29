@@ -187,6 +187,9 @@ export function workflow(
   items: EligibilityItemDef[] = DEFAULT_ELIGIBILITY_ITEMS
 ): Workflow {
   const here = `/engagements/${c.id}`
+  // Steps 1 to 4 are kept on the Files tab, each under its own heading; the audit package is on Audit readiness.
+  const at = (key: StepKey) => (key === 'audit' ? `${here}#audit` : `${here}/files#${key}`)
+  const monthAt = (p: string) => `${here}/months?period=${p}`
   const doc = (kind: DocumentKind, period: string | null = null) =>
     c.documents.find((d) => d.kind === kind && (d.period ?? null) === period)
   const file = (key: StepKey, kind: DocumentKind, label: string): RecordItem => {
@@ -202,7 +205,7 @@ export function workflow(
         waived: true,
         kind,
         note: `not issued: ${reason}`,
-        href: `${here}#${key}`,
+        href: at(key),
       }
     return {
       key: `${key}:${kind}`,
@@ -211,7 +214,7 @@ export function workflow(
       done: !!d,
       kind,
       document: d,
-      href: `${here}#${key}`,
+      href: at(key),
     }
   }
   const fact = (
@@ -228,7 +231,7 @@ export function workflow(
     done,
     field: true,
     note,
-    href: `${here}#${key}`,
+    href: at(key),
   })
   const kept = (t: EngagementTrack) => (c.tracks ?? ENGAGEMENT_TRACKS).includes(t)
   const periods = expectedPeriods(c, today)
@@ -246,7 +249,7 @@ export function workflow(
         task: `Start ${month} and record its expenses`,
         done: false,
         note: 'month not started',
-        href: `${here}#ledger`,
+        href: monthAt(p),
       }
     const done = r.expenseCount > 0 && r.openBlockers === 0
     return {
@@ -284,7 +287,7 @@ export function workflow(
       key: `submission:${p}`,
       label: month,
       done,
-      href: r ? `/reports/${r.id}` : `${here}#ledger`,
+      href: r ? `/reports/${r.id}` : monthAt(p),
       kind: 'signed-report',
       document: signed,
       task: !r
@@ -314,7 +317,7 @@ export function workflow(
 
   // Step 5: one record per participant when they are known (the engagement page); the overview works
   // from the summary's counts and keeps one record that counts for all of them.
-  const participantsHref = `${here}#participants`
+  const participantsHref = `${here}/participants`
   const firstParticipant: RecordItem = {
     key: 'participants:first',
     label: 'First participant enrolled',
@@ -416,13 +419,16 @@ export function workflow(
           'Enter the contract number and its start and end dates',
           !!c.number && !!c.periodStart && !!c.periodEnd
         ),
-        fact(
-          'contract',
-          'budget',
-          'Approved budget',
-          'Enter the approved budget',
-          c.budgetLineCount > 0
-        ),
+        {
+          ...fact(
+            'contract',
+            'budget',
+            'Approved budget',
+            'Enter the approved budget',
+            c.budgetLineCount > 0
+          ),
+          href: `${here}/budget`,
+        },
       ],
       state: 'todo',
     },

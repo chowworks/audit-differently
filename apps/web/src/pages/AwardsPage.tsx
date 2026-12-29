@@ -150,9 +150,6 @@ export function AwardsPage() {
     <>
       <div className="ad-head">
         <div>
-          <nav className="ad-crumbs" aria-label="Breadcrumb">
-            <Link to="/">Overview</Link> / Award list
-          </nav>
           <h1 className="ad-h1">Award list</h1>
           <p className="ad-sub">Every award across your workspaces. Pick a row to open it.</p>
         </div>

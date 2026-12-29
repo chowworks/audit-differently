@@ -1,11 +1,10 @@
 import { useMemo, useState } from 'react'
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import {
   FORECAST_MIN_MONTHS,
   awardForecast,
   draftExplanation,
   monthsBetween,
-  type AwardFunds,
   type ExplanationMonth,
   type ForecastData,
   type ForecastResult,
@@ -14,10 +13,10 @@ import { useLoad } from '@/hooks/useApi'
 import { Chip, Empty, ErrorNote, Modal, Tile } from '@/components/ui'
 import { ForecastChip } from '@/components/ForecastChip'
 import { ProgressBars } from '@/components/ProgressBars'
+import { Placeholder } from '@/components/Placeholder'
 import { SpendingLine } from '@/components/SpendingLine'
 import { money, periodLabel, shortDate } from '@/lib/format'
 import { forecastCsv, matchesTransaction, safeFileName, shortMonth } from '@/lib/forecast'
-import { BURN_RATE_TITLE, BurnRateHead } from './BurnRateHead'
 import { ExplanationsHead, WhyBox } from './Explanations'
 import './forecast.css'
 
@@ -25,35 +24,25 @@ type Row = ForecastResult & { id: string; name: string; byMonth: number[] }
 
 /**
  * Burn rate and forecast (#97): the whole award and each budget line, projected to the end of the award from what was
- * spent in the closed and submitted months. Opened from Manage Budget; owners and bookkeepers only.
+ * spent in the closed and submitted months. On the engagement's Budget tab; owners and bookkeepers only.
  */
-export function ForecastPage() {
-  const { id } = useParams()
-  // ?month=<report id>: the month the Why boxes explain (the month page's Explain button, #115).
-  const month = useSearchParams()[0].get('month')
-  // A new award or month starts the page afresh: nothing of the last one's explanations or open panel carries over.
-  return <AwardForecast key={`${id}|${month ?? ''}`} id={id} month={month} />
-}
-
-function AwardForecast({ id, month }: { id?: string; month: string | null }) {
+export function AwardForecast({ id, month }: { id: string; month: string | null }) {
   const {
     data: d,
     error,
     status,
   } = useLoad<ForecastData>(
-    id ? `/engagements/${id}/forecast${month ? `?month=${encodeURIComponent(month)}` : ''}` : null
+    `/engagements/${id}/forecast${month ? `?month=${encodeURIComponent(month)}` : ''}`
   )
   const [view, setView] = useState<'progress' | 'line'>('progress')
   const [open, setOpen] = useState<string | null>(null)
   // The explanations as the person's last action left them (#115): each action answers with the month's explanations.
   const [explained, setExplained] = useState<ExplanationMonth | null>(null)
   const f = useMemo(() => (d ? awardForecast(d) : null), [d])
-  // The Award switcher's list (#90): no log line of its own, so opening the page still writes one.
-  const awards = useLoad<AwardFunds[]>('/forecasts/funds')
 
   if (status === 404) return <Empty>Not found.</Empty>
   if (error) return <ErrorNote message={error} />
-  if (!d || !f) return <p className="text-soft">Loading…</p>
+  if (!d || !f) return <Placeholder cards={2} title={false} />
 
   const e = d.engagement
   const explain = explained ?? d.explain
@@ -99,30 +88,10 @@ function AwardForecast({ id, month }: { id?: string; month: string | null }) {
 
   return (
     <div>
-      <BurnRateHead
-        crumbs={
-          <>
-            <Link to="/workspaces">Workspace Manager</Link> /{' '}
-            <Link to={`/workspaces/${e.workspaceId}`}>{e.workspaceName}</Link> /{' '}
-            <Link to={`/engagements/${e.id}`}>{e.name}</Link> / {BURN_RATE_TITLE}
-          </>
-        }
-        sub={
-          <>
-            {e.name}
-            {e.periodStart && e.periodEnd && (
-              <>
-                {' '}
-                · award period {shortDate(e.periodStart)} – {end}
-              </>
-            )}{' '}
-            · {d.counted.length} of {f.monthsTotal || '?'} months counted
-          </>
-        }
-        award={e.id}
-        awards={awards.data ?? []}
-        current={{ id: e.id, name: e.name }}
-      />
+      <p className="ad-sub !mt-0 mb-3">
+        {d.counted.length} of {f.monthsTotal || '?'} months counted.{' '}
+        <Link to="/burn-rate">Every award&apos;s burn rate</Link>
+      </p>
 
       {f.notReady ? (
         <section className="ad-card">
@@ -322,11 +291,17 @@ function AwardForecast({ id, month }: { id?: string; month: string | null }) {
                   <dt>
                     <Chip tone="danger">Runs out Apr 2027</Chip>
                   </dt>
-                  <dd>Projected to go over its approved amount. Flagged, and on the Overview.</dd>
+                  <dd>
+                    Projected to go over its approved amount. Flagged, and on the owner&apos;s Home
+                    and Budgets.
+                  </dd>
                   <dt>
-                    <Chip tone="warn">Underspends $5,520</Chip>
+                    <Chip tone="warn">Set to underspend by $5,520</Chip>
                   </dt>
-                  <dd>Projected to leave money at the end. Flagged, and on the Overview.</dd>
+                  <dd>
+                    Projected to leave money at the end. Flagged, and on the owner&apos;s Home and
+                    Budgets.
+                  </dd>
                   <dt>
                     <Chip tone="ok">On track</Chip>
                   </dt>

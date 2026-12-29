@@ -851,6 +851,9 @@ describe('EngagementsService', () => {
       [W, 'engagement', 'list', 'Viewed the list of engagements: 2 engagements, 3 records'],
       [OTHER, 'engagement', 'list', 'Viewed the list of engagements: 1 engagement, 0 records'],
     ])
+    // The header fetching them after the person's own change is the same read, not another.
+    expect(await s.list(both, true)).toHaveLength(3)
+    expect(log.entries).toHaveLength(2)
   })
 
   it('saves ruleSets and awardTerms and leaves every month as it is, as no check reads them yet (#14)', async () => {

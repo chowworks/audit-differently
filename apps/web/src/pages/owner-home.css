@@ -1,0 +1,256 @@
+/* An owner's Home (OwnerHome.tsx): the month being closed, what each engagement needs, and the side cards. */
+.oh-hero {
+  padding: 8px 24px;
+}
+.oh-close {
+  padding: 16px 0 14px;
+}
+.oh-open + .oh-close,
+.oh-close + .oh-open {
+  border-top: 1px solid var(--line);
+}
+.oh-close-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+}
+.oh-close-head h2 {
+  margin: 0;
+  color: var(--navy);
+  font-size: 22px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+.oh-close-head p {
+  margin: 2px 0 0;
+  color: var(--muted);
+}
+.oh-close-head .ad-btn {
+  flex: none;
+}
+.oh-track {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  margin: 18px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.oh-track li {
+  display: flex;
+  gap: 10px;
+  padding: 12px 12px 4px 0;
+  border-top: 4px solid var(--line);
+}
+.oh-track i {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border: 1.5px solid var(--muted);
+  border-radius: 50%;
+  font-size: 13px;
+  font-style: normal;
+  font-weight: 800;
+}
+.oh-track small {
+  display: block;
+  min-height: 1.4em;
+  color: var(--muted);
+  font-size: 13px;
+}
+.oh-track .is-now {
+  border-color: var(--navy);
+}
+.oh-track .is-now i {
+  border-color: var(--navy);
+  background: var(--navy);
+  color: var(--on-dark);
+}
+.oh-track .is-done {
+  border-color: var(--brand);
+}
+.oh-track .is-done i {
+  border-color: var(--brand);
+  background: var(--brand);
+  color: var(--ink);
+}
+
+/* The list ends level with the cards beside it, and scrolls inside when it is longer. */
+.oh-cols {
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
+  gap: 16px;
+  margin-top: 16px;
+}
+.oh-side {
+  display: grid;
+  align-content: start;
+  gap: 16px;
+}
+.oh-list {
+  display: flex;
+  flex-direction: column;
+  min-height: 420px;
+  /* As tall as the cards beside it: its own rows never stretch the row they share. */
+  contain: size;
+}
+.oh-list .ad-card-body {
+  flex: 1;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+}
+.oh-list h3 {
+  margin: 12px 0 0;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 700;
+}
+.oh-list h3:first-child {
+  margin-top: 0;
+}
+.oh-list ul,
+.oh-rows ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.oh-list li + li,
+.oh-rows li + li {
+  border-top: 1px solid var(--line);
+}
+.oh-sent {
+  margin-top: auto;
+}
+.oh-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 92px 92px 168px;
+  align-items: center;
+  gap: 16px;
+  width: calc(100% + 24px);
+  margin: 0 -12px;
+  padding: 10px 12px;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+}
+.oh-row2 {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+.oh-row:hover {
+  background: var(--tint);
+  color: var(--ink);
+}
+.oh-row:hover .ad-linkbtn,
+.oh-open:hover .oh-act {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.oh-row small {
+  display: block;
+  color: var(--muted);
+  font-size: 13px;
+}
+.oh-row small.text-danger,
+.oh-row small .text-danger {
+  color: var(--danger);
+  font-weight: 600;
+}
+.oh-num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.oh-act {
+  justify-self: end;
+}
+
+.oh-budgets,
+.oh-dates {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.oh-budgets a {
+  display: block;
+  margin: 0 -12px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  color: var(--ink);
+  text-decoration: none;
+}
+.oh-budgets a:hover {
+  background: var(--tint);
+}
+.oh-budgets small {
+  color: var(--muted);
+  font-size: 13px;
+}
+.oh-budget-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 6px;
+}
+.oh-budget-head .ad-chip {
+  flex: none;
+}
+.oh-dates li {
+  padding: 8px 0;
+}
+.oh-dates li + li {
+  border-top: 1px solid var(--line);
+}
+.oh-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 16px;
+  margin: 8px 0 0;
+  color: var(--muted);
+  font-size: 14px;
+}
+.oh-foot a {
+  font-weight: 700;
+}
+
+@media (max-width: 1000px) {
+  .oh-cols {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .oh-list {
+    contain: none;
+    min-height: 0;
+  }
+}
+@media (max-width: 760px) {
+  .oh-hero {
+    padding: 8px 16px;
+  }
+  .oh-close-head {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .oh-track {
+    grid-template-columns: 1fr;
+  }
+  .oh-track li {
+    border-top: 0;
+    padding: 5px 0;
+  }
+  .oh-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 8px 14px;
+  }
+  .oh-row .oh-num {
+    display: none;
+  }
+}

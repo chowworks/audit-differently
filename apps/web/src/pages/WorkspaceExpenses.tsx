@@ -1,5 +1,5 @@
 import { StaffReview } from '@/components/payroll-match/StaffReview'
-import { Link } from 'react-router-dom'
+import { SettingsLink } from '@/nav/SettingsLink'
 import { Suspense, lazy, useEffect, useState, type ReactNode } from 'react'
 import type {
   BooksBillDto,
@@ -402,13 +402,7 @@ export function WorkspaceExpenses({
               ))}
             </div>
           )}
-          <UnmappedNames
-            workspaceId={workspaceId}
-            d={d}
-            can={can}
-            busy={!!busy}
-            onChoose={chooseLine}
-          />
+          <UnmappedNames d={d} can={can} busy={!!busy} onChoose={chooseLine} />
         </div>
       </MatchPanel>
 
@@ -755,13 +749,11 @@ function PaymentOfBill({
  * QuickBooks), then the engagement's budget lines, then Unallowable. The choice is kept on the list.
  */
 function UnmappedNames({
-  workspaceId,
   d,
   can,
   busy,
   onChoose,
 }: {
-  workspaceId: string
   d: WorkspaceExpensesDto
   can: boolean
   busy: boolean
@@ -795,8 +787,7 @@ function UnmappedNames({
     return (
       <p className="text-sm text-soft">
         Every account in the books goes to a budget line or is Unallowable, by{' '}
-        <Link to={`/workspaces/${workspaceId}#financial-categories`}>Map Financial Categories</Link>{' '}
-        on the workspace page.
+        <SettingsLink at="financial-categories">Map Financial Categories</SettingsLink>.
       </p>
     )
   return (

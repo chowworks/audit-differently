@@ -888,9 +888,10 @@ export const ROLE_LABELS: Record<Role, string> = {
   auditor: 'Auditor',
 }
 export const ROLE_HELP: Record<Role, string> = {
-  owner: 'Runs the workspace: people, lists, every engagement. Signs the monthly report.',
+  owner:
+    'Runs the workspace: people, lists, every engagement. Approves each month-end closing and signs the monthly report.',
   bookkeeper:
-    'Records spending, attaches proof, records the month-end closing and submits the monthly report.',
+    'Records spending, attaches proof and submits the monthly report once an owner has approved the month and signed it.',
   auditor:
     'Reads the submitted months and the records they cite, personal records included, and changes nothing.',
 }
@@ -2431,6 +2432,11 @@ export interface ReportDetail {
    */
   signedCopy: DocumentDto | null
   isFinal: boolean
+  /**
+   * The workspace's payroll match was saved for this month, or its budget holds no payroll to match; approving a month
+   * never matched warns first, never blocks.
+   */
+  payrollMatched?: boolean
   engagement: {
     id: string
     kind: EngagementKind
@@ -2480,7 +2486,7 @@ export interface ReportDetail {
   /** This month's payroll documents of the engagement (PAYROLL_DOCUMENT_KINDS), linked or not. */
   payrollDocuments: DocumentDto[]
   /**
-   * `close`: may record the month-end closing as approved (a draft); `sendBack`: may record it as sent back,
+   * `close`: may record the month-end closing as approved (an owner, on a draft); `sendBack`: may record it as sent back,
    * which reopens the month (closing approved); `submit`: may submit to the funder (closing approved); `reopen`:
    * may reopen a submitted month to correct it, back to a draft that is closed and submitted again;
    * `attachSigned`: may attach the signed copy of the report (an owner or bookkeeper, in any status, while the month

@@ -114,9 +114,9 @@ describe("the Overview's filters on the burn rate", () => {
       burnRateTo('a', 'none'),
     ]).toEqual([
       '/burn-rate',
-      '/engagements/a/forecast',
+      '/engagements/a/budget',
       '/burn-rate?accountant=u-sam',
-      '/engagements/a/forecast?accountant=none',
+      '/engagements/a/budget?accountant=none',
     ])
   })
 })

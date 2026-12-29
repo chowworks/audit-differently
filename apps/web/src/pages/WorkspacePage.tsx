@@ -1,9 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import {
-  customValueText,
-  ENGAGEMENT_KIND_LABELS,
-  ENGAGEMENT_KINDS,
   ROLES,
   ROLE_HELP,
   ROLE_LABELS,
@@ -17,494 +14,171 @@ import {
   type WorkspaceDetail,
   type WorkspaceMemberDto,
 } from '@ad/types'
-import { useApi, useLoad } from '@/hooks/useApi'
-import { usePeopleSearch } from '@/hooks/usePeopleSearch'
-import { TagsTable } from '@/pages/TagsTable'
-import { ProgramNamesCard } from '@/pages/ProgramNamesCard'
-import { PayrollRollupCard } from '@/pages/PayrollRollupCard'
-import { WORKSPACE_ABOUT, WorkspaceSetup } from '@/pages/WorkspaceSetup'
-import { QuickBooksNamesCard } from '@/pages/QuickBooksNamesCard'
-import { CustomFieldsCard } from '@/pages/CustomFieldsCard'
-import { fieldText, liveValues } from '@/components/CustomFields'
+import { ActivityModal } from '@/components/ActivityModal'
+import { HandCard } from '@/components/HandCard'
+import { Icon, type IconName } from '@/components/icons'
+import { Placeholder } from '@/components/Placeholder'
+import { EmailInBox, ReceiptsInbox } from '@/components/ReceiptsInbox'
 import {
-  FilterBar,
-  searchOf,
-  type FieldChoices,
-  type FilterToken,
-} from '@/pages/report-layouts/FilterBar'
-import '@/pages/report-layouts/report-layouts.css'
-import { lastSubmitted } from '@/lib/auditor'
-import { money, periodLabel, shortDate } from '@/lib/format'
-import { nextDue, workflow } from '@/lib/workflow'
-import {
-  FullDemoChip,
   Button,
   Card,
   Chip,
   Empty,
   ErrorNote,
   Field,
+  FullDemoChip,
   Modal,
-  Notice,
   SavedMark,
   inputClass,
 } from '@/components/ui'
-import { ActivityModal } from '@/components/ActivityModal'
-import { HandCard } from '@/components/HandCard'
-import { ReceiptsAddress, ReceiptsInbox } from '@/components/ReceiptsInbox'
-import { WorkspaceActions } from '@/pages/WorkspaceActions'
-import { Icon, type IconName } from '@/components/icons'
+import { useApi, useLoad } from '@/hooks/useApi'
+import { useDataChanged } from '@/hooks/useChanged'
+import { usePeopleSearch } from '@/hooks/usePeopleSearch'
+import { burnRateTo } from '@/lib/funds'
+import { useEngagementsOf, useNav } from '@/nav/NavData'
+import { EngagementsTable } from '@/pages/EngagementsTable'
+import { OwnerHome, useWatch } from '@/pages/OwnerHome'
+import { TagsTable } from '@/pages/TagsTable'
 
 const ROLE_ICON: Record<Role, IconName> = { owner: 'key', bookkeeper: 'pencil', auditor: 'shield' }
-const initials = (name: string) =>
-  name
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((w) => w[0]!.toUpperCase())
-    .join('')
+/** A workspace's own pages, one per tab of the header (nav/places.ts). */
+export type WorkspaceView = 'home' | 'engagements' | 'people' | 'emailed'
 
-function SectionHead({ icon, title, count }: { icon: IconName; title: string; count?: number }) {
+/** One workspace: an owner's Home, its engagements, its people, a bookkeeper's emailed documents. */
+export function WorkspacePage({ view }: { view: WorkspaceView }) {
+  const { id } = useParams()
+  const { data: w, error, reload } = useLoad<WorkspaceDetail>(id ? `/workspaces/${id}` : null)
+  const engagements = useEngagementsOf(id)
+  const { error: listError } = useNav()
+  useDataChanged(() => void reload())
+  if (error ?? listError) return <ErrorNote message={error ?? listError} />
+  if (!w || w.id !== id || !engagements) return <Placeholder />
+  if (view === 'people') return <PeoplePage w={w} onChange={reload} />
+  if (view === 'emailed') return <EmailedPage w={w} engagements={engagements} />
+  if (w.myRole === 'auditor') return <FinalReports w={w} engagements={engagements} />
+  if (view === 'engagements') return <EngagementsPage w={w} engagements={engagements} />
+  return <OwnerHome w={w} engagements={engagements} />
+}
+
+/** Add an engagement: owners and bookkeepers. */
+export const AddEngagement = ({ workspaceId }: { workspaceId: string }) => (
+  <Link to={`/engagements/new?workspace=${workspaceId}`} className="ad-btn ad-btn-sm">
+    + Add Engagement
+  </Link>
+)
+
+function EngagementsPage({
+  w,
+  engagements,
+}: {
+  w: WorkspaceDetail
+  engagements: EngagementSummary[]
+}) {
+  const watch = useWatch(w.id)
+  const active = engagements.filter((c) => c.status === 'active').length
   return (
-    <div className="ad-section-head">
-      <span className="ad-head-icon">
-        <Icon name={icon} size={16} />
-      </span>
-      <h2>{title}</h2>
-      {count != null && <span className="ad-count">{count}</span>}
-    </div>
+    <>
+      <div className="ad-head">
+        <div>
+          <h1 className="ad-h1">Engagements</h1>
+          <p className="ad-sub">
+            {active} active of {engagements.length}. Click any engagement to zoom in for details.
+          </p>
+        </div>
+        <div className="ad-actions">
+          <Link to={`/awards`} className="font-semibold">
+            Award list →
+          </Link>
+          <Link to={burnRateTo('', '')} className="font-semibold">
+            Burn rate, every award →
+          </Link>
+        </div>
+      </div>
+      <Card title="This workspace" aside={<AddEngagement workspaceId={w.id} />}>
+        <EngagementsTable
+          key={w.id}
+          workspaceId={w.id}
+          role={w.myRole}
+          engagements={engagements}
+          fields={w.customFields ?? []}
+          watch={watch}
+        />
+      </Card>
+    </>
   )
 }
 
-/** One workspace, on one page: its engagements, the people who support it, and its settings. */
-export function WorkspacePage() {
-  const { id } = useParams()
-  const {
-    data: w,
-    error,
-    reload,
-    setData,
-  } = useLoad<WorkspaceDetail>(id ? `/workspaces/${id}` : null)
-  const { data: all } = useLoad<EngagementSummary[]>('/engagements')
-  const [filter, setFilter] = useState('')
-  // The portfolio's filters, as the month grids' search makes them ("award type: Grant", a custom field's value).
-  const [tokens, setTokens] = useState<FilterToken[]>([])
-  // The custom fields this viewer hid from the portfolio (Columns), kept in this browser only.
-  const [hidden, setHidden] = useState<string[]>(() => readHidden(id))
-  const [columnsOpen, setColumnsOpen] = useState(false)
-  // Another workspace's page reuses this one: its search starts empty and its own Columns choices are read.
-  const [shownId, setShownId] = useState(id)
-  if (shownId !== id) {
-    setShownId(id)
-    setFilter('')
-    setTokens([])
-    setHidden(readHidden(id))
-  }
-  const [log, setLog] = useState(false)
-  // Bumped when the inbox changes something, so Workspace Owner Actions counts again.
-  const [actionsVersion, setActionsVersion] = useState(0)
-  if (error) return <ErrorNote message={error} />
-  if (!w) return <Empty>Loading…</Empty>
-  const today = new Date()
-  const fields = w.customFields ?? []
-  // Values of a field or list value removed since the list was read are gone on the server too: dropped here, so the
-  // portfolio and the next removal's warning count only what is left (read again only when the page is opened).
-  const engagements = (all ?? [])
-    .filter((c) => c.workspaceId === w.id)
-    .map((c) => ({ ...c, customValues: liveValues(fields, c.customValues) }))
-  const active = engagements.filter(
-    (c) => !c.periodEnd || c.periodEnd >= today.toISOString()
-  ).length
-  // Every custom field the viewer didn't hide is a column. Each list or checkbox field is a filter, beside the award
-  // type, and the search finds any field's value.
-  const columns = fields.filter((f) => !hidden.includes(f.key))
-  const choices: FieldChoices[] = [
-    {
-      field: 'kind',
-      word: 'award type',
-      hint: 'grant, contract or other',
-      options: ENGAGEMENT_KINDS.map((k) => ({ value: k, label: ENGAGEMENT_KIND_LABELS[k] })),
-    },
-    ...fields
-      .filter((f) => f.type === 'list' || f.type === 'multi' || f.type === 'checkbox')
-      .map((f) => ({
-        field: f.key,
-        word: f.label.toLowerCase(),
-        hint: `its ${f.label.toLowerCase()}`,
-        options:
-          f.type === 'checkbox'
-            ? [
-                { value: 'yes', label: 'Yes' },
-                { value: 'no', label: 'No' },
-              ]
-            : f.options.map((o) => ({ value: o.key, label: o.label })),
-      })),
-  ]
-  const q = searchOf(filter, choices).toLowerCase()
-  // Values of one field are alternatives; different fields must all match.
-  // A field counts only on the award types it applies to: a value kept from an earlier type is not shown, so it does
-  // not match either.
-  const applies = (c: EngagementSummary) => fields.filter((f) => f.kinds.includes(c.kind))
-  const matches = (c: EngagementSummary, field: string, want: string) => {
-    if (field === 'kind') return c.kind === want
-    const f = fields.find((x) => x.key === field)
-    if (!f || !f.kinds.includes(c.kind)) return false
-    const v = c.customValues[field]
-    if (f?.type === 'checkbox') return (v === true) === (want === 'yes')
-    return Array.isArray(v) ? v.includes(want) : v === want
-  }
-  const byField = new Map<string, string[]>()
-  // A filter on a field or value removed since it was chosen no longer narrows anything.
-  const live = tokens.filter(
-    (t) =>
-      t.field === 'kind' ||
-      choices.some((c) => c.field === t.field && c.options.some((o) => o.value === t.value))
-  )
-  for (const t of live) byField.set(t.field, [...(byField.get(t.field) ?? []), t.value])
-  const shown = engagements.filter(
-    (c) =>
-      (!q ||
-        `${c.name} ${c.number ?? ''} ${c.funder ?? ''} ${ENGAGEMENT_KIND_LABELS[c.kind]} ${applies(
-          c
-        )
-          // As stored and as the column shows it ("2026-10-14" and "Oct 14", a checkbox's "No").
-          .map(
-            (f) =>
-              // A number also as stored ("12000" finds 12,000).
-              `${customValueText(f, c.customValues[f.key])} ${fieldText(f, c.customValues[f.key])} ${f.type === 'number' ? String(c.customValues[f.key] ?? '') : ''}`
-          )
-          .join(' ')}`
-          .toLowerCase()
-          .includes(q)) &&
-      [...byField].every(([field, wants]) => wants.some((v) => matches(c, field, v)))
-  )
-  const narrowed = !!q || live.length > 0
-  const mayAdd = w.canManage || w.myRole === 'bookkeeper'
-  const audit = w.myRole === 'auditor'
-  const flows = engagements.map((c) => workflow(c, null, today))
-  const readiness = flows.length
-    ? Math.round(flows.reduce((t, f) => t + f.readiness.pct, 0) / flows.length)
-    : 0
-  const count = (r: Role) => w.members.filter((m) => m.role === r).length
-  const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
-  const facts: { icon: IconName; value: string; label: string }[] = [
-    {
-      icon: 'briefcase',
-      value: String(engagements.length),
-      label: `engagement${engagements.length === 1 ? '' : 's'}, ${active} active`,
-    },
-    {
-      icon: 'people',
-      value: String(w.members.length),
-      label: `${plural(count('owner'), 'owner')}, ${plural(count('bookkeeper'), 'bookkeeper')}, ${plural(count('auditor'), 'auditor')}`,
-    },
-    { icon: 'shield', value: `${readiness}%`, label: 'audit ready across engagements' },
-    {
-      icon: 'sliders',
-      value: String(w.tagTypes.length),
-      label: `tag type${w.tagTypes.length === 1 ? '' : 's'} in the list`,
-    },
-  ].filter(
-    // An auditor sees the submitted work, not how ready the team is or the lists it keeps (#186).
-    (f) => !audit || (f.icon !== 'shield' && f.icon !== 'sliders')
-  ) as { icon: IconName; value: string; label: string }[]
-  // While an owner's setup card shows, it says what a workspace is; this card returns once setup is done.
-  const settingUp = w.myRole === 'owner' && w.setup.some((s) => !s.done)
-  const hand = settingUp ? null : (
-    <HandCard title="What's a workspace?" icon="🗄️" lead="Your organization's own secured space.">
-      <p>{WORKSPACE_ABOUT}</p>
-    </HandCard>
-  )
-
+/** An auditor's workspace: the final report of each engagement, and nothing before it (#186). */
+function FinalReports({
+  w,
+  engagements,
+}: {
+  w: WorkspaceDetail
+  engagements: EngagementSummary[]
+}) {
   return (
     <>
-      <nav className="ad-crumbs" aria-label="Breadcrumb">
-        <Link to="/workspaces">Workspace Manager</Link> / {w.name}
-      </nav>
       <div className="ad-head">
-        <div className="flex items-start gap-4">
-          <span className="ad-ws-avatar" aria-hidden="true">
-            {initials(w.name)}
-          </span>
-          <div>
-            <p className="ad-eyebrow">Workspace</p>
-            <h1 className="ad-h1 flex flex-wrap items-center gap-3">
-              {w.name} {w.featuredDemo && <FullDemoChip />}
-            </h1>
-            <p className="ad-sub">
-              {plural(engagements.length, 'engagement')} ·{' '}
-              {plural(w.memberCount, 'person').replace('persons', 'people')}
-              {w.myRole ? ` · your role: ${ROLE_LABELS[w.myRole].toLowerCase()}` : ''}
-            </p>
-          </div>
+        <div>
+          <p className="ad-eyebrow">
+            {w.name} {w.featuredDemo && <FullDemoChip />}
+          </p>
+          <h1 className="ad-h1">Final reports</h1>
+          <p className="ad-sub">The months the team has submitted, and the records they cite.</p>
         </div>
       </div>
-
       <div className="grid gap-4 lg:grid-cols-3">
-        <section className={`ad-section flex flex-col ${hand ? 'lg:col-span-2' : 'lg:col-span-3'}`}>
-          <SectionHead icon="shield" title="Workspace at a glance" />
-          <div className={`ad-glance-strip flex-1 ${hand ? '' : 'ad-glance-wide'}`}>
-            {facts.map((f) => (
-              <div key={f.icon} className="ad-glance-fact">
-                <span className="ad-head-icon">
-                  <Icon name={f.icon} size={16} />
-                </span>
-                <span>
-                  <b>{f.value}</b> {f.label}
-                </span>
-              </div>
-            ))}
-          </div>
-        </section>
-        {hand && <div className="grid content-start gap-4 lg:col-span-1 lg:pt-[46px]">{hand}</div>}
-      </div>
-
-      {/* Setting up a new workspace, until every item is set (#143). */}
-      {w.myRole === 'owner' && (
-        <div className="mt-6">
-          <WorkspaceSetup w={w} />
-        </div>
-      )}
-
-      {/* What waits on the owners, when anything does. */}
-      {w.myRole === 'owner' && (
-        <WorkspaceActions
-          key={actionsVersion}
-          workspaceId={w.id}
-          bookkeepersSeeStaffPayroll={w.bookkeepersSeeStaffPayroll !== false}
-        />
-      )}
-
-      {/* Row 1: the engagements, full width */}
-      <div className="mt-6 grid gap-4 lg:grid-cols-3">
-        {/* min-w-0: the custom fields' columns would otherwise widen the page; the table scrolls instead. */}
-        <section className="ad-section min-w-0 lg:col-span-3">
-          <SectionHead icon="briefcase" title="Engagements" count={engagements.length} />
-          <Card
-            title="Your portfolio"
-            aside={
-              <>
-                <span>
-                  {narrowed ? `${shown.length} of ${engagements.length} shown` : `${active} active`}
-                </span>
-                {fields.length > 0 && (
-                  <Button size="sm" kind="ghost" onClick={() => setColumnsOpen(true)}>
-                    <Icon name="gear" size={14} /> Columns
-                  </Button>
-                )}
-                {w.myRole === 'owner' && (
-                  <Link to={`/workspaces/${w.id}/staff`} className="ad-btn ad-btn-navy ad-btn-sm">
-                    Tag Staff
-                  </Link>
-                )}
-                {/* An auditor keeps the staff list (#134, 2026-12-09), read only. */}
-                {w.myRole === 'auditor' && (
-                  <Link to={`/workspaces/${w.id}/staff`} className="ad-btn ad-btn-navy ad-btn-sm">
-                    See staff
-                  </Link>
-                )}
-                {mayAdd && (
-                  <Link to={`/engagements/new?workspace=${w.id}`} className="ad-btn ad-btn-sm">
-                    + Add Engagement
-                  </Link>
-                )}
-              </>
-            }
-          >
-            {engagements.length === 0 && (
-              <Empty>Nothing tracked yet. Add the first engagement.</Empty>
-            )}
-            {engagements.length > 0 && (
-              <div className="mb-3">
-                <FilterBar
-                  fields={choices}
-                  // The filters that still apply, each named as the list names its value now (a rename shows).
-                  tokens={live.map((t) => ({
-                    ...t,
-                    label:
-                      choices
-                        .find((c) => c.field === t.field)
-                        ?.options.find((o) => o.value === t.value)?.label ?? t.label,
-                  }))}
-                  onTokens={setTokens}
-                  text={filter}
-                  onText={setFilter}
-                  placeholder={`Search name, number, funder or any field · type award type:${choices.length > 1 ? ' or a field name:' : ''}`}
-                />
-              </div>
-            )}
-            {engagements.length > 0 && shown.length === 0 && (
-              <Empty>
-                {q && !tokens.length
-                  ? `Nothing matches “${filter.trim()}”.`
-                  : 'No engagement matches these filters.'}
-              </Empty>
-            )}
-            {shown.length > 0 && (
-              <div className="ad-tablewrap">
-                <table className="ad-table">
-                  <thead>
-                    <tr>
-                      <th className={columns.length ? 'min-w-[200px]' : undefined}>Engagement</th>
-                      {audit ? (
-                        <th>Last submitted</th>
-                      ) : (
-                        <>
-                          <th>Progress</th>
-                          <th>Next report</th>
-                        </>
-                      )}
-                      {columns.map((f) => (
-                        <th key={f.key} className={f.type === 'number' ? 'ad-num' : undefined}>
-                          {f.label}
-                        </th>
-                      ))}
-                      <th className="ad-num">Award</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {shown.map((c) => {
-                      const f = workflow(c, null, today)
-                      const d = nextDue(c, today)
-                      return (
-                        <tr key={c.id}>
-                          <td>
-                            {/* An auditor's row opens the final report (#214). */}
-                            <Link
-                              to={audit ? `/engagements/${c.id}/report` : `/engagements/${c.id}`}
-                              className="font-bold text-navy no-underline hover:underline"
-                            >
-                              {c.name}
-                            </Link>
-                            <span className="ad-table-sub">
-                              {ENGAGEMENT_KIND_LABELS[c.kind]}
-                              {c.number && (
-                                <>
-                                  {' · '}
-                                  <span className="ad-mono">{c.number}</span>
-                                </>
-                              )}
-                            </span>
-                          </td>
-                          {audit ? (
-                            <td>
-                              {(() => {
-                                const r = lastSubmitted(c.reports)
-                                return r ? (
-                                  <>
-                                    {periodLabel(r.period)}
-                                    <div className="text-xs text-soft">
-                                      submitted {shortDate(r.submittedAt)}
-                                    </div>
-                                  </>
-                                ) : (
-                                  <span className="text-soft">None yet</span>
-                                )
-                              })()}
-                            </td>
-                          ) : (
-                            <>
-                              <td className="min-w-[150px]">
-                                <div className="ad-progress ad-progress-sm">
-                                  <i style={{ width: `${(f.doneCount / f.total) * 100}%` }} />
-                                </div>
-                                <span className="ad-table-sub">
-                                  step {f.current.n} of {f.steps.length} · {f.readiness.pct}% audit
-                                  ready
-                                </span>
-                              </td>
-                              <td className="whitespace-nowrap">
-                                {d ? (
-                                  <>
-                                    {periodLabel(d.period)}
-                                    <span className="ad-table-sub">due {shortDate(d.dueDate)}</span>
-                                  </>
-                                ) : (
-                                  <span className="text-soft">—</span>
-                                )}
-                              </td>
-                            </>
-                          )}
-                          {columns.map((f) => {
-                            const text = f.kinds.includes(c.kind)
-                              ? fieldText(f, c.customValues[f.key])
-                              : ''
-                            return (
-                              <td
-                                key={f.key}
-                                className={f.type === 'number' ? 'ad-num' : 'whitespace-nowrap'}
-                              >
-                                {text || <span className="text-soft">—</span>}
-                              </td>
-                            )
-                          })}
-                          <td className="ad-num">
-                            {c.awardAmount != null ? (
-                              money(c.awardAmount)
-                            ) : (
-                              <span className="text-soft">—</span>
-                            )}
-                          </td>
-                        </tr>
-                      )
-                    })}
-                  </tbody>
-                </table>
-              </div>
-            )}
+        <div className="min-w-0 lg:col-span-2">
+          <Card title="Engagements">
+            <EngagementsTable
+              key={w.id}
+              workspaceId={w.id}
+              role="auditor"
+              engagements={engagements}
+              fields={w.customFields ?? []}
+              watch={null}
+            />
           </Card>
-          {columnsOpen && (
-            <Modal title="Columns" onClose={() => setColumnsOpen(false)}>
-              <div className="grid gap-3 text-sm">
-                <p className="font-bold">
-                  Which custom workspace fields show as columns in Your portfolio.
-                </p>
-                {fields.map((f) => (
-                  <label key={f.key} className="inline-flex items-center gap-2">
-                    <input
-                      type="checkbox"
-                      checked={!hidden.includes(f.key)}
-                      onChange={(e) => {
-                        const next = e.target.checked
-                          ? hidden.filter((k) => k !== f.key)
-                          : [...hidden, f.key]
-                        setHidden(next)
-                        keepHidden(w.id, next)
-                      }}
-                    />
-                    {f.label}
-                  </label>
-                ))}
-                <p className="text-xs text-soft">
-                  Only for you, in this browser. Hidden fields still work in the search.
-                </p>
-                <div className="flex justify-end">
-                  <Button kind="navy" onClick={() => setColumnsOpen(false)}>
-                    Done
-                  </Button>
-                </div>
-              </div>
-            </Modal>
-          )}
-        </section>
+        </div>
+        <HandCard title="What you see here" icon="🗄️" lead="Each engagement's submitted months.">
+          <p>
+            The report the team submitted to the funder, its expenses and payroll, and the proof
+            behind them. A month the team reopens to correct shows again once it is submitted.
+          </p>
+        </HandCard>
       </div>
+    </>
+  )
+}
 
-      {/* Row 2: the people, with the three roles explained beside them */}
-      <div className="mt-6 grid gap-4 lg:grid-cols-3">
-        <section className="ad-section lg:col-span-2">
-          <SectionHead icon="people" title="Who supports" count={w.members.length} />
-          <People w={w} onChange={reload} />
-          {w.myRole !== 'bookkeeper' && (
-            <div className="mt-3 flex flex-wrap items-center gap-3">
-              <Button size="sm" kind="navy" onClick={() => setLog(true)}>
-                View Workspace Access Log
-              </Button>
-              <span className="text-xs text-soft">
-                Who opened, downloaded, exported or changed what, and when. Searchable, exportable,
-                never editable.
-              </span>
-            </div>
-          )}
+/** Who works here and in which role; its owners invite people and read the access log. */
+function PeoplePage({ w, onChange }: { w: WorkspaceDetail; onChange: () => Promise<void> }) {
+  const [log, setLog] = useState(false)
+  return (
+    <>
+      <div className="ad-head">
+        <div>
+          <h1 className="ad-h1">People</h1>
+          <p className="ad-sub">Who works in {w.name}, and their role.</p>
+        </div>
+        <div className="ad-actions">
+          <Link to={`/workspaces/${w.id}/staff`} className="ad-btn ad-btn-navy ad-btn-sm">
+            Tag Staff
+          </Link>
+        </div>
+      </div>
+      <div className="grid gap-4 lg:grid-cols-3">
+        <div className="min-w-0 lg:col-span-2">
+          <People w={w} onChange={onChange} />
+          <div className="mt-3 flex flex-wrap items-center gap-3">
+            <Button size="sm" kind="navy" onClick={() => setLog(true)}>
+              View Workspace Access Log
+            </Button>
+            <span className="text-xs text-soft">
+              Who opened, downloaded, exported or changed what, and when. Searchable, exportable,
+              never editable.
+            </span>
+          </div>
           {log && (
             <ActivityModal
               workspaceId={w.id}
@@ -512,93 +186,36 @@ export function WorkspacePage() {
               onClose={() => setLog(false)}
             />
           )}
-        </section>
-        <div className="flex flex-col gap-4 lg:col-span-1 lg:pt-[46px]">
-          <Card eyebrow="Three roles" title="What each role can do" className="flex-1">
-            <ul className="ad-roles-compact">
-              {ROLES.map((r) => (
-                <li key={r}>
-                  <span className="ad-role-icon">
-                    <Icon name={ROLE_ICON[r]} size={14} />
-                  </span>
-                  <b>{ROLE_LABELS[r]}</b>
-                  <span>{ROLE_HELP[r]}</span>
-                </li>
-              ))}
-            </ul>
-          </Card>
         </div>
+        <Card eyebrow="Three roles" title="What each role can do">
+          <ul className="ad-roles-compact">
+            {ROLES.map((r) => (
+              <li key={r}>
+                <span className="ad-role-icon">
+                  <Icon name={ROLE_ICON[r]} size={14} />
+                </span>
+                <b>{ROLE_LABELS[r]}</b>
+                <span>{ROLE_HELP[r]}</span>
+              </li>
+            ))}
+          </ul>
+        </Card>
       </div>
+    </>
+  )
+}
 
-      {/* Row 3: emailed documents. Not an auditor's: the documents still being sorted (#185). */}
-      {w.myRole !== 'auditor' && (
-        <div className="mt-6 grid gap-4 lg:grid-cols-3">
-          {/* min-w-0: a grid item is otherwise as wide as its table, and the page scrolls sideways. */}
-          <section id="receipts" className="ad-section min-w-0 lg:col-span-3">
-            <SectionHead icon="mail" title="Reconcile emailed documents" />
-            <ReceiptsInbox
-              workspaceId={w.id}
-              address={w.receiptsEmail}
-              engagements={engagements}
-              onChange={() => setActionsVersion((v) => v + 1)}
-            />
-          </section>
-        </div>
-      )}
-
-      {/* Rows 4 and 5, the settings and the lists records are kept against, are the team's: not an auditor's (#186). */}
-      {w.myRole !== 'auditor' && (
-        <>
-          {/* Row 4: the workspace's own settings */}
-          <div className="mt-6 grid gap-4">
-            <section className="ad-section">
-              <SectionHead icon="sliders" title="Workspace Settings" />
-              <div className="grid gap-4">
-                {w.canManage && <Rename w={w} onChange={reload} />}
-                <div id="receipts-address">
-                  <ReceiptsAddress w={w} onChange={setData} />
-                </div>
-                {/* Month end is the owner's working page: auditors don't see it (owner's decision, 2026-11-14). */}
-                {w.myRole === 'owner' && <MonthEnd w={w} onChange={reload} />}
-              </div>
-            </section>
-          </div>
-
-          {/* Row 5: the lists records are kept against */}
-          <div className="mt-6 grid gap-4">
-            <section className="ad-section min-w-0">
-              <SectionHead icon="sliders" title="Configuration Data" />
-              <div className="grid gap-4">
-                <div id="tags">
-                  <Tags w={w} onChange={reload} />
-                </div>
-                <div id="custom-fields" className="min-w-0">
-                  {/* Its own state per workspace: a dialog open on one workspace never saves into the next. */}
-                  <CustomFieldsCard
-                    key={w.id}
-                    workspaceId={w.id}
-                    fields={fields}
-                    engagements={all ? engagements : null}
-                    canManage={w.myRole === 'owner'}
-                    onChange={reload}
-                  />
-                </div>
-                {/* Owners only: an auditor keeps the staff list, not the program names (#185, 2026-12-09). */}
-                {w.myRole === 'owner' && (
-                  <ProgramNamesCard workspaceId={w.id} canManage onChanged={reload} />
-                )}
-                {(w.myRole === 'owner' || w.myRole === 'bookkeeper') && (
-                  <PayrollRollupCard workspaceId={w.id} onChanged={reload} />
-                )}
-                {(w.myRole === 'owner' || w.myRole === 'bookkeeper') && (
-                  <QuickBooksNamesCard workspaceId={w.id} onChanged={reload} />
-                )}
-                <MoreLists w={w} onChange={reload} />
-              </div>
-            </section>
-          </div>
-        </>
-      )}
+/** A bookkeeper's emailed documents: how to send them, then the ones that still need filing. */
+function EmailedPage({ w, engagements }: { w: WorkspaceDetail; engagements: EngagementSummary[] }) {
+  return (
+    <>
+      <div className="ad-head">
+        <h1 className="ad-h1">Emailed documents</h1>
+      </div>
+      <div className="grid gap-4">
+        <EmailInBox address={w.receiptsEmail} />
+        <ReceiptsInbox workspaceId={w.id} address={w.receiptsEmail} engagements={engagements} />
+      </div>
     </>
   )
 }
@@ -1179,7 +796,7 @@ export function Tags({
       <TagsTable types={types} canManage={w.canManage} onEdit={setEditing} />
       {!w.canManage && (
         <p className="mt-3 text-xs text-soft">
-          Need another tag? Suggest it under Suggest configuration data.
+          Need another tag? Suggest it under Missing something?
         </p>
       )}
       {w.canManage && admin && (
@@ -1288,178 +905,4 @@ export function Tags({
       )}
     </Card>
   )
-}
-
-function MoreLists({ w, onChange }: { w: WorkspaceDetail; onChange: () => Promise<void> }) {
-  const api = useApi()
-  const [text, setText] = useState('')
-  const [error, setError] = useState<string | null>(null)
-  const [busy, setBusy] = useState(false)
-  const [thanks, setThanks] = useState(false)
-  const suggest = async (ev: React.FormEvent) => {
-    ev.preventDefault()
-    setBusy(true)
-    setError(null)
-    try {
-      await api.post(`/workspaces/${w.id}/suggestions`, { text })
-      await onChange()
-      setText('')
-      setThanks(true)
-    } catch (e) {
-      setError((e as Error).message)
-    } finally {
-      setBusy(false)
-    }
-  }
-  return (
-    <HandCard
-      title="Missing something?"
-      icon="💡"
-      lead="Tell us what your funder's forms need, and we'll add it."
-    >
-      <ErrorNote message={error} />
-      {thanks && (
-        <Notice tone="ok" fade>
-          Noted. We keep these and will follow up.
-        </Notice>
-      )}
-      {w.myRole !== 'auditor' && (
-        <form onSubmit={suggest} className="mt-3 flex gap-2">
-          <input
-            className={`${inputClass} bg-white text-ink`}
-            aria-label="Suggest configuration data"
-            placeholder="e.g. the report lines of our funder's own form"
-            value={text}
-            onChange={(e) => setText(e.target.value)}
-          />
-          <Button type="submit" kind="primary" disabled={busy || !text.trim()}>
-            Suggest
-          </Button>
-        </form>
-      )}
-      {w.suggestions.length > 0 && (
-        <ul className="mt-3 grid gap-1 text-sm">
-          {w.suggestions.map((s) => (
-            <li key={s.id}>
-              {s.kind === 'rule-set' && (
-                <>
-                  <Chip tone="info">Rule set</Chip>{' '}
-                </>
-              )}
-              <b>{s.text}</b>
-              <span className="opacity-75">
-                {' '}
-                · {s.by} · {shortDate(s.createdAt)}
-              </span>
-            </li>
-          ))}
-        </ul>
-      )}
-    </HandCard>
-  )
-}
-
-/** The access log, newest first: every read, download, export and change leaves a line here. */
-
-/**
- * "Bookkeepers see staff payroll" (GitHub issue #22): on by default. Off, a bookkeeper's monthly report pages show the
- * payroll section with its proofs as labels, not links to the files. The screen only. Owners change it; the access log
- * says who.
- */
-/**
- * The owner's part in month end: what the workspace payroll match is, the way into it and to engagement staffing, and
- * whether bookkeepers see staff payroll. Auditors read it and open the results.
- */
-function MonthEnd({ w, onChange }: { w: WorkspaceDetail; onChange: () => Promise<void> }) {
-  const api = useApi()
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  const [saved, setSaved] = useState<number | null>(null)
-  const owner = w.myRole === 'owner'
-  const on = w.bookkeepersSeeStaffPayroll !== false
-  const set = async (value: boolean) => {
-    setBusy(true)
-    setError(null)
-    try {
-      await api.patch(`/workspaces/${w.id}/payroll`, { bookkeepersSeeStaffPayroll: value })
-      await onChange()
-      setSaved(Date.now())
-    } catch (e) {
-      setError((e as Error).message)
-    } finally {
-      setBusy(false)
-    }
-  }
-  return (
-    <Card title="Your role in month end reporting">
-      <ErrorNote message={error} />
-      {owner && (
-        <div className="ad-me-setting">
-          <label className="flex items-center gap-2 text-sm">
-            <input
-              type="checkbox"
-              checked={on}
-              disabled={busy}
-              onChange={(e) => void set(e.target.checked)}
-            />
-            <b>Bookkeepers see and process payroll</b>
-            <SavedMark at={saved}>Saved</SavedMark>
-          </label>
-          <small className="text-soft">
-            {on
-              ? "Bookkeepers match each engagement's payroll on its month. You can also do the whole workspace at once below."
-              : "Bookkeepers see the month's payroll, but not the files behind it. Month end waits on you."}
-          </small>
-        </div>
-      )}
-      <ol className="ad-me-steps">
-        <li>
-          <span className="ad-me-n">1</span>
-          <span>
-            <b>Tag your staff to their engagements</b>
-            <small>
-              Each person&apos;s timecard and pay go to the engagements they are tagged to.
-            </small>
-          </span>
-          <Link to={`/workspaces/${w.id}/staff`} className="ad-btn ad-btn-navy ad-btn-sm">
-            {owner ? 'Manage staff' : 'See staff'}
-          </Link>
-        </li>
-        <li>
-          <span className="ad-me-n">2</span>
-          <span>
-            <b>Upload the company&apos;s payroll once a month</b>
-            <small>
-              Filed to every engagement; participants&apos; pay is read from their pay stubs.
-            </small>
-          </span>
-          <Link to={`/workspaces/${w.id}/payroll`} className="ad-btn ad-btn-navy ad-btn-sm">
-            {owner ? 'Process month end' : 'See month end results'}
-          </Link>
-        </li>
-      </ol>
-    </Card>
-  )
-}
-
-/** Where this browser keeps the custom fields a viewer hid from a workspace's portfolio. */
-const hiddenKey = (workspaceId: string) => `ad:portfolio-hidden-columns:${workspaceId}`
-
-/** The custom fields hidden from the portfolio in this browser; none when storage can't be read. */
-function readHidden(workspaceId: string | undefined): string[] {
-  if (!workspaceId) return []
-  try {
-    const v: unknown = JSON.parse(localStorage.getItem(hiddenKey(workspaceId)) ?? '[]')
-    return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []
-  } catch {
-    return []
-  }
-}
-
-function keepHidden(workspaceId: string, keys: string[]) {
-  try {
-    localStorage.setItem(hiddenKey(workspaceId), JSON.stringify(keys))
-  } catch {
-    // A private window or blocked storage: the choice lasts until the page closes.
-  }
 }

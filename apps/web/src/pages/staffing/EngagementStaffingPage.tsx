@@ -1,12 +1,11 @@
 import { Icon } from '@/components/icons'
 import { useEffect, useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { useParams } from 'react-router-dom'
 import type {
   StaffInputProblem,
   StaffListDto,
   StaffMemberDto,
   StaffSuggestionDto,
-  WorkspaceDetail,
   WorkspacePayrollPeriodDto,
 } from '@ad/types'
 import { useApi, useLoad } from '@/hooks/useApi'
@@ -551,7 +550,6 @@ function EditStaffModal({
 export function EngagementStaffingPage() {
   const { id = '' } = useParams()
   const api = useApi()
-  const { data: w } = useLoad<WorkspaceDetail>(`/workspaces/${id}`)
   const { data: list, error, status, setData } = useLoad<StaffListDto>(`/workspaces/${id}/staff`)
   const change = !!list?.can.change
   const suggestions = useSuggestions(id, change)
@@ -604,10 +602,6 @@ export function EngagementStaffingPage() {
   }
   return (
     <>
-      <nav className="ad-crumbs" aria-label="Breadcrumb">
-        <Link to="/workspaces">Workspace Manager</Link> /{' '}
-        <Link to={`/workspaces/${id}`}>{w?.name ?? 'Workspace'}</Link> / Engagement staffing
-      </nav>
       <div className="ss-head">
         <div>
           <p className="ad-eyebrow">Workspace</p>

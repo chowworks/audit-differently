@@ -74,6 +74,7 @@ const report = (status = 'draft') => ({
     budgetLines: [
       {
         id: 'bl-acct',
+        payroll: [],
         name: 'Accounting',
         reportLine: 'program-costs',
         amount: 6000,
@@ -81,6 +82,7 @@ const report = (status = 'draft') => ({
       },
       {
         id: 'bl-staff',
+        payroll: [],
         name: 'Personnel',
         reportLine: 'staff-salaries',
         amount: 18000,
@@ -677,12 +679,23 @@ describe('ReportsService', () => {
     })
   })
 
+  it('lets only an owner approve the month-end closing (#216)', async () => {
+    const { service: s, writes, log } = service()
+    expect((await s.get(member('owner'), 'r-1')).can.close).toBe(true)
+    log.entries.length = 0
+    await expect(s.approveClosing(member('bookkeeper'), 'r-1', closing)).rejects.toThrow(
+      'Only a workspace owner approves the month-end closing'
+    )
+    for (const w of writes) expect(w).not.toHaveBeenCalled()
+    expect(log.entries).toEqual([])
+  })
+
   it('refuses to submit a month before its month-end closing is approved', async () => {
     const who = member('bookkeeper')
     const draft = service()
     expect((await draft.service.get(who, 'r-1')).can).toEqual({
       edit: true,
-      close: true,
+      close: false,
       sendBack: false,
       requestEdits: true,
       submit: false,
@@ -722,7 +735,7 @@ describe('ReportsService', () => {
     await expect(closed.service.addExpense(who, 'r-1', expense)).rejects.toThrow(
       'The month-end closing of September 2026 is approved; send it back to change the month'
     )
-    await expect(closed.service.approveClosing(who, 'r-1', closing)).rejects.toThrow(
+    await expect(closed.service.approveClosing(member('owner'), 'r-1', closing)).rejects.toThrow(
       ConflictException
     )
     await expect(closed.service.sendBack(who, 'r-1', '  ')).rejects.toThrow(BadRequestException)
@@ -1239,7 +1252,7 @@ describe('ReportsService', () => {
       await draft.service.deleteExpense(who, 'x-1'),
       await draft.service.addWexPayment(who, 'r-1', wex),
       await draft.service.attachToWex(who, 'wx-1', 'timesheet', 'd-1'),
-      await draft.service.approveClosing(who, 'r-1', closing),
+      await draft.service.approveClosing(member('owner'), 'r-1', closing),
     ]
     const closed = service('closed')
     answers.push(await closed.service.sendBack(who, 'r-1', 'Jordan Sample is missing a timesheet'))

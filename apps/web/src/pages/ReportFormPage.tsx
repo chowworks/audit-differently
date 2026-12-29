@@ -1,9 +1,10 @@
 import { Fragment } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { WEX_REPORT_LINES, tagValueLabel, type LineRow, type ReportDetail } from '@ad/types'
 import { useLoad } from '@/hooks/useApi'
 import { money, periodLabel, shortDate } from '@/lib/format'
-import { Button, Empty, ErrorNote } from '@/components/ui'
+import { Placeholder } from '@/components/Placeholder'
+import { Button, ErrorNote } from '@/components/ui'
 
 /**
  * The funder's own review section (Section VI), in the form's own words: we produce their form (owner's decision,
@@ -41,9 +42,11 @@ const ordinal = (n: number) => {
 /** The funder's monthly financial report form, filled from the ledger. Print it or save it as a PDF. */
 export function ReportFormPage() {
   const { id } = useParams()
+  const navigate = useNavigate()
+  const { key } = useLocation()
   const { data: r, error } = useLoad<ReportDetail>(id ? `/reports/${id}` : null)
   if (error) return <ErrorNote message={error} />
-  if (!r) return <Empty>Loading…</Empty>
+  if (!r) return <Placeholder cards={1} />
   const total = (
     k: 'previouslyBilled' | 'billedThisPeriod' | 'cumulative' | 'budget' | 'remaining'
   ) => r.lines.reduce((t, l) => t + l[k], 0)
@@ -81,16 +84,6 @@ export function ReportFormPage() {
     <div className="mx-auto max-w-4xl">
       <div className="ad-head print:hidden">
         <div>
-          <nav className="ad-crumbs" aria-label="Breadcrumb">
-            <Link to={`/workspaces/${r.engagement.workspace.id}`}>
-              {r.engagement.workspace.name}
-            </Link>{' '}
-            /{' '}
-            <Link to={`/engagements/${r.engagement.id}`} className="ad-mono">
-              {r.engagement.number ?? '—'}
-            </Link>{' '}
-            / <Link to={`/reports/${r.id}`}>{periodLabel(r.period)}</Link>
-          </nav>
           <h1 className="ad-h1">Funder's form</h1>
           <p className="ad-sub">
             The funder's monthly financial report, filled from the ledger. Print it or save it as a
@@ -98,7 +91,14 @@ export function ReportFormPage() {
           </p>
         </div>
         <div className="ad-actions">
-          <Button kind="primary" onClick={() => window.print()}>
+          {/* Back to where it was opened: the month's page, or the month over a list. */}
+          <Button
+            kind="ghost"
+            onClick={() => (key === 'default' ? navigate(`/reports/${r.id}`) : navigate(-1))}
+          >
+            Close
+          </Button>
+          <Button kind="navy" onClick={() => window.print()}>
             Print / Save as PDF
           </Button>
         </div>

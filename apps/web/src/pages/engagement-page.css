@@ -1,0 +1,107 @@
+/* Audit readiness: the eight steps as one list, each row leading to the tab that keeps it. */
+.eg-at {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  color: var(--navy);
+  font-weight: 800;
+}
+.eg-at small {
+  display: block;
+  color: var(--muted);
+  font-size: 13.5px;
+  font-weight: 500;
+}
+.eg-at .ad-steps8 i {
+  width: 24px;
+}
+.eg-steps {
+  margin: 0;
+  padding: 6px 0;
+  list-style: none;
+}
+.eg-steps li + li {
+  border-top: 1px solid var(--line);
+}
+.eg-step {
+  display: grid;
+  grid-template-columns: 30px minmax(0, 1.5fr) minmax(0, 1fr) 170px;
+  gap: 4px 14px;
+  align-items: center;
+  padding: 12px 20px;
+  color: var(--ink);
+  text-decoration: none;
+}
+a.eg-step:hover {
+  background: var(--surface-alt);
+}
+.eg-mark {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border: 2px solid var(--line);
+  border-radius: 50%;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 800;
+}
+.is-done > .eg-step .eg-mark {
+  border-color: var(--brand);
+  background: var(--brand);
+  color: #fff;
+}
+.is-current > .eg-step .eg-mark {
+  border-color: var(--navy);
+  background: var(--navy);
+  color: #fff;
+}
+.eg-what b,
+.eg-what small {
+  display: block;
+}
+.eg-what b {
+  color: var(--navy);
+}
+.eg-what small {
+  color: var(--muted);
+  font-size: 13.5px;
+}
+.eg-state {
+  font-size: 14.5px;
+}
+.eg-state.is-left {
+  color: var(--danger);
+  font-weight: 700;
+}
+.eg-to {
+  color: var(--accent);
+  font-size: 14px;
+  font-weight: 700;
+  text-align: right;
+}
+.is-off .eg-what b,
+.is-off .eg-state,
+.is-later .eg-state {
+  color: var(--muted);
+}
+@media (max-width: 760px) {
+  .eg-step {
+    grid-template-columns: 30px minmax(0, 1fr);
+    padding: 12px 14px;
+  }
+  .eg-what small {
+    display: none;
+  }
+  .eg-state {
+    grid-column: 2;
+  }
+  .eg-to {
+    display: none;
+  }
+  .is-off .eg-to {
+    display: block;
+    grid-column: 2;
+    text-align: left;
+  }
+}

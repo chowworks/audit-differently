@@ -1,5 +1,3 @@
-import type { ReactNode } from 'react'
-
 /** A person who keeps an award's books, as the Accountant filter lists them. */
 export interface AccountantOption {
   id: string
@@ -23,8 +21,8 @@ export function awardOption(a: { id: string; name: string; number?: string | nul
 }
 
 /**
- * The Award Name and Accountant filters (#90), one bar for the Overview and the burn rate. The page keeps the choice
- * (the Overview on the page, the burn rate in the address); this draws the dropdowns and the Refresh button.
+ * The Award Name and Accountant filters (#90), across awards. The page keeps the choice in the address;
+ * this draws the dropdowns and the Refresh button.
  */
 export function AwardFilters({
   className,
@@ -34,10 +32,8 @@ export function AwardFilters({
   accountants,
   accountant,
   onAccountant,
-  hideAccountant,
   onRefresh,
   refreshTitle,
-  children,
 }: {
   className: string
   /** The awards offered, in order; '' is "Every award". */
@@ -48,12 +44,8 @@ export function AwardFilters({
   /** '' every Accountant, 'none' unassigned, else one person's id. */
   accountant: string
   onAccountant: (id: string) => void
-  /** Leaves out the Accountant dropdown and Refresh (one award is one award, whoever keeps its books). */
-  hideAccountant?: boolean
-  onRefresh?: () => void
+  onRefresh: () => void
   refreshTitle: string
-  /** Anything after the filters, such as a link back. */
-  children?: ReactNode
 }) {
   return (
     <div className={className}>
@@ -72,36 +64,29 @@ export function AwardFilters({
           ))}
         </select>
       </label>
-      {!hideAccountant && (
-        <>
-          <label>
-            Accountant
-            <select
-              className="ad-input ad-select ad-select-accountant"
-              value={accountant}
-              onChange={(e) => onAccountant(e.target.value)}
-            >
-              <option value="">Every Accountant</option>
-              <option value="none">Unassigned</option>
-              {/* Picked elsewhere but keeping the books of none of the awards listed here. */}
-              {accountant &&
-                accountant !== 'none' &&
-                !accountants.some((a) => a.id === accountant) && (
-                  <option value={accountant}>No Visible Awards</option>
-                )}
-              {accountants.map((a) => (
-                <option key={a.id} value={a.id}>
-                  {a.email ?? 'No email'}
-                </option>
-              ))}
-            </select>
-          </label>
-          <button type="button" className="ad-btn-quiet" onClick={onRefresh} title={refreshTitle}>
-            ↻ Refresh
-          </button>
-        </>
-      )}
-      {children}
+      <label>
+        Accountant
+        <select
+          className="ad-input ad-select ad-select-accountant"
+          value={accountant}
+          onChange={(e) => onAccountant(e.target.value)}
+        >
+          <option value="">Every Accountant</option>
+          <option value="none">Unassigned</option>
+          {/* Picked elsewhere but keeping the books of none of the awards listed here. */}
+          {accountant && accountant !== 'none' && !accountants.some((a) => a.id === accountant) && (
+            <option value={accountant}>No Visible Awards</option>
+          )}
+          {accountants.map((a) => (
+            <option key={a.id} value={a.id}>
+              {a.email ?? 'No email'}
+            </option>
+          ))}
+        </select>
+      </label>
+      <button type="button" className="ad-btn-quiet" onClick={onRefresh} title={refreshTitle}>
+        ↻ Refresh
+      </button>
     </div>
   )
 }

@@ -5,7 +5,7 @@
  * open the same report, read only, as a preview of what the auditor sees.
  */
 import { useEffect, useMemo, useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { useParams } from 'react-router-dom'
 import {
   DOCUMENT_KIND_LABELS,
   personalRolesFor,
@@ -256,12 +256,6 @@ function Report({ r }: { r: FinalReport }) {
 
   return (
     <div className={item ? 'fr-room' : undefined}>
-      <nav className="ad-crumbs" aria-label="Breadcrumb">
-        <Link to="/workspaces">Workspace Manager</Link> /{' '}
-        <Link to={`/workspaces/${e.workspaceId}`}>{e.workspaceName}</Link> /{' '}
-        {/* An auditor has no engagement page: the report is theirs (#214). */}
-        {audit ? e.name : <Link to={`/engagements/${e.id}`}>{e.name}</Link>} / Final report
-      </nav>
       <p className="ad-eyebrow">
         Final report{e.number && <span className="ad-mono"> · {e.number}</span>}
       </p>

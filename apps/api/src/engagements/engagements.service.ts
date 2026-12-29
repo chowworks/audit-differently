@@ -333,13 +333,14 @@ export class EngagementsService {
    * The engagements of every workspace the caller belongs to (the overview, and a workspace's own page). One line in
    * each workspace's log, with that workspace's own counts: no workspace learns another's size.
    */
-  async list(caller: Caller): Promise<EngagementSummary[]> {
+  async list(caller: Caller, again = false): Promise<EngagementSummary[]> {
     const rows = await this.prisma.engagement.findMany({
       where: tenantWhere(caller),
       include: this.summaryInclude,
       orderBy: [{ workspace: { name: 'asc' } }, { name: 'asc' }],
     })
     const summaries = rows.map((c) => this.summary(caller, c))
+    if (again) return summaries
     const byWorkspace = new Map<string, EngagementSummary[]>()
     for (const c of summaries)
       byWorkspace.set(c.workspaceId, [...(byWorkspace.get(c.workspaceId) ?? []), c])

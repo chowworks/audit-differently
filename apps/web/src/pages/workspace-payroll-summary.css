@@ -365,16 +365,6 @@
   color: var(--ink);
 }
 
-.wpd-back {
-  margin-bottom: 12px;
-  background: none;
-  border: 0;
-  padding: 0;
-  font-weight: 700;
-  color: var(--navy);
-  cursor: pointer;
-}
-
 .wpd-stats {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));

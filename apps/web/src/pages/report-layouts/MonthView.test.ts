@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { CheckDto, ReportDetail } from '@ad/types'
-import { lineOf, placeChecks } from './LayoutC'
+import { lineOf, placeChecks } from './MonthView'
 import { proofsShown } from './proof-rows'
 
 const check = (id: string, on: Partial<CheckDto>): CheckDto => ({
