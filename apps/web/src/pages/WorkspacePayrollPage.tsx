@@ -191,7 +191,7 @@ const PART_LINE: Record<MonthEndPart, string> = {
   budgets:
     "Every engagement's approved budget, line by line: this month, what is left and how much is used.",
   files:
-    "Emailed documents to file, every engagement's files, then the month's payroll files and receipts.",
+    "Emailed documents to file, every engagement's files, then the month's files they all share.",
 }
 
 /**
@@ -866,14 +866,17 @@ export function WorkspacePayrollPage({ part }: { part: MonthEndPart }) {
               error={filesError}
               receipts={monthReceipts}
               manage={manage}
-              title={`${periodLabel(period)} payroll files and receipts`}
+              title={`Shared by every engagement: ${periodLabel(period)} payroll files and receipts`}
               note={
-                <p className="text-sm text-soft">
-                  {periodLabel(period)}&apos;s payroll files arrive with its payroll match.{' '}
-                  <Link to={`/workspaces/${w.id}/close?period=${period}`} className="ad-linkbtn">
-                    Go to Month End Close
-                  </Link>
-                </p>
+                <>
+                  <SharedFilesNote />
+                  <p className="text-sm text-soft">
+                    {periodLabel(period)}&apos;s payroll files arrive with its payroll match.{' '}
+                    <Link to={`/workspaces/${w.id}/close?period=${period}`} className="ad-linkbtn">
+                      Go to Month End Close
+                    </Link>
+                  </p>
+                </>
               }
             />
           )}
@@ -932,6 +935,15 @@ export function WorkspacePayrollPage({ part }: { part: MonthEndPart }) {
     </>
   )
 }
+
+/** Why the month's files are not in an engagement's folder: one file can prove pay on several of them. */
+const SharedFilesNote = () => (
+  <p className="wpc-shared">
+    <b>One set for the whole workspace.</b> A payroll register, timesheet or bank statement can
+    cover people on several engagements, so it is kept once, here, and used as proof on each
+    engagement it covers.
+  </p>
+)
 
 /**
  * The month's payroll files and the change to them: Re-match with new files, Add files, Remove a file or Re-match with
@@ -1596,9 +1608,10 @@ function WorkspaceMatch({
         error={filesError}
         receipts={receipts}
         manage={manage}
-        title={`${periodLabel(period)} payroll files and receipts`}
+        title={`Shared by every engagement: ${periodLabel(period)} payroll files and receipts`}
         note={
           <>
+            <SharedFilesNote />
             <ErrorNote message={runError} />
             {expenseWarning && <Notice tone="warn">{expenseWarning}</Notice>}
             <p className="text-sm">

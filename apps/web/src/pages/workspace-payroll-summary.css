@@ -438,3 +438,11 @@ button.wpc-leaf-name {
 .wpc-tree.is-open {
   max-height: none;
 }
+/* Why the month's files are here and not in an engagement's folder. */
+.wpc-shared {
+  margin: 0;
+  padding: 10px 14px;
+  border-left: 4px solid var(--navy);
+  border-radius: 6px;
+  background: var(--tint);
+}
