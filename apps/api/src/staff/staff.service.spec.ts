@@ -347,6 +347,27 @@ describe('StaffService', () => {
       ])
     })
 
+    it('keeps their reserved time, 0 to 90 percent, logged by field name alone', async () => {
+      const s = setup()
+      await s.service.update(owner, 's-morgan', { name: 'Morgan Lee', reservedPercent: 10 })
+      expect(s.lines).toEqual([
+        expect.objectContaining({
+          changes: expect.arrayContaining([{ field: 'Reserved time (%)' }]),
+        }),
+      ])
+      expect(
+        await problemsOf(
+          s.service.update(owner, 's-morgan', { name: 'Morgan Lee', reservedPercent: 95 })
+        )
+      ).toEqual([
+        {
+          row: 1,
+          field: 'reservedPercent',
+          message: 'Row 1: reserved time is a percent from 0 to 90',
+        },
+      ])
+    })
+
     it('keeps a name as it is when a participant of that name was added since', async () => {
       const s = setup()
       s.staff[0]!.name = 'Jordan Sample'

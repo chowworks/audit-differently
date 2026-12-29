@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import type { StaffListDto, WorkspacePayrollRunDto } from '@ad/types'
+import type { StaffInputProblem, StaffListDto, WorkspacePayrollRunDto } from '@ad/types'
 import { useApi } from '@/hooks/useApi'
 import { ApiError } from '@/services/api'
 import { MultiSelect } from '@/components/MultiSelect'
@@ -35,7 +35,7 @@ export function AddStaffFoundModal({
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const engagements = list.engagements.filter((e) => e.status !== 'closed' && e.status !== 'lost')
-  const showProblems = (problems: { field: 'name' | 'role'; message: string }[]) => {
+  const showProblems = (problems: { field: StaffInputProblem['field']; message: string }[]) => {
     const of = (f: 'name' | 'role') => problems.find((p) => p.field === f)
     setNameError(of('name') ? besideField({ row: 1, ...of('name')! }) : null)
     setRoleError(of('role') ? besideField({ row: 1, ...of('role')! }) : null)

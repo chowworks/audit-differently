@@ -504,8 +504,10 @@ export function ExpenseModal({
                         </p>
                         <small>
                           {hours.people} {hours.people === 1 ? 'person' : 'people'} on{' '}
-                          {hours.files.join(', ')}. Someone not on the time report is not counted.
-                          Check it before you save.
+                          {hours.files.join(', ')}.
+                          {hours.reserved.length > 0 &&
+                            ` Reserved time taken off: ${hours.reserved.map((r) => `${r.name} ${r.percent}% (${r.hours} hours)`).join(', ')}.`}{' '}
+                          Someone not on the time report is not counted. Check it before you save.
                         </small>
                       </>
                     )}

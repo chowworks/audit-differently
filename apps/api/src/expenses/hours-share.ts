@@ -1,5 +1,6 @@
 import { programKey, type PayrollHoursShareDto, type ProgramNames } from '@ad/types'
 import { programIn } from '../payroll/payroll-details'
+import { personIn } from '../payroll/match-proof'
 import type { ProgramHours } from '../payroll/payroll-split'
 
 /**
@@ -35,6 +36,11 @@ export function hoursShare(input: {
   engagement: { id: string; name: string }
   programs: ProgramNames[]
   files: { fileName: string; hours: ProgramHours[] }[]
+  /**
+   * The staff list's reserved time (owner's decision, 2026-12-29): a person's program hours count less that percent,
+   * their time kept for work no program pays for. Their hours on all programs (the whole) stay as the report shows.
+   */
+  staff?: { name: string; reservedPercent: number }[]
 }): PayrollHoursShareDto {
   const { period, engagement } = input
   const groups = input.programs.map((g, id) => ({ id, names: g.names }))
@@ -59,6 +65,7 @@ export function hoursShare(input: {
     allHours: null,
     percent: null,
     people: 0,
+    reserved: [],
     files: read.map((f) => f.fileName),
     note: null,
     why,
@@ -70,7 +77,21 @@ export function hoursShare(input: {
         : `${monthWords(period)} has no time report saved yet. Match the month's payroll first.`
     )
   const allHours = cents(rows.reduce((t, r) => t + r.hours, 0))
-  const hours = cents(rows.filter((r) => ours(r.program)).reduce((t, r) => t + r.hours, 0))
+  const reserving = (input.staff ?? []).filter((p) => p.reservedPercent > 0)
+  const reservedBy = new Map<string, { name: string; percent: number; hours: number }>()
+  let hours = 0
+  for (const r of rows.filter((x) => ours(x.program))) {
+    const p = reserving.find((x) => personIn(r.name, x.name))
+    const off = p ? (r.hours * p.reservedPercent) / 100 : 0
+    hours += r.hours - off
+    if (p) {
+      const seen = reservedBy.get(p.name) ?? { name: p.name, percent: p.reservedPercent, hours: 0 }
+      seen.hours = cents(seen.hours + off)
+      reservedBy.set(p.name, seen)
+    }
+  }
+  hours = cents(hours)
+  const reserved = [...reservedBy.values()]
   if (allHours <= 0) return none(`${monthWords(period)}'s time reports show no hours.`)
   const percent = cents((hours / allHours) * 100)
   const people = new Set(rows.map((r) => programKey(r.name))).size
@@ -80,8 +101,9 @@ export function hoursShare(input: {
     allHours,
     percent,
     people,
+    reserved,
     files: read.map((f) => f.fileName),
-    note: `${percent.toFixed(2)}% of ${monthWords(period)} payroll hours: ${hoursWords(hours)} of ${hoursWords(allHours)} hours on the time report`,
+    note: `${percent.toFixed(2)}% of ${monthWords(period)} payroll hours: ${hoursWords(hours)} of ${hoursWords(allHours)} hours on the time report${reserved.length ? `, less reserved time (${reserved.map((x) => `${x.name} ${x.percent}%`).join(', ')})` : ''}`,
     why: null,
   }
 }

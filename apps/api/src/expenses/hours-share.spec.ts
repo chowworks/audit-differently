@@ -27,6 +27,25 @@ describe('hoursShare', () => {
     )
   })
 
+  it("takes a person's reserved time off their program hours, never off the whole", () => {
+    const got = hoursShare({
+      period: '2026-12',
+      engagement: { id: 'e-ycp', name: 'In-School Youth Coding Pathway' },
+      programs,
+      files: [{ fileName: 'job report dec.csv', hours }],
+      staff: [
+        { name: 'Jordan Sample', reservedPercent: 10 },
+        { name: 'Morgan Reyes', reservedPercent: 20 },
+      ],
+    })
+    // Jordan's 60 program hours count 54; Casey's 30 count in full; Morgan has none on this program.
+    expect(got).toMatchObject({ hours: 84, allHours: 200, percent: 42 })
+    expect(got.reserved).toEqual([{ name: 'Jordan Sample', percent: 10, hours: 6 }])
+    expect(got.note).toBe(
+      '42.00% of December 2026 payroll hours: 84 of 200 hours on the time report, less reserved time (Jordan Sample 10%)'
+    )
+  })
+
   it('finds an engagement not linked by its name', () => {
     const got = hoursShare({
       period: '2026-12',

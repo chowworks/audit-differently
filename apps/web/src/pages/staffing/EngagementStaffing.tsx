@@ -63,7 +63,9 @@ function AddMenu({
   )
 }
 
-const personLine = (p: { role: string | null }) => p.role ?? ''
+/** Their role, and their reserved time when they have some (owner's decision, 2026-12-29). */
+const personLine = (p: { role: string | null; reservedPercent?: number }) =>
+  [p.role, p.reservedPercent ? `${p.reservedPercent}% reserved` : null].filter(Boolean).join(' · ')
 
 interface ViewProps {
   staff: StaffMemberDto[]
@@ -436,12 +438,26 @@ function EditStaffModal({
   const api = useApi()
   const [name, setName] = useState(person.name)
   const [role, setRole] = useState(person.role ?? '')
+  const [reserved, setReserved] = useState(String(person.reservedPercent ?? 0))
+  const reservedValue = reserved.trim() === '' ? 0 : Number(reserved)
+  const reservedBad = !(Number.isFinite(reservedValue) && reservedValue >= 0 && reservedValue <= 90)
   const [server, setServer] = useState<StaffInputProblem[]>([])
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   const [removing, setRemoving] = useState(false)
   const local = checkStaff([{ name, role }], list.staff, person.id)
-  const problems = server.length ? server : local
+  const problems = server.length
+    ? server
+    : reservedBad
+      ? [
+          ...local,
+          {
+            row: 1,
+            field: 'reservedPercent' as const,
+            message: 'Row 1: reserved time is a percent from 0 to 90',
+          },
+        ]
+      : local
   const errorOf = (field: StaffInputProblem['field']) => {
     const p = problems.find((x) => x.field === field)
     return p ? besideField(p) : null
@@ -457,6 +473,7 @@ function EditStaffModal({
       const out = await api.patch<StaffListDto>(`/staff/${person.id}`, {
         name,
         role: role.trim() || null,
+        reservedPercent: reservedValue,
       })
       onDone(out, `Saved ${name.trim()}.`)
     } catch (e) {
@@ -496,6 +513,21 @@ function EditStaffModal({
         </Field>
         <Field label="Role" error={errorOf('role')}>
           <input className={inputClass} value={role} onChange={edited(setRole)} />
+        </Field>
+        <Field
+          label="Reserved time (%)"
+          hint="Time no program pays for, such as professional development. Payroll hours shares take it off their program hours. Leave it at 0 if they log that time to its own project on the time report, or it comes off twice."
+          error={errorOf('reservedPercent')}
+        >
+          <input
+            className={inputClass}
+            type="number"
+            min="0"
+            max="90"
+            step="0.01"
+            value={reserved}
+            onChange={edited(setReserved)}
+          />
         </Field>
         <div className="ad-actions justify-between">
           {removing ? (

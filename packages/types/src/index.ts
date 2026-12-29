@@ -1336,6 +1336,8 @@ export interface PayrollHoursShareDto {
   percent: number | null
   /** How many people the time reports name. */
   people: number
+  /** The people on the staff list with reserved time whose program hours it took off, and the hours it took off. */
+  reserved: { name: string; percent: number; hours: number }[]
   /** The time reports read, by file name. */
   files: string[]
   /** The words for "How the share was worked out", ready to keep on the line. */
@@ -4030,6 +4032,11 @@ export interface StaffMemberDto {
   /** Unique in the workspace, whatever its case; the payroll files are matched by it. No employee number is kept. */
   name: string
   role: string | null
+  /**
+   * Reserved time: percent (0 to 90) of their time no program pays for, such as professional development (owner's
+   * decision, 2026-12-29). "Shared, by payroll hours" takes it off the hours the time report shows them on a program.
+   */
+  reservedPercent: number
   engagements: { id: string; name: string }[]
   /** Named in saved payroll proof: they can't be removed from the list (their engagements can still change). */
   inSavedProof: boolean
@@ -4049,6 +4056,8 @@ export interface StaffListDto {
 export interface StaffInput {
   name: string
   role?: string | null
+  /** Reserved time, percent 0 to 90; left out, unchanged (0 for a new person). */
+  reservedPercent?: number
 }
 
 /** POST /workspaces/:id/staff: the paste import, every row at once. */
@@ -4062,7 +4071,7 @@ export interface StaffAddInput {
  */
 export interface StaffInputProblem {
   row: number
-  field: 'name' | 'role'
+  field: 'name' | 'role' | 'reservedPercent'
   message: string
 }
 

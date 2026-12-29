@@ -602,6 +602,12 @@ export class ExpensesService {
       engagement: r.engagement,
       programs: programNamesIn(r.engagement.workspace.programNames),
       files,
+      // The staff list's reserved time: read through its own function, as a bookkeeper reads no other part of the list.
+      staff: (
+        await this.prisma.$queryRaw<{ name: string; reservedPercent: unknown }[]>(
+          Prisma.sql`SELECT * FROM "app_staff_reserved_time"(${workspaceId})`
+        )
+      ).map((p) => ({ name: p.name, reservedPercent: Number(p.reservedPercent) })),
     })
   }
 
