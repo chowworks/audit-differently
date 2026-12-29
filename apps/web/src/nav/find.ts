@@ -70,14 +70,6 @@ export function findable(
       icon: '🗄️',
     }))
   const mine = engagements.filter((c) => c.workspaceId === workspace.id)
-  if (role === 'auditor')
-    return mine.map((c) => ({
-      title: c.name,
-      sub: `Final report · ${ENGAGEMENT_KIND_LABELS[c.kind]}`,
-      to: engagementPath(c.id, 'report'),
-      group: 'Final reports',
-      icon: '📊',
-    }))
   const owner = role === 'owner'
   const now = closingMonth(mine, today)
   const sorted = byWork(mine, role)

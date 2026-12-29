@@ -124,13 +124,12 @@ describe('the closings of a month', () => {
 })
 
 describe('Find anything', () => {
-  const titles = (role: 'owner' | 'bookkeeper' | 'auditor') =>
+  const titles = (role: 'owner' | 'bookkeeper') =>
     findable({ id: 'w1', name: 'Harbor' }, role, both, [], 0, today).map((f) => f.title)
   it('offers a person only the pages of their role', () => {
     expect(titles('owner')).toContain('Workspace Settings')
     expect(titles('bookkeeper')).toContain('Emailed documents')
     for (const t of ['Workspace Settings', 'Budgets', 'People', 'Month End Close · November 2026'])
       expect(titles('bookkeeper')).not.toContain(t)
-    expect(titles('auditor')).toEqual(['Award a', 'Award b'])
   })
 })

@@ -131,6 +131,8 @@ export function Header({ hdr }: { hdr: RefObject<HTMLElement> }) {
   const engagement = all.find((c) => c.id === place.engagementId) ?? null
   const workspace = memberships.find((m) => m.workspaceId === place.workspaceId) ?? null
   const auditor = role === 'auditor'
+  // Auditors have no Find anything: the final report's own search finds their transactions.
+  const finds = role ? !auditor : memberships.some((m) => m.role !== 'auditor')
   const job = place.level !== 2 && place.tab ? JOBS[place.tab as WorkspaceTab] : undefined
   const monthly = !!job || (place.tab === 'months' && !!engagement && !auditor)
   const month = monthly ? (place.period ?? (job ? closingMonth(mine) : null)) : null
@@ -161,11 +163,11 @@ export function Header({ hdr }: { hdr: RefObject<HTMLElement> }) {
       const dialog = document.querySelector('[role="dialog"], dialog[open]')
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault()
-        if (!dialog) setPop('find')
+        if (!dialog && finds) setPop('find')
         return
       }
       if (typing || dialog || e.metaKey || e.ctrlKey || e.altKey) return
-      if (e.key === '/') {
+      if (e.key === '/' && finds) {
         e.preventDefault()
         setPop('find')
       } else if (e.key === '[' && step.back) zoom.go(step.back)
@@ -173,7 +175,7 @@ export function Header({ hdr }: { hdr: RefObject<HTMLElement> }) {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [step, zoom])
+  }, [step, zoom, finds])
 
   useEffect(() => {
     const onScroll = () => setCompact(window.scrollY > 8)
@@ -309,29 +311,31 @@ export function Header({ hdr }: { hdr: RefObject<HTMLElement> }) {
           })}
         </nav>
         <div className="nv-right">
-          <div className="nv-rel nv-find">
-            <button
-              type="button"
-              className="nv-find-open"
-              aria-label="Find anything"
-              aria-expanded={pop === 'find'}
-              onClick={() => setPop('find')}
-            >
-              <span aria-hidden="true">🔍</span>
-              <span className="nv-find-words">Find anything</span>
-              <kbd>⌘K</kbd>
-            </button>
-            {pop === 'find' && (
-              <FindAnything
-                onClose={shut}
-                onSettings={openSettings}
-                workspace={
-                  workspace ? { id: workspace.workspaceId, name: workspace.workspaceName } : null
-                }
-                role={role}
-              />
-            )}
-          </div>
+          {finds && (
+            <div className="nv-rel nv-find">
+              <button
+                type="button"
+                className="nv-find-open"
+                aria-label="Find anything"
+                aria-expanded={pop === 'find'}
+                onClick={() => setPop('find')}
+              >
+                <span aria-hidden="true">🔍</span>
+                <span className="nv-find-words">Find anything</span>
+                <kbd>⌘K</kbd>
+              </button>
+              {pop === 'find' && (
+                <FindAnything
+                  onClose={shut}
+                  onSettings={openSettings}
+                  workspace={
+                    workspace ? { id: workspace.workspaceId, name: workspace.workspaceName } : null
+                  }
+                  role={role}
+                />
+              )}
+            </div>
+          )}
           {workspace && !auditor && (
             <button
               type="button"
