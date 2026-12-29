@@ -2,6 +2,7 @@ import { useState } from 'react'
 import type { ExpenseMatchingChangeDto, PayrollSettingChangeDto } from '@ad/types'
 import { useLoad } from '@/hooks/useApi'
 import { shortDate } from '@/lib/format'
+import { Placeholder } from '@/components/Placeholder'
 import { Card, Empty, ErrorNote } from '@/components/ui'
 import { ExpenseMatchingSection } from '@/pages/AdminExpenseMatchingPage'
 import { HighlightsSection } from '@/pages/AdminHighlightsPage'
@@ -51,7 +52,7 @@ function SettingsHistory() {
   return (
     <Card title="Change history">
       <ErrorNote message={error} />
-      {!data && !error && <Empty>Loading…</Empty>}
+      {!data && !error && <Placeholder />}
       {data && data.length === 0 && (
         <Empty>Nothing changed yet: every setting is as the app ships it.</Empty>
       )}

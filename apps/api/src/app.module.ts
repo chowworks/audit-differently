@@ -24,6 +24,7 @@ import { ExpensesModule } from './expenses/expenses.module'
 import { AliasesModule } from './aliases/aliases.module'
 import { InboundModule } from './inbound/inbound.module'
 import { StaffModule } from './staff/staff.module'
+import { FindModule } from './find/find.module'
 import { SharedLinksModule } from './shared-links/shared-links.module'
 import { TenantMiddleware } from './core/tenant.middleware'
 
@@ -53,6 +54,7 @@ import { TenantMiddleware } from './core/tenant.middleware'
     ExpensesModule,
     AliasesModule,
     StaffModule,
+    FindModule,
     InboundModule,
     SharedLinksModule,
   ],

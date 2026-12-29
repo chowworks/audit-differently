@@ -748,12 +748,11 @@ export interface SavedAwardView {
 export interface AwardListSettings {
   /** The rows a view starts from, as the tab it was saved on: every award, the active ones, or a tile's (#89). */
   tab?: string
-  /** A tile's view: the tile, and the award and Accountant the Overview's filters had picked. */
+  /** A tile's view: the tile, and the award picked. */
   tile?: string
   award?: string
-  accountant?: string
   search?: string
-  /** Column key to the values kept, as the list shows them, e.g. { state: ['Active'], accountant: ['Unassigned'] }. */
+  /** Column key to the values kept, as the list shows them, e.g. { state: ['Active'] }. */
   filters?: Record<string, string[]>
   sort?: { key: string; desc: boolean }
 }
@@ -888,9 +887,10 @@ export const ROLE_LABELS: Record<Role, string> = {
   auditor: 'Auditor',
 }
 export const ROLE_HELP: Record<Role, string> = {
-  owner: 'Runs the workspace: people, lists, every engagement. Signs the monthly report.',
+  owner:
+    'Runs the workspace: people, lists, every engagement. Approves each month-end closing and signs the monthly report.',
   bookkeeper:
-    'Records spending, attaches proof, records the month-end closing and submits the monthly report.',
+    'Records spending, attaches proof and submits the monthly report once an owner has approved the month and signed it.',
   auditor:
     'Reads the submitted months and the records they cite, personal records included, and changes nothing.',
 }
@@ -1432,9 +1432,10 @@ export interface BudgetLineRow {
 }
 
 /**
- * Burn rate and forecast (#97; owner's decisions, 2026-12-14). Counts only the months that are closed or submitted;
- * drafts change. A line's burn rate is what it spent in those months divided by how many there are; the forecast keeps
- * that rate to the end of the award period. Never shown to an auditor, and it never changes a budget.
+ * Burn rate and forecast (#97; owner's decisions, 2026-12-14 and 2026-12-28). A line's burn rate is what it spent in
+ * the closed and submitted months divided by how many there are: a month half entered would drag it down. What an open
+ * month has charged still counts as spent, and the forecast takes that month as what is charged or a usual month,
+ * whichever is higher; every month after it goes on at the burn rate. Never shown to an auditor, and it never changes a budget.
  */
 export const FORECAST_MIN_MONTHS = 2
 
@@ -1464,6 +1465,8 @@ export interface ForecastLineData {
   budget: number
   /** Spent in each counted month, in the order of `counted`. */
   byMonth: number[]
+  /** Charged so far in each open month, in the order of `open`. */
+  openByMonth?: number[]
 }
 
 /** What the forecast page reads: the counted months, each line's spending in them, and the transactions behind it. */
@@ -1478,6 +1481,8 @@ export interface ForecastData {
   }
   /** The closed and submitted months, 'YYYY-MM', oldest first. */
   counted: string[]
+  /** The months still open (drafts), 'YYYY-MM', oldest first. */
+  open?: string[]
   lines: ForecastLineData[]
   transactions: ForecastTransaction[]
   /** Each line's explanation for the latest counted month (#115); null when no month is counted. */
@@ -1627,8 +1632,9 @@ export type ForecastStatus = 'over' | 'under' | 'ok' | 'none'
 
 export interface ForecastResult {
   budget: number
+  /** Everything charged so far, the open months included. */
   spent: number
-  /** Spent a month; null when nothing was spent. */
+  /** Spent a month, from the closed and submitted months; null when they spent nothing. */
   rate: number | null
   projected: number | null
   /** Approved less projected: negative when it runs out. */
@@ -1649,14 +1655,15 @@ export interface AwardFunds {
   number: string | null
   periodStart: string | null
   periodEnd: string | null
-  /** Who keeps its books, as the Overview's Accountant filter picks it; null when unassigned. */
-  accountant: { id: string; email: string | null } | null
   /** The approved budget, saved modifications included. */
   budget: number
   /** The closed and submitted months, 'YYYY-MM', oldest first. */
   counted: string[]
   /** What each counted month spent, in the order of `counted`. */
   spent: number[]
+  /** The months still open, 'YYYY-MM', and what each has charged so far. */
+  open?: string[]
+  openSpent?: number[]
 }
 
 /** An engagement on the Overview's "Forecasts to watch": its whole award, and the line that runs out first. */
@@ -1687,43 +1694,55 @@ export function addMonths(period: string, n: number): string {
   return `${Math.floor(i / 12)}-${String((i % 12) + 1).padStart(2, '0')}`
 }
 
-/** One budget line's (or the whole award's) forecast: `counted` months of spending, `monthsLeft` to go. */
+/**
+ * One budget line's (or the whole award's) forecast: `counted` months of spending, `monthsLeft` to go, and what the open
+ * months have charged so far. An open month after the last counted one takes the place of a usual month when it has
+ * charged more; an earlier one was never counted, so it is added as it stands. `expected` is a whole award's month, its
+ * lines' own added up, so the award's forecast is the sum of its lines'.
+ */
 export function forecastOf(
   budget: number,
-  spent: number,
+  closed: number,
   counted: number,
   monthsLeft: number,
-  lastCounted: string
+  lastCounted: string,
+  open: { period: string; amount: number; expected?: number }[] = []
 ): ForecastResult {
-  if (spent <= 0 || counted <= 0)
+  const spent = cents(open.reduce((t, m) => t + m.amount, closed))
+  const hasPace = closed > 0 && counted > 0
+  if (!hasPace && spent <= 0)
     return {
       budget,
-      spent: cents(spent),
+      spent,
       rate: null,
       projected: null,
       left: null,
       runsOut: null,
       status: 'none',
     }
-  const rate = spent / counted
-  const projected = spent + rate * Math.max(0, monthsLeft)
+  const rate = hasPace ? closed / counted : 0
+  const before = open.filter((m) => m.period <= lastCounted)
+  const after = new Map(
+    open.filter((m) => m.period > lastCounted).map((m) => [m.period, m.expected ?? m.amount])
+  )
+  let total = before.reduce((t, m) => t + m.amount, closed)
+  let runsOut: string | null = cents(total) >= budget ? lastCounted : null
+  for (let k = 1; k <= Math.max(0, monthsLeft); k++) {
+    const month = addMonths(lastCounted, k)
+    total += Math.max(rate, after.get(month) ?? 0)
+    if (!runsOut && cents(total) >= budget) runsOut = month
+  }
   // Rounded to the cent before its sign is read: a line spent to the cent has nothing left, never a hair over.
-  const left = cents(budget - projected)
-  const runsOut =
-    left >= 0
-      ? null
-      : cents(spent) >= budget
-        ? lastCounted
-        : addMonths(lastCounted, Math.ceil((budget - spent) / rate))
+  const left = cents(budget - total)
   // Over is over and under is under, to the cent: no percent and no threshold.
   const status: ForecastStatus = left < 0 ? 'over' : left > 0 ? 'under' : 'ok'
   return {
     budget,
-    spent: cents(spent),
-    rate: cents(rate),
-    projected: cents(projected),
+    spent,
+    rate: hasPace ? cents(rate) : null,
+    projected: cents(total),
     left,
-    runsOut,
+    runsOut: status === 'over' ? runsOut : null,
     status,
   }
 }
@@ -1739,7 +1758,7 @@ export interface AwardForecast {
 
 /** The whole award's forecast and each line's, from what the forecast page reads. */
 export function awardForecast(
-  d: Pick<ForecastData, 'engagement' | 'counted' | 'lines'>
+  d: Pick<ForecastData, 'engagement' | 'counted' | 'open' | 'lines'>
 ): AwardForecast {
   const start = d.engagement.periodStart?.slice(0, 7)
   const end = d.engagement.periodEnd?.slice(0, 7)
@@ -1751,16 +1770,31 @@ export function awardForecast(
   const monthsLeft = end && last ? Math.max(0, monthsBetween(last, end) - 1) : 0
   const notReady = !monthsTotal ? 'no-dates' : n < FORECAST_MIN_MONTHS ? 'too-few' : null
   const sum = (a: number[]) => a.reduce((t, v) => t + v, 0)
+  const open = d.open ?? []
+  const charged = (l: ForecastLineData, i: number) => l.openByMonth?.[i] ?? 0
   const lines = d.lines.map((l) => ({
     ...l,
-    ...forecastOf(l.budget, sum(l.byMonth), n, monthsLeft, last),
+    ...forecastOf(
+      l.budget,
+      sum(l.byMonth),
+      n,
+      monthsLeft,
+      last,
+      open.map((period, i) => ({ period, amount: charged(l, i) }))
+    ),
   }))
   const total = forecastOf(
     sum(d.lines.map((l) => l.budget)),
     sum(d.lines.map((l) => sum(l.byMonth))),
     n,
     monthsLeft,
-    last
+    last,
+    open.map((period, i) => ({
+      period,
+      amount: sum(d.lines.map((l) => charged(l, i))),
+      // The unrounded pace, as each line's own forecast uses: rounded ones add up to a cent over.
+      expected: sum(lines.map((l) => Math.max(n ? sum(l.byMonth) / n : 0, charged(l, i)))),
+    }))
   )
   return { notReady, monthsTotal, monthsLeft, lines, total }
 }
@@ -1818,16 +1852,19 @@ export interface ReportSummary {
   submittedAt: string | null
   /** When the month was last reopened to correct it; a signed copy counts only if uploaded after this. */
   lastReopenedAt: string | null
+  /** What the month counts on the budget, participants' pay included. */
   billedThisPeriod: number
   expenseCount: number
+  /** Its participants' payments, which a month may hold with no expense. */
+  paymentCount: number
+  /** Charges (or other things) to fix before the closing, each counted once however many checks it fails. */
   openBlockers: number
+  /** The rest that only need a look. */
   openAttention: number
 }
 
 export interface EngagementSummary {
   id: string
-  /** The owner or bookkeeper who keeps its books (#89), by email; null when unassigned. */
-  accountant: { id: string; email: string } | null
   workspaceId: string
   workspaceName: string
   /** Its workspace is the full demo: marked "Full demo". */
@@ -1850,6 +1887,8 @@ export interface EngagementSummary {
   requestedAmount: number | null
   awardAmount: number | null
   cumulativeBilled: number
+  /** The day of the next month its monthly reports are due. */
+  reportDueDay: number
   budgetLineCount: number
   reports: ReportSummary[]
   /** The engagement's own records (proposal, award letter, narrative, contract, signed monthly reports). */
@@ -1872,15 +1911,12 @@ export interface EngagementSummary {
 export interface EngagementDetail extends EngagementSummary {
   /** How long its documents are kept, and whether that time is up (#238): the Danger zone says so. */
   retention: EngagementRetention
-  /** Who an owner may name as its Accountant: the workspace's owners and bookkeepers. Null for anyone else. */
-  accountantOptions: { id: string; email: string }[] | null
   funderContact: string | null
   solicitation: string | null
   proposalSubmittedOn: string | null
   awardedOn: string | null
   /** The engagement's tags (`<type key>:<value key>`), of the types that apply to engagements: its sources of funds. */
   tags: string[]
-  reportDueDay: number
   indirectTerms: string | null
   /** Reporting, as the funder's form names it. */
   reportTo: string | null
@@ -2465,6 +2501,11 @@ export interface ReportDetail {
    */
   signedCopy: DocumentDto | null
   isFinal: boolean
+  /**
+   * The workspace's payroll match was saved for this month, or every pay on it has its proof (the engagement's own match
+   * links it), or its budget holds no payroll to match. Approving a month never matched warns first, never blocks.
+   */
+  payrollMatched?: boolean
   engagement: {
     id: string
     kind: EngagementKind
@@ -2514,7 +2555,7 @@ export interface ReportDetail {
   /** This month's payroll documents of the engagement (PAYROLL_DOCUMENT_KINDS), linked or not. */
   payrollDocuments: DocumentDto[]
   /**
-   * `close`: may record the month-end closing as approved (a draft); `sendBack`: may record it as sent back,
+   * `close`: may record the month-end closing as approved (an owner, on a draft); `sendBack`: may record it as sent back,
    * which reopens the month (closing approved); `submit`: may submit to the funder (closing approved); `reopen`:
    * may reopen a submitted month to correct it, back to a draft that is closed and submitted again;
    * `attachSigned`: may attach the signed copy of the report (an owner or bookkeeper, in any status, while the month
@@ -4806,6 +4847,53 @@ export interface SharedFunderReport {
   months: SharedMonth[]
   /** Spent against budget, every submitted month counted; null when the engagement has no budget lines. */
   burn: Pick<ForecastData, 'engagement' | 'counted' | 'lines'> | null
+}
+
+/**
+ * Find anything's records (#258): what an owner or bookkeeper finds among the records of the workspace they are in, by
+ * exact words. Each kind brings at most FIND_PER_KIND, with how many matched in all. An auditor finds nothing here.
+ */
+export const FIND_KINDS = [
+  'transaction',
+  'participant',
+  'staff',
+  'document',
+  'budget-line',
+  'finding',
+] as const
+export type FindKind = (typeof FIND_KINDS)[number]
+export const FIND_KIND_LABELS: Record<FindKind, string> = {
+  transaction: 'Transactions',
+  participant: 'Participants',
+  staff: 'Staff',
+  document: 'Documents',
+  'budget-line': 'Budget lines',
+  finding: 'Findings',
+}
+export const FIND_PER_KIND = 5
+/** The most a search may type, and the fewest letters that start one. */
+export const FIND_MAX_LENGTH = 100
+export const FIND_MIN_LENGTH = 2
+
+export interface FindHit {
+  kind: FindKind
+  id: string
+  title: string
+  /** What tells it apart: an amount and a date, a document's kind, a finding's state. */
+  detail: string
+  engagementId: string | null
+  engagementName: string | null
+  /** The month it is on (a transaction, a finding, a month's document), to open it there. */
+  reportId: string | null
+  period: string | null
+  /** A document in a participant's file, which opens on the engagement's Participants. */
+  participantFile?: boolean
+}
+
+export interface FindResult {
+  hits: FindHit[]
+  /** How many of each kind matched, shown or not. */
+  total: Record<FindKind, number>
 }
 
 export * from './rule-sets'

@@ -1,12 +1,16 @@
-/* Engagement staffing (EngagementStaffingPage.tsx): who works on which engagement. */
+/* Engagement staffing (EngagementStaffing.tsx): who works on which engagement. */
 
+.ss-staff {
+  margin-top: 24px;
+  scroll-margin-top: 130px;
+}
 .ss-head {
   display: flex;
   flex-wrap: wrap;
   align-items: flex-end;
   justify-content: space-between;
-  gap: 16px;
-  margin-bottom: 20px;
+  gap: 12px;
+  margin-bottom: 16px;
 }
 
 /* By engagement | By person */
@@ -68,7 +72,6 @@
 }
 
 .ss-month {
-  margin-top: 4px;
   color: var(--muted);
   font-size: 14px;
 }

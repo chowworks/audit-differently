@@ -1,5 +1,6 @@
 import { Fragment } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { createPortal } from 'react-dom'
+import { useNavigate, useParams } from 'react-router-dom'
 import {
   WEX_REPORT_LINES,
   tagValueLabel,
@@ -10,7 +11,8 @@ import {
 } from '@ad/types'
 import { useLoad } from '@/hooks/useApi'
 import { money, periodLabel, shortDate } from '@/lib/format'
-import { Button, Empty, ErrorNote } from '@/components/ui'
+import { Placeholder } from '@/components/Placeholder'
+import { Button, ErrorNote, Modal } from '@/components/ui'
 
 /**
  * The funder's own review section (Section VI), in the form's own words: we produce their form (owner's decision,
@@ -45,50 +47,68 @@ const ordinal = (n: number) => {
   return `${n}${suffix ?? 'TH'}`
 }
 
-/** The funder's monthly financial report form, filled from the ledger. Print it or save it as a PDF. */
+const LEAD =
+  "The funder's monthly financial report, filled from the ledger. Print it or save it as a PDF."
+
+/** The funder's form on its own page, for its address: Close opens the month. */
 export function ReportFormPage() {
   const { id } = useParams()
+  const navigate = useNavigate()
   const { data: r, error } = useLoad<ReportDetail>(id ? `/reports/${id}` : null)
   if (error) return <ErrorNote message={error} />
-  if (!r) return <Empty>Loading…</Empty>
+  if (!r) return <Placeholder cards={1} />
   return (
     <div className="mx-auto max-w-4xl">
       <div className="ad-head print:hidden">
         <div>
-          <nav className="ad-crumbs" aria-label="Breadcrumb">
-            <Link to={`/workspaces/${r.engagement.workspace.id}`}>
-              {r.engagement.workspace.name}
-            </Link>{' '}
-            /{' '}
-            <Link to={`/engagements/${r.engagement.id}`} className="ad-mono">
-              {r.engagement.number ?? '—'}
-            </Link>{' '}
-            / <Link to={`/reports/${r.id}`}>{periodLabel(r.period)}</Link>
-          </nav>
           <h1 className="ad-h1">Funder's form</h1>
-          <p className="ad-sub">
-            The funder's monthly financial report, filled from the ledger. Print it or save it as a
-            PDF.
-          </p>
+          <p className="ad-sub">{LEAD}</p>
         </div>
-        <div className="ad-actions">
-          <Button kind="primary" onClick={() => window.print()}>
-            Print / Save as PDF
-          </Button>
-        </div>
+        <FormActions onClose={() => navigate(`/reports/${r.id}`)} />
       </div>
-      <ReportForm r={r} />
-      <p className="mt-2 text-xs text-soft print:hidden">
-        Computed from the ledger: line totals are the sum of the month's expenses by report line;
-        previously billed is every earlier month of this engagement.
-      </p>
+      <FundersForm report={r} />
     </div>
   )
 }
 
+/** The funder's form over its month, so Close is back where it was opened. Beside the app in the page, to print alone. */
+export function FundersFormModal({
+  report,
+  onClose,
+}: {
+  report: ReportDetail
+  onClose: () => void
+}) {
+  return createPortal(
+    <div className="ff-over">
+      <Modal title="Funder's form" onClose={onClose} wide>
+        <div className="ad-head print:hidden">
+          <p className="ad-sub">{LEAD}</p>
+          <FormActions onClose={onClose} />
+        </div>
+        <FundersForm report={report} />
+      </Modal>
+    </div>,
+    document.body
+  )
+}
+
+const FormActions = ({ onClose }: { onClose: () => void }) => (
+  <div className="ad-actions">
+    <Button kind="ghost" onClick={onClose}>
+      Close
+    </Button>
+    <Button kind="navy" onClick={() => window.print()}>
+      Print / Save as PDF
+    </Button>
+  </div>
+)
+
+const FundersForm = ({ report }: { report: ReportDetail }) => <ReportForm r={report} />
+
 /**
- * The form itself, on its own page and on a funder link's (#237). With `pick`, a line that has transactions behind it is
- * a button that chooses it, and the chosen one is marked.
+ * The funder's monthly financial report form, filled from the ledger: the team's, and a funder link's (#237). With
+ * `pick`, a line that has transactions behind it is a button that chooses it, and the chosen one is marked.
  */
 export function ReportForm({
   r,
@@ -135,230 +155,245 @@ export function ReportForm({
     ? new Date(r.submittedAt).toLocaleDateString('en-US', { month: 'long', year: 'numeric' })
     : '—'
   return (
-    <div className="border border-ink bg-white p-6 font-sans text-[13px] leading-tight text-ink">
-      <h1 className="text-center text-xs font-semibold">{r.engagement.funder ?? ''}</h1>
-      <h2 className="text-center text-lg font-extrabold">MONTHLY FINANCIAL REPORT</h2>
-      <div className="mt-2 bg-alt px-2 text-center text-xs font-bold">
-        SECTION I CONTRACTOR DATA
-      </div>
-      <div className="mt-2 grid grid-cols-2 gap-x-8 gap-y-1">
-        <div>
-          <b>Month Submitted:</b> {submittedMonth}
+    <>
+      <div className="border border-ink bg-white p-6 font-sans text-[13px] leading-tight text-ink">
+        <h1 className="text-center text-xs font-semibold">{r.engagement.funder ?? ''}</h1>
+        <h2 className="text-center text-lg font-extrabold">MONTHLY FINANCIAL REPORT</h2>
+        <div className="mt-2 bg-alt px-2 text-center text-xs font-bold">
+          SECTION I CONTRACTOR DATA
         </div>
-        <div>
-          <b>Billed this Period Covers (one month period):</b> {periodLabel(r.period)}
+        <div className="mt-2 grid grid-cols-2 gap-x-8 gap-y-1">
+          <div>
+            <b>Month Submitted:</b> {submittedMonth}
+          </div>
+          <div>
+            <b>Billed this Period Covers (one month period):</b> {periodLabel(r.period)}
+          </div>
+          <div>
+            <b>Contract Period:</b> {shortDate(r.engagement.periodStart)} –{' '}
+            {shortDate(r.engagement.periodEnd)}
+          </div>
+          <div>
+            <b>Final Financial Report:</b> {box(!r.isFinal)} No {box(r.isFinal)} Yes
+          </div>
+          <div>
+            <b>Agency Name:</b> {r.engagement.workspace.name}
+          </div>
+          <div className="row-span-3">
+            <b>SOURCE OF FUNDS</b> <span className="text-xs">Check all that apply</span>
+            <ul className="mt-0.5 space-y-0.5">
+              {funding.map((f) => (
+                <li key={f.label}>
+                  {box(f.on)} {f.label}
+                </li>
+              ))}
+              <li>{box(false)} Other: ________</li>
+            </ul>
+          </div>
+          <div>
+            <b>Contract Number:</b> {r.engagement.number ?? '—'}
+          </div>
+          <div>
+            <b>Program Name:</b> {r.engagement.name}
+          </div>
         </div>
-        <div>
-          <b>Contract Period:</b> {shortDate(r.engagement.periodStart)} –{' '}
-          {shortDate(r.engagement.periodEnd)}
+        <div className="mt-3 bg-alt px-2 text-center text-xs font-bold">
+          SECTION II ACCOUNT OF EXPENDITURES BY LINE ITEM (INCLUDING ACCRUALS)
         </div>
-        <div>
-          <b>Final Financial Report:</b> {box(!r.isFinal)} No {box(r.isFinal)} Yes
-        </div>
-        <div>
-          <b>Agency Name:</b> {r.engagement.workspace.name}
-        </div>
-        <div className="row-span-3">
-          <b>SOURCE OF FUNDS</b> <span className="text-xs">Check all that apply</span>
-          <ul className="mt-0.5 space-y-0.5">
-            {funding.map((f) => (
-              <li key={f.label}>
-                {box(f.on)} {f.label}
-              </li>
-            ))}
-            <li>{box(false)} Other: ________</li>
-          </ul>
-        </div>
-        <div>
-          <b>Contract Number:</b> {r.engagement.number ?? '—'}
-        </div>
-        <div>
-          <b>Program Name:</b> {r.engagement.name}
-        </div>
-      </div>
-      <div className="mt-3 bg-alt px-2 text-center text-xs font-bold">
-        SECTION II ACCOUNT OF EXPENDITURES BY LINE ITEM (INCLUDING ACCRUALS)
-      </div>
-      <table className="mt-1 w-full border-collapse">
-        <thead>
-          <tr className="text-xs">
-            <th className="border border-ink px-1 py-0.5"></th>
-            <th className="border border-ink px-1 py-0.5 text-left"></th>
-            <th className="border border-ink px-1 py-0.5">Work Experience for 9130</th>
-            <th className="border border-ink px-1 py-0.5">Previously Billed</th>
-            <th className="border border-ink px-1 py-0.5">Billed this Period</th>
-            <th className="border border-ink px-1 py-0.5">Cumulative Expenses</th>
-            <th className="border border-ink px-1 py-0.5">Budget</th>
-            <th className="border border-ink px-1 py-0.5">Remaining Amount</th>
-          </tr>
-        </thead>
-        <tbody>
-          {r.lines.map((l) => (
-            <Fragment key={l.line}>
-              <tr
-                className={
-                  pick?.canOpen(l.line)
-                    ? `sh-form-row ${pick.line === l.line ? 'on' : ''}`
-                    : undefined
-                }
-                onClick={pick?.canOpen(l.line) ? () => pick.onPick(l.line) : undefined}
-              >
-                <td className="border border-ink px-1 py-0.5 text-center">
-                  {LINE_NUMBER[l.line] ?? ''}
-                </td>
-                <td className="border border-ink px-1 py-0.5">
-                  {pick?.canOpen(l.line) ? (
-                    <button
-                      type="button"
-                      className="fr-ref"
-                      aria-pressed={pick.line === l.line}
-                      aria-label={`Show the transactions of ${l.label}`}
-                      onClick={(ev) => {
-                        ev.stopPropagation()
-                        pick.onPick(l.line)
-                      }}
+        <div className="overflow-x-auto">
+          <table className="mt-1 w-full border-collapse">
+            <thead>
+              <tr className="text-xs">
+                <th className="border border-ink px-1 py-0.5"></th>
+                <th className="border border-ink px-1 py-0.5 text-left"></th>
+                <th className="border border-ink px-1 py-0.5">Work Experience for 9130</th>
+                <th className="border border-ink px-1 py-0.5">Previously Billed</th>
+                <th className="border border-ink px-1 py-0.5">Billed this Period</th>
+                <th className="border border-ink px-1 py-0.5">Cumulative Expenses</th>
+                <th className="border border-ink px-1 py-0.5">Budget</th>
+                <th className="border border-ink px-1 py-0.5">Remaining Amount</th>
+              </tr>
+            </thead>
+            <tbody>
+              {r.lines.map((l) => (
+                <Fragment key={l.line}>
+                  <tr
+                    className={
+                      pick?.canOpen(l.line)
+                        ? `sh-form-row ${pick.line === l.line ? 'on' : ''}`
+                        : undefined
+                    }
+                    onClick={pick?.canOpen(l.line) ? () => pick.onPick(l.line) : undefined}
+                  >
+                    <td className="border border-ink px-1 py-0.5 text-center">
+                      {LINE_NUMBER[l.line] ?? ''}
+                    </td>
+                    <td className="border border-ink px-1 py-0.5">
+                      {pick?.canOpen(l.line) ? (
+                        <button
+                          type="button"
+                          className="fr-ref"
+                          aria-pressed={pick.line === l.line}
+                          aria-label={`Show the transactions of ${l.label}`}
+                          onClick={(ev) => {
+                            ev.stopPropagation()
+                            pick.onPick(l.line)
+                          }}
+                        >
+                          {l.label}
+                        </button>
+                      ) : (
+                        l.label
+                      )}
+                    </td>
+                    <td className="border border-ink px-1 py-0.5 text-center font-bold">
+                      {WEX_REPORT_LINES.has(l.line) ? 'X' : ''}
+                    </td>
+                    <td className="border border-ink px-1 py-0.5 text-right">
+                      {amount(l.previouslyBilled)}
+                    </td>
+                    <td className="border border-ink px-1 py-0.5 text-right">
+                      {amount(l.billedThisPeriod)}
+                    </td>
+                    <td className="border border-ink px-1 py-0.5 text-right">
+                      {amount(l.cumulative)}
+                    </td>
+                    <td className="border border-ink px-1 py-0.5 text-right">{amount(l.budget)}</td>
+                    <td
+                      className={`border border-ink px-1 py-0.5 text-right ${l.remaining < 0 ? 'font-bold text-danger' : ''}`}
                     >
-                      {l.label}
-                    </button>
-                  ) : (
-                    l.label
+                      {l.budget || l.cumulative ? remaining(l.remaining) : '-'}
+                    </td>
+                  </tr>
+                  {l.line === 'staff-fringe' && (
+                    <tr className="font-bold">
+                      <td className="border border-ink px-1 py-0.5 text-center">3a</td>
+                      <td className="border border-ink px-1 py-0.5">
+                        Total Staff Salary &amp; Fringe (1+2)
+                      </td>
+                      <td className="border border-ink px-1 py-0.5"></td>
+                      <td className="border border-ink px-1 py-0.5 text-right">
+                        {amount(sum(staff, 'previouslyBilled'))}
+                      </td>
+                      <td className="border border-ink px-1 py-0.5 text-right">
+                        {amount(sum(staff, 'billedThisPeriod'))}
+                      </td>
+                      <td className="border border-ink px-1 py-0.5 text-right">
+                        {amount(sum(staff, 'cumulative'))}
+                      </td>
+                      <td className="border border-ink px-1 py-0.5 text-right">
+                        {amount(sum(staff, 'budget'))}
+                      </td>
+                      <td className="border border-ink px-1 py-0.5 text-right">
+                        {sum(staff, 'budget') || sum(staff, 'cumulative')
+                          ? remaining(sum(staff, 'remaining'))
+                          : '-'}
+                      </td>
+                    </tr>
                   )}
+                </Fragment>
+              ))}
+              <tr className="font-extrabold">
+                <td className="border border-ink px-1 py-1" colSpan={3}>
+                  TOTAL
                 </td>
-                <td className="border border-ink px-1 py-0.5 text-center font-bold">
-                  {WEX_REPORT_LINES.has(l.line) ? 'X' : ''}
+                <td className="border border-ink px-1 py-1 text-right">
+                  {money(total('previouslyBilled'))}
                 </td>
-                <td className="border border-ink px-1 py-0.5 text-right">
-                  {amount(l.previouslyBilled)}
+                <td className="border border-ink px-1 py-1 text-right">
+                  {money(total('billedThisPeriod'))}
                 </td>
-                <td className="border border-ink px-1 py-0.5 text-right">
-                  {amount(l.billedThisPeriod)}
+                <td className="border border-ink px-1 py-1 text-right">
+                  {money(total('cumulative'))}
                 </td>
-                <td className="border border-ink px-1 py-0.5 text-right">{amount(l.cumulative)}</td>
-                <td className="border border-ink px-1 py-0.5 text-right">{amount(l.budget)}</td>
-                <td
-                  className={`border border-ink px-1 py-0.5 text-right ${l.remaining < 0 ? 'font-bold text-danger' : ''}`}
-                >
-                  {l.budget || l.cumulative ? remaining(l.remaining) : '-'}
+                <td className="border border-ink px-1 py-1 text-right">{money(total('budget'))}</td>
+                <td className="border border-ink px-1 py-1 text-right">
+                  {remaining(total('remaining'))}
                 </td>
               </tr>
-              {l.line === 'staff-fringe' && (
-                <tr className="font-bold">
-                  <td className="border border-ink px-1 py-0.5 text-center">3a</td>
-                  <td className="border border-ink px-1 py-0.5">
-                    Total Staff Salary &amp; Fringe (1+2)
-                  </td>
-                  <td className="border border-ink px-1 py-0.5"></td>
-                  <td className="border border-ink px-1 py-0.5 text-right">
-                    {amount(sum(staff, 'previouslyBilled'))}
-                  </td>
-                  <td className="border border-ink px-1 py-0.5 text-right">
-                    {amount(sum(staff, 'billedThisPeriod'))}
-                  </td>
-                  <td className="border border-ink px-1 py-0.5 text-right">
-                    {amount(sum(staff, 'cumulative'))}
-                  </td>
-                  <td className="border border-ink px-1 py-0.5 text-right">
-                    {amount(sum(staff, 'budget'))}
-                  </td>
-                  <td className="border border-ink px-1 py-0.5 text-right">
-                    {sum(staff, 'budget') || sum(staff, 'cumulative')
-                      ? remaining(sum(staff, 'remaining'))
-                      : '-'}
-                  </td>
-                </tr>
-              )}
-            </Fragment>
+            </tbody>
+          </table>
+        </div>
+        <div className="mt-3 bg-alt px-2 text-center text-xs font-bold">SECTION III - Comments</div>
+        <div className="min-h-[2.5rem] px-1 py-1">
+          {r.comments && <p>{r.comments}</p>}
+          {/* Each budget line's confirmed explanation (#115), written on the burn rate page. */}
+          {(r.explanations ?? []).map((x) => (
+            <p key={x.line}>
+              <b>{x.line}:</b> {x.text}
+            </p>
           ))}
-          <tr className="font-extrabold">
-            <td className="border border-ink px-1 py-1" colSpan={3}>
-              TOTAL
-            </td>
-            <td className="border border-ink px-1 py-1 text-right">
-              {money(total('previouslyBilled'))}
-            </td>
-            <td className="border border-ink px-1 py-1 text-right">
-              {money(total('billedThisPeriod'))}
-            </td>
-            <td className="border border-ink px-1 py-1 text-right">{money(total('cumulative'))}</td>
-            <td className="border border-ink px-1 py-1 text-right">{money(total('budget'))}</td>
-            <td className="border border-ink px-1 py-1 text-right">
-              {remaining(total('remaining'))}
-            </td>
-          </tr>
-        </tbody>
-      </table>
-      <div className="mt-3 bg-alt px-2 text-center text-xs font-bold">SECTION III - Comments</div>
-      <div className="min-h-[2.5rem] px-1 py-1">
-        {r.comments && <p>{r.comments}</p>}
-        {/* Each budget line's confirmed explanation (#115), written on the burn rate page. */}
-        {(r.explanations ?? []).map((x) => (
-          <p key={x.line}>
-            <b>{x.line}:</b> {x.text}
-          </p>
-        ))}
-      </div>
-      <div className="bg-alt px-2 text-center text-xs font-bold">
-        SECTION IV - SUB-RECIPIENT APPROVAL
-      </div>
-      <p className="px-1 py-1 text-xs">
-        I certify that, to the best of my knowledge and belief, this report is correct and complete.
-        All expenses reported here are for the purposes of this sub-recipient's participants and
-        this sub-recipient agreement alone.
-      </p>
-      <div className="grid grid-cols-2 gap-x-8 gap-y-1 px-1 py-1">
-        <div>
-          <b>Prepared By:</b> {r.engagement.preparerOrganization ?? r.engagement.workspace.name}
         </div>
-        <div>
-          <b>Authorized By:</b> {r.engagement.authorizerOrganization ?? r.engagement.workspace.name}
+        <div className="bg-alt px-2 text-center text-xs font-bold">
+          SECTION IV - SUB-RECIPIENT APPROVAL
         </div>
-        <div>
-          <b>Name:</b> {r.preparedByName ?? r.engagement.preparerName ?? '—'}
+        <p className="px-1 py-1 text-xs">
+          I certify that, to the best of my knowledge and belief, this report is correct and
+          complete. All expenses reported here are for the purposes of this sub-recipient's
+          participants and this sub-recipient agreement alone.
+        </p>
+        <div className="grid grid-cols-2 gap-x-8 gap-y-1 px-1 py-1">
+          <div>
+            <b>Prepared By:</b> {r.engagement.preparerOrganization ?? r.engagement.workspace.name}
+          </div>
+          <div>
+            <b>Authorized By:</b>{' '}
+            {r.engagement.authorizerOrganization ?? r.engagement.workspace.name}
+          </div>
+          <div>
+            <b>Name:</b> {r.preparedByName ?? r.engagement.preparerName ?? '—'}
+          </div>
+          <div>
+            {/* Named only once the month-end closing is approved, so an unapproved form never looks signed. */}
+            <b>Name:</b> {r.authorizedByName ?? '—'}
+          </div>
+          <div>
+            <b>Signature:</b> ____________________
+            <br />
+            <span className="text-xs text-soft">
+              {r.submittedAt ? `Submitted ${shortDate(r.submittedAt)}` : 'Not submitted'}
+            </span>
+          </div>
+          <div>
+            <b>Signature:</b> ____________________
+            <br />
+            <span className="text-xs text-soft">
+              {r.authorizedAt ? `Certified ${shortDate(r.authorizedAt)}` : 'Not approved yet'}
+            </span>
+          </div>
         </div>
-        <div>
-          {/* Named only once the month-end closing is approved, so an unapproved form never looks signed. */}
-          <b>Name:</b> {r.authorizedByName ?? '—'}
+        <div className="mt-2 bg-alt px-2 text-center text-xs font-bold">
+          SECTION V - Submission Instructions
         </div>
-        <div>
-          <b>Signature:</b> ____________________
-          <br />
-          <span className="text-xs text-soft">
-            {r.submittedAt ? `Submitted ${shortDate(r.submittedAt)}` : 'Not submitted'}
-          </span>
+        <p className="px-1 py-1 text-center text-xs">
+          This form must be submitted to: {r.engagement.reportTo ?? 'the funder'}.{' '}
+          <b>REPORT IS DUE ON THE {ordinal(r.engagement.reportDueDay)} OF EACH MONTH</b>
+        </p>
+        <div className="bg-alt px-2 text-center text-xs font-bold">
+          SECTION VI - {(r.engagement.funder ?? 'FUNDER').toUpperCase()} REVIEW
         </div>
-        <div>
-          <b>Signature:</b> ____________________
-          <br />
-          <span className="text-xs text-soft">
-            {r.authorizedAt ? `Certified ${shortDate(r.authorizedAt)}` : 'Not approved yet'}
-          </span>
-        </div>
-      </div>
-      <div className="mt-2 bg-alt px-2 text-center text-xs font-bold">
-        SECTION V - Submission Instructions
-      </div>
-      <p className="px-1 py-1 text-center text-xs">
-        This form must be submitted to: {r.engagement.reportTo ?? 'the funder'}.{' '}
-        <b>REPORT IS DUE ON THE {ordinal(r.engagement.reportDueDay)} OF EACH MONTH</b>
-      </p>
-      <div className="bg-alt px-2 text-center text-xs font-bold">
-        SECTION VI - {(r.engagement.funder ?? 'FUNDER').toUpperCase()} REVIEW
-      </div>
-      <div className="grid grid-cols-2 gap-8 px-1 py-1">
-        <div>
-          <div>Received form via email on ________</div>
-          <ul className="mt-1 space-y-0.5">
-            {FUNDER_REVIEW.map((label) => (
-              <li key={label}>
-                {box(false)} {label}
-              </li>
-            ))}
-          </ul>
-        </div>
-        <div>
-          <b>IV# for payment of this Financial Report:</b> ________
+        <div className="grid grid-cols-2 gap-8 px-1 py-1">
+          <div>
+            <div>Received form via email on ________</div>
+            <ul className="mt-1 space-y-0.5">
+              {FUNDER_REVIEW.map((label) => (
+                <li key={label}>
+                  {box(false)} {label}
+                </li>
+              ))}
+            </ul>
+          </div>
+          <div>
+            <b>IV# for payment of this Financial Report:</b> ________
+          </div>
         </div>
       </div>
-    </div>
+      {!pick && (
+        <p className="mt-2 text-xs text-soft print:hidden">
+          Computed from the ledger: line totals are the sum of the month's expenses by report line;
+          previously billed is every earlier month of this engagement.
+        </p>
+      )}
+    </>
   )
 }

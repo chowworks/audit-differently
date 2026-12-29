@@ -1,7 +1,8 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import { useLocation } from 'react-router-dom'
 import type { ActivityEntry, LoggedChange } from '@ad/types'
 import { useLoad } from '@/hooks/useApi'
-import { Button, Empty, ErrorNote, Modal, inputClass } from '@/components/ui'
+import { Button, Card, Empty, ErrorNote, inputClass } from '@/components/ui'
 
 const ACTION_WORDS: Record<string, string> = {
   read: 'opened',
@@ -47,6 +48,11 @@ export const csvCell = (v: unknown) => {
 }
 export const toCsv = (rows: unknown[][]) => rows.map((r) => r.map(csvCell).join(',')).join('\r\n')
 
+/** The most lines the API answers (`WorkspacesService.activity`). */
+const NEWEST = 500
+/** How many lines the log shows at a time. */
+const PAGE = 20
+
 /** How many changed fields a line shows before "and N more". */
 const SHOWN = 3
 
@@ -75,17 +81,21 @@ function Detail({ a }: { a: ActivityEntry }) {
 }
 
 /** The workspace's access log: who opened, listed, downloaded, exported or changed what. Searchable; exports as CSV. */
-export function ActivityModal({
+export function AccessLog({
   workspaceId,
   workspaceName,
-  onClose,
 }: {
   workspaceId: string
   workspaceName: string
-  onClose: () => void
 }) {
   const { data, error } = useLoad<ActivityEntry[]>(`/workspaces/${workspaceId}/activity`)
   const [q, setQ] = useState('')
+  const [page, setPage] = useState(0)
+  const { hash } = useLocation()
+  const ready = !!data
+  useEffect(() => {
+    if (ready && hash === '#access-log') document.getElementById('access-log')?.scrollIntoView()
+  }, [ready, hash])
   const rows = useMemo(() => {
     const all = data ?? []
     const needle = q.trim().toLowerCase()
@@ -94,6 +104,7 @@ export function ActivityModal({
       [a.actorName, did(a), detail(a), when(a.at)].join(' ').toLowerCase().includes(needle)
     )
   }, [data, q])
+  const from = page * PAGE
   const exportCsv = () => {
     const csv = toCsv([
       ['When', 'Who (email)', 'Did', 'Detail'],
@@ -107,20 +118,28 @@ export function ActivityModal({
     URL.revokeObjectURL(url)
   }
   return (
-    <Modal title="Access log" onClose={onClose} wide>
+    <Card
+      icon="clipboard"
+      id="access-log"
+      className="mt-6 scroll-mt-32"
+      title="Workspace access log"
+    >
       <ErrorNote message={error} />
       <p className="mb-3 text-sm text-soft">
         Who opened, listed, downloaded, exported or changed what, newest first. People are named by
         their email. Amounts, dates, statuses and roles show what they changed from and to; personal
         details and free text show the field name only. Nothing here can be edited or removed.
+        {data && data.length >= NEWEST && ` The newest ${NEWEST} lines are shown.`}
       </p>
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <input
           className={`${inputClass} max-w-xs`}
           placeholder="Search by email, action or record"
           value={q}
-          onChange={(e) => setQ(e.target.value)}
-          autoFocus
+          onChange={(e) => {
+            setQ(e.target.value)
+            setPage(0)
+          }}
         />
         <span className="text-xs text-soft">
           {rows.length} of {(data ?? []).length}
@@ -130,10 +149,11 @@ export function ActivityModal({
           Export CSV
         </Button>
       </div>
+      {!data && !error && <Empty>Loading…</Empty>}
       {data && data.length === 0 && <Empty>Nothing yet.</Empty>}
       {data && data.length > 0 && rows.length === 0 && <Empty>Nothing matches.</Empty>}
       {rows.length > 0 && (
-        <div className="ad-tablewrap max-h-[60vh] overflow-auto">
+        <div className="ad-tablewrap">
           <table className="ad-table">
             <thead>
               <tr>
@@ -144,7 +164,7 @@ export function ActivityModal({
               </tr>
             </thead>
             <tbody>
-              {rows.map((a) => (
+              {rows.slice(from, from + PAGE).map((a) => (
                 <tr key={a.id}>
                   <td className="whitespace-nowrap">{when(a.at)}</td>
                   <td className="whitespace-nowrap">{a.actorName}</td>
@@ -158,6 +178,23 @@ export function ActivityModal({
           </table>
         </div>
       )}
-    </Modal>
+      {rows.length > PAGE && (
+        <nav className="mt-3 flex items-center justify-end gap-3" aria-label="Access log pages">
+          <span className="text-sm text-soft" aria-live="polite">
+            {from + 1} to {Math.min(from + PAGE, rows.length)} of {rows.length}
+          </span>
+          {page > 0 && (
+            <Button size="sm" onClick={() => setPage(page - 1)}>
+              Previous
+            </Button>
+          )}
+          {from + PAGE < rows.length && (
+            <Button size="sm" onClick={() => setPage(page + 1)}>
+              Next
+            </Button>
+          )}
+        </nav>
+      )}
+    </Card>
   )
 }

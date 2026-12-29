@@ -10,7 +10,8 @@ import { ApiTokenProvider } from '@/hooks/useApi'
 import { ApiError, apiDownload, apiFetch } from '@/services/api'
 import { transactions } from '@/lib/final-report'
 import { localDate, money, shortDate } from '@/lib/format'
-import { Button, Card, Empty, ErrorNote, Notice, Tile } from '@/components/ui'
+import { Placeholder } from '@/components/Placeholder'
+import { Button, Card, ErrorNote, Notice, Tile } from '@/components/ui'
 import { TransactionView } from '../final-report/TransactionView'
 import { FunderReport } from './FunderReport'
 import { SharedEvidence, type OpenItem } from './SharedEvidence'
@@ -125,7 +126,7 @@ export function SharedPage() {
   if (!gate)
     return (
       <Frame>
-        <Empty>Loading…</Empty>
+        <Placeholder />
       </Frame>
     )
   return (
@@ -376,7 +377,7 @@ function Shared({
   }, [token, session, onError])
 
   if (failed && !r) return <ErrorNote message={failed} />
-  if (!r) return <Empty>Loading…</Empty>
+  if (!r) return <Placeholder />
   if (r.funder)
     return (
       <FunderReport

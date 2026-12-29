@@ -4,9 +4,7 @@ import { BrowserRouter } from 'react-router-dom'
 import App from './App'
 import { SessionProvider } from './auth/session'
 import { EnvironmentBanner } from './components/EnvironmentBanner'
-import { ThemeProvider } from './theme'
 import './index.css'
-import './themes.css'
 
 const root = document.getElementById('root')!
 
@@ -15,14 +13,12 @@ const root = document.getElementById('root')!
 if (!root.hasAttribute('data-too-old')) {
   ReactDOM.createRoot(root).render(
     <React.StrictMode>
-      <ThemeProvider>
-        <SessionProvider>
-          <BrowserRouter>
-            <App />
-            <EnvironmentBanner />
-          </BrowserRouter>
-        </SessionProvider>
-      </ThemeProvider>
+      <SessionProvider>
+        <BrowserRouter>
+          <App />
+          <EnvironmentBanner />
+        </BrowserRouter>
+      </SessionProvider>
     </React.StrictMode>
   )
 }

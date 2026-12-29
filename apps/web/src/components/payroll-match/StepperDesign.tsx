@@ -331,6 +331,3 @@ export function SaveCapture({
     </div>
   )
 }
-
-/** How long the stamps take to land before the next step opens. */
-export const STAMP_MS = 1900

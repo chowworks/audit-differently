@@ -9,6 +9,7 @@ import {
   ALLOCATION_TYPE_LABELS,
   ALLOCATION_TYPES,
   DOCUMENT_PURPOSES,
+  isPayrollLine,
   PAYROLL_DOCUMENT_KINDS,
   PERSONAL_DOCUMENT_ROLES,
   REPORT_LINE_LABELS,
@@ -250,17 +251,20 @@ export class ReportsService {
     return r
   }
 
-  /** The month's page, as the person opens it: one line names what it lists. */
-  async get(caller: Caller, id: string): Promise<ReportDetail> {
+  /**
+   * The month's page, as the person opens it: one line names what it lists. `again` is the page fetching it after the
+   * person's own change to the settings, no second read where their own line is on file.
+   */
+  async get(caller: Caller, id: string, again = false): Promise<ReportDetail> {
     const r = await this.load(caller, id)
     // An auditor sees a month only once it is submitted (#185): before that it is work in progress, and not there for them.
     if (!seesMonth(caller, r.workspaceId!, r.status)) throw new NotFoundException()
     const detail = await this.detail(caller, r)
+    const read = { resource: 'report', subjectId: r.id, action: 'read' } as const
+    if (again && (await this.log.recentReads(caller, [r.workspaceId!], read)).size) return detail
     await this.log.log(caller, {
       workspaceId: r.workspaceId!,
-      resource: 'report',
-      subjectId: r.id,
-      action: 'read',
+      ...read,
       description: `Viewed ${monthName(r.period)} of ${r.engagement.name}: ${howMany(detail.documents.length, 'document')}, ${howMany(detail.participants.length, 'participant')}`,
     })
     return detail
@@ -518,6 +522,9 @@ export class ReportsService {
       ].map((d) => [d.id, d])
     )
     const notes = !auditor
+    const expenses = r.expenses.map((e) =>
+      expenseDto(e, lineNames, countsOnBudget(e, covers.get(r.id)))
+    )
     return {
       id: r.id,
       period: r.period,
@@ -551,6 +558,15 @@ export class ReportsService {
       }),
       signedCopy: signed ? documentDto(signed) : null,
       isFinal: r.isFinal,
+      payrollMatched:
+        !auditor &&
+        (!!r.payrollMatchedAt ||
+          !c.budgetLines.some((b) => b.payroll.length) ||
+          (!r.payrollRematchNeeded &&
+            payProved([
+              ...expenses.filter((e) => e.counts && isPayrollLine(e)),
+              ...r.wexPayments,
+            ]))),
       engagement: {
         id: c.id,
         kind: c.kind as ReportDetail['engagement']['kind'],
@@ -590,9 +606,7 @@ export class ReportsService {
         earlier,
         spentNow
       ),
-      expenses: r.expenses.map((e) =>
-        expenseDto(e, lineNames, countsOnBudget(e, covers.get(r.id)))
-      ),
+      expenses,
       wexPayments: r.wexPayments.map(wexDto),
       checks: (auditor ? [] : [...r.checks])
         .sort(
@@ -620,7 +634,7 @@ export class ReportsService {
       payrollDocuments: payrollDocuments.map(documentDto),
       can: {
         edit: writer && r.status === 'draft',
-        close: writer && r.status === 'draft',
+        close: workspaceRole(caller, c.workspaceId, ['owner']) && r.status === 'draft',
         sendBack: writer && r.status === 'closed',
         requestEdits: writer && (r.status === 'draft' || r.status === 'closed'),
         submit: writer && r.status === 'closed',
@@ -1111,8 +1125,8 @@ export class ReportsService {
   ): Promise<ReportDetail> {
     const r = await this.load(caller, reportId)
     allow(
-      workspaceRole(caller, r.engagement.workspaceId, WRITE_ROLES),
-      'Only an owner or bookkeeper records the month-end closing'
+      workspaceRole(caller, r.engagement.workspaceId, ['owner']),
+      'Only a workspace owner approves the month-end closing'
     )
     if (r.status !== 'draft')
       throw new ConflictException(`The ${r.period} report is ${r.status}, not a draft`)
@@ -1419,6 +1433,13 @@ async function changeMonthRow(
 }
 
 /** The line of a change to the month's own row. */
+/** The month has pay on it and each has a proof the payroll match links: what the engagement's own match leaves behind. */
+export const payProved = (pay: { documents: { purpose: string }[] }[]) =>
+  pay.length > 0 &&
+  pay.every((p) =>
+    p.documents.some((d) => ['timesheet', 'register', 'payment'].includes(d.purpose))
+  )
+
 function reportLine(
   r: ReportRow,
   before: MonthlyReport,

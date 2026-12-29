@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useState } from 'react'
-import { useLocation } from 'react-router-dom'
 import {
   PAYROLL_BUDGET_KINDS,
   PAYROLL_BUDGET_KIND_LABELS,
@@ -149,12 +148,6 @@ export function PayrollRollupCard({
     what: string
     months: PayrollRollupSaved['backToDraft']
   } | null>(null)
-
-  const { hash } = useLocation()
-  useEffect(() => {
-    if (data && hash === '#payroll-rollup')
-      document.getElementById('payroll-rollup')?.scrollIntoView({ block: 'start' })
-  }, [data, hash])
 
   const nameOf = (id: string) => data?.engagements.find((e) => e.id === id)?.name ?? 'An engagement'
   const names = (ids: string[]) => ids.map(nameOf).sort().join(', ')
