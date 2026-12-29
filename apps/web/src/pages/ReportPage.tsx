@@ -15,6 +15,7 @@ import { useApi, useLoad } from '@/hooks/useApi'
 import { useChangedOver } from '@/hooks/useChanged'
 import { ApiError } from '@/services/api'
 import { periodLabel, shortDate } from '@/lib/format'
+import { Icon } from '@/components/icons'
 import {
   Button,
   Card,
@@ -353,27 +354,31 @@ export function Month({
         links={
           <>
             {r.reopenings.length > 0 && (
-              <button type="button" className="ad-linkbtn" onClick={() => setEarlier(true)}>
-                Earlier submissions ({r.reopenings.length})
+              <button type="button" className="ad-linkbtn mf-tool" onClick={() => setEarlier(true)}>
+                <Icon name="folder" size={17} /> Earlier submissions ({r.reopenings.length})
               </button>
             )}
-            <button type="button" className="ad-linkbtn" onClick={() => setForm(true)}>
-              Funder&apos;s form
+            <button type="button" className="ad-linkbtn mf-tool" onClick={() => setForm(true)}>
+              <Icon name="clipboard" size={17} /> Funder&apos;s form
             </button>
             {r.signedCopy && (
-              <button type="button" className="ad-linkbtn" onClick={() => setSignedMenu(true)}>
-                Signed copy
+              <button
+                type="button"
+                className="ad-linkbtn mf-tool"
+                onClick={() => setSignedMenu(true)}
+              >
+                <Icon name="file" size={17} /> Signed copy
               </button>
             )}
             <button
               type="button"
-              className="mf-dl"
+              className="ad-linkbtn mf-tool"
               disabled={busy}
               onClick={() => void downloadBundle()}
               aria-label="Download the month's bundle"
               title="Download the month's bundle: the signed report, the ledger summary and the supporting records in one zip, to send with the invoice. Personal records are never in it."
             >
-              ⬇️
+              <Icon name="download" size={17} /> Download
             </button>
           </>
         }

@@ -22,6 +22,7 @@ export type IconName =
   | 'dollar'
   | 'book'
   | 'wrench'
+  | 'download'
 
 const PATHS: Record<IconName, React.ReactNode> = {
   briefcase: (
@@ -107,6 +108,9 @@ const PATHS: Record<IconName, React.ReactNode> = {
   ),
   wrench: (
     <path d="M14.5 6.5a4.5 4.5 0 0 1 5.7-1.2l-3 3 .6 2 2 .6 1-1a4.5 4.5 0 0 1-6 4.2L8.5 20.4a2 2 0 0 1-2.9-2.9l6.3-6.3a4.5 4.5 0 0 1 2.6-4.7z" />
+  ),
+  download: (
+    <path d="M12 4v11M7.5 10.5L12 15l4.5-4.5M4 16v2.5A1.5 1.5 0 0 0 5.5 20h13a1.5 1.5 0 0 0 1.5-1.5V16" />
   ),
   plus: <path d="M12 5v14M5 12h14" />,
   chart: (

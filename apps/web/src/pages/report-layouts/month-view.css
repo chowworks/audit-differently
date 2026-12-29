@@ -156,21 +156,10 @@ a.mf-side:hover em {
   margin-left: auto;
   font-size: 14.5px;
 }
-.mf-dl {
-  padding: 4px 6px;
-  border: 0;
-  border-radius: 8px;
-  background: none;
-  font-size: 17px;
-  line-height: 1;
-  cursor: pointer;
-}
-.mf-dl:hover:not(:disabled) {
-  background: var(--tint);
-}
-.mf-dl:disabled {
-  opacity: 0.5;
-  cursor: default;
+.mf-tool {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
 }
 .mf-sub {
   margin: 2px 0 18px;
