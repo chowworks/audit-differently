@@ -1,4 +1,4 @@
-import { useRef } from 'react'
+import { useRef, useState } from 'react'
 import type { ReportDetail } from '@ad/types'
 import { useApi, useLoad } from '@/hooks/useApi'
 import { useDataChanged } from '@/hooks/useChanged'
@@ -12,6 +12,12 @@ export function useMonths(workspaceId: string, period: string | null) {
   const path = period && `/workspaces/${workspaceId}/payroll/${period}/months`
   const months = useLoad<ReportDetail[]>(path)
   const { setData } = months
+  // Another workspace or month: the last one's rows go at once, not when the new ones arrive (or fail to).
+  const [readFor, setReadFor] = useState(path)
+  if (readFor !== path) {
+    setReadFor(path)
+    setData(null)
+  }
   // An answer for the workspace or month left meanwhile is dropped.
   const now = useRef(path)
   now.current = path
