@@ -25,6 +25,7 @@ import { useApi, useLoad } from '@/hooks/useApi'
 import { ApiError } from '@/services/api'
 import { shortDate } from '@/lib/format'
 import { Fold } from '@/components/Fold'
+import { ActionRow } from '@/components/DangerZone'
 import { HandCard } from '@/components/HandCard'
 import { CopyPill } from '@/components/MatchReceipts'
 import { Placeholder } from '@/components/Placeholder'
@@ -184,80 +185,82 @@ export function ReceiptsAddress({
     }
   }
   return (
-    <Card title="Set Up Document Email Address">
-      <p className="mb-3 text-sm text-soft">
-        Owners and bookkeepers email receipts, payroll files and award documents here from their own
-        address. One address for the whole workspace.
-      </p>
+    <>
       <ErrorNote message={error} />
-      {w.receiptsAddress ? (
-        <div className="flex flex-wrap items-center gap-3">
-          <p className="ad-mono text-sm">{w.receiptsEmail ?? w.receiptsAddress}</p>
-          {w.canManage && (
+      <ActionRow
+        title="Documents email"
+        action={
+          w.receiptsAddress &&
+          w.canManage && (
             <Button size="sm" kind="navy" onClick={() => setChanging(true)}>
-              Change address
+              Change address…
             </Button>
-          )}
-        </div>
-      ) : w.canManage ? (
-        <form onSubmit={save} className="flex flex-wrap items-center gap-2">
-          <input
-            className={`${inputClass} ad-mono max-w-xs`}
-            aria-label="Documents address, the part before the @"
-            placeholder="your-team"
-            value={local}
-            maxLength={40}
-            onChange={(e) => {
-              setLocal(e.target.value)
-              setTaken(null)
-            }}
-          />
-          <span className="ad-mono text-sm text-soft">@{domain ?? 'your documents domain'}</span>
-          <Button type="submit" kind="navy" disabled={busy || !clean || !valid}>
-            Save address
-          </Button>
-          {!valid || taken ? (
-            <small className="ad-field-error w-full" role="alert">
-              {taken ??
-                '3 to 40 lowercase letters, digits and hyphens, starting and ending with a letter or digit.'}
-            </small>
-          ) : (
-            <small className="w-full text-soft">
-              Choose carefully: an address once used is never used again, by any workspace.
-            </small>
-          )}
-        </form>
-      ) : (
-        <p className="text-sm">Not set yet. An owner sets it.</p>
-      )}
+          )
+        }
+      >
+        {w.receiptsAddress && (
+          <span className="ad-mono block text-sm">{w.receiptsEmail ?? w.receiptsAddress}</span>
+        )}
+        Owners and bookkeepers email receipts, payroll files and award documents here from their own
+        address.
+        {!w.receiptsAddress && !w.canManage && ' Not set yet. An owner sets it.'}
+        {!w.receiptsAddress && w.canManage && (
+          <form onSubmit={save} className="mt-3 flex flex-wrap items-center gap-2">
+            <input
+              className={`${inputClass} ad-mono max-w-xs`}
+              aria-label="Documents address, the part before the @"
+              placeholder="your-team"
+              value={local}
+              maxLength={40}
+              onChange={(e) => {
+                setLocal(e.target.value)
+                setTaken(null)
+              }}
+            />
+            <span className="ad-mono text-sm text-soft">@{domain ?? 'your documents domain'}</span>
+            <Button type="submit" size="sm" kind="navy" disabled={busy || !clean || !valid}>
+              Save address
+            </Button>
+            {!valid || taken ? (
+              <small className="ad-field-error w-full" role="alert">
+                {taken ??
+                  '3 to 40 lowercase letters, digits and hyphens, starting and ending with a letter or digit.'}
+              </small>
+            ) : (
+              <small className="w-full text-soft">
+                Choose carefully: an address once used is never used again, by any workspace.
+              </small>
+            )}
+          </form>
+        )}
+      </ActionRow>
       {w.aiAvailable && w.readEmailedReceiptsWithAi !== undefined && (
-        <div className="ad-ai-optin mt-4">
-          <span className="ad-ai-tag">✨ Optional AI Automation</span>
-          {w.canManage ? (
-            <label className="flex items-center gap-2 text-sm">
+        <ActionRow
+          title="Read emailed documents with AI"
+          action={
+            w.canManage ? (
               <input
                 type="checkbox"
+                aria-label="Read emailed documents with AI"
                 checked={w.readEmailedReceiptsWithAi}
                 disabled={busy}
                 onChange={(e) => setAi(e.target.checked)}
               />
-              Read emailed documents with AI
-            </label>
-          ) : (
-            <p className="text-sm">
-              Read emailed documents with AI: {w.readEmailedReceiptsWithAi ? 'on' : 'off'}. An owner
-              changes it.
-            </p>
-          )}
-          <small className="text-soft">
-            Nobody is there to ask when documents are emailed in. When this is on, a receipt whose
-            PDF text does not give the amount, date and vendor is sent to an AI model to read them,
-            and award documents (&quot;award&quot; in the subject) are sent to make a new engagement
-            from them. Only the attached files are sent, never the email itself. Off, you type what
-            the text does not give, and award emails make no engagement. Turned on before award
-            emails existed? It now covers them too.
-          </small>
-        </div>
+            ) : (
+              <span>{w.readEmailedReceiptsWithAi ? 'On' : 'Off'}. An owner changes it.</span>
+            )
+          }
+        >
+          <span className="ad-ai-tag my-1 inline-block">✨ Optional AI Automation</span>
+          <span className="block">
+            On, a receipt whose PDF text does not give the amount, date and vendor is sent to an AI
+            model to read them, and award documents (&quot;award&quot; in the subject) are sent to
+            make a new engagement. Only the attached files are sent, never the email itself. Off,
+            you type what the text does not give, and award emails make no engagement.
+            {w.readEmailedReceiptsWithAi &&
+              ' Turned on before award emails existed? It now covers them too.'}
+          </span>
+        </ActionRow>
       )}
       {changing && w.receiptsAddress && (
         <ChangeReceiptsAddress
@@ -270,7 +273,7 @@ export function ReceiptsAddress({
           }}
         />
       )}
-    </Card>
+    </>
   )
 }
 

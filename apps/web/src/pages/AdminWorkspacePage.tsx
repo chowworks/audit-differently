@@ -57,7 +57,9 @@ export function AdminWorkspacePage() {
         <div className="grid content-start gap-4 lg:col-span-3">
           <People w={w} onChange={reload} base={BASE} findPeople />
           <Rename w={w} onChange={reload} base={BASE} />
-          <ReceiptsAddress w={{ ...w, canManage: false }} onChange={reload} />
+          <Card title="Documents">
+            <ReceiptsAddress w={{ ...w, canManage: false }} onChange={reload} />
+          </Card>
           <Tags w={w} onChange={reload} base={BASE} />
           <Card title="Suggestions">
             {w.suggestions.length === 0 && <Empty>No suggestions yet.</Empty>}

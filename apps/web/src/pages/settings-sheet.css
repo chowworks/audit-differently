@@ -1,25 +1,101 @@
-/* The settings sheet (SettingsSheet.tsx): each part is the live card, without the frame and title its fold already is. */
-.set-sheet .ad-fold {
-  border-top: 1px solid var(--line);
+/* The settings sheet (SettingsSheet.tsx): it rises from the bottom of the page, as the final report's details do. */
+.ad-backdrop:has(> .set-sheet) {
+  align-items: flex-end;
+  padding: 48px 12px 0;
 }
-.set-part .ad-card {
+.set-sheet {
+  height: min(900px, 100%);
+  border-radius: 18px 18px 0 0;
+  animation: set-up 0.2s ease-out;
+}
+@keyframes set-up {
+  from {
+    transform: translateY(40px);
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .set-sheet {
+    animation: none;
+  }
+}
+.set-layout {
+  display: grid;
+  grid-template-columns: 270px minmax(0, 1fr);
+  gap: 28px;
+  min-height: 100%;
+}
+.set-menu {
+  display: grid;
+  align-content: start;
+  gap: 2px;
+  padding-right: 16px;
+  border-right: 1px solid var(--line);
+}
+.set-menu h3 {
+  margin: 14px 12px 4px;
+}
+.set-menu button {
+  padding: 9px 12px;
+  border-radius: 8px;
+  color: var(--navy);
+  font-size: 14px;
+  font-weight: 600;
+  text-align: left;
+}
+.set-menu button:hover {
+  background: var(--surface-alt);
+}
+.set-menu button[aria-current] {
+  background: var(--navy);
+  color: var(--on-dark);
+}
+/* Each part is the live card, without its frame. */
+.set-part > .ad-card:not(.ad-danger-zone) {
   border: 0;
   box-shadow: none;
 }
-.set-part .ad-card-head {
+.set-part > .ad-card > .ad-card-head {
   padding: 0 0 10px;
   border: 0;
 }
-.set-part .ad-card-head > :first-child:not(.ad-card-aside) {
-  display: none;
-}
-.set-part .ad-card-aside {
-  margin-left: auto;
-}
-.set-part .ad-card-body {
+.set-part > .ad-card > .ad-card-body {
   padding: 0;
 }
-/* The documents email sits among other settings, so it keeps its name. */
-.set-part .set-keep .ad-card-head > :first-child {
-  display: block;
+.set-part .ad-action-row {
+  padding: 16px 0;
+  border-top: 1px solid var(--line);
+}
+.set-part .ad-card-body > .ad-action-row:first-child {
+  border-top: 0;
+}
+.set-part .ad-action-row > div {
+  color: var(--muted);
+}
+.set-part .ad-action-row input[type='checkbox'] {
+  width: 20px;
+  height: 20px;
+}
+.set-part .ad-action-row > .set-name {
+  flex: 0 1 280px;
+}
+@media (max-width: 767px) {
+  .ad-backdrop:has(> .set-sheet) {
+    padding: 0;
+  }
+  .set-layout {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+    align-content: start;
+  }
+  .set-menu {
+    display: flex;
+    flex-wrap: wrap;
+    padding: 0 0 12px;
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .set-menu h3 {
+    display: none;
+  }
 }

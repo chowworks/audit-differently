@@ -341,7 +341,8 @@ an AI model unless a person said yes.
   owner turns on, off by default (`readEmailedReceiptsWithAi`), shown with who changed it in the access log.
 - **Marked the same way everywhere:** the control sits in an `ad-ai-optin` box with the purple
   `<span className="ad-ai-tag">✨ Optional AI Automation</span>` chip, and one line under it saying exactly what is
-  sent (which files, or column names only) and what is never sent. A new AI feature copies that markup.
+  sent (which files, or column names only) and what is never sent. A new AI feature copies that markup. In Workspace Settings an AI setting is a row like the
+  others there: the chip and that line, without the box (owner's decision, 2026-12-28).
 - **Shown only when it can run:** hidden when the server has no key (`aiAvailable`), never shown disabled.
 - **Checked by a person:** a person checks every result before it counts, and the screen says when AI made a
   suggestion.

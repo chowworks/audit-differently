@@ -334,17 +334,20 @@ export function MonthView({
           {tab('payroll', 'Payroll & Proof')}
         </div>
         <div className="mv-gridacts">
+          {/* A button What to do now already offers above is not shown a second time here. */}
           {grid === 'expenses' ? (
             <>
-              <Button
-                size="sm"
-                kind="navy"
-                onClick={() => setDialog('receipts')}
-                className="rl-c-badged"
-              >
-                {r.can.edit ? 'Match receipts' : 'Receipts'}
-                <Badge n={r.can.edit ? unmatched : 0} what="unmatched receipt" />
-              </Button>
+              {next.button?.do !== 'receipts' && (
+                <Button
+                  size="sm"
+                  kind="navy"
+                  onClick={() => setDialog('receipts')}
+                  className="rl-c-badged"
+                >
+                  {r.can.edit ? 'Match receipts' : 'Receipts'}
+                  <Badge n={r.can.edit ? unmatched : 0} what="unmatched receipt" />
+                </Button>
+              )}
               {r.can.edit && (
                 <>
                   <button type="button" className="ad-linkbtn" onClick={act.importTransactions}>
@@ -364,7 +367,7 @@ export function MonthView({
           ) : (
             <>
               {/* The match shows the files themselves, so it is not offered when they are hidden. */}
-              {files && (
+              {files && next.button?.do !== 'payroll' && (
                 <Button
                   size="sm"
                   kind="navy"

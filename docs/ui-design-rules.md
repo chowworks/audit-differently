@@ -36,7 +36,10 @@ instruction, 2026-10-16, after several plain boxes that looked bad):
 - **Setting up a new workspace** (owners, until every item is set): its own light green card, "Set up your new workspace"
   (`pages/WorkspaceSetup.tsx`, #143; owner's choice, 2026-11-28): a progress ring, the steps as tiles, "Next up" on the
   first not done, and what a workspace is (`WORKSPACE_ABOUT`), which the navy "What's a workspace?" card says once it is gone.
-- **AI:** the `ad-ai-optin` box with its chip (CLAUDE.md, "AI in the app").
+- **AI:** the `ad-ai-optin` box with its chip (CLAUDE.md, "AI in the app"); in Workspace Settings, a row with the chip and no box.
+- **Workspace Settings** (`pages/SettingsSheet.tsx`; owner's choice, 2026-12-28): a menu on the left, one part at a time.
+  Every setting is an `ActionRow`: its name and a line about it, its control at the end; what can't be undone goes last,
+  in the `DangerZone`.
 - **The end of a flow** (an import done, a batch uploaded): Import transactions' step 5: a green check with what
   happened as a centred heading (`ad-done`), the numbers as the month page's tiles (`ad-done-tiles`), then a
   `HandCard` "What to do next". Never a `Notice`.

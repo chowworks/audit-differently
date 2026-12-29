@@ -1,14 +1,14 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import type { WorkspaceDetail } from '@ad/types'
 import { ActivityModal } from '@/components/ActivityModal'
 import { ActionRow, DangerZone } from '@/components/DangerZone'
-import { Fold } from '@/components/Fold'
 import { HandCard } from '@/components/HandCard'
 import { ReceiptsAddress } from '@/components/ReceiptsInbox'
 import { WorkspaceRetention } from '@/components/Retention'
 import {
   Button,
+  Card,
   Chip,
   Empty,
   ErrorNote,
@@ -30,7 +30,7 @@ import { QuickBooksNamesCard } from '@/pages/QuickBooksNamesCard'
 import { Tags } from '@/pages/WorkspacePage'
 import './settings-sheet.css'
 
-/** What `?settings=` names: one part of the sheet, open and in view. */
+/** What `?settings=` names: the part of the sheet that is open. */
 export type SettingsKey =
   | 'workspace'
   | 'tags'
@@ -38,10 +38,11 @@ export type SettingsKey =
   | 'financial-categories'
   | 'program-names'
   | 'custom-fields'
+  | 'suggest'
 
 /**
  * A workspace's settings and lists, over whatever page is open (`?settings=open`, or a part's key): the workspace's
- * own settings for its owners, then its Configuration Data. An auditor has neither (#186).
+ * own settings (General), then each list of its Configuration Data, one at a time beside a menu. An auditor has neither (#186).
  */
 export function SettingsSheet() {
   const { pathname, search } = useLocation()
@@ -57,150 +58,171 @@ export function SettingsSheet() {
     const rest = query.toString()
     navigate({ pathname, search: rest ? `?${rest}` : '' }, { replace: true })
   }
-  return <Sheet key={place.workspaceId} workspaceId={place.workspaceId} at={key} onClose={close} />
+  const pick = (part: SettingsKey) => {
+    query.set('settings', part)
+    navigate({ pathname, search: `?${query}` }, { replace: true })
+  }
+  return (
+    <Sheet
+      key={place.workspaceId}
+      workspaceId={place.workspaceId}
+      at={key}
+      onPick={pick}
+      onClose={close}
+    />
+  )
 }
+
+/** The menu's lists, in its order. Program names are the owners' (#185). */
+const LISTS: { key: SettingsKey; name: string; owner?: boolean }[] = [
+  { key: 'tags', name: 'Define Funding Sources & Reporting Labels (Tags)' },
+  { key: 'custom-fields', name: 'Define Custom Workspace Fields' },
+  { key: 'program-names', name: 'Map Payroll Project Names', owner: true },
+  { key: 'payroll-rollup', name: 'Map Payroll Budget Line Items' },
+  { key: 'financial-categories', name: 'Map Financial Categories' },
+]
 
 function Sheet({
   workspaceId,
   at,
+  onPick,
   onClose,
 }: {
   workspaceId: string
   at: string
+  onPick: (part: SettingsKey) => void
   onClose: () => void
 }) {
   const { data: w, error, reload, setData } = useLoad<WorkspaceDetail>(`/workspaces/${workspaceId}`)
   const { engagements } = useNav()
-  const [log, setLog] = useState(false)
-  const [deleting, setDeleting] = useState(false)
-  const body = useRef<HTMLDivElement>(null)
-  const loaded = !!w
-  // The part an address names is opened and brought into view once the sheet has it.
-  useEffect(() => {
-    if (loaded && at !== 'open')
-      body.current?.querySelector(`#set-${CSS.escape(at)}`)?.scrollIntoView({ block: 'start' })
-  }, [at, loaded])
   const owner = w?.myRole === 'owner'
   const mine = engagements?.filter((c) => c.workspaceId === workspaceId) ?? null
-  const part = (key: SettingsKey, title: string, note: string, children: React.ReactNode) => (
-    <Fold
-      key={`${key}-${at === key}`}
-      id={`set-${key}`}
-      open={at === key || (at === 'open' && key === (owner ? 'workspace' : 'tags'))}
-      head={title}
-      aside={note}
+  const lists = LISTS.filter((l) => owner || !l.owner)
+  // Anything else an address names (`open`, a list this role has not) opens on General.
+  const part = at === 'suggest' ? at : (lists.find((l) => l.key === at)?.key ?? 'workspace')
+  const item = (key: SettingsKey, name: string) => (
+    <button
+      key={key}
+      type="button"
+      aria-current={part === key || undefined}
+      onClick={() => onPick(key)}
     >
-      <div className="set-part">{children}</div>
-    </Fold>
+      {name}
+    </button>
   )
   return (
-    <Modal title="Workspace Settings" onClose={onClose} wide className="set-sheet">
+    <Modal title="Workspace Settings" onClose={onClose} full className="set-sheet">
       <ErrorNote message={error} />
       {!w && !error && <Empty>Loading…</Empty>}
       {w && (
-        <div ref={body}>
-          <h3 className="ad-eyebrow">{w.name}</h3>
-          {part(
-            'workspace',
-            'General',
-            owner ? 'Name, documents email, payroll' : 'Documents email',
-            <div className="grid gap-5">
-              {w.canManage && <NameField w={w} onChange={reload} />}
-              <div className="set-keep">
-                <ReceiptsAddress w={w} onChange={setData} />
-              </div>
-              {owner && <BookkeeperPayroll w={w} onChange={reload} />}
-              {owner && <WorkspaceRetention workspace={w} onSaved={setData} />}
-            </div>
-          )}
-          <h3 className="ad-eyebrow mt-6">Configuration Data</h3>
-          {part(
-            'tags',
-            'Define Funding Sources & Reporting Labels (Tags)',
-            `${w.tagTypes.length} ${w.tagTypes.length === 1 ? 'group' : 'groups'}`,
-            <Tags w={w} onChange={reload} />
-          )}
-          {part(
-            'custom-fields',
-            'Custom fields',
-            String((w.customFields ?? []).length || 'None yet'),
-            <CustomFieldsCard
-              workspaceId={w.id}
-              fields={w.customFields ?? []}
-              engagements={mine}
-              canManage={owner}
-              onChange={reload}
-            />
-          )}
-          {/* Owners only: an auditor keeps the staff list, not the program names (#185, 2026-12-09). */}
-          {owner &&
-            part(
-              'program-names',
-              'Map Payroll Project Names',
-              '',
+        <div className="set-layout">
+          <nav className="set-menu" aria-label="Workspace Settings">
+            {item('workspace', 'General')}
+            <h3 className="ad-eyebrow">Configuration data</h3>
+            {lists.map((l) => item(l.key, l.name))}
+            <h3 className="ad-eyebrow">Suggestions</h3>
+            {item('suggest', 'Missing something?')}
+          </nav>
+          <div className="set-part" key={part}>
+            {part === 'workspace' && (
+              <General
+                w={w}
+                engagementsLeft={mine?.length ?? null}
+                reload={reload}
+                onSaved={setData}
+              />
+            )}
+            {part === 'tags' && <Tags w={w} onChange={reload} />}
+            {part === 'custom-fields' && (
+              <CustomFieldsCard
+                workspaceId={w.id}
+                fields={w.customFields ?? []}
+                engagements={mine}
+                canManage={owner}
+                onChange={reload}
+              />
+            )}
+            {part === 'program-names' && (
               <ProgramNamesCard workspaceId={w.id} canManage onChanged={reload} />
             )}
-          {part(
-            'payroll-rollup',
-            'Map Payroll Budget Line Items',
-            '',
-            <PayrollRollupCard workspaceId={w.id} onChanged={reload} />
-          )}
-          {part(
-            'financial-categories',
-            'Map Financial Categories',
-            '',
-            <QuickBooksNamesCard workspaceId={w.id} onChanged={reload} />
-          )}
-          <div className="mt-5">
-            <MoreLists w={w} onChange={reload} />
-          </div>
-          {/* Here too, since a person's only workspace has no list of workspaces to delete it from. */}
-          {owner && mine && (
-            <DangerZone>
-              <ActionRow
-                title="Delete this workspace"
-                action={
-                  <Button kind="danger" size="sm" onClick={() => setDeleting(true)}>
-                    Delete workspace…
-                  </Button>
-                }
-              >
-                Permanent, and only once it has no engagements. You download a full export first.
-              </ActionRow>
-            </DangerZone>
-          )}
-          <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
-            {owner ? (
-              <button type="button" className="ad-linkbtn" onClick={() => setLog(true)}>
-                View Workspace Access Log →
-              </button>
-            ) : (
-              <span />
+            {part === 'payroll-rollup' && (
+              <PayrollRollupCard workspaceId={w.id} onChanged={reload} />
             )}
-            <Button kind="ghost" onClick={onClose}>
-              Close
-            </Button>
+            {part === 'financial-categories' && (
+              <QuickBooksNamesCard workspaceId={w.id} onChanged={reload} />
+            )}
+            {part === 'suggest' && <MoreLists w={w} onChange={reload} />}
           </div>
-          {deleting && mine && (
-            <DeleteModal
-              target={{ kind: 'workspace', id: w.id, name: w.name }}
-              engagementsLeft={mine.length}
-              onClose={() => setDeleting(false)}
-              // Nothing on screen is left to show: start again from what the person still has.
-              onDeleted={() => window.location.assign('/overview')}
-            />
-          )}
-          {log && (
-            <ActivityModal
-              workspaceId={w.id}
-              workspaceName={w.name}
-              onClose={() => setLog(false)}
-            />
-          )}
         </div>
       )}
     </Modal>
+  )
+}
+
+/** The workspace's own settings: each a name and a line about it, with its control at the end. */
+function General({
+  w,
+  engagementsLeft,
+  reload,
+  onSaved,
+}: {
+  w: WorkspaceDetail
+  /** Null until the engagements are read. */
+  engagementsLeft: number | null
+  reload: () => Promise<void>
+  onSaved: (w: WorkspaceDetail) => void
+}) {
+  const [log, setLog] = useState(false)
+  const [deleting, setDeleting] = useState(false)
+  const owner = w.myRole === 'owner'
+  return (
+    <>
+      <Card title="General">
+        {w.canManage && <NameField w={w} onChange={reload} />}
+        <ReceiptsAddress w={w} onChange={onSaved} />
+        {owner && <BookkeeperPayroll w={w} onChange={reload} />}
+        {owner && <WorkspaceRetention workspace={w} onSaved={onSaved} />}
+        {owner && (
+          <ActionRow
+            title="Workspace access log"
+            action={
+              <Button kind="navy" size="sm" onClick={() => setLog(true)}>
+                View
+              </Button>
+            }
+          >
+            Who opened, downloaded, exported or changed what, and when.
+          </ActionRow>
+        )}
+      </Card>
+      {/* Here too, since a person's only workspace has no list of workspaces to delete it from. */}
+      {owner && engagementsLeft !== null && (
+        <DangerZone>
+          <ActionRow
+            title="Delete this workspace"
+            action={
+              <Button kind="danger" size="sm" onClick={() => setDeleting(true)}>
+                Delete workspace…
+              </Button>
+            }
+          >
+            Permanent, and only once it has no engagements. You download a full export first.
+          </ActionRow>
+        </DangerZone>
+      )}
+      {deleting && engagementsLeft !== null && (
+        <DeleteModal
+          target={{ kind: 'workspace', id: w.id, name: w.name }}
+          engagementsLeft={engagementsLeft}
+          onClose={() => setDeleting(false)}
+          // Nothing on screen is left to show: start again from what the person still has.
+          onDeleted={() => window.location.assign('/overview')}
+        />
+      )}
+      {log && (
+        <ActivityModal workspaceId={w.id} workspaceName={w.name} onClose={() => setLog(false)} />
+      )}
+    </>
   )
 }
 
@@ -230,21 +252,26 @@ function NameField({ w, onChange }: { w: WorkspaceDetail; onChange: () => Promis
     }
   }
   return (
-    <div className="flex items-end gap-3">
-      <Field label="Workspace name" error={error} className="max-w-md flex-1">
-        <input
-          className={inputClass}
-          value={name}
-          maxLength={120}
-          onChange={(e) => setName(e.target.value)}
-          onBlur={() => void save()}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter') e.currentTarget.blur()
-          }}
-        />
-      </Field>
-      <SavedMark at={saved}>Saved</SavedMark>
-    </div>
+    <ActionRow
+      title="Workspace name"
+      action={
+        <Field label="" error={error} className="set-name">
+          <input
+            className={inputClass}
+            aria-label="Workspace name"
+            value={name}
+            maxLength={120}
+            onChange={(e) => setName(e.target.value)}
+            onBlur={() => void save()}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') e.currentTarget.blur()
+            }}
+          />
+        </Field>
+      }
+    >
+      Shown to everyone in the workspace. <SavedMark at={saved}>Saved</SavedMark>
+    </ActionRow>
   )
 }
 
@@ -273,19 +300,20 @@ function BookkeeperPayroll({ w, onChange }: { w: WorkspaceDetail; onChange: () =
     }
   }
   return (
-    <div>
+    <>
       <ErrorNote message={error} />
-      <label className="flex items-center gap-2 text-sm">
-        <input
-          type="checkbox"
-          checked={on}
-          disabled={busy}
-          onChange={(e) => void set(e.target.checked)}
-        />
-        <b>Bookkeepers see and process payroll</b>
-        <SavedMark at={saved}>Saved</SavedMark>
-      </label>
-      <small className="text-soft">
+      <ActionRow
+        title="Bookkeepers see and process payroll"
+        action={
+          <input
+            type="checkbox"
+            aria-label="Bookkeepers see and process payroll"
+            checked={on}
+            disabled={busy}
+            onChange={(e) => void set(e.target.checked)}
+          />
+        }
+      >
         {on ? (
           <>
             Bookkeepers match each engagement&apos;s payroll on its month. You can also do the whole
@@ -293,9 +321,10 @@ function BookkeeperPayroll({ w, onChange }: { w: WorkspaceDetail; onChange: () =
           </>
         ) : (
           "Bookkeepers see the month's payroll, but not the files behind it. Month end waits on you."
-        )}
-      </small>
-    </div>
+        )}{' '}
+        <SavedMark at={saved}>Saved</SavedMark>
+      </ActionRow>
+    </>
   )
 }
 
