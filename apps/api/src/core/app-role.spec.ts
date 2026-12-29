@@ -3,7 +3,7 @@ import { APP_ROLE_FUNCTIONS } from './app-role-grants'
 import { appRoleFromUrl, appRoleSql, scramVerifier } from './app-role'
 import { dbTestsEnabled, migratedDb } from './testing/tenant-db'
 
-const PASSWORD = 'Ab3dEf6hIj9kLm2nOp5qRs8t'
+const PASSWORD = 'Ab3dEf6hIj9kLm2nOp5qRs8t' // gitleaks:allow (made up for the test)
 
 describe('appRoleFromUrl', () => {
   it('reads the role and the password, decoded', () => {

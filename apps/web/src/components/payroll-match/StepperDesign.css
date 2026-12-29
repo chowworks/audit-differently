@@ -252,6 +252,10 @@
   font-size: 13px;
   color: var(--muted);
 }
+.sd-stage-words > span.sd-stage-why {
+  color: var(--danger, #b42318);
+  font-weight: 600;
+}
 .sd-bar {
   position: relative;
   height: 8px;

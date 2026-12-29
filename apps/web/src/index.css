@@ -3032,7 +3032,7 @@
     color: var(--muted);
     cursor: default;
   }
-  /* The Tags card on an admin tool: solid chips (CLAUDE.md, "Admin tools") */
+  /* The Tags card on an admin tool: solid chips (docs/ui-design-rules.md, "Admin tools") */
   .ad-taglist.ad-taglist-solid li {
     border-color: var(--navy);
     background: var(--navy);

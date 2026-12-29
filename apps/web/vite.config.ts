@@ -1,3 +1,4 @@
+/// <reference types="vitest/config" />
 import { copyFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs'
 import { dirname, resolve, sep } from 'node:path'
 import { defineConfig, type Plugin } from 'vite'
@@ -97,4 +98,6 @@ export default defineConfig({
   server: {
     port: 5173,
   },
+  // Two test workers on a laptop, to save memory (see apps/api/jest.config.js); CI keeps the default.
+  test: process.env.CI ? {} : { maxWorkers: 2 },
 })

@@ -4,7 +4,12 @@
  * reconciling" step, and every footer is Back, Cancel and Next.
  */
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import type { PayrollMatchFileDto, PayrollMatchProgress } from '@ad/types'
+import {
+  SHEET_TOO_LARGE,
+  SHEET_UNREADABLE,
+  type PayrollMatchFileDto,
+  type PayrollMatchProgress,
+} from '@ad/types'
 import './StepperDesign.css'
 
 export type RailState = 'done' | 'current' | 'todo' | 'warn' | 'working'
@@ -141,6 +146,10 @@ export function Analyzing({
   const { total, read: done, failed } = progress
   const reading = files.find((f) => f.status === 'reading')
   const scans = files.filter((f) => f.status === 'failed' || f.scanned).length
+  // A spreadsheet the reader refused says why beside the reading stage; the rest of the files go on.
+  const refused = files.filter(
+    (f) => f.status === 'failed' && (f.error === SHEET_TOO_LARGE || f.error === SHEET_UNREADABLE)
+  )
   const finished = read && ran >= stages.length
   useEffect(() => onFinished?.(finished), [finished, onFinished])
   const all: (AnalyzingStage & { state: 'done' | 'run' | 'wait'; share: number })[] = [
@@ -197,6 +206,12 @@ export function Analyzing({
             <span className="sd-stage-words">
               <b>{s.title}</b>
               <span>{s.did}</span>
+              {i === 0 &&
+                refused.map((f) => (
+                  <span key={f.id} className="sd-stage-why">
+                    {f.fileName}: {f.error}
+                  </span>
+                ))}
               <span className="sd-bar">
                 <span style={{ width: `${Math.round(s.share * 100)}%` }} />
                 {s.state === 'run' && <span className="sd-bar-shine" />}

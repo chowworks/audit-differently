@@ -52,6 +52,7 @@ import {
   ProvedCount,
   LineCapNotes,
   CancelButton,
+  failedWords,
 } from '@/components/payroll-match/MatchParts'
 import {
   AiReadBox,
@@ -731,7 +732,7 @@ export function PayrollProof({
             <option key={d.id} value={d.id}>
               {d.fileName}
               {d.status === 'failed'
-                ? ' (no text found, check it by eye)'
+                ? ` (${failedWords(d)}, check it by eye)`
                 : d.scanned
                   ? ' (scanned)'
                   : ''}
@@ -750,7 +751,7 @@ export function PayrollProof({
                   : state === 'guess'
                     ? '⚠️ ⚡ Best guess: check it'
                     : files.find((d) => d.id === value)?.status === 'failed'
-                      ? '✓ Chosen: no text found, check it by eye'
+                      ? `✓ Chosen: ${failedWords(files.find((d) => d.id === value)!)}, check it by eye`
                       : `✓ ${auto ? (confirmed.has(slotId(item, slot)) ? 'Confirmed' : `${c?.ai ? '✨ Found by AI' : '⚡ Found'}${c?.mark ? `, page ${c.mark.page}` : ''}`) : 'Chosen'}`
           }
           onShow={value && (c?.marks.length || c?.mark) ? () => show(item, slot, value) : undefined}

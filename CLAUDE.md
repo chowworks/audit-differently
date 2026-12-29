@@ -473,95 +473,9 @@ at the top of the file. A feature a preparer or reviewer would notice gets an en
 says yes; say why when a change has none (a fix, wording, an admin-only tool, an internal refactor). An entry is
 written in the words of the screens as they are today. Fictional data only; name no competitor.
 
-## Admin tools
+## Screens and UI
 
-Every platform-admin tool looks the same (owner's decision, 2026-10-16). A tool is one entry in `TOOLS` in
-`apps/web/src/pages/AdminPage.tsx` (its tile on `/admin`: icon, title, tile text) plus its page under `/admin/...`,
-and the page:
-
-- opens with `<AdminToolHead to="/admin/..." />`: the breadcrumb "Admin tools / <tool>", then the tile's icon, the
-  title and **one line** (`sub`) saying what to do here. No eyebrow and no paragraph of directions above the work.
-- puts the longer explanation (`how`) behind `<AdminHow to="/admin/..." />` ("How this works", closed until asked
-  for) at the end of its main card.
-- uses solid controls: buttons are `kind="navy"` (the header's colour; a green `primary` only for the one creating
-  action, Cancel `ghost`, never an empty outline), and status chips are solid (`<Chip … fill>`: each with a sign:
-  🔄 waiting grey, ⚠️ failed amber, ⛔ refused red). The owners' own screens a tool reuses (a workspace's people and lists) keep their style.
-- keeps tables and actions as the other tools do; a new tool adds its entry, its route next to `/admin` in `App.tsx`
-  (an admin with no workspace reaches it too) and its admin routes in `route-gates.spec.ts`.
-
-## Messages, tips and notes on screen
-
-Never write a new kind of box. Every message the app shows is one of these, already designed (owner's
-instruction, 2026-10-16, after several plain boxes that looked bad):
-
-- **How to do something, a tip, a reminder** ("Email receipts in", "Need a hand?"): `HandCard`
-  (`components/HandCard.tsx`): navy, the yellow circle with a sign (`icon`), a title, one bold line (`lead`), then at
-  most a short paragraph or a numbered list of steps. An address or code to use goes in its pill with a Copy button
-  (`ad-hand-address`).
-- **Where a record stands** (edits requested, sent back, approved, submitted): the month page's `StatusPanel`
-  (`report-layouts/shared.tsx`): sign, heading, who and when, their own words quoted, then "What to do next".
-- **A word of encouragement beside the tiles:** `CheerCard`.
-- **Setting up a new workspace** (owners, until every item is set): its own light green card, "Set up your new workspace"
-  (`pages/WorkspaceSetup.tsx`, #143; owner's choice, 2026-11-28): a progress ring, the steps as tiles, "Next up" on the
-  first not done, and what a workspace is (`WORKSPACE_ABOUT`), which the navy "What's a workspace?" card says once it is gone.
-- **AI:** the `ad-ai-optin` box with its chip ("AI in the app").
-- **The end of a flow** (an import done, a batch uploaded): Import transactions' step 5: a green check with what
-  happened as a centred heading (`ad-done`), the numbers as the month page's tiles (`ad-done-tiles`), then a
-  `HandCard` "What to do next". Never a `Notice`.
-- **What just happened** after a small action on a page ("Matched to expense 2105."): `Notice`, one line of coloured
-  text with no box (`ad-quiet`, owner's decision, 2026-10-18): a green ✓ for "that worked", passed `fade` so it fades
-  after a few seconds; a warning or a standing state stays and is never faded. A `Notice` is never used for guidance, a
-  tip, a reminder, the end of a flow, or inside a dialog's steps (there, the problem goes beside its field, or as the
-  `ErrorNote` at the top).
-- **How to use a screen**, when it isn't obvious: a closed "How to …?" line under its controls with the navy `info` icon (a `<details>`, `.ss-help`), opened
-  on a click, never on hover alone. Inside a navy `HandCard` it is a "How it works" pill (`.ad-hand-help`: the "i"
-  circle and a chevron, lit when open; the emailed documents card, #197).
-- **Adding from a file** (Bulk Add Names, a mapping, a list): never a bare file button. The button opens a dialog
-  (`components/BulkAddModal.tsx`, owner's decision, 2026-11-27): the navy `HandCard` the payroll match's upload uses
-  (one bold line on what the file adds, the steps, then the columns and "Download a sample (CSV)" in its pill, fictional
-  rows to replace), each column explained under it, then a "Select file to upload" field and a navy "Add names"; a refusal shows at the dialog's top. Import transactions' first step and the payroll match's upload follow the same order.
-- **What went wrong** (a refusal, a failed save): `ErrorNote` (`ad-error`: a soft red band, ⚠️ then the message in
-  bold red), at the top of the form, dialog or section; a problem with one field goes beside that field. Never wrap an
-  error in `Notice` or style a new error box.
-
-- **Something wrong in a form:** say it beside the field, in red under it (`Field`'s `error`), and every problem at
-  once, before the person presses Next, with one line at the top of the form naming the fields still to fix. Never the
-  problems listed at the top, and never one problem per try. The server checks everything too and answers with every
-  problem in one message; its `ErrorNote` is only for what the screen could not know. A choice the screen knows cannot work
-  here (a saved mapping made for other columns) is not offered.
-
-- **Choosing several from a list that can grow** (engagements, people, tag values):
-  `MultiSelect` (`components/MultiSelect.tsx`; owner's decision, 2026-11-27; Add to staff's engagements converted, #136): a box showing the chosen ones as chips that opens a
-  searchable, tickable list drawn over the page. Never a column of checkboxes, which pushes the dialog down as the list
-  grows. A short fixed list (`ENGAGEMENT_TRACKS`, `TAG_TARGETS`) may stay checkboxes; "every one" is its own checkbox
-  beside the picker (the financial categories' Applies to).
-- **Buttons:** navy (`kind="navy"`) for actions, Next and Save; green (`primary`) only for a card's one creating
-  action ("+ Invite someone", "+ Add Tag Group"), placed beside the card's heading; Cancel `ghost`; a removal is a red
-  text link. A dialog saves when its form is done: no separate "Save all" button under a list.
-- **The two payroll match screens stay alike** (owner's decision, 2026-10-19): the bookkeeper's per-engagement wizard
-  (`PayrollProof.tsx`) and the owner's workspace match (`WorkspacePayrollPage.tsx`) are built from the same components
-  (`components/payroll-match/`) and read the same way. **Both are a stepper down the side** (owner's decision,
-  2026-11-15, `StepperDesign.tsx`): Upload your files / Analyzing and reconciling (animated, played once per run) /
-  Review staff payroll / Review participant pay / Find missing bank lines (skipped when every bank line was found) /
-  Review expenses (owner only) / Save and finish / Summary (owner only). Each step opens with its `StepHead` (step N
-  of M, its title, one line on what we checked); a step passed shows a green ✓ on the rail. The review steps are
-  the month end's reconciliation grid (`StaffReview`: the three tiles, rows grouped by engagement, complete rows
-  folded, each proof a chip and each problem one plain sentence with its fix beside it), and people on no list are
-  offered to the staff list or participants. Every footer is Back / Cancel / Next with the step it goes to ("Next:
-  review participant pay →"); Next saves quietly, and Save and finish celebrates what was saved, in plain words, one
-  unit per row. No "How Auto-Match decided" or "What Save will do" panels. Change one only with the other. They also
-  match the same way (owner's decision, 2026-11-14): the wizard's slots are worked out by the owner's rules for its one
-  month (`month-plan.ts`: `planMatch`, so a staff line takes only its tagged people's rows, then Auto-Match's sure
-  pick), it reads the month's workspace files beside the engagement's own (replacing removes only the engagement's),
-  both count an item complete as Payroll & Proof does, both skip a file already on the upload (same sha256), both file
-  a zip's Receipts folder (the wizard on its own month, `POST /reports/:id/receipts`; owner's decision, 2026-11-14;
-  the same receipt filed on both months counts once for the bills, `ExpensesService.receiptsOf`), both flag two files
-  that disagree, and both save a best guess only once it is confirmed (Confirm beside it, or the file chosen by hand;
-  owner's decision, 2026-11-14). Find missing bank lines lists each staff line with no bank line, found on the
-  statement or drawn by hand (`FindLineModal`, the month's workspace statements included).
-
-Keep the words short: one bold line that says the point, then steps as a list, never a paragraph that wraps three
-times. Look at it in the browser at the width it will be used before showing it to the owner.
+Before building or changing UI, read docs/ui-design-rules.md.
 
 ## Long-running work
 
@@ -583,7 +497,7 @@ an export) runs the way the payroll match does (`PayrollMatchRun`, `payroll-matc
   Discard, or 24 hours unsaved (every job, as the payroll match), removes the job and everything it staged.
 - **A worker has no signed-in caller**, so it is a new `runAsSystem` path: add it to that list in "Tenant isolation",
   and let the database allow it to change only what the job fills (as migration `20261016001300` does for the match).
-- Short actions keep their feedback from "Messages, tips and notes on screen": a fading `Notice` for a small action,
+- Short actions keep their feedback from docs/ui-design-rules.md, section 2: a fading `Notice` for a small action,
   the `ad-done` screen at the end of a flow.
 
 ## Changes to many records at once
@@ -623,6 +537,11 @@ between them:
   data. Say which one you would pick and why, and ask.
 - **Keep it deletable:** put the variants in their own file and CSS with a comment saying so. When the user
   chooses, delete the other options, the switch and the parameter handling in the same change.
+
+## GitHub Actions
+
+Before changing `.github/workflows` or the rulesets, read `.claude/skills/github-costs/SKILL.md`: the required check's
+name, which runs may not be cancelled, which jobs use the `production` environment, and how to keep the minutes down.
 
 ## Health checks and monitoring
 

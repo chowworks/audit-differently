@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { MAX_PAY_LINES } from '@ad/types'
+import { MAX_PAY_LINES, SHEET_TOO_LARGE, SHEET_UNREADABLE } from '@ad/types'
 import { Button, ErrorNote, Notice } from '@/components/ui'
 import '@/components/match-pairs.css'
 import { provedWords } from './why'
@@ -62,6 +62,17 @@ export function MatchPanel({
 }
 
 /** "✓ Found, page 2", or "✓ ✨ Found by AI, page 2" when AI read it from the file. */
+/**
+ * Why a file the reader gave up on can't be matched, in a few words for its option and its note: a spreadsheet the size
+ * check refused says so; anything else had no text the reader could find.
+ */
+export const failedWords = (f: { error: string | null }) =>
+  f.error === SHEET_TOO_LARGE
+    ? 'too large to read'
+    : f.error === SHEET_UNREADABLE
+      ? 'could not be read'
+      : 'no text found'
+
 export const foundWords = (page?: number | null, ai?: boolean) =>
   `✓ ${ai ? '✨ Found by AI' : 'Found'}${page ? `, page ${page}` : ''}`
 
