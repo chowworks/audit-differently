@@ -115,8 +115,8 @@ Decided 2026-10-11 with the owner: one mental model, named from the bookkeeper's
   re-importing the file is how a row's choice is changed. Which tax types count is issue #29.
 - **Navigation** (owner's decisions, 2026-12-28, #216; `apps/web/src/nav/`): one header says where you are (workspace,
   engagement, month, always in that order, each only where the page has one: a workspace page names no engagement; each switchable) over a row of tabs; clicking something zooms into it, and Zoom out (Esc) goes back up.
-  Levels and addresses are worked out in `places.ts`, never typed into a screen. A level with one thing to pick is
-  skipped. Each role lands on its own page: an owner on the workspace's Home, a bookkeeper on the month they are working
+  Levels and addresses are worked out in `places.ts`, never typed into a screen. Signing in skips a level with
+  one thing to pick; an open engagement's menu is always there, one engagement or many, with its "See all". Each role lands on its own page: an owner on the workspace's Home, a bookkeeper on the month they are working
   on, an auditor on the final reports. A red circle counts only what waits on the person looking. Owner's workspace tabs:
   Home, Engagements, Month End Close, Budgets, Files, People. A bookkeeper's: Engagements,
   Budgets (the burn rate alone), Emailed documents. Engagement tabs follow the eight steps: Audit readiness,

@@ -31,11 +31,10 @@ export function WorkspaceHome() {
   const role = roleIn(useMemberships(), id)
   const { engagements, error } = useNav()
   if (!role) return <NotFoundPage />
-  if (role === 'owner') return <WorkspacePage view="home" />
+  if (role !== 'bookkeeper') return <WorkspacePage view="home" />
   if (error) return <ErrorNote message={error} />
   if (!engagements) return <Placeholder />
   const to = landing(id, role, engagements)
-  if (to === workspacePath(id)) return <WorkspacePage view="home" />
   // The settings open over the page they land on.
   const settings = query.get('settings')
   const search = settings ? `?settings=${encodeURIComponent(settings)}` : ''

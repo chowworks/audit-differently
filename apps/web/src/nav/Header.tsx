@@ -193,7 +193,7 @@ export function Header({ hdr }: { hdr: RefObject<HTMLElement> }) {
     toFile,
     place.level === 1 ? place.period : null
   )
-  const levels = levelsFor(memberships, place.workspaceId, all)
+  const levels = levelsFor(memberships, place.workspaceId)
 
   const row = useRef<HTMLDivElement>(null)
   useFit(hdr, row, [pathname, search, engagement, workspace, compact, tabs.length])
@@ -218,7 +218,8 @@ export function Header({ hdr }: { hdr: RefObject<HTMLElement> }) {
         key: 'engagements',
         label: 'Engagement',
         name: engagement.name,
-        list: mine.length > 1,
+        // Always a menu, with one engagement too: it has "See all" (owner's decision, 2026-12-29).
+        list: true,
       })
     // On a phone the month page has its own month and arrows, right under the header.
     if (month && !(narrow && engagement))
@@ -443,7 +444,7 @@ function tabsFor(
   if (!role || !workspaceId) return []
   if (level >= 2 && c) {
     const report: Tab = { key: 'report', to: engagementPath(c.id, 'report'), label: 'Final report' }
-    if (role === 'auditor') return mine.length === 1 ? [report] : []
+    if (role === 'auditor') return []
     const waits = waitingOn(c, role)
     const gaps = c.participantCount - c.participantsComplete
     return [

@@ -111,15 +111,16 @@ describe('the other open months on Home', () => {
 describe('zooming out', () => {
   it('goes a level at a time, and skips a screen with one thing to choose', () => {
     const month = placeOf('/reports/a11', '', both)
-    expect(outOf(month, as('owner'), both)).toBe('/workspaces/w1')
-    expect(outOf(month, as('bookkeeper'), both)).toBe('/workspaces/w1/engagements')
+    expect(outOf(month, as('owner'))).toBe('/workspaces/w1')
+    expect(outOf(month, as('bookkeeper'))).toBe('/workspaces/w1/engagements')
     const home = placeOf('/workspaces/w1', '', both)
-    expect(outOf(home, as('owner'), both)).toBeNull()
-    expect(outOf(home, as('owner', 2), both)).toBe('/workspaces')
-    expect(levelsFor(as('auditor'), 'w1', [a])).toEqual([2])
+    expect(outOf(home, as('owner'))).toBeNull()
+    expect(outOf(home, as('owner', 2))).toBe('/workspaces')
+    // An auditor's one report still has its list to go back to, as its menu's "See all" does.
+    expect(levelsFor(as('auditor'), 'w1')).toEqual([1, 2])
     // A match is over Month End Close, and has no month of one engagement to go back to.
     const match = placeOf('/workspaces/w1/close', '?period=2026-11&view=match', both)
-    expect(outOf(match, as('owner'), both)).toBe('/workspaces/w1/close?period=2026-11')
+    expect(outOf(match, as('owner'))).toBe('/workspaces/w1/close?period=2026-11')
   })
 })
 
