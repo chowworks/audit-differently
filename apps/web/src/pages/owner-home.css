@@ -80,30 +80,32 @@
   color: var(--ink);
 }
 
-/* The list ends level with the cards beside it, and scrolls inside when it is longer. */
-.oh-cols {
+/* The actions as tall as their rows, then the cards that go with them. A long list scrolls inside its card. */
+.oh-stack {
   display: grid;
-  grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
   gap: 16px;
   margin-top: 16px;
 }
-.oh-side {
+.oh-pair {
   display: grid;
-  align-content: start;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 16px;
 }
-.oh-list {
-  display: flex;
-  flex-direction: column;
-  min-height: 420px;
-  /* As tall as the cards beside it: its own rows never stretch the row they share. */
-  contain: size;
-}
 .oh-list .ad-card-body {
-  flex: 1;
+  max-height: 480px;
   overflow-y: auto;
-  display: flex;
-  flex-direction: column;
+}
+.oh-clear {
+  padding: 8px 24px;
+}
+.oh-clear > p {
+  margin: 8px 0;
+}
+.oh-clear ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 .oh-list h3 {
   margin: 12px 0 0;
@@ -125,7 +127,7 @@
   border-top: 1px solid var(--line);
 }
 .oh-sent {
-  margin-top: auto;
+  margin-top: 8px;
 }
 .oh-row {
   display: grid;
@@ -226,12 +228,8 @@
 }
 
 @media (max-width: 1000px) {
-  .oh-cols {
+  .oh-pair {
     grid-template-columns: minmax(0, 1fr);
-  }
-  .oh-list {
-    contain: none;
-    min-height: 0;
   }
 }
 @media (max-width: 760px) {
