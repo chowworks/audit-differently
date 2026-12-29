@@ -151,13 +151,15 @@
   color: var(--ad-warn, #8a5a00);
   white-space: nowrap;
 }
-.wpc-leaf-date {
+.wpc-leaf-date,
+.wpc-leaf-kind {
   font-size: 12px;
   opacity: 0.65;
   white-space: nowrap;
 }
 @media (max-width: 560px) {
-  .wpc-leaf-date {
+  .wpc-leaf-date,
+  .wpc-leaf-kind {
     display: none;
   }
 }
@@ -422,4 +424,42 @@
   outline: 2px solid var(--ink);
   outline-offset: 3px;
   border-radius: 4px;
+}
+button.wpc-leaf-name {
+  text-align: left;
+}
+/* A folder inside a folder (an engagement's on the workspace's Files, the final report's) sits on the same guide line its
+   files do. */
+.wpc-leaves > .wpc-folder {
+  position: relative;
+  padding-left: 14px;
+}
+.wpc-leaves > .wpc-folder::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 19px;
+  width: 12px;
+  border-top: 1px solid var(--line);
+}
+/* The workspace's engagement folders start closed, so the page scrolls, not a small box inside it. */
+.wpc-tree.is-open {
+  max-height: none;
+}
+/* Why the month's files are here and not in an engagement's folder. */
+.wpc-shared {
+  margin: 0;
+  padding: 10px 14px;
+  border-left: 4px solid var(--navy);
+  border-radius: 6px;
+  background: var(--tint);
+}
+
+/* Budgets: the tracking's month, with its own way to another one. */
+.wpd-month {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
 }

@@ -201,7 +201,7 @@ export function ZoomProvider({
     return () => document.removeEventListener('click', onClick, true)
   }, [about])
 
-  const up = outOf(place, memberships, engagements ?? [])
+  const up = outOf(place, memberships)
   const out = useCallback(() => {
     if (!up) return
     const p = now.current.place

@@ -111,8 +111,8 @@ times. Look at it in the browser at the width it will be used before showing it 
 
 Short, and none at all with reduced motion on (`prefers-reduced-motion`).
 
-- **4.1 The tab underline slides** (shared S22; owner's decision, 2026-12-26): on a row of tabs (the award list,
-  Final report), the green underline slides to the tab picked in about a fifth of a second instead of jumping.
+- **4.1 The tab underline slides** (shared S22; owner's decision, 2026-12-26): on a row of tabs (such as the
+  Final report's), the green underline slides to the tab picked in about a fifth of a second instead of jumping.
 - **4.2 "How to …?" sections glide open** (shared S24; owner's decision, 2026-12-26): a closed `<details>` help line
   (`.ss-help`) opens and closes over about a fifth of a second, and what is below slides with it instead of jumping.
 

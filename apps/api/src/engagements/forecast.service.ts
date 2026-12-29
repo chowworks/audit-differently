@@ -11,6 +11,7 @@ import {
   awardForecast,
   cents,
   type AwardFunds,
+  type EngagementStatus,
   type ExplanationMonth,
   type ForecastData,
   type ForecastTransaction,
@@ -87,7 +88,7 @@ export class ForecastService {
    * only, no transaction, so it writes no line.
    */
   async watch(caller: Caller): Promise<ForecastWatch[]> {
-    const withLines = await this.writable(caller)
+    const withLines = await this.writable(caller, ['closed', 'lost'])
     // Totals only, every engagement at once: four queries in all, however many engagements there are.
     const all = await this.data(withLines, false)
     return withLines.map((c, i) => {
@@ -117,18 +118,21 @@ export class ForecastService {
   }
 
   /**
-   * The Funds and budgets page (#90): each award's approved budget and what each counted month spent, the lines added
-   * up. Totals only, no transaction, so it writes no line, as the Overview's list does.
+   * A workspace's Budgets tab (#90), that workspace's awards only: each award's approved budget and what each counted
+   * month spent, the lines added up, and each line over every month. Totals only, no transaction, so it writes no line,
+   * as the Overview's list does.
    */
-  async funds(caller: Caller): Promise<AwardFunds[]> {
-    // A proposal has nothing to spend yet: only awards (#90).
-    const rows = (await this.writable(caller)).filter((c) => c.status !== 'proposed')
+  async funds(caller: Caller, workspaceId: string): Promise<AwardFunds[]> {
+    if (!workspaceRole(caller, workspaceId, WRITE_ROLES)) throw new NotFoundException()
+    // A proposal has nothing to spend yet: only awards (#90). A closed one keeps its spending in view.
+    const rows = await this.writable(caller, ['proposed', 'lost'], workspaceId)
     const byId = new Map(rows.map((c) => [c.id, c]))
     const all = await this.data(rows, false)
     return all.map((d) => ({
       engagementId: d.engagement.id,
       name: d.engagement.name,
       number: byId.get(d.engagement.id)?.number ?? null,
+      closed: byId.get(d.engagement.id)?.status === 'closed',
       periodStart: d.engagement.periodStart,
       periodEnd: d.engagement.periodEnd,
       budget: cents(d.lines.reduce((t, l) => t + l.budget, 0)),
@@ -138,17 +142,28 @@ export class ForecastService {
       openSpent: d.open?.map((_, i) =>
         cents(d.lines.reduce((t, l) => t + (l.openByMonth?.[i] ?? 0), 0))
       ),
+      lines: d.lines.map((l) => ({
+        id: l.id,
+        name: l.name,
+        budget: l.budget,
+        spent: cents([...l.byMonth, ...(l.openByMonth ?? [])].reduce((t, n) => t + n, 0)),
+      })),
     }))
   }
 
-  /** The engagements with a budget that the caller owns or keeps the books of, not closed or lost. */
-  private async writable(caller: Caller): Promise<EngagementRow[]> {
+  /** The engagements with a budget that the caller owns or keeps the books of, but for those statuses; one workspace's. */
+  private async writable(
+    caller: Caller,
+    but: EngagementStatus[],
+    only?: string
+  ): Promise<EngagementRow[]> {
     const writable = caller.memberships
       .filter((m) => (WRITE_ROLES as readonly string[]).includes(m.role))
+      .filter((m) => !only || m.workspaceId === only)
       .map((m) => m.workspaceId)
     if (!writable.length) return []
     const rows = await this.prisma.engagement.findMany({
-      where: { workspaceId: { in: writable }, status: { notIn: ['closed', 'lost'] } },
+      where: { workspaceId: { in: writable }, status: { notIn: but } },
       include: {
         workspace: { select: { name: true } },
         budgetLines: true,

@@ -85,14 +85,6 @@ function EngagementsPage({
             {active} active of {engagements.length}. Click any engagement to zoom in for details.
           </p>
         </div>
-        <div className="ad-actions">
-          <Link to={`/awards`} className="font-semibold">
-            Award list →
-          </Link>
-          <Link to={'/burn-rate'} className="font-semibold">
-            Burn rate, every award →
-          </Link>
-        </div>
       </div>
       <Card title="This workspace" aside={<AddEngagement workspaceId={w.id} />}>
         <EngagementsTable

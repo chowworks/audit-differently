@@ -165,3 +165,20 @@ a.eg-step:hover {
     text-align: left;
   }
 }
+
+/* The Files tab's checklist: a finished step is one row, its title beside its number and its records under it. */
+.eg-award .ad-step {
+  scroll-margin-top: 130px;
+}
+.eg-award .ad-step-done {
+  padding: 10px 0;
+}
+.eg-award .ad-step-done .ad-step-body {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 14px;
+}
+.eg-award .ad-step-done .ad-step-blurb {
+  display: none;
+}
