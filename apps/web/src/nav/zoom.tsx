@@ -216,11 +216,14 @@ export function ZoomProvider({
     const was = over ? undefined : kept.current.get(`${level}:${level === 0 ? '' : p.workspaceId}`)
     settle()
     keep()
+    const into = doorsTo(p)
     pending.current = {
       kind: 'out',
       way: 0,
-      old: still() ? undefined : picture(20),
-      into: doorsTo(p),
+      // With nothing above to shrink into (Rule sets, Contact), no picture: it would sit over the new page until the wait
+      // runs out, both pages' words on top of each other.
+      old: still() || !into.length ? undefined : picture(20),
+      into,
       at: Date.now(),
     }
     // Back to the page it was opened from; with none (a link followed here), the level's own first page.
