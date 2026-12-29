@@ -134,6 +134,9 @@ export function ZoomProvider({
 
   const keep = useCallback(() => {
     const p = now.current.place
+    // A page outside the levels (Rule sets, Contact) is at level 0 too, but is never where a level was left: keeping it
+    // would send Zoom out from a workspace back to it.
+    if (p.other) return
     if (p.workspaceId || p.level === 0)
       kept.current.set(`${p.level}:${p.level === 0 ? '' : p.workspaceId}`, {
         to: window.location.pathname + window.location.search,
