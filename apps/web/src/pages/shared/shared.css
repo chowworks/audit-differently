@@ -110,11 +110,11 @@
   box-shadow: 0 0 0 4px rgba(11, 31, 46, 0.12);
 }
 .sh-steps li.done {
-  color: var(--brand);
+  color: var(--brand-text);
 }
 .sh-steps li.done span {
   background: var(--brand);
-  color: #fff;
+  color: var(--ink);
 }
 .sh-card-body {
   padding: 24px 30px 22px;

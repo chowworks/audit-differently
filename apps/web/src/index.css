@@ -2033,7 +2033,7 @@
   }
   .ad-setup-step.is-done .ad-setup-sign {
     background: var(--brand);
-    color: var(--surface);
+    color: var(--ink);
     font-weight: 800;
   }
   .ad-setup-text {
@@ -2070,7 +2070,8 @@
   }
   .ad-setup-next {
     background: var(--brand);
-    color: var(--surface);
+    /* Dark text: white on this green is 2.7 to 1 (#118). */
+    color: var(--ink);
   }
   .ad-setup-done {
     background: var(--surface);
