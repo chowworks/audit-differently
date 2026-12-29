@@ -910,7 +910,7 @@ function Emailed({ c }: { c: EngagementDetail }) {
   if (!w || !engagements) return null
   return (
     <>
-      <EmailInBox address={w.receiptsEmail} />
+      <EmailInBox address={w.receiptsEmail} steps />
       <ReceiptsInbox
         workspaceId={c.workspaceId}
         address={w.receiptsEmail}

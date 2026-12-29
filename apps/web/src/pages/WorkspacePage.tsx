@@ -212,7 +212,7 @@ function EmailedPage({ w, engagements }: { w: WorkspaceDetail; engagements: Enga
         <h1 className="ad-h1">Emailed documents</h1>
       </div>
       <div className="grid gap-4">
-        <EmailInBox address={w.receiptsEmail} />
+        <EmailInBox address={w.receiptsEmail} steps />
         <ReceiptsInbox workspaceId={w.id} address={w.receiptsEmail} engagements={engagements} />
       </div>
     </>

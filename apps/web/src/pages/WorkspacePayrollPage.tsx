@@ -516,7 +516,7 @@ export function WorkspacePayrollPage({ part }: { part: MonthEndPart }) {
   }
   const emailed = part === 'files' && !view && (
     <>
-      <EmailInBox address={w.receiptsEmail} />
+      <EmailInBox address={w.receiptsEmail} steps />
       <ReceiptsInbox
         workspaceId={w.id}
         address={w.receiptsEmail}
