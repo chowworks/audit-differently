@@ -230,6 +230,8 @@ export class AuditPackageService {
           include: {
             checks: true,
             reopenings: { orderBy: { reopenedAt: 'asc' } },
+            // The budget line explanations (#115): the complete export keeps them before a delete.
+            explanations: { include: { budgetLine: { select: { name: true, sortOrder: true } } } },
             expenses: {
               orderBy: [{ date: 'asc' }, { itemNumber: 'asc' }],
               include: { documents: { include: { document: true } } },
@@ -685,6 +687,23 @@ export class AuditPackageService {
           ]),
         ])
       )
+      // Each month's budget line explanations (#115), confirmed or waiting to be confirmed again after a reopening,
+      // so a delete never loses what printed in Section III of a month's form.
+      const explained = c.monthlyReports.flatMap((r) =>
+        [...r.explanations]
+          .sort((a, b) => a.budgetLine.sortOrder - b.budgetLine.sortOrder)
+          .map((x) => [
+            r.period,
+            x.budgetLine.name,
+            x.text,
+            x.confirmedAt ? day(x.confirmedAt) : '',
+            x.confirmedByEmail ?? '',
+          ])
+      )
+      if (explained.length)
+        files[`${root}/Budget line explanations.csv`] = strToU8(
+          csv([['Month', 'Budget line', 'Explanation', 'Confirmed', 'Confirmed by'], ...explained])
+        )
       // The workspace's own facts on it (#95), each with its field, so the copy reads without the workspace.
       const values = customValuesOf(c)
       // An unticked checkbox of this kind is an answer, "No", as the page shows it.
@@ -796,6 +815,8 @@ export class AuditPackageService {
             "  Budget.csv, Months.csv, Checks.csv  the approved budget, each month's status and month-end closing,",
             '                           and every check finding with how it was resolved',
             "  Rule sets and award terms.csv  the rule sets chosen and the award's own terms, when any were set",
+            "  Budget line explanations.csv  each month's explanation of each budget line, when any were written,",
+            '                                 with who confirmed it and when (blank: to confirm again after a reopening)',
             '',
             'This is the full copy taken before the engagement was deleted.',
           ]

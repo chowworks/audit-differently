@@ -51,6 +51,7 @@ import {
   scrollToExpense,
   skipFor,
   stageNote,
+  unexplainedCheck,
   type MonthLayoutProps,
   type MonthProgress,
   type StageKey,
@@ -655,6 +656,12 @@ function actionRowOf(
     return { sentence: next.sentence, buttons, skip }
   }
   if (r.status === 'closed') {
+    // The form prints the confirmed explanations: say which lines have none before it is signed and sent (#115).
+    // Work in progress: only those who sign or send it see it, never an auditor.
+    const unexplained = r.can.attachSigned || r.can.submit ? unexplainedCheck(r) : undefined
+    if (unexplained)
+      buttons.push({ label: '💬 Explain the budget lines', kind: 'navy', onClick: act.explain })
+    const sentence = unexplained ? `${unexplained.message} ${next.sentence}` : next.sentence
     if (!r.signedCopy) {
       if (r.can.attachSigned)
         buttons.push({
@@ -669,7 +676,7 @@ function actionRowOf(
     } else if (r.can.submit) {
       buttons.push({ label: '📤 Send it', kind: 'primary', onClick: act.submit })
     }
-    return { sentence: next.sentence, buttons, skip }
+    return { sentence, buttons, skip }
   }
   // Submitted.
   const sent = `Sent to ${funderOf(r)}${r.submittedAt ? ` on ${shortDate(r.submittedAt)}` : ''}.`

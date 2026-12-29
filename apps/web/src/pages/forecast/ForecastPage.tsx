@@ -1,10 +1,12 @@
 import { useMemo, useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import {
   FORECAST_MIN_MONTHS,
   awardForecast,
+  draftExplanation,
   monthsBetween,
   type AwardFunds,
+  type ExplanationMonth,
   type ForecastData,
   type ForecastResult,
 } from '@ad/types'
@@ -16,6 +18,7 @@ import { SpendingLine } from '@/components/SpendingLine'
 import { money, periodLabel, shortDate } from '@/lib/format'
 import { forecastCsv, matchesTransaction, safeFileName, shortMonth } from '@/lib/forecast'
 import { BURN_RATE_TITLE, BurnRateHead } from './BurnRateHead'
+import { ExplanationsHead, WhyBox } from './Explanations'
 import './forecast.css'
 
 type Row = ForecastResult & { id: string; name: string; byMonth: number[] }
@@ -26,13 +29,24 @@ type Row = ForecastResult & { id: string; name: string; byMonth: number[] }
  */
 export function ForecastPage() {
   const { id } = useParams()
+  // ?month=<report id>: the month the Why boxes explain (the month page's Explain button, #115).
+  const month = useSearchParams()[0].get('month')
+  // A new award or month starts the page afresh: nothing of the last one's explanations or open panel carries over.
+  return <AwardForecast key={`${id}|${month ?? ''}`} id={id} month={month} />
+}
+
+function AwardForecast({ id, month }: { id?: string; month: string | null }) {
   const {
     data: d,
     error,
     status,
-  } = useLoad<ForecastData>(id ? `/engagements/${id}/forecast` : null)
+  } = useLoad<ForecastData>(
+    id ? `/engagements/${id}/forecast${month ? `?month=${encodeURIComponent(month)}` : ''}` : null
+  )
   const [view, setView] = useState<'progress' | 'line'>('progress')
   const [open, setOpen] = useState<string | null>(null)
+  // The explanations as the person's last action left them (#115): each action answers with the month's explanations.
+  const [explained, setExplained] = useState<ExplanationMonth | null>(null)
   const f = useMemo(() => (d ? awardForecast(d) : null), [d])
   // The Award switcher's list (#90): no log line of its own, so opening the page still writes one.
   const awards = useLoad<AwardFunds[]>('/forecasts/funds')
@@ -42,6 +56,7 @@ export function ForecastPage() {
   if (!d || !f) return <p className="text-soft">Loading…</p>
 
   const e = d.engagement
+  const explain = explained ?? d.explain
   const last = d.counted[d.counted.length - 1]
   const end = e.periodEnd ? shortDate(e.periodEnd) : ''
   const rows: Row[] = f.lines
@@ -60,6 +75,27 @@ export function ForecastPage() {
   const countedWords = d.counted.length
     ? `${shortMonth(d.counted[0])}–${shortMonth(last)}`
     : 'none yet'
+  // The app's draft is written as of the month explained: its months and transactions up to then.
+  const upTo = explain ? d.counted.filter((p) => p <= explain.period).length : d.counted.length
+  const asOf = {
+    engagement: d.engagement,
+    counted: d.counted.slice(0, upTo),
+    transactions: d.transactions.filter((t) => !explain || t.period <= explain.period),
+  }
+  const whyOf = (row: { id: string; name: string; budget: number; byMonth: number[] }) => {
+    const line = explain?.lines.find((l) => l.budgetLineId === row.id)
+    // A submitted month shows only what printed: a line it never explained gets no box.
+    return explain && line && (explain.editable || line.confirmedAt) ? (
+      <WhyBox
+        engagementId={e.id}
+        lineName={row.name}
+        explain={explain}
+        line={line}
+        draft={draftExplanation(asOf, { ...row, byMonth: row.byMonth.slice(0, upTo) })}
+        onChange={setExplained}
+      />
+    ) : null
+  }
 
   return (
     <div>
@@ -97,6 +133,18 @@ export function ForecastPage() {
                 ? "Add the award's start and end dates to the engagement to see a forecast."
                 : `A forecast needs at least ${FORECAST_MIN_MONTHS} months that are closed or submitted. ${d.counted.length} so far.`}
             </p>
+            {/* No forecast yet, but a closed month's budget lines are still explained for its form (#115). */}
+            {explain && (
+              <div className="fc-explain-early">
+                <ExplanationsHead explain={explain} />
+                {d.lines.map((l) => (
+                  <div key={l.id} className="fc-explain-row">
+                    <p className="font-bold text-navy">{l.name}</p>
+                    {whyOf(l)}
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         </section>
       ) : (
@@ -156,6 +204,7 @@ export function ForecastPage() {
               </div>
             </header>
             <div className="ad-card-body">
+              {view === 'progress' && explain && <ExplanationsHead explain={explain} />}
               {view === 'progress' ? (
                 <ProgressBars
                   rows={rows.map((l) => ({
@@ -166,6 +215,7 @@ export function ForecastPage() {
                     spent: l.spent,
                     pace,
                     forecast: { ...l, last, end },
+                    below: whyOf(l),
                   }))}
                   projectedLabel={`Projected to ${end}`}
                   openLabel="View transactions"

@@ -476,7 +476,16 @@ export class BudgetService {
     const existing = await db.budgetLine.findMany({
       where: { engagementId },
       // modificationLines: a line a budget modification touched is kept, like a line with spending (#93).
-      include: { _count: { select: { expenses: true, modificationLines: true } } },
+      // explanations: a line explained on a closed or submitted month is kept, so its form keeps printing it (#115).
+      include: {
+        _count: {
+          select: {
+            expenses: true,
+            modificationLines: true,
+            explanations: { where: { monthlyReport: { status: { in: ['closed', 'submitted'] } } } },
+          },
+        },
+      },
       orderBy: { sortOrder: 'asc' },
     })
     const byName = new Map(existing.map((e) => [e.name.toLowerCase(), e]))
@@ -515,7 +524,19 @@ export class BudgetService {
         row: null,
         reason: `${e.name} has budget modifications, so it must stay in the file`,
       })
-    const remove = left.filter((l) => l._count.expenses === 0 && l._count.modificationLines === 0)
+    // A line explained on a closed or submitted month stays: its explanation prints on that month's form (#115).
+    for (const e of left.filter(
+      (l) =>
+        l._count.expenses === 0 && l._count.modificationLines === 0 && l._count.explanations > 0
+    ))
+      problems.push({
+        row: null,
+        reason: `${e.name} is explained on a closed or submitted month's form, so it must stay in the file`,
+      })
+    const remove = left.filter(
+      (l) =>
+        l._count.expenses === 0 && l._count.modificationLines === 0 && l._count.explanations === 0
+    )
     problems.sort((a, b) => (a.row ?? Infinity) - (b.row ?? Infinity))
     return {
       dto: { rows, removed: remove.map((e) => e.name), problems },

@@ -210,6 +210,7 @@ function service(status = 'draft', over: Record<string, unknown> = {}) {
       })),
     },
     check: { findMany: jest.fn().mockResolvedValue([]) },
+    budgetLineExplanation: { updateMany: jest.fn().mockResolvedValue({ count: 0 }) },
     reportReopening: {
       count: jest.fn().mockResolvedValue(0),
       findFirst: jest.fn().mockResolvedValue(null),
@@ -740,6 +741,18 @@ describe('ReportsService', () => {
         sentBackByEmail: who.email,
       },
     })
+    // Its budget line explanations were written for the numbers as they were: each is confirmed again (#115).
+    expect(closed.prisma.budgetLineExplanation.updateMany).toHaveBeenCalledWith({
+      where: { monthlyReportId: 'r-1', confirmedAt: { not: null } },
+      data: { confirmedAt: null, confirmedByEmail: null },
+    })
+  })
+
+  it('runs the checks again once the month is closed, so those of a closed month show at once (#115)', async () => {
+    const draft = service('draft')
+    await draft.service.approveClosing(member('owner'), 'r-1', closing)
+    const update = draft.prisma.monthlyReport.update.mock.invocationCallOrder[0]!
+    expect(draft.checks.refresh.mock.invocationCallOrder.some((n: number) => n > update)).toBe(true)
   })
 
   describe('asking for edits', () => {

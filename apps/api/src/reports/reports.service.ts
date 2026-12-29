@@ -157,10 +157,14 @@ export function refuseFromBooks(e: { booksKey?: string | null }): void {
 }
 
 /**
- * What the funder's form prints for a month, and nothing more of it (#237). `comments` is the form's own Section III,
- * which the funder is sent; the engagement's tags are those of the types the form lists.
+ * What the funder's form prints for a month, and nothing more of it (#237). `comments` and `explanations` (#115) are the
+ * form's own Section III, which the funder is sent; the engagement's tags are those of the types the form lists.
  */
-export function formOf(d: ReportDetail, comments: string | null): ReportForm {
+export function formOf(
+  d: ReportDetail,
+  comments: string | null,
+  explanations: ReportForm['explanations']
+): ReportForm {
   const e = d.engagement
   const tagTypes = d.tagTypes.filter((t) => t.appliesTo.includes('engagement'))
   return {
@@ -171,6 +175,7 @@ export function formOf(d: ReportDetail, comments: string | null): ReportForm {
     authorizedByName: d.authorizedByName,
     authorizedAt: d.authorizedAt,
     comments,
+    explanations,
     lines: d.lines,
     tagTypes,
     engagement: {
@@ -191,6 +196,12 @@ export function formOf(d: ReportDetail, comments: string | null): ReportForm {
 }
 
 export type ReportRow = NonNullable<Awaited<ReturnType<ReportsService['find']>>>
+
+/** A month's confirmed budget line explanations (#115), in the budget's order. */
+const explanationsOf = (r: Pick<ReportRow, 'explanations'>): ReportForm['explanations'] =>
+  [...(r.explanations ?? [])]
+    .sort((a, b) => a.budgetLine.sortOrder - b.budgetLine.sortOrder)
+    .map((x) => ({ line: x.budgetLine.name, text: x.text }))
 
 @Injectable()
 export class ReportsService {
@@ -224,6 +235,11 @@ export class ReportsService {
         },
         checks: { where: { status: 'open' }, orderBy: { createdAt: 'asc' } },
         reopenings: { orderBy: { reopenedAt: 'desc' } },
+        // The budget lines' explanations a person confirmed (#115): Section III of the form prints them.
+        explanations: {
+          where: { confirmedAt: { not: null } },
+          select: { text: true, budgetLine: { select: { name: true, sortOrder: true } } },
+        },
       },
     })
   }
@@ -310,7 +326,7 @@ export class ReportsService {
         signedCopy: d.signedCopy,
         reopenings: d.reopenings,
         payrollDocuments: d.payrollDocuments,
-        ...(forms ? { form: formOf(d, r.comments) } : {}),
+        ...(forms ? { form: formOf(d, r.comments, explanationsOf(r)) } : {}),
       })
     }
     const items = months.reduce((t, m) => t + m.expenses.length + m.wexPayments.length, 0)
@@ -512,6 +528,7 @@ export class ReportsService {
       authorizedByName: r.authorizedByName,
       authorizedAt: r.authorizedAt ? iso(r.authorizedAt) : null,
       comments: notes ? r.comments : null,
+      explanations: notes ? explanationsOf(r) : [],
       closingNote: notes ? r.closingNote : null,
       sentBackReason: notes ? r.sentBackReason : null,
       sentBackAt: notes && r.sentBackAt ? iso(r.sentBackAt) : null,
@@ -1134,6 +1151,8 @@ export class ReportsService {
         description: `Approved the month-end closing of ${monthName(r.period)} for ${r.engagement.name}`,
       }
     )
+    // Checks that look at a closed month (the budget lines still to explain, #115) see it closed only now.
+    await this.checks.refresh(r.id)
     return this.fresh(caller, r.id)
   }
 
@@ -1389,6 +1408,13 @@ async function changeMonthRow(
     throw new ConflictException(`The ${r.period} report is ${before.status}`)
   if (also) await also.write(tx, before)
   await tx.monthlyReport.update({ where: { id: r.id }, data })
+  // Back to a draft (sent back or reopened): its budget line explanations were written for the numbers as they were,
+  // so each must be confirmed again once it is closed (#115). The text stays, as the draft to confirm or edit.
+  if (data.status === 'draft' && before.status !== 'draft')
+    await tx.budgetLineExplanation.updateMany({
+      where: { monthlyReportId: r.id, confirmedAt: { not: null } },
+      data: { confirmedAt: null, confirmedByEmail: null },
+    })
   return before
 }
 

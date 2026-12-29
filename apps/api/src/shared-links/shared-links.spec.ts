@@ -367,10 +367,12 @@ describe("a month's form, as a funder sees it", () => {
           workspace: { name: 'Harbor Tech', receiptsAddress: 'team only' },
         },
       } as never,
-      'On the form'
+      'On the form',
+      [{ line: 'Supplies', text: 'Bought early' }]
     )
     expect(JSON.stringify(form)).not.toContain('team only')
     expect(form.comments).toBe('On the form')
+    expect(form.explanations).toEqual([{ line: 'Supplies', text: 'Bought early' }])
     expect(form.engagement.tags).toEqual(['source:state'])
   })
 })
