@@ -464,7 +464,7 @@ export function ReceiptsInbox({
   engagements: EngagementSummary[]
   /** Lists only the documents of this engagement: its Files tab. */
   engagementId?: string
-  /** After a receipt is filed, dismissed or run again: the page's owner actions count it again. */
+  /** After a receipt is filed, moved, dismissed or run again: the page's owner actions count it again. */
   onChange?: () => void
 }) {
   const api = useApi()
@@ -630,6 +630,7 @@ export function ReceiptsInbox({
           onMoved={(note) => {
             setMoved(note)
             setMoving(null)
+            onChange?.()
           }}
         />
       )}
