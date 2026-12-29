@@ -27,10 +27,10 @@ const X0 = 70
 const X1 = 980
 const Y0 = 320
 const Y1 = 30
-/** The bars' box under it. */
-const BAR_H = 150
-const BAR_BASE = 120
-const BAR_TOP = 100
+/** The bars' box under it: tall enough to drag a month's point with care. */
+const BAR_H = 240
+const BAR_BASE = 210
+const BAR_TOP = 180
 /** With Shift, an arrow key moves a point this much. */
 const BIG_STEP = 1000
 /** While it is drawn, a plan may run this far past the approved amount (Save still waits for it to match). */
@@ -102,27 +102,33 @@ function PlanEditor({ d, lineId }: { d: ForecastData; lineId: string }) {
     saved ? toDate(months.map((m) => saved.amounts[saved.months.indexOf(m)] ?? 0)) : shaped(() => 1)
   )
   const [shape, setShape] = useState<string | null>(saved ? null : 'even')
-  const [drag, setDrag] = useState<number | null>(null)
+  // The point being dragged: on the plan to date or on a month's bar, and that chart's scale when the drag began.
+  const [drag, setDrag] = useState<{ on: 'plan' | 'bar'; i: number; scale: number } | null>(null)
   const [busy, setBusy] = useState(false)
   const [failed, setFailed] = useState<string | null>(null)
   const [removing, setRemoving] = useState(false)
   // The month box being typed in, as typed: every other box shows its month's amount.
   const [typing, setTyping] = useState<{ i: number; text: string } | null>(null)
 
-  /** Keeps every point between the one before it and the approved amount: a plan to date never goes down. */
+  const monthly = cum.map((v, i) => cents(v - (i ? cum[i - 1] : 0)))
   /**
-   * Moving a point changes that month alone: every later point moves with it, so the months after keep their own
-   * amounts and any month can be smaller or bigger than the one before. A month never goes below $0.
+   * Sets one month's own amount, up or down: the other months keep theirs, and the plan to date follows. A month never
+   * goes below $0, and the whole plan never past the room it may be drawn in.
    */
-  const setAt = (i: number, v: number) => {
-    const floor = i > 0 ? cum[i - 1] : 0
-    const want = Math.max(floor, Math.round(v / SPEND_PLAN_STEP) * SPEND_PLAN_STEP)
-    const delta = Math.min(want - cum[i], budget * DRAW_ROOM - cum[n - 1])
-    if (!delta) return
-    setCum(cum.map((x, j) => (j >= i ? cents(x + delta) : x)))
+  const setMonth = (i: number, v: number) => {
+    const others = cum[n - 1] - monthly[i]
+    const want = Math.max(0, Math.round(v / SPEND_PLAN_STEP) * SPEND_PLAN_STEP)
+    const next = monthly.slice()
+    next[i] = cents(Math.min(want, Math.max(0, budget * DRAW_ROOM - others)))
+    if (next[i] === monthly[i]) return
+    setCum(toDate(next))
     setShape(null)
   }
-  const monthly = cum.map((v, i) => cents(v - (i ? cum[i - 1] : 0)))
+  /**
+   * Moves a point of the plan to date: that month changes, and the points after it move with it, so later months keep
+   * their amounts. A point comes down only as far as the one before it (that month at $0).
+   */
+  const setToDate = (i: number, v: number) => setMonth(i, v - (i ? cum[i - 1] : 0))
   const planMap = new Map(months.map((m, i) => [m, monthly[i]]))
 
   // What was spent: the counted months, and what the open ones charged so far.
@@ -178,10 +184,11 @@ function PlanEditor({ d, lineId }: { d: ForecastData; lineId: string }) {
         }`
 
   // The chart.
-  // Room for a plan drawn past the approved amount, so the scale holds still while a point is dragged.
-  const top = niceTop(
+  // Room for a plan drawn past the approved amount; and while a point is dragged, the scale it began with.
+  const topNow = niceTop(
     Math.max(budget * DRAW_ROOM, withPlan.projected ?? 0, spentCum[Math.max(0, lastI)] ?? 0)
   )
+  const top = drag?.on === 'plan' ? drag.scale : topNow
   const xOf = (i: number) => X0 + ((i + 1) / n) * (X1 - X0)
   const yOf = (v: number) => Y0 - (v / top) * (Y0 - Y1)
   const pt = (x: number, y: number) => `${x.toFixed(1)},${y.toFixed(1)}`
@@ -208,24 +215,35 @@ function PlanEditor({ d, lineId }: { d: ForecastData; lineId: string }) {
       : ''
   const grid = [0, 1, 2, 3, 4].map((k) => (top / 4) * k)
   const ticks = monthTicks(start, n, 12)
+  // The bars' scale holds still while a point is dragged, so the point stays under the pointer.
+  const barScale = niceTop(
+    Math.max(...monthly, ...months.map((m) => spentIn.get(m) ?? 0), (budget / n) * 2, 1) * 1.1
+  )
+  const maxBar = drag?.on === 'bar' ? drag.scale : barScale
+  const bh = (v: number) => (Math.min(maxBar, Math.max(0, v)) / maxBar) * BAR_TOP
   const move = (ev: PointerEvent<SVGSVGElement>) => {
     if (drag == null) return
     const r = ev.currentTarget.getBoundingClientRect()
-    const y = ((ev.clientY - r.top) / r.height) * H
-    setAt(drag, ((Y0 - y) / (Y0 - Y1)) * top)
+    if (drag.on === 'bar') {
+      const y = ((ev.clientY - r.top) / r.height) * BAR_H
+      setMonth(drag.i, ((BAR_BASE - y) / BAR_TOP) * drag.scale)
+    } else {
+      const y = ((ev.clientY - r.top) / r.height) * H
+      setToDate(drag.i, ((Y0 - y) / (Y0 - Y1)) * drag.scale)
+    }
   }
+  const stop = () => setDrag(null)
+  // Either chart's point, by the keyboard: the same step moves the month, and with it the plan to date.
   const key = (i: number) => (ev: KeyboardEvent) => {
     const step = ev.shiftKey ? BIG_STEP : SPEND_PLAN_STEP
     if (ev.key === 'ArrowUp' || ev.key === 'ArrowRight') {
       ev.preventDefault()
-      setAt(i, cum[i] + step)
+      setMonth(i, monthly[i] + step)
     } else if (ev.key === 'ArrowDown' || ev.key === 'ArrowLeft') {
       ev.preventDefault()
-      setAt(i, cum[i] - step)
+      setMonth(i, monthly[i] - step)
     }
   }
-  const maxBar = Math.max(...monthly, ...months.map((m) => spentIn.get(m) ?? 0), 1)
-  const bh = (v: number) => (Math.max(0, v) / maxBar) * BAR_TOP
   const bw = Math.max(4, Math.min(20, (X1 - X0) / n / 2 - 3))
 
   const save = async () => {
@@ -260,8 +278,8 @@ function PlanEditor({ d, lineId }: { d: ForecastData; lineId: string }) {
         <div className="min-w-0">
           <h1 className="ad-h1">Set a plan: {line.name}</h1>
           <p className="ad-sub">
-            Drag each green point to where the line should have spent by that month. The pace and
-            forecast follow as you go.
+            Drag a green point on either chart: the plan to date above, or what each month spends
+            below. The pace and the forecast follow as you go.
           </p>
         </div>
       </div>
@@ -331,7 +349,7 @@ function PlanEditor({ d, lineId }: { d: ForecastData; lineId: string }) {
           <div className="fc-legend">
             <span>
               <i className="pl-key-plan" />
-              The plan (drag a point)
+              The plan to date (drag a point)
             </span>
             {lastI >= 0 && (
               <>
@@ -358,10 +376,10 @@ function PlanEditor({ d, lineId }: { d: ForecastData; lineId: string }) {
             className="pl-chart"
             viewBox={`0 0 ${W} ${H}`}
             role="img"
-            aria-label={`${line.name}: the plan by month against what was spent`}
+            aria-label={`${line.name}: the plan to date against what was spent`}
             onPointerMove={move}
-            onPointerUp={() => setDrag(null)}
-            onPointerLeave={() => setDrag(null)}
+            onPointerUp={stop}
+            onPointerLeave={stop}
           >
             {grid.map((v) => (
               <g key={v}>
@@ -387,52 +405,44 @@ function PlanEditor({ d, lineId }: { d: ForecastData; lineId: string }) {
             {projPts && <polyline points={projPts} className="pl-proj" />}
             {spentPts && <polyline points={spentPts} className="pl-spent" />}
             <polyline points={planPts} className="pl-plan" />
-            {cum.map((v, i) => {
-              const words = `Plan to date by the end of ${periodLabel(months[i])}: ${money(v)}`
-              return (
-                <circle
-                  key={months[i]}
-                  className="pl-pt"
-                  cx={xOf(i)}
-                  cy={yOf(v)}
-                  r={9}
-                  tabIndex={0}
-                  role="slider"
-                  aria-label={`Plan to date by the end of ${periodLabel(months[i])}`}
-                  aria-valuemin={0}
-                  aria-valuemax={budget * DRAW_ROOM}
-                  aria-valuenow={v}
-                  aria-valuetext={money(v)}
-                  onPointerDown={(ev) => {
-                    ev.preventDefault()
-                    setDrag(i)
-                  }}
-                  onKeyDown={key(i)}
-                >
-                  <title>{words}</title>
-                </circle>
-              )
-            })}
+            {cum.map((v, i) => (
+              <circle
+                key={months[i]}
+                className="pl-pt"
+                cx={xOf(i)}
+                cy={yOf(v)}
+                r={9}
+                tabIndex={0}
+                role="slider"
+                aria-label={`Plan to date by the end of ${periodLabel(months[i])}`}
+                aria-valuemin={i ? cum[i - 1] : 0}
+                aria-valuemax={budget * DRAW_ROOM}
+                aria-valuenow={v}
+                aria-valuetext={money(v)}
+                onPointerDown={(ev) => {
+                  ev.preventDefault()
+                  setDrag({ on: 'plan', i, scale: topNow })
+                }}
+                onKeyDown={key(i)}
+              >
+                <title>{`Plan to date by the end of ${periodLabel(months[i])}: ${money(v)}`}</title>
+              </circle>
+            ))}
             {ticks.map((t) => (
               <text key={t.k} x={xOf(t.k - 1)} y={342} textAnchor="middle" className="pl-axis">
                 {t.label}
               </text>
             ))}
           </svg>
-          <p className="pl-help">
-            Moving a point changes that month only: the points after it move with it. Points snap to{' '}
-            {money(SPEND_PLAN_STEP).replace(/\.\d\d$/, '')}, and a month never goes below $0. With
-            the keyboard: Tab to a point, then the arrow keys (
-            {money(SPEND_PLAN_STEP).replace(/\.\d\d$/, '')}; with Shift,{' '}
-            {money(BIG_STEP).replace(/\.\d\d$/, '')}).
-          </p>
-
-          <h3 className="ad-eyebrow mt-2 mb-1">Each month&apos;s own spending</h3>
+          <h3 className="ad-eyebrow mt-2 mb-1">Each month&apos;s own spending (drag a point)</h3>
           <svg
             className="pl-chart"
             viewBox={`0 0 ${W} ${BAR_H}`}
-            role="img"
+            role="group"
             aria-label="Planned and spent by month"
+            onPointerMove={move}
+            onPointerUp={stop}
+            onPointerLeave={stop}
           >
             <line x1={X0} x2={X1} y1={BAR_BASE} y2={BAR_BASE} className="pl-grid" />
             {months.map((m, i) => {
@@ -451,6 +461,26 @@ function PlanEditor({ d, lineId }: { d: ForecastData; lineId: string }) {
                   >
                     <title>{`Planned ${money(pv)} in ${periodLabel(m)}`}</title>
                   </rect>
+                  <circle
+                    className="pl-pt"
+                    cx={x + bw / 2}
+                    cy={BAR_BASE - bh(pv)}
+                    r={8}
+                    tabIndex={0}
+                    role="slider"
+                    aria-label={`Point for ${periodLabel(m)}`}
+                    aria-valuemin={0}
+                    aria-valuemax={budget * DRAW_ROOM}
+                    aria-valuenow={pv}
+                    aria-valuetext={money(pv)}
+                    onPointerDown={(ev) => {
+                      ev.preventDefault()
+                      setDrag({ on: 'bar', i, scale: barScale })
+                    }}
+                    onKeyDown={key(i)}
+                  >
+                    <title>{`Planned ${money(pv)} in ${periodLabel(m)}`}</title>
+                  </circle>
                   {sv != null && (
                     <rect
                       x={x + bw + 2}
@@ -467,11 +497,25 @@ function PlanEditor({ d, lineId }: { d: ForecastData; lineId: string }) {
               )
             })}
             {ticks.map((t) => (
-              <text key={t.k} x={xOf(t.k - 1)} y={140} textAnchor="middle" className="pl-axis">
+              <text
+                key={t.k}
+                x={xOf(t.k - 1)}
+                y={BAR_BASE + 22}
+                textAnchor="middle"
+                className="pl-axis"
+              >
                 {t.label}
               </text>
             ))}
           </svg>
+          <p className="pl-help">
+            Above, a point comes down only as far as the one before it, and the points after it move
+            with it. Below, each point is that month alone: drag it up or down, and the other months
+            keep theirs. Points snap to {money(SPEND_PLAN_STEP).replace(/\.\d\d$/, '')}, and a month
+            never goes below $0. With the keyboard: Tab to a point, then the arrow keys (
+            {money(SPEND_PLAN_STEP).replace(/\.\d\d$/, '')}; with Shift,{' '}
+            {money(BIG_STEP).replace(/\.\d\d$/, '')}).
+          </p>
           <div className="fc-legend mt-1">
             <span>
               <i className="pl-sq-plan" />
