@@ -447,10 +447,9 @@ export function WorkspacePayrollPage({ part }: { part: MonthEndPart }) {
   const saved = !!shownFiles?.files.length || !!shownRecon?.pays.length || savedNow
   const filesError = files.loading ? null : files.error
   // Until the month is read (or could not be), nothing is said about it: no "no payroll files" that isn't so.
-  const unread = [recon, files].find((x) => !x.data && x.error)?.error ?? null
-  const reading =
-    !unread &&
-    (!shownRecon || !shownFiles || (!shownExpenses && !expenses.error) || (!d.cards && !d.error))
+  const reads = [recon, files, expenses, { data: d.cards, error: d.error }]
+  const unread = reads.find((x) => !x.data && x.error)?.error ?? null
+  const reading = !unread && reads.some((x) => !x.data)
   // The steps after payroll's Save, with the rail beside them.
   const left = shownRecon ? unmatchedPayments(shownRecon).length : 0
   const pSum = shownRecon ? payrollSummary(shownRecon) : null
