@@ -256,7 +256,14 @@ function WorkLine() {
           : 'Nothing needs you right now'}
       </b>
       <span>{withOwner.join(', ')}</span>
-      {due && <span className="mf-due">Next report due {shortDate(due)}</span>}
+      {due && (
+        <span className="mf-due">
+          {due < new Date().toISOString().slice(0, 10)
+            ? 'Oldest report overdue since'
+            : 'Next report due'}{' '}
+          {shortDate(due)}
+        </span>
+      )}
     </div>
   )
 }

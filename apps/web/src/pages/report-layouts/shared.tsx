@@ -93,14 +93,14 @@ export function StatusPanel({ r }: { r: ReportDetail }) {
       : `${who} asked for edits${when} and sent the approved closing back`
     if (!auto) quote = r.sentBackReason.trim()
     next = auto
-      ? 'Correct the month, then approve its month-end closing again.'
+      ? 'Correct the month, then an owner approves its month-end closing again.'
       : 'Make the edits. Ask the approver to review.'
   } else if (r.status === 'draft' && reopening) {
     icon = '\u21a9\ufe0f'
     heading = 'Reopened to correct'
     sentence = `${reopening.reopenedBy} reopened it on ${atTime(reopening.reopenedAt)}${becauseOf(reopening.reason)}`
     next =
-      'Correct the month, approve its closing again, attach the corrected signed copy and submit it again.'
+      'Correct the month. Once an owner approves its closing again, attach the corrected signed copy and submit it.'
   } else return null
   if (blocked) tone = 'danger'
   return (

@@ -337,7 +337,7 @@ export function Month({
             setClosing(null)
             setNotice({
               tone: 'ok',
-              text: `${periodLabel(r.period)} reopened. It is a draft again: correct it, then approve its closing and submit it again.`,
+              text: `${periodLabel(r.period)} reopened. It is a draft again: correct it, then it can be submitted once an owner approves its closing again.`,
             })
           }}
         />
