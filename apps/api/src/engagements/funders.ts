@@ -46,6 +46,14 @@ export function fundersChanges(before: FundedAward | null, after: FundedAward): 
   const several = was.length > 1 || now.length > 1
   const fields = { ...(several ? SHARE : {}), ...OWN, ...(before ? CONTACT : {}) }
   const out: LoggedChange[] = []
+  // An old award may have a contact and no funder named.
+  const named = (f: AwardFunder, changes: LoggedChange[]) =>
+    changes.map((c) => ({ ...c, field: f.name ? `${f.name}: ${c.field}` : c.field }))
+  // The only funder cleared: its name is the engagement's own field, the rest is said here.
+  if (!several && was[0] && !now.length)
+    out.push(
+      ...named(was[0], changesOf(was[0] as unknown as Record<string, unknown>, null, fields))
+    )
   for (const f of was)
     if (several && !now.some((n) => n.id === f.id))
       out.push({ field: 'Funder removed', before: funderLine(f) })
@@ -55,11 +63,14 @@ export function fundersChanges(before: FundedAward | null, after: FundedAward): 
     if (!old && several) out.push({ field: 'Funder added', after: funderLine(f) })
     else
       out.push(
-        ...changesOf(
-          (old ?? null) as unknown as Record<string, unknown> | null,
-          f as unknown as Record<string, unknown>,
-          fields
-        ).map((c) => ({ ...c, field: `${f.name}: ${c.field}` }))
+        ...named(
+          f,
+          changesOf(
+            (old ?? null) as unknown as Record<string, unknown> | null,
+            f as unknown as Record<string, unknown>,
+            fields
+          )
+        )
       )
   }
   return out

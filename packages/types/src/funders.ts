@@ -65,7 +65,7 @@ const FUNDER_TEXT = [
 const round2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100
 const textOf = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : null)
 const numberOf = (v: unknown) => {
-  if (v == null || v === '') return null
+  if (v == null || (typeof v === 'string' && !v.trim())) return null
   const n = Number(v)
   return Number.isFinite(n) ? round2(n) : null
 }
@@ -87,6 +87,15 @@ export const blankFunder = (id: string): AwardFunder => ({
 /** Whether anything was entered for a funder. */
 const isBlank = (f: AwardFunder) =>
   Object.entries(f).every(([k, v]) => k === 'id' || v == null || v === '')
+
+/** One funder alone keeps no number, amount, percentage or indirect rate: they are the award's. */
+const withoutShare = (f: AwardFunder): AwardFunder => ({
+  ...f,
+  awardNumber: null,
+  amount: null,
+  percent: null,
+  indirectRate: null,
+})
 
 /**
  * A list of funders as it is stored, from a row or a request: text trimmed, figures to two decimals, each with an id of
@@ -110,7 +119,7 @@ export function cleanFunders(value: unknown): AwardFunder[] {
       return f
     })
   if (list.length !== 1) return list
-  const only = { ...list[0]!, awardNumber: null, amount: null, percent: null, indirectRate: null }
+  const only = withoutShare(list[0]!)
   return isBlank(only) ? [] : [only]
 }
 
@@ -213,17 +222,18 @@ export const funderTotals = (list: AwardFunder[]) => ({
   amount: round2(list.reduce((t, f) => t + (f.amount ?? 0), 0)),
 })
 
-/** How far a funder's percentage may be from its amount, in points: room for rounding ten shares to 100.00%. */
-const PERCENT_SLACK = 0.05
-
-/** Whether an amount is its percentage of the award, give or take that rounding or the list's, to the cent. */
+/** Whether an amount is its percentage of the award, give or take the list's rounding, in hundredths or in cents. */
 const agrees = (f: AwardFunder, award: number, count: number) =>
   Math.abs(f.amount! - (award * f.percent!) / 100) <=
-  Math.max((award * PERCENT_SLACK) / 100, count * 0.005) + 1e-9
+  Math.max(award / 100, 1) * count * 0.005 + 1e-9
+
+/** The funder that takes a list's rounding: the largest share (the last of equals), which it can never use up. */
+const largest = (list: AwardFunder[], k: 'percent' | 'amount') =>
+  list.reduce((top, f, i) => ((f[k] ?? 0) >= (list[top]![k] ?? 0) ? i : top), 0)
 
 /**
  * Amounts that make up the award exactly, whose percentages miss 100% by rounding alone (three equal thirds are 33.33%
- * each): the last funder takes the leftover hundredths. Anything else is left as it is.
+ * each): the largest share takes the leftover hundredths. Anything else is left as it is.
  */
 export function settlePercents(list: AwardFunder[], awardAmount: number | null): AwardFunder[] {
   const { percent, amount } = funderTotals(list)
@@ -235,8 +245,8 @@ export function settlePercents(list: AwardFunder[], awardAmount: number | null):
     Math.abs(100 - percent) > list.length * 0.005 + 1e-9
   )
     return list
-  const last = list[list.length - 1]!
-  return [...list.slice(0, -1), { ...last, percent: round2(last.percent! + 100 - percent) }]
+  const top = largest(list, 'percent')
+  return list.map((f, i) => (i === top ? { ...f, percent: round2(f.percent! + 100 - percent) } : f))
 }
 
 /**
@@ -244,13 +254,14 @@ export function settlePercents(list: AwardFunder[], awardAmount: number | null):
  * the award's; until the award amount is known, no funder has an amount.
  */
 export function funderProblems(given: AwardFunder[], awardAmount: unknown): FunderProblems {
-  const award = numberOf(awardAmount)
+  // An award of $0 is one whose amount is not known yet, as the forms show it.
+  const award = numberOf(awardAmount) || null
   const several = given.length > 1
   const names = given.map((f) => f.name.trim().toLowerCase())
   const rows = given.map((f, i) => {
     const p: FunderProblems['rows'][number] = {}
     if (!f.name.trim()) {
-      if (several || !isBlank(f)) p.name = 'Name the funding organization'
+      if (several || !isBlank(withoutShare(f))) p.name = 'Name the funding organization'
     } else if (names.indexOf(names[i]!) !== i) p.name = 'This funder is already on the list'
     for (const k of ['name', ...FUNDER_TEXT] as const)
       // One funder's number and rate are the award's own, not entered here.
@@ -294,13 +305,10 @@ export function funderProblemWords(list: AwardFunder[], awardAmount: unknown): s
   ]
 }
 
-/** What each percentage comes to, to the cent; the last funder takes the rounding, so they add up to the award. */
+/** What each percentage comes to, to the cent; the largest takes the rounding, so they add up to the award. */
 export function amountsFromPercents(list: AwardFunder[], awardAmount: number): AwardFunder[] {
-  let left = awardAmount
-  return list.map((f, i) => {
-    const amount =
-      i === list.length - 1 ? round2(left) : round2((awardAmount * (f.percent ?? 0)) / 100)
-    left -= amount
-    return { ...f, amount }
-  })
+  const split = list.map((f) => ({ ...f, amount: round2((awardAmount * (f.percent ?? 0)) / 100) }))
+  const top = largest(split, 'amount')
+  const left = awardAmount - funderTotals(split).amount
+  return split.map((f, i) => (i === top ? { ...f, amount: round2(f.amount + left) } : f))
 }

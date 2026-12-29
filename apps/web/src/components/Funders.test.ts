@@ -130,6 +130,9 @@ describe('an award of one funder', () => {
     expect(cleanFunders([two[0]])).toEqual([{ ...two[0], percent: null, amount: null }])
     expect(cleanFunders([blankFunder('a')])).toEqual([])
     expect(funderFieldNames([blankFunder('a')], 100)).toEqual([])
+    // Cleared: what is left on the row is the award's own.
+    const [shown] = fundersOf({ funder: 'Harbor Board', number: 'N-1', awardAmount: 100 })
+    expect(funderFieldNames([{ ...shown!, name: '' }], 100)).toEqual([])
     expect(funderFieldNames([{ ...blankFunder('a'), city: 'Dover' }], 100)).toEqual([
       'Funding organization',
     ])
@@ -137,6 +140,38 @@ describe('an award of one funder', () => {
 })
 
 describe('an award of several funders', () => {
+  it('gives the rounding to the largest share, so a very small one can be saved', () => {
+    let list = [funder('a'), funder('b'), funder('c')]
+    ;[50005, 49985, 10].forEach((amount, i) => {
+      list = withShare(list, i, withAmount(list[i]!, amount, 100000), 100000, null).funders
+    })
+    expect(list.map((f) => f.percent)).toEqual([50, 49.99, 0.01])
+    expect(funderProblemWords(list, 100000)).toEqual([])
+    const ten = Array.from({ length: 10 }, (_, i) =>
+      funder(`t${i}`, { percent: i < 9 ? 11.11 : 0.01 })
+    )
+    const split = amountsFromPercents(ten, 300.1)
+    expect(split.at(-1)!.amount).toBe(0.03)
+    expect(funderProblemWords(split, 300.1)).toEqual([])
+  })
+
+  it('refuses an amount well off its percentage, however large the award', () => {
+    const off = [
+      { ...two[0]!, percent: 50, amount: 499500 },
+      { ...two[1]!, percent: 50, amount: 500500 },
+    ]
+    expect(funderProblems(off, 1000000).rows[0]!.percent).toBe(
+      '$499,500.00 is 49.95% of the award, not 50%'
+    )
+  })
+
+  it('reads an award of $0, or a blank figure, as not entered yet', () => {
+    expect(funderProblems(two, 0).rows[0]).toEqual({
+      amount: 'Enter the award amount first, or clear this',
+    })
+    expect(cleanFunders([{ ...two[0], amount: '  ' }, two[1]])[0]!.amount).toBeNull()
+  })
+
   it('accepts shares that total the award, and names them together', () => {
     expect(funderProblemWords(two, 100000)).toEqual([])
     expect(funderNames([...two, funder('c')])).toBe('Harbor Board, City Fund and Funder c')

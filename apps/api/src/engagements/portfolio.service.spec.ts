@@ -97,6 +97,11 @@ describe('PortfolioService', () => {
       award: 'WB-26',
     })
     await svc.removeView(me, tiled.id)
+    // An award of several funders is filtered by all their names together.
+    const names = 'Demo Fund '.repeat(40).trim()
+    const byFunder = await svc.saveView(me, 'Funders', { filters: { funder: [names] } })
+    expect(byFunder.settings.filters).toEqual({ funder: [names] })
+    await svc.removeView(me, byFunder.id)
     await expect(svc.saveView(me, '  ', {})).rejects.toBeInstanceOf(BadRequestException)
     await expect(svc.removeView(member('bookkeeper'), 'v-2')).rejects.toBeInstanceOf(
       NotFoundException

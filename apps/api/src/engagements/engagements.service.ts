@@ -172,12 +172,14 @@ function withFunderText(
   data: Prisma.EngagementUncheckedUpdateInput,
   input: Partial<EngagementInput>
 ): Prisma.EngagementUncheckedUpdateInput {
-  if (data.funders === undefined) return data
   const out = { ...data }
-  const funders = cleanFunders(data.funders)
-  if (funderContacts(funders) === funderContacts(cleanFunders(storedFunders(before))))
+  if (
+    data.funders !== undefined &&
+    funderContacts(cleanFunders(data.funders)) === funderContacts(storedFunders(before))
+  )
     delete out.funderContact
-  const only = funders.length === 1 ? input.funders?.[0] : undefined
+  // Read from what was sent: a number typed for a funder that is otherwise the same is no change to the list.
+  const only = input.funders?.length === 1 ? input.funders[0] : undefined
   if (!only) return out
   // One funder all along only carries a copy of the award's own, which a person who clears it means to lose.
   const wasSeveral = cleanFunders(storedFunders(before)).length > 1

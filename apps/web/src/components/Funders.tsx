@@ -260,7 +260,12 @@ export function FundersField({
         const summary = detailSummary(f, several)
         const label = f.name.trim() || `funder ${i + 1}`
         return (
-          <div key={f.id} className="grid gap-3 rounded-lg border border-line p-3.5">
+          <div
+            key={f.id}
+            role="group"
+            aria-label={f.name.trim() || `Funder ${i + 1}`}
+            className="grid gap-3 rounded-lg border border-line p-3.5"
+          >
             <div
               className={
                 several
@@ -393,7 +398,15 @@ export function FundersSummary({
   funders: AwardFunder[]
   onEdit?: () => void
 }) {
-  if (funders.length === 0) return null
+  if (funders.length === 0)
+    return onEdit ? (
+      <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+        <p className="text-sm text-soft">No funder named yet.</p>
+        <Button size="sm" onClick={onEdit}>
+          Add a funder
+        </Button>
+      </div>
+    ) : null
   const total = funderTotals(funders)
   return (
     <div className="mt-3 grid gap-2">

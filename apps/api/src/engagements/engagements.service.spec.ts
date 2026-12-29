@@ -887,6 +887,46 @@ describe('EngagementsService', () => {
       expect(made.written()).toMatchObject({ number: null })
     })
 
+    it('keeps a number typed for the only funder, though nothing else about it changed', async () => {
+      const made = over({ number: null })
+      const [one] = (await made.service.detail(member('owner'), 'e-1')).funders
+      await made.service.update(member('owner'), 'e-1', {
+        funders: [{ ...one!, awardNumber: 'WB-1' }],
+      })
+      expect(made.written()).toMatchObject({ number: 'WB-1' })
+    })
+
+    it('clears the only funder, saying which of its facts went and no contact by value', async () => {
+      const made = over({
+        funderContact: 'Dana Reyes, dana@example.org',
+        funders: [
+          {
+            ...blankFunder('funder-1'),
+            name: 'Demo Workforce Board',
+            city: 'Dover',
+            contactName: 'Dana Reyes',
+            contactEmail: 'dana@example.org',
+          },
+        ],
+      })
+      await made.service.update(member('owner'), 'e-1', { funders: [blankFunder('funder-1')] })
+      expect(made.written()).toMatchObject({ funders: [], funder: null, funderContact: null })
+      expect(made.log.entries[0]!.changes).toEqual([
+        { field: 'Funding organization', before: 'Demo Workforce Board', after: null },
+        { field: 'Demo Workforce Board: City', before: 'Dover' },
+        { field: 'Demo Workforce Board: Contact name' },
+        { field: 'Demo Workforce Board: Contact email' },
+      ])
+      // An old award with a contact and no funder named.
+      const old = over({ funder: null, funderContact: 'Dana Reyes, dana@example.org' })
+      await old.service.update(member('owner'), 'e-1', { funders: [blankFunder('funder-1')] })
+      expect(old.written()).toMatchObject({ funderContact: null })
+      expect(old.log.entries[0]!.changes).toEqual([
+        { field: 'Contact name' },
+        { field: 'Contact email' },
+      ])
+    })
+
     it('refuses the old funder text when a list was added while the save waited', async () => {
       const { service: s, prisma } = service()
       prisma.engagement.findFirst

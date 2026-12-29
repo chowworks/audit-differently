@@ -2,6 +2,7 @@ import { BadRequestException, Injectable, NotFoundException } from '@nestjs/comm
 import {
   AWARD_STATE_LABELS,
   ENGAGEMENT_KIND_LABELS,
+  MAX_FUNDERS,
   WRITE_ROLES,
   awardState,
   type AwardListSettings,
@@ -17,6 +18,8 @@ import { PrismaService } from '../prisma/prisma.service'
 /** How many views a person keeps, and how many awards one export takes. */
 const MAX_VIEWS = 30
 const MAX_EXPORT = 2000
+/** The longest value a column is filtered by: every funder of an award named together, 200 characters each. */
+const MAX_FILTER_VALUE = MAX_FUNDERS * 210
 
 /**
  * The award list (#89): a person's own saved views, and its Excel export. Owners and bookkeepers: the list is a
@@ -168,7 +171,7 @@ function cleanSettings(s: AwardListSettings | null | undefined): AwardListSettin
         f[k.slice(0, 40)] = v
           .filter((x) => typeof x === 'string')
           .slice(0, 50)
-          .map((x) => x.slice(0, 200))
+          .map((x) => x.slice(0, MAX_FILTER_VALUE))
     out.filters = f
   }
   if (s.sort && typeof s.sort.key === 'string')
