@@ -1,6 +1,6 @@
 // The addresses that lead somewhere else: signing in, a workspace's own address, a tab that is another role's, and the
 // two pages that moved with the navigation of #216, for a bookmark to them.
-import type { ReactNode } from 'react'
+import { Fragment, type ReactNode } from 'react'
 import { Navigate, useLocation, useParams, useSearchParams } from 'react-router-dom'
 import { useMemberships } from '@/auth/memberships'
 import { Placeholder } from '@/components/Placeholder'
@@ -32,7 +32,8 @@ export function WorkspaceHome() {
   const role = roleIn(useMemberships(), id)
   const { engagements, error } = useNav()
   if (!role) return <NotFoundPage />
-  if (role !== 'bookkeeper') return <WorkspacePage view="home" />
+  // A page of its own for each workspace: one never shows another's records while it loads.
+  if (role !== 'bookkeeper') return <WorkspacePage key={id} view="home" />
   if (error) return <ErrorNote message={error} />
   if (!engagements) return <Placeholder />
   const to = landing(id, role, engagements)
@@ -58,7 +59,8 @@ export function WorkspaceTabPage({
   if (!role) return <NotFoundPage />
   if (owners && role !== 'owner') return <OwnersOnly what={owners} />
   if (role === 'auditor' && !auditors) return <Navigate to={workspacePath(id)} replace />
-  return children
+  // A page of its own for each workspace, as the home above.
+  return <Fragment key={id}>{children}</Fragment>
 }
 
 /** Emailed documents are on an owner's Files tab. */
