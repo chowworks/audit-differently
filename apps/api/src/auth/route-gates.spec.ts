@@ -299,6 +299,8 @@ const GATED = [
   'DELETE /api/staff/:staffId',
   'PUT /api/staff/:staffId/engagements/:engagementId',
   'DELETE /api/staff/:staffId/engagements/:engagementId',
+  // Find anything's records (#258): owners and bookkeepers, only what their role opens; the words in the body.
+  'POST /api/workspaces/:id/find',
   // The QuickBooks names list and the payroll rollup: owners and bookkeepers keep them. The month's expenses from the
   // books: owners only. An auditor reads none of it.
   'GET /api/workspaces/:id/line-aliases',

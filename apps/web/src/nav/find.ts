@@ -1,5 +1,5 @@
-import type { EngagementSummary, Role } from '@ad/types'
-import { ENGAGEMENT_KIND_LABELS } from '@ad/types'
+import type { EngagementSummary, FindHit, FindKind, FindResult, Role } from '@ad/types'
+import { ENGAGEMENT_KIND_LABELS, FIND_KIND_LABELS } from '@ad/types'
 import { periodLabel } from '@/lib/format'
 import {
   byWork,
@@ -20,6 +20,8 @@ export interface Found {
   settings?: string
   group: string
   icon: string
+  /** How many more of this group matched than are shown; only on the last one shown. */
+  more?: number
 }
 
 /** Workspace settings and Configuration Data, by the key the sheet opens on; an owner's alone where it says so. */
@@ -166,7 +168,64 @@ export function findable(
 /** Exact words only, as every search here: each word typed must be in the name or its second line. */
 export function search(all: Found[], typed: string, most = 8): Found[] {
   const words = typed.toLowerCase().split(/\s+/).filter(Boolean)
-  return all
-    .filter((f) => words.every((w) => `${f.title} ${f.sub}`.toLowerCase().includes(w)))
-    .slice(0, most)
+  const found = all.filter((f) =>
+    words.every((w) => `${f.title} ${f.sub}`.toLowerCase().includes(w))
+  )
+  const shown = found.slice(0, most)
+  if (found.length > most)
+    shown[shown.length - 1] = { ...shown[most - 1]!, more: found.length - most }
+  return shown
+}
+
+const RECORD_ICONS: Record<FindKind, string> = {
+  transaction: '🧾',
+  participant: '🎓',
+  staff: '👤',
+  document: '📄',
+  'budget-line': '💰',
+  finding: '⚠️',
+}
+
+/** Where a record found opens: its month, or its engagement's tab. */
+function recordPath(h: FindHit, workspaceId: string): string {
+  const on = (tab: Parameters<typeof engagementPath>[1]) =>
+    h.engagementId ? engagementPath(h.engagementId, tab) : workspacePath(workspaceId, 'files')
+  switch (h.kind) {
+    case 'transaction':
+    case 'finding':
+      return h.reportId ? `/reports/${h.reportId}` : on('months')
+    case 'participant':
+      return on('participants')
+    case 'staff':
+      return `/workspaces/${workspaceId}/staff`
+    case 'document':
+      return on('files')
+    case 'budget-line':
+      return on('budget')
+  }
+}
+
+/** The records the server found (#258), grouped by kind, each group saying how many more matched than it shows. */
+export function recordsOf(result: FindResult | null, workspaceId: string): Found[] {
+  if (!result) return []
+  const out: Found[] = []
+  for (const kind of Object.keys(FIND_KIND_LABELS) as FindKind[]) {
+    const hits = result.hits.filter((h) => h.kind === kind)
+    hits.forEach((h, i) =>
+      out.push({
+        title: h.title,
+        sub: [h.detail, h.engagementName, h.period && periodLabel(h.period)]
+          .filter(Boolean)
+          .join(' · '),
+        to: recordPath(h, workspaceId),
+        group: FIND_KIND_LABELS[kind],
+        icon: RECORD_ICONS[kind],
+        more:
+          i === hits.length - 1 && result.total[kind] > hits.length
+            ? result.total[kind] - hits.length
+            : undefined,
+      })
+    )
+  }
+  return out
 }

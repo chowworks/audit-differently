@@ -1,13 +1,18 @@
-import { useMemo, useState, type ReactNode } from 'react'
-import { ROLE_LABELS, type Role } from '@ad/types'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { FIND_MIN_LENGTH, ROLE_LABELS, type FindResult, type Role } from '@ad/types'
+import { useApi } from '@/hooks/useApi'
 import { useMemberships } from '@/auth/memberships'
-import { findable, search, type Found } from './find'
+import { findable, recordsOf, search, type Found } from './find'
 import { Icon } from '@/components/icons'
 import { Pop } from './Header'
 import { useNav } from './NavData'
 import { useZoom } from './zoom'
 
-/** Find anything (⌘K): exact words, only what this person's role can open here, with the arrow keys and Enter. */
+/**
+ * Find anything (⌘K): exact words, only what this person's role can open here, with the arrow keys and Enter. The
+ * places come from what the header already has; the records of the workspace (#258) from the server, a moment after
+ * the typing stops.
+ */
 export function FindAnything({
   onClose,
   onSettings,
@@ -39,7 +44,8 @@ export function FindAnything({
       ),
     [workspace, role, engagements, memberships, toFile]
   )
-  const hits = search(all, typed)
+  const records = useRecords(workspace?.id ?? null, role, typed)
+  const hits = [...search(all, typed), ...recordsOf(records.result, workspace?.id ?? '')]
   const words = typed.toLowerCase().split(/\s+/).filter(Boolean)
   const open = (f: Found, el: Element | null) => {
     onClose()
@@ -91,9 +97,18 @@ export function FindAnything({
               </span>
               <span className="nv-goo">↵ Open</span>
             </button>
+            {f.more ? (
+              <p className="nv-more">
+                {f.more} more {f.group.toLowerCase()}. Add a word to narrow it.
+              </p>
+            ) : null}
           </div>
         ))}
-        {hits.length === 0 && <p className="nv-none">Nothing here has those words.</p>}
+        {records.looking && <p className="nv-none">Looking through the records…</p>}
+        {records.error && <p className="nv-none">{records.error}</p>}
+        {hits.length === 0 && !records.looking && !records.error && (
+          <p className="nv-none">Nothing here has those words.</p>
+        )}
       </div>
       <div className="nv-foot">
         <span>↑ ↓ to move · ↵ to open · Esc to close</span>
@@ -106,6 +121,50 @@ export function FindAnything({
       </div>
     </Pop>
   )
+}
+
+/**
+ * The records of the workspace with these words, asked a moment after the typing stops; the words go in the request's
+ * body, never its address. Owners and bookkeepers only: there is nothing to ask outside a workspace.
+ */
+function useRecords(workspaceId: string | null, role: Role | null, typed: string) {
+  const api = useApi()
+  const q = typed.trim()
+  const asks =
+    !!workspaceId && (role === 'owner' || role === 'bookkeeper') && q.length >= FIND_MIN_LENGTH
+  const [state, setState] = useState<{
+    q: string
+    result: FindResult | null
+    error: string | null
+  }>({
+    q: '',
+    result: null,
+    error: null,
+  })
+  useEffect(() => {
+    if (!asks) return
+    let gone = false
+    const wait = setTimeout(() => {
+      api
+        .post<FindResult>(`/workspaces/${workspaceId}/find`, { q })
+        .then((result) => !gone && setState({ q, result, error: null }))
+        .catch(
+          () =>
+            !gone &&
+            setState({ q, result: null, error: "The records couldn't be searched just now." })
+        )
+    }, 300)
+    return () => {
+      gone = true
+      clearTimeout(wait)
+    }
+  }, [api, asks, workspaceId, q])
+  const current = asks && state.q === q
+  return {
+    result: current ? state.result : null,
+    error: current ? state.error : null,
+    looking: asks && !current,
+  }
 }
 
 /** The words typed, marked where they were found. */

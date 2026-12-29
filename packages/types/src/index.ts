@@ -4792,4 +4792,49 @@ export interface SharedReport {
   items: ReportItem[]
 }
 
+/**
+ * Find anything's records (#258): what an owner or bookkeeper finds among the records of the workspace they are in, by
+ * exact words. Each kind brings at most FIND_PER_KIND, with how many matched in all. An auditor finds nothing here.
+ */
+export const FIND_KINDS = [
+  'transaction',
+  'participant',
+  'staff',
+  'document',
+  'budget-line',
+  'finding',
+] as const
+export type FindKind = (typeof FIND_KINDS)[number]
+export const FIND_KIND_LABELS: Record<FindKind, string> = {
+  transaction: 'Transactions',
+  participant: 'Participants',
+  staff: 'Staff',
+  document: 'Documents',
+  'budget-line': 'Budget lines',
+  finding: 'Findings',
+}
+export const FIND_PER_KIND = 5
+/** The most a search may type, and the fewest letters that start one. */
+export const FIND_MAX_LENGTH = 100
+export const FIND_MIN_LENGTH = 2
+
+export interface FindHit {
+  kind: FindKind
+  id: string
+  title: string
+  /** What tells it apart: an amount and a date, a document's kind, a finding's state. */
+  detail: string
+  engagementId: string | null
+  engagementName: string | null
+  /** The month it is on (a transaction, a finding), to open it there. */
+  reportId: string | null
+  period: string | null
+}
+
+export interface FindResult {
+  hits: FindHit[]
+  /** How many of each kind matched, shown or not. */
+  total: Record<FindKind, number>
+}
+
 export * from './rule-sets'
