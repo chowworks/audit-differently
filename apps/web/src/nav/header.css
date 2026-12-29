@@ -173,13 +173,6 @@ button.nv-seg:hover,
   background: var(--wash-2);
   color: inherit;
 }
-.nv-ms-off {
-  opacity: 0.3;
-}
-.nv-ms-off:hover {
-  background: none;
-}
-
 /* The right end: Find anything, the gear, the role, the avatar */
 .nv-right {
   display: flex;

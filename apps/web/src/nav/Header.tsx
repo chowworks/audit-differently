@@ -406,14 +406,11 @@ function Frag({ month, children }: { month: boolean; children: ReactNode }) {
 }
 
 function Step({ to, words, sign }: { to: string | null; words: string; sign: string }) {
-  return to ? (
+  if (!to) return null
+  return (
     <Link to={to} className="nv-ms" aria-label={words}>
       {sign}
     </Link>
-  ) : (
-    <span className="nv-ms nv-ms-off" aria-hidden="true">
-      {sign}
-    </span>
   )
 }
 

@@ -700,12 +700,18 @@ export function WorkspacePayrollPage({ part }: { part: MonthEndPart }) {
         <div className="grid gap-6">
           {emailed}
           {part === 'close' ? (
-            <ApproveClosings
-              engagements={engagements}
-              period={asked}
-              months={null}
-              onOpen={openMonth}
-            />
+            <>
+              <p className="text-sm">
+                Start an engagement's month below, then match {periodLabel(asked)}'s payroll and
+                expenses here.
+              </p>
+              <ApproveClosings
+                engagements={engagements}
+                period={asked}
+                months={null}
+                onOpen={openMonth}
+              />
+            </>
           ) : (
             <Empty>No engagement has started {periodLabel(asked)} yet.</Empty>
           )}

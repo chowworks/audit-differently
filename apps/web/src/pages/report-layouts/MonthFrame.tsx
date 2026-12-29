@@ -118,32 +118,18 @@ export function MonthFrame({
 
 /** Whether a month beside this one opens, and what it says: outside the contract and future months do not. */
 function beside(c: EngagementSummary, period: string) {
-  const span = monthsOf(c)
   const s = monthState(c, period)
-  const words =
-    !span || period < span.from
-      ? 'First month'
-      : period > span.to
-        ? 'Contract ends'
-        : s.key === 'later'
-          ? 'Not open yet'
-          : s.key === 'start'
-            ? 'Can be started'
-            : s.late
-              ? 'Overdue'
-              : s.words
-  return { words, open: s.key !== 'later' && s.key !== 'none' }
+  return {
+    words: s.key === 'start' ? 'Can be started' : s.late ? 'Overdue' : s.words,
+    open: s.key !== 'later' && s.key !== 'none',
+  }
 }
 
 /** The month before or after, at the side of this one. */
 function Side({ c, period, way }: { c: EngagementSummary; period: string; way: 1 | -1 }) {
   const { words, open } = beside(c, period)
-  if (!open)
-    return (
-      <span className="mf-side">
-        <span>{words}</span>
-      </span>
-    )
+  // Nothing to open: the space stays, so the month keeps its place.
+  if (!open) return <span />
   return (
     <Link className="mf-side" to={monthPath(c, period)}>
       {way < 0 && <em aria-hidden="true">‹</em>}
