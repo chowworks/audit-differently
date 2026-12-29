@@ -125,6 +125,7 @@ function Report({ r }: { r: FinalReport }) {
     id: string
     name: string
     what: string
+    funder: boolean
     keys: Set<string>
   } | null>(null)
   // The first time someone clicks a link's What, a tip says where its transactions went (Chow, 2026-12-22): once per
@@ -649,7 +650,11 @@ function Report({ r }: { r: FinalReport }) {
                         </span>
                         <span className="fr-shared-text">
                           <small>Shared link: {onlyLink.what}</small>
-                          <b>What {onlyLink.name} sees</b>
+                          <b>
+                            {onlyLink.funder
+                              ? `What ${onlyLink.name} sees, besides the forms and budget`
+                              : `What ${onlyLink.name} sees`}
+                          </b>
                         </span>
                         <span className="fr-shared-count">
                           {linkItems.length} transaction{linkItems.length === 1 ? '' : 's'} ·{' '}
@@ -694,6 +699,18 @@ function Report({ r }: { r: FinalReport }) {
                 engagementId={e.id}
                 added={shared}
                 shownId={onlyLink?.id ?? null}
+                // A funder link holds whole months, so what is on them today counts, not what was when it was sent.
+                personalOf={(l) =>
+                  l.kind === 'funder'
+                    ? new Set(
+                        items
+                          .filter((i) => l.months.includes(i.period))
+                          .flatMap((i) => i.documents)
+                          .filter((d) => d.document.sensitivity === 'personal')
+                          .map((d) => d.document.id)
+                      ).size
+                    : l.personalDocuments
+                }
                 onShow={(l) => {
                   close()
                   setFrom('')
@@ -704,6 +721,7 @@ function Report({ r }: { r: FinalReport }) {
                     id: l.id,
                     name: l.recipientName,
                     what: linkWhat(l),
+                    funder: l.kind === 'funder',
                     keys: new Set(
                       l.kind === 'funder'
                         ? items.filter((i) => l.months.includes(i.period)).map((i) => i.key)
@@ -728,12 +746,18 @@ function Report({ r }: { r: FinalReport }) {
           {whatTip && onlyLink && (
             <SpotlightTip
               target=".fr-shared-view"
-              title={`This is what ${onlyLink.name} sees`}
+              title={
+                onlyLink.funder
+                  ? `The transactions ${onlyLink.name} sees`
+                  : `This is what ${onlyLink.name} sees`
+              }
               onDone={() => setWhatTip(false)}
             >
               <p>
                 The table now lists only the transactions shared with them, with the same documents.
                 Click a row to open its proof as they would.
+                {onlyLink.funder &&
+                  " Their page also has the months' forms, signed copies, budget and forecast."}
               </p>
               <p className="mt-2">
                 <b>Show all</b> brings back every transaction.
@@ -754,7 +778,7 @@ function Report({ r }: { r: FinalReport }) {
                 setShared((was) => [l, ...was])
                 // Where the link is kept: Shared links is under the transactions.
                 setView('transactions')
-                setTicked(new Set())
+                if (sharing === 'transactions') setTicked(new Set())
               }}
             />
           )}

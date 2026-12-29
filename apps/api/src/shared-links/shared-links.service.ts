@@ -69,7 +69,7 @@ export class SharedLinksService {
     })
     if (!e) throw new NotFoundException()
     if (!workspaceRole(caller, e.workspaceId, ['owner']))
-      throw new ForbiddenException('Only owners share transactions with someone outside the team')
+      throw new ForbiddenException('Only owners share records with someone outside the team')
     return e
   }
 
@@ -162,7 +162,7 @@ export class SharedLinksService {
     const personal = personalDocumentsOf(items)
     if (personal && !input.confirmPersonal)
       throw new BadRequestException(
-        `These transactions hold ${plural(personal, 'personal document')} (pay stubs or eligibility records). Confirm that ${input.recipientName} may see and download them.`
+        `What you chose holds ${plural(personal, 'personal document')} (pay stubs or eligibility records). Confirm that ${input.recipientName} may see and download them.`
       )
     const token = newToken()
     const expiresAt = input.until
@@ -233,7 +233,7 @@ export class SharedLinksService {
   async extend(caller: Caller, id: string, expiresAt: Date): Promise<SharedLinkDto> {
     const l = await this.ownedLink(caller, id)
     if (l.turnedOffAt)
-      throw new BadRequestException('This link was turned off. Share the transactions again.')
+      throw new BadRequestException('This link was turned off. To share again, send a new link.')
     const updated = await this.log.change(
       caller,
       (tx) => tx.shareLink.update({ where: { id }, data: { expiresAt } }),
@@ -256,7 +256,7 @@ export class SharedLinksService {
   async resend(caller: Caller, id: string): Promise<{ link: SharedLinkDto; emailed: boolean }> {
     const l = await this.ownedLink(caller, id)
     if (l.turnedOffAt)
-      throw new BadRequestException('This link was turned off. Share the transactions again.')
+      throw new BadRequestException('This link was turned off. To share again, send a new link.')
     const e = await this.ownedEngagement(caller, l.engagementId)
     this.mailReady()
     const token = newToken()

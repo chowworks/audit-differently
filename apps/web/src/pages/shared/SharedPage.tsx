@@ -386,6 +386,7 @@ function Shared({
         funder={r.funder}
         failed={failed}
         onError={onError}
+        onRetry={() => setFailed(null)}
       />
     )
   const total = r.items.reduce((t, i) => t + i.amount, 0)

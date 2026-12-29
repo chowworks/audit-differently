@@ -29,6 +29,7 @@ export function FunderReport({
   funder,
   failed,
   onError,
+  onRetry,
 }: {
   token: string
   session: string
@@ -37,6 +38,8 @@ export function FunderReport({
   /** What went wrong last on this page (a download), in words. */
   failed: string | null
   onError: (e: unknown) => void
+  /** Clears `failed`, as the download is tried again. */
+  onRetry: () => void
 }) {
   const [period, setPeriod] = useState(funder.months[0]?.period ?? '')
   const [line, setLine] = useState<ReportLine | ''>('')
@@ -65,8 +68,15 @@ export function FunderReport({
     setQ('')
     setOpen(null)
   }
+  // The list is below the whole form: brought into view with the keyboard's place, or the click seems to do nothing.
+  const toList = () => {
+    const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    list.current?.focus({ preventScroll: true })
+    list.current?.scrollIntoView({ behavior: still ? 'auto' : 'smooth' })
+  }
   const download = async () => {
     setBusy(true)
+    onRetry()
     try {
       await apiDownload(
         `/shared/${token}/export`,
@@ -107,7 +117,6 @@ export function FunderReport({
           </li>
         </ol>
       </details>
-      <ErrorNote message={failed} />
       {!month ? (
         <Empty>
           No month on this link is submitted right now. A month being corrected comes back once it
@@ -150,14 +159,19 @@ export function FunderReport({
                   canOpen: (l) => withItems.has(l),
                   onPick: (l) => {
                     show(l === line ? '' : l)
-                    // The list is below the whole form: brought into view, or the click seems to do nothing.
-                    if (l !== line) list.current?.scrollIntoView({ behavior: 'smooth' })
+                    if (l !== line) toList()
                   },
                 }}
               />
             </div>
           </Card>
-          <div className="mt-4" ref={list}>
+          <div
+            className="mt-4"
+            ref={list}
+            tabIndex={-1}
+            role="region"
+            aria-label={`${lineName ?? 'Transactions'}, ${periodLabel(period)}`}
+          >
             <Card
               title={
                 lineName
@@ -170,10 +184,18 @@ export function FunderReport({
                 </Button>
               }
             >
+              <ErrorNote message={failed} />
               {line && (
                 <p className="mb-3 text-sm">
                   <b>{money(billed ?? 0)}</b> billed on this line.{' '}
-                  <button type="button" className="sh-link" onClick={() => show('')}>
+                  <button
+                    type="button"
+                    className="sh-link"
+                    onClick={() => {
+                      show('')
+                      list.current?.focus({ preventScroll: true })
+                    }}
+                  >
                     Show the whole month
                   </button>
                 </p>
@@ -232,7 +254,7 @@ function BurnDown({ burn }: { burn: NonNullable<SharedFunderReport['burn']> }) {
       : 0
   const { total } = f
   return (
-    <div className="mt-4">
+    <div className="mt-4 sh-burn">
       <Card
         title="Spending against the budget"
         aside={<span>Every submitted month, to {periodLabel(last)}</span>}

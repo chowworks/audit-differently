@@ -354,7 +354,7 @@ export class SharedViewService {
         subjectId: l.engagementId,
         action: 'read',
         description: funder
-          ? `Viewed ${plural(months.length, 'shared monthly report')} of ${report.engagement.name}, ${plural(items.length, 'transaction')} and the burn rate and forecast through a shared link`
+          ? `Viewed ${plural(months.length, 'shared monthly report')} of ${report.engagement.name}, ${plural(items.length, 'transaction')}${funder.burn ? ' and the spending against the budget' : ''} through a shared link`
           : `Viewed ${plural(items.length, 'shared transaction')} of ${report.engagement.name} through a shared link`,
       })
       return {

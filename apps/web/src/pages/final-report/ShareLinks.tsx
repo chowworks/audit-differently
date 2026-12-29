@@ -5,6 +5,7 @@ import {
   type FinalReportMonth,
   type ReportItem,
   finalReportItems,
+  monthsBetween,
   type SharedLinkCreated,
   type SharedLinkDto,
 } from '@ad/types'
@@ -15,7 +16,8 @@ import { HandCard } from '@/components/HandCard'
 import { short } from './TransactionView'
 import { MultiSelect } from '@/components/MultiSelect'
 
-const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+// The API's own pattern (`shared-link-body.ts`), so a refusal shows beside the field.
+const EMAIL = /^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$/
 
 /**
  * Share chosen transactions with one named person who has no account (#236): their name and email, a warning, and a
@@ -63,6 +65,10 @@ function UntilField({
   )
 }
 
+/** The email address in a free-text contact, without the sentence's own full stop. */
+export const emailIn = (contact: string | null | undefined) =>
+  contact?.match(/[^\s@<>(),;:]+@[^\s@<>(),;:.]+(?:\.[^\s@<>(),;:.]+)+/)?.[0]
+
 /**
  * With `funder` (#237), the link holds the months picked here, each with the funder's form, instead of `items`.
  */
@@ -99,7 +105,7 @@ export function ShareModal({
     ? funder.months.filter((m) => months.includes(m.period)).flatMap(finalReportItems)
     : ticked
   // The award's contact is free text: offered only when an email address is in it.
-  const contactEmail = funder?.contact?.match(/[^\s@<>(),;]+@[^\s@<>(),;]+\.[^\s@<>(),;]+/)?.[0]
+  const contactEmail = emailIn(funder?.contact)
   const total = items.reduce((t, i) => t + i.amount, 0)
   const person = name.trim() || 'this person'
   const problems = {
@@ -262,7 +268,7 @@ export function ShareModal({
               />
             </Field>
             <p className="mt-2 text-sm">
-              They see each month's form with{' '}
+              They see each month's form and signed copy, with{' '}
               <b>
                 {items.length} transaction{items.length === 1 ? '' : 's'}, {money(total)}
               </b>
@@ -318,7 +324,7 @@ export function ShareModal({
               <li>
                 <b>Only what you selected is shared:</b>{' '}
                 {funder
-                  ? "those months' forms, transactions and proof, with the budget and forecast."
+                  ? "those months' forms, signed copies, transactions and proof, with the budget and forecast."
                   : 'those transactions and their proof.'}
               </li>
               <li>
@@ -362,16 +368,24 @@ export function ShareModal({
 }
 
 /** The engagement's shared links (#236), owners only: who has each, what it holds, until when; extend, resend or turn off. */
+/** A funder link's months: "Jul 2026 to Sep 2026" only when none between is left out, else each by name. */
+const monthsWhat = (months: string[]) => {
+  const last = months[months.length - 1]
+  const run = months.length > 1 && monthsBetween(months[0], last) === months.length
+  return run ? `${short(months[0])} to ${short(last)}` : months.map(short).join(', ')
+}
+
 /** A link's What, in the words of the Shared links table: "3 transactions, Jul 8, 2026 to Aug 28, 2026". */
 export const linkWhat = (l: SharedLinkDto) =>
   l.kind === 'funder'
-    ? `${l.months.length} monthly report${l.months.length === 1 ? '' : 's'}, ${[...new Set([l.months[0], l.months[l.months.length - 1]])].map(short).join(' to ')}`
+    ? `${l.months.length} monthly report${l.months.length === 1 ? '' : 's'}, ${monthsWhat(l.months)}`
     : `${l.transactions} transaction${l.transactions === 1 ? '' : 's'}, ${shortDate(l.from)} to ${shortDate(l.to)}`
 
 export function SharedLinksCard({
   engagementId,
   added,
   shownId,
+  personalOf,
   onShow,
 }: {
   engagementId: string
@@ -379,6 +393,8 @@ export function SharedLinksCard({
   added: SharedLinkDto[]
   /** The link whose transactions the table above shows, if any: its row is marked. */
   shownId: string | null
+  /** How many personal documents the link opens. */
+  personalOf: (l: SharedLinkDto) => number
   /** Shows the link's transactions in the table above: what its person sees. */
   onShow: (l: SharedLinkDto) => void
 }) {
@@ -457,6 +473,7 @@ export function SharedLinksCard({
         <tbody>
           {links.map((l) => {
             const live = !l.turnedOffAt && new Date(l.expiresAt) > new Date()
+            const personal = personalOf(l)
             return (
               <tr key={l.id} className={l.id === shownId ? 'fr-link-shown' : undefined}>
                 <td>
@@ -473,12 +490,12 @@ export function SharedLinksCard({
                   >
                     {linkWhat(l)}
                   </button>
-                  {l.personalDocuments > 0 && (
+                  {personal > 0 && (
                     <>
                       <br />
                       <small className="text-soft">
-                        with {l.personalDocuments} personal document
-                        {l.personalDocuments === 1 ? '' : 's'}
+                        with {personal} personal document
+                        {personal === 1 ? '' : 's'}
                       </small>
                     </>
                   )}
