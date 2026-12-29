@@ -180,7 +180,14 @@ export class FindService {
         where: documentWhere,
         orderBy: { uploadedAt: 'desc' },
         take,
-        include: { engagement, _count: { select: { participants: true } } },
+        include: {
+          engagement,
+          // The participants whose files hold it: one of another engagement can hold a document too.
+          participants: {
+            select: { participant: { select: { engagement } } },
+            orderBy: { participantId: 'asc' },
+          },
+        },
       }),
       this.prisma.budgetLine.findMany({
         where: lineWhere,
@@ -269,9 +276,17 @@ export class FindService {
         ]
           .filter(Boolean)
           .join(' · '),
-        ...of(d.engagement),
-        // Where it can be seen: a participant's file, its month's page, else the engagement's Files.
-        participantFile: d._count.participants > 0,
+        // Where it can be seen: a participant's file (on that participant's engagement, its own one first), its
+        // month's page, else the engagement's Files.
+        ...of(
+          d.participants.length
+            ? (
+                d.participants.find((p) => p.participant.engagement.id === d.engagementId) ??
+                d.participants[0]!
+              ).participant.engagement
+            : d.engagement
+        ),
+        participantFile: d.participants.length > 0,
         reportId:
           (d.engagementId && d.period && monthOf.get(`${d.engagementId}:${d.period}`)) || null,
         period: d.period,

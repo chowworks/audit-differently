@@ -55,7 +55,7 @@ function setup(over: { bookkeepersSeeStaffPayroll?: boolean; inbox?: string[] } 
         period: '2026-09',
         engagementId: 'E1',
         engagement,
-        _count: { participants: 0 },
+        participants: [],
       },
     ]),
     budgetLine: delegate('budgetLine', []),
@@ -134,6 +134,31 @@ describe('Find anything records', () => {
       reportId: 'R1',
       participantFile: false,
     })
+  })
+
+  it("opens a participant's file on the participant's engagement, its own one first", async () => {
+    const other = { id: 'E2', name: 'Adult Reentry' }
+    const { service, prisma } = setup()
+    const [doc] = (await prisma.document.findMany({ where: {} })) as {
+      engagement: { id: string; name: string }
+    }[]
+    const seen = async (participants: { participant: { engagement: typeof other } }[]) => {
+      prisma.document.findMany.mockResolvedValueOnce([{ ...doc, participants }])
+      return (await service.find(as('owner'), W, 'northwind')).hits.find(
+        (h) => h.kind === 'document'
+      )
+    }
+    expect(await seen([{ participant: { engagement: other } }])).toMatchObject({
+      engagementId: 'E2',
+      engagementName: 'Adult Reentry',
+      participantFile: true,
+    })
+    expect(
+      await seen([
+        { participant: { engagement: other } },
+        { participant: { engagement: doc.engagement } },
+      ])
+    ).toMatchObject({ engagementId: doc.engagement.id, participantFile: true })
   })
 
   it('finds a budget line by its report line as the Budget screen names it', async () => {
