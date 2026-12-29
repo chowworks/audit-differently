@@ -33,11 +33,14 @@ instruction, 2026-10-16, after several plain boxes that looked bad):
   (`ad-hand-address`).
 - **Where a record stands** (edits requested, sent back, approved, submitted): the month page's `StatusPanel`
   (`report-layouts/shared.tsx`): sign, heading, who and when, their own words quoted, then "What to do next".
-- **A word of encouragement beside the tiles:** `CheerCard`.
 - **Setting up a new workspace** (owners, until every item is set): its own light green card, "Set up your new workspace"
   (`pages/WorkspaceSetup.tsx`, #143; owner's choice, 2026-11-28): a progress ring, the steps as tiles, "Next up" on the
   first not done, and what a workspace is (`WORKSPACE_ABOUT`), which the navy "What's a workspace?" card says once it is gone.
-- **AI:** the `ad-ai-optin` box with its chip (CLAUDE.md, "AI in the app").
+- **AI:** the `ad-ai-optin` box with its chip (CLAUDE.md, "AI in the app"); in Workspace Settings, a row with the chip and no box.
+- **Workspace Settings** (`pages/SettingsSheet.tsx`; owner's choice, 2026-12-28): a menu on the left, one part at a time.
+  Every setting is an `ActionRow`: its name and a line about it, its control at the end; what can't be undone goes last,
+  in the `DangerZone`. **No popup over a popup there:** a form or a question opens in the panel beside the menu, in place
+  of the part, with Back (`DialogPanel` in `ui.tsx` does it for every `Modal` inside).
 - **The end of a flow** (an import done, a batch uploaded): Import transactions' step 5: a green check with what
   happened as a centred heading (`ad-done`), the numbers as the month page's tiles (`ad-done-tiles`), then a
   `HandCard` "What to do next". Never a `Notice`.
@@ -99,7 +102,7 @@ times. Look at it in the browser at the width it will be used before showing it 
 ## 3. Waiting for a page
 
 - **3.1 Placeholder shapes, not "Loading…"** (shared S27; owner's decision, 2026-12-26). While a main page waits for
-  its data (Overview, Workspace Manager, a workspace, an engagement, a month), it shows soft grey blocks in the shape of
+  its data (Home, Your workspaces, a workspace, an engagement, a month), it shows soft grey blocks in the shape of
   the cards that will fill it (the header card, the workflow bar, the steps), so the page looks ready sooner and does
   not jump when the data arrives. A small wait inside a dialog or a card keeps its one-line `Empty` "Loading…". Each
   page's shape is kept in step with its layout. With reduced motion on, the blocks do not shimmer.

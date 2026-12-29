@@ -1,5 +1,15 @@
-import { Fragment, useEffect, useRef, useState } from 'react'
-import { REPORT_STATUS_LABELS, type CheckSeverity, type ReportStatus } from '@ad/types'
+import {
+  Fragment,
+  createContext,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react'
+import { createPortal } from 'react-dom'
+import { Icon, type IconName } from '@/components/icons'
+import { type CheckSeverity } from '@ad/types'
 import { Link } from 'react-router-dom'
 
 export type Tone = 'ok' | 'warn' | 'danger' | 'info' | 'muted' | 'accent'
@@ -28,20 +38,10 @@ export function Chip({
   )
 }
 
-export const statusTone: Record<ReportStatus, Tone> = {
-  draft: 'muted',
-  closed: 'info',
-  submitted: 'ok',
-}
-
 export const severityTone: Record<CheckSeverity, Tone> = {
   blocker: 'danger',
   attention: 'warn',
   info: 'info',
-}
-
-export function StatusChip({ status }: { status: ReportStatus }) {
-  return <Chip tone={statusTone[status]}>{REPORT_STATUS_LABELS[status] ?? status}</Chip>
 }
 
 export function Button({
@@ -158,6 +158,7 @@ export function MoneyInput({
 
 export function Card({
   id,
+  icon,
   eyebrow,
   title,
   aside,
@@ -166,6 +167,8 @@ export function Card({
 }: {
   /** An anchor a link can open the page at (`#id`). */
   id?: string
+  /** A line icon before the title, on a page of cards that do different jobs (People). */
+  icon?: IconName
   /** A small line over the title, e.g. "Don't miss a date". */
   eyebrow?: string
   title?: React.ReactNode
@@ -177,9 +180,16 @@ export function Card({
     <section id={id} className={`ad-card ${className}`}>
       {(title || aside) && (
         <header className="ad-card-head">
-          <div>
-            {eyebrow && <p className="ad-eyebrow !mb-1">{eyebrow}</p>}
-            <h2 className="ad-card-title">{title}</h2>
+          <div className={icon && 'ad-card-named'}>
+            {icon && (
+              <span className="ad-card-icon">
+                <Icon name={icon} />
+              </span>
+            )}
+            <div>
+              {eyebrow && <p className="ad-eyebrow !mb-1">{eyebrow}</p>}
+              <h2 className="ad-card-title">{title}</h2>
+            </div>
           </div>
           {aside && <div className="ad-card-aside">{aside}</div>}
         </header>
@@ -236,6 +246,12 @@ export function Tile({
   )
 }
 
+/**
+ * Where a dialog opened inside this one shows itself: in its panel, in place of what opened it, never as a second
+ * dialog on top (owner's rule, 2026-12-28; Workspace Settings). Null: a dialog opens over the page.
+ */
+export const DialogPanel = createContext<HTMLElement | null>(null)
+
 /** The dialogs open now, the last on top: the one Escape closes. */
 const openDialogs: object[] = []
 
@@ -260,6 +276,7 @@ export function Modal({
   // to the one below, keeping its search and filters.
   const close = useRef(onClose)
   close.current = onClose
+  const panel = useContext(DialogPanel)
   useEffect(() => {
     const me = {}
     openDialogs.push(me)
@@ -271,6 +288,28 @@ export function Modal({
       openDialogs.splice(openDialogs.indexOf(me), 1)
     }
   }, [])
+  // It starts at its top, and closing it goes back to where the person was.
+  useLayoutEffect(() => {
+    const scroller = panel?.closest('.ad-modal-body')
+    if (!scroller) return
+    const was = scroller.scrollTop
+    scroller.scrollTop = 0
+    return () => void requestAnimationFrame(() => (scroller.scrollTop = was))
+  }, [panel])
+  if (panel)
+    return createPortal(
+      <section
+        className={`ad-panel ${wide || full ? '' : 'ad-panel-form'} ${className}`}
+        aria-label={title}
+      >
+        <button type="button" className="ad-linkbtn" onClick={onClose}>
+          ← Back
+        </button>
+        <h3 className="ad-modal-title">{title}</h3>
+        {children}
+      </section>,
+      panel
+    )
   return (
     <div className="ad-backdrop" onClick={onClose}>
       <div

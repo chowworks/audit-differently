@@ -24,7 +24,6 @@
   align-items: center;
   gap: 12px;
 }
-/* The header follows the theme: a navy band in some, plain paper in others, so its ink is the theme's. */
 .adh-signin {
   padding: 8px 18px;
   border: 1px solid var(--header-ink);
@@ -35,9 +34,6 @@
 }
 .adh-signin:hover {
   background: var(--header-ink);
-  color: var(--paper);
-}
-:root[data-theme='navy-band'] .adh-signin:hover {
   color: var(--navy);
 }
 .adh-btn-light {

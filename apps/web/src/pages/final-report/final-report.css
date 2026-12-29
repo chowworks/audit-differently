@@ -661,7 +661,7 @@
 .sp-layer {
   position: fixed;
   inset: 0;
-  z-index: 60;
+  z-index: 100;
 }
 .sp-catch {
   position: absolute;

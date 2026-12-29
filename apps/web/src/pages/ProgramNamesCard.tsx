@@ -1,5 +1,4 @@
-import { useEffect, useState } from 'react'
-import { useLocation } from 'react-router-dom'
+import { useState } from 'react'
 import {
   NOT_OURS,
   PROGRAM_NAMES_FOLDER,
@@ -92,12 +91,6 @@ export function ProgramNamesCard({
     g.engagementId ? null : (engagements.find((e) => programOf(programs, e) === g) ?? null)
   const choice = (g: ProgramNames) =>
     g.engagementId && g.engagementId !== NOT_OURS ? g.engagementId : byName(g) ? 'auto' : 'none'
-  // Opened from the payroll page's action (#program-names): brought into view once the list is read.
-  const { hash } = useLocation()
-  useEffect(() => {
-    if (data && hash === '#program-names')
-      document.getElementById('program-names')?.scrollIntoView({ block: 'start' })
-  }, [data, hash])
   return (
     <Card
       id="program-names"

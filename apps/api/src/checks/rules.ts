@@ -276,7 +276,7 @@ export function payrollUnclearMessage(u: {
         : `maps to ${q.slice(0, -1).join(', ')} and ${q[q.length - 1]}`
   return (
     `Workspace configuration issue: ${u.label} ${maps} on ${u.engagement}. Fix it in ` +
-    `Workspace Manager > ${u.workspace} > Configuration Data > Map Payroll Budget Line Items: ` +
+    `Workspace Settings > Configuration Data > Map Payroll Budget Line Items: ` +
     `press Choose beside ${u.engagement} and pick one.`
   )
 }

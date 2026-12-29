@@ -19,10 +19,6 @@ describe('PortfolioService', () => {
     awardAmount: 120000,
     requestedAmount: null,
     workspace: { name: 'Riverbend' },
-    accountant: {
-      email: 'kim@example.org',
-      memberships: [{ workspaceId: W, role: 'bookkeeper' }],
-    },
     ...over,
   })
 
@@ -67,7 +63,6 @@ describe('PortfolioService', () => {
             requestedAmount: 40000,
             periodStart: null,
             periodEnd: null,
-            accountant: null,
           }),
         ]),
       },
@@ -85,23 +80,21 @@ describe('PortfolioService', () => {
     const me = member('owner')
     await svc.saveView(me, ' Mine ', {
       tab: 'active',
-      filters: { accountant: ['u-kim'] },
+      filters: { state: ['Active'] },
       extra: 'dropped',
     } as never)
     await svc.saveView(me, 'Mine', { tab: 'all' })
     expect(await svc.views(me)).toEqual([{ id: 'v-2', name: 'Mine', settings: { tab: 'all' } }])
-    // A tile's view keeps the rows it started from: the tile, and the award and Accountant picked.
+    // A tile's view keeps the rows it started from: the tile and the award picked.
     const tiled = await svc.saveView(me, 'Due', {
       tab: 'tile',
       tile: 'due',
       award: 'WB-26',
-      accountant: 'u-kim',
     })
     expect(tiled.settings).toEqual({
       tab: 'tile',
       tile: 'due',
       award: 'WB-26',
-      accountant: 'u-kim',
     })
     await svc.removeView(me, tiled.id)
     await expect(svc.saveView(me, '  ', {})).rejects.toBeInstanceOf(BadRequestException)
@@ -125,24 +118,21 @@ describe('PortfolioService', () => {
       'Title',
       'Class',
       'Funder',
-      'Accountant',
       'Start',
       'End',
       'Amount',
     ])
-    expect(rows[1]!.slice(1, 10)).toEqual([
+    expect(rows[1]!.slice(1, 9)).toEqual([
       '',
       'Lost',
       "'=Digital Skills Bridge",
       'Grant',
       'Demo Workforce Board',
-      'Unassigned',
       '',
       '',
       40000,
     ])
     expect(rows[2]!.slice(1, 3)).toEqual(['WB-26-014', 'Active'])
-    expect(rows[2]![6]).toBe('kim@example.org')
     expect(log.entries).toEqual([
       expect.objectContaining({
         workspaceId: W,
@@ -160,8 +150,8 @@ describe('PortfolioService', () => {
     const book = new ExcelJS.Workbook()
     await book.xlsx.load(file as never)
     const rows = book.getWorksheet('Awards')!.getSheetValues().slice(1) as unknown[][]
-    expect(rows[0]![10]).toBe('Missing')
-    expect([rows[1]![10], rows[2]![10]]).toEqual([3, 0])
+    expect(rows[0]![9]).toBe('Missing')
+    expect([rows[1]![9], rows[2]![9]]).toEqual([3, 0])
     await expect(
       svc.export(member('bookkeeper'), ['e-2', 'e-1'], '2026-12-16', [3])
     ).rejects.toBeInstanceOf(BadRequestException)

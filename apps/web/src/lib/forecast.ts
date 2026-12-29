@@ -125,3 +125,23 @@ export function percentText(part: number, whole: number): string {
   if (n <= 0 && part > 0) return `${Math.max(0.1, Math.ceil(r * 10) / 10)}%`
   return `${n}%`
 }
+
+/**
+ * The projected line's points, [months from the start, total]: from `spent` at month `from`, each month to `to` adds the
+ * burn rate, or what an open month is expected to come to when that is more (`open`, by months from the start).
+ */
+export function projectedSteps(
+  spent: number,
+  from: number,
+  to: number,
+  rate: number,
+  open: Map<number, number>
+): [number, number][] {
+  const steps: [number, number][] = [[from, spent]]
+  let at = spent
+  for (let k = from + 1; k <= to; k++) {
+    at += Math.max(rate, open.get(k) ?? 0)
+    steps.push([k, at])
+  }
+  return steps
+}

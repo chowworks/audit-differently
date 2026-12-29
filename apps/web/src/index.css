@@ -2,8 +2,8 @@
 @tailwind components;
 @tailwind utilities;
 
-/* Tokens. Learn Differently's palette with green as the highlight: this is the "navy-band" theme; the
-   others in themes.css override what differs, and the account menu picks one (theme.tsx). */
+/* Tokens. Learn Differently's palette with green as the highlight: a navy header band,
+   green buttons, bright green rules. */
 :root {
   --ink: #0b1f2e;
   --navy: #0b1f2e;
@@ -30,9 +30,14 @@
   --ok-tint: #e8f3ea;
   --warn: #8a5a00;
   --warn-tint: #fbf1dc;
+  /* A caution that reads as yellow, with dark text on it (owner's choice, 2026-12-28), and the red that stands beside it. */
+  --yellow: #f2c418;
+  --yellow-tint: #ffe27a;
+  --yellow-ink: #3d3000;
+  --alert: #d63a3a;
   --danger: #9b1c1c;
   --danger-tint: #fbe9e9;
-  /* A budget modification's part of a budget (#93): one blue every theme keeps, apart from the greens. */
+  /* A budget modification's part of a budget (#93): one blue, apart from the greens. */
   --modified: #2563a8;
 }
 
@@ -121,148 +126,6 @@
     text-underline-offset: 7px;
   }
 
-  /* Account menu (Learn Differently's shape) */
-  .ad-account {
-    position: relative;
-    z-index: 20;
-  }
-  .ad-account-trigger {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    padding: 4px 14px 4px 4px;
-    border: 1.5px solid var(--header-ink);
-    border-radius: 999px;
-    background: transparent;
-    color: var(--header-ink);
-    font: inherit;
-    font-size: 15px;
-    font-weight: 700;
-    cursor: pointer;
-  }
-  .ad-account-trigger:hover,
-  .ad-account-trigger[aria-expanded='true'] {
-    background: color-mix(in srgb, var(--header-ink) 10%, transparent);
-  }
-  .ad-account-avatar {
-    display: grid;
-    place-items: center;
-    width: 32px;
-    height: 32px;
-    border-radius: 50%;
-    background: var(--brand);
-    color: var(--ink);
-    font-size: 14px;
-    font-weight: 800;
-    object-fit: cover;
-  }
-  .ad-account-caret {
-    width: 7px;
-    height: 7px;
-    margin: 0 2px 3px 2px;
-    border-right: 2px solid currentColor;
-    border-bottom: 2px solid currentColor;
-    transform: rotate(45deg);
-  }
-  .ad-account-trigger[aria-expanded='true'] .ad-account-caret {
-    margin-bottom: -3px;
-    transform: rotate(-135deg);
-  }
-  .ad-account-menu {
-    position: absolute;
-    top: calc(100% + 8px);
-    right: 0;
-    min-width: 260px;
-    padding: 8px;
-    background: var(--surface);
-    color: var(--ink);
-    border: 1px solid var(--line);
-    border-radius: 16px;
-    box-shadow: 0 16px 40px rgba(11, 31, 46, 0.14);
-  }
-  .ad-account-who {
-    display: flex;
-    flex-direction: column;
-    padding: 8px 12px 12px;
-    margin-bottom: 6px;
-    border-bottom: 1px solid var(--line);
-    font-size: 15px;
-    line-height: 1.4;
-  }
-  .ad-account-who span {
-    color: var(--muted);
-    font-size: 13px;
-    overflow-wrap: anywhere;
-  }
-  .ad-account-group {
-    margin: 0;
-    padding: 0 0 6px;
-    border: 0;
-    min-width: 0;
-  }
-  .ad-account-group + .ad-account-group,
-  .ad-account-out {
-    margin-top: 6px;
-    padding-top: 6px;
-    border-top: 1px solid var(--line);
-  }
-  .ad-account-heading {
-    margin: 0;
-    padding: 6px 12px 4px;
-    color: var(--muted);
-    font-size: 12px;
-    font-weight: 700;
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
-  }
-  .ad-account-group .ad-input {
-    margin: 2px 4px 4px;
-    width: calc(100% - 8px);
-  }
-  .ad-account-menu ul {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-  }
-  .ad-account-menu button,
-  .ad-account-menu .ad-account-link,
-  .ad-account-option {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    width: 100%;
-    padding: 9px 12px;
-    border: 0;
-    border-radius: 10px;
-    background: transparent;
-    color: var(--ink);
-    font: inherit;
-    font-size: 15px;
-    font-weight: 600;
-    text-align: left;
-    cursor: pointer;
-  }
-  .ad-account-menu .ad-account-link {
-    text-decoration: none;
-  }
-  .ad-account-menu button:hover,
-  .ad-account-menu button:focus-visible,
-  .ad-account-menu .ad-account-link:hover,
-  .ad-account-menu .ad-account-link:focus-visible,
-  .ad-account-option:hover,
-  .ad-account-option:has(:focus-visible) {
-    background: var(--paper);
-  }
-  .ad-account-option input {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip: rect(0 0 0 0);
-  }
-  .ad-account-option:has(input:checked) {
-    background: var(--tint);
-  }
   .ad-main {
     padding-top: 16px;
     padding-bottom: 64px;
@@ -611,9 +474,6 @@
     border-top-color: var(--danger);
   }
   /* A tile that opens the list behind its number (#89). */
-  .ad-tiles-5 {
-    grid-template-columns: repeat(5, 1fr);
-  }
   .ad-tile-link {
     color: inherit;
     text-decoration: none;
@@ -626,49 +486,6 @@
     border-color: var(--navy);
     box-shadow: 0 2px 8px rgb(11 31 46 / 0.12);
     transform: translateY(-1px);
-  }
-  /* The Overview's shortcuts (#90): a row of link cards under the greeting. */
-  .ad-shortcuts {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 12px;
-    margin-bottom: 28px;
-  }
-  @media (max-width: 760px) {
-    .ad-shortcuts {
-      grid-template-columns: 1fr;
-    }
-  }
-  .ad-shortcut {
-    flex-direction: row;
-    align-items: center;
-    gap: 12px;
-    padding: 14px 16px;
-    border-top-width: 1px;
-    border-top-color: var(--line);
-  }
-  .ad-shortcut b {
-    display: block;
-    color: var(--navy);
-  }
-  .ad-shortcut-icon {
-    display: inline-grid;
-    flex: none;
-    place-items: center;
-    width: 36px;
-    height: 36px;
-    border-radius: 9px;
-    background: var(--tint);
-    color: var(--navy);
-  }
-  /* The one creating shortcut, green as the app's creating action is. */
-  .ad-shortcut-create .ad-shortcut-icon {
-    background: var(--ok-tint);
-    color: var(--ok);
-  }
-  .ad-shortcut-text {
-    font-size: 13px;
-    color: var(--muted);
   }
   .ad-tile-link:focus-visible {
     outline: 2px solid var(--navy);
@@ -737,6 +554,21 @@
     font-size: 18px;
     line-height: 1.2;
   }
+  .ad-card-named {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  .ad-card-icon {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    background: var(--tint);
+    color: var(--navy);
+  }
   .ad-card-aside {
     display: flex;
     flex-wrap: wrap;
@@ -781,6 +613,9 @@
   }
   .ad-table tbody tr:last-child td {
     border-bottom: 0;
+  }
+  .ad-table tbody tr.ad-row-go {
+    cursor: pointer;
   }
   .ad-table tbody tr:hover {
     background: var(--surface-alt);
@@ -862,8 +697,9 @@
     border-color: var(--ok);
   }
   .ad-chip-warn {
-    color: var(--warn);
-    border-color: var(--warn);
+    color: var(--yellow-ink);
+    background: var(--yellow-tint);
+    border-color: var(--yellow);
   }
   .ad-chip-danger {
     color: var(--danger);
@@ -984,6 +820,56 @@
   .ad-btn-danger:hover:not(:disabled) {
     background: var(--danger-tint);
     color: var(--danger);
+  }
+  /* A page's Danger zone (components/DangerZone.tsx): what can't be undone, one row each. */
+  .ad-danger-zone {
+    margin-top: 28px;
+    padding: 16px 24px 6px;
+    border-color: color-mix(in srgb, var(--danger) 45%, white);
+    scroll-margin-top: 112px;
+  }
+  .ad-danger-zone h2 {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding-bottom: 12px;
+    color: var(--danger);
+    font-size: 18px;
+    font-weight: 800;
+  }
+  .ad-danger-zone h2 span {
+    display: grid;
+    place-items: center;
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    background: var(--danger-tint);
+  }
+  .ad-danger-zone h2 svg {
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  .ad-danger-zone .ad-action-row {
+    border-top: 1px solid var(--line);
+  }
+  .ad-action-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 20px;
+    padding: 12px 0;
+    font-size: 14px;
+  }
+  .ad-action-row > div {
+    flex: 1 1 320px;
+  }
+  .ad-action-row b {
+    color: var(--navy);
+    font-size: 15px;
   }
   .ad-btn-quiet {
     padding: 6px 10px;
@@ -1211,64 +1097,6 @@
       grid-template-columns: 1fr;
     }
   }
-  /* A matching cell: the document chosen or attached, and under it how it got there. */
-  .ad-matchcell {
-    display: table-cell;
-    min-width: 180px;
-    max-width: 240px;
-  }
-  .ad-matchcell .ad-chip {
-    display: inline-block;
-    max-width: 100%;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  /* A matching cell's state: the select's border and the note under it agree. */
-  .ad-matchcell .ad-match-ok {
-    border-color: var(--ok);
-  }
-  .ad-matchcell .ad-match-guess {
-    border-color: #f2c200;
-    border-width: 2px;
-  }
-  .ad-matchcell .ad-match-missing {
-    border-color: var(--danger);
-    border-width: 2px;
-  }
-  .ad-matchcell small.ad-match-note-ok {
-    color: var(--ok);
-    font-weight: 700;
-  }
-  .ad-matchcell small.ad-match-note-guess {
-    color: #7a5d00;
-    font-weight: 700;
-  }
-  .ad-matchcell small.ad-match-note-missing {
-    color: var(--danger);
-    font-weight: 700;
-  }
-  .ad-matchcell small {
-    display: block;
-    margin-top: 2px;
-    font-size: 12px;
-  }
-  /* The note and its "Show" link (the found line, highlighted on the page) side by side. */
-  .ad-matchcell .ad-match-foot {
-    display: flex;
-    align-items: baseline;
-    gap: 8px;
-  }
-  .ad-matchcell .ad-match-show {
-    font-size: 12px;
-    font-weight: 700;
-    color: var(--navy, #1d3557);
-    text-decoration: underline;
-    background: none;
-    border: 0;
-    padding: 0;
-    cursor: pointer;
-  }
   /* "Replace this month's payroll files": the option, and the line that says it is under way. */
   .ad-replace-opt {
     display: flex;
@@ -1284,14 +1112,6 @@
     display: block;
     color: var(--muted);
     font-size: 13px;
-  }
-  .ad-replacing {
-    margin: 0 0 12px;
-    padding: 8px 12px;
-    border-left: 4px solid var(--rl-caution, #f2c200);
-    background: var(--surface-alt);
-    font-size: 14px;
-    font-weight: 700;
   }
   /* What a payroll zip holds, folder by folder, once opened: the month page's tiles, one per folder. */
   .ad-zip-head {
@@ -1572,30 +1392,6 @@
     text-align: center;
     color: var(--muted);
     font-size: 14px;
-  }
-
-  /* Checks list */
-  .ad-checks {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-  }
-  .ad-checks li {
-    display: flex;
-    align-items: flex-start;
-    gap: 12px;
-    padding: 10px 0;
-    border-bottom: 1px solid var(--line);
-    font-size: 14px;
-  }
-  .ad-checks li:last-child {
-    border-bottom: 0;
-  }
-  .ad-checks .ad-chip {
-    flex: none;
-    margin-top: 1px;
-    min-width: 92px;
-    justify-content: center;
   }
 
   /* Dialog (markup from Learn Differently's Modal) */
@@ -1939,7 +1735,8 @@
   .ad-hand p {
     opacity: 0.88;
   }
-  .ad-hand a {
+  .ad-hand a:not(.ad-btn),
+  .ad-hand .ad-btn-quiet {
     color: var(--brand);
   }
   .ad-hand-address {
@@ -2001,6 +1798,14 @@
     color: var(--on-dark);
     font-size: 15px;
     font-weight: 800;
+  }
+  /* Both questions side by side where their steps show. */
+  @media (min-width: 900px) {
+    .ad-hand-two {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 0 40px;
+    }
   }
   /* "How it works" on navy: the "How to …?" line (.ss-help) as a pill that answers a click. */
   .ad-hand-help {
@@ -2102,64 +1907,46 @@
     color: var(--on-dark);
     font-size: 14px;
   }
-  /* Set up your new workspace (#143): a light card with a green glow, a progress ring and the steps as tiles. */
+  /* Set up your new workspace (#143): one line on an owner's Home with a progress ring; its steps open under it. */
   .ad-setup {
     position: relative;
     overflow: hidden;
-    padding: 24px;
+    padding: 8px 18px;
     border: 1px solid #bfe5cd;
-    border-radius: 16px;
+    border-radius: var(--radius);
     background:
       radial-gradient(circle at 100% 0%, rgba(39, 179, 94, 0.18), transparent 45%),
       radial-gradient(circle at 0% 100%, rgba(242, 190, 34, 0.16), transparent 40%),
       linear-gradient(135deg, #f3fbf6, #ffffff 60%);
-    box-shadow: 0 10px 30px -18px rgba(26, 122, 66, 0.55);
   }
   .ad-setup-head {
     display: flex;
     align-items: center;
-    gap: 18px;
+    gap: 14px;
   }
   .ad-setup-ring {
     flex: none;
     display: grid;
     place-items: center;
-    width: 76px;
-    height: 76px;
+    width: 46px;
+    height: 46px;
     border-radius: 50%;
     background: conic-gradient(var(--brand) calc(var(--pct) * 1%), #dcefe3 0);
   }
   .ad-setup-ring > span {
     display: grid;
     place-items: center;
-    width: 60px;
-    height: 60px;
+    width: 36px;
+    height: 36px;
     border-radius: 50%;
     background: var(--surface);
     color: var(--muted);
-    font-size: 14px;
+    font-size: 12px;
   }
   .ad-setup-ring b {
     color: var(--brand-text);
-    font-size: 22px;
+    font-size: 14px;
     line-height: 1;
-  }
-  .ad-setup-eyebrow {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    color: var(--brand-text);
-    font-size: 12px;
-    font-weight: 800;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
-  }
-  .ad-setup h2 {
-    margin: 2px 0 4px;
-    color: var(--ink);
-    font-size: 24px;
-    font-weight: 800;
-    line-height: 1.2;
   }
   .ad-setup-about {
     max-width: 760px;
@@ -2167,34 +1954,9 @@
     color: var(--ink);
     font-size: 15px;
   }
-  .ad-setup-lead {
-    color: var(--muted);
-    font-size: 15px;
-  }
-  .ad-setup-bar {
-    height: 8px;
-    margin: 18px 0;
-    border-radius: 999px;
-    background: #dcefe3;
-    overflow: hidden;
-  }
-  .ad-setup-bar span {
-    display: block;
-    height: 100%;
-    border-radius: inherit;
-    background: linear-gradient(90deg, var(--brand), #6fd99a, var(--brand));
-    background-size: 200% 100%;
-    animation: ad-setup-shine 2.4s linear infinite;
-  }
-  @keyframes ad-setup-shine {
-    to {
-      background-position: -200% 0;
-    }
-  }
   .ad-setup-steps {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 12px;
+    gap: 8px;
     margin: 0;
     padding: 0;
     list-style: none;
@@ -2297,34 +2059,7 @@
   .ad-setup-step:hover .ad-setup-go {
     transform: translateX(3px);
   }
-  @media (max-width: 1000px) {
-    .ad-setup-steps {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
-  }
-  @media (max-width: 520px) {
-    .ad-setup {
-      padding: 18px;
-    }
-    .ad-setup-ring {
-      width: 60px;
-      height: 60px;
-    }
-    .ad-setup-ring > span {
-      width: 48px;
-      height: 48px;
-    }
-    .ad-setup h2 {
-      font-size: 20px;
-    }
-    .ad-setup-steps {
-      grid-template-columns: 1fr;
-    }
-  }
   @media (prefers-reduced-motion: reduce) {
-    .ad-setup-bar span {
-      animation: none;
-    }
     .ad-setup-step,
     .ad-setup-go {
       transition: none;
@@ -2344,35 +2079,6 @@
     color: rgba(255, 255, 255, 0.6);
     opacity: 1;
   }
-  /* The encouragement card beside the tiles */
-  .ad-cheer {
-    display: grid;
-    grid-template-columns: 40px 1fr;
-    gap: 14px;
-    align-items: center;
-    padding: 18px 20px;
-    border-radius: var(--radius);
-    background: var(--tint);
-  }
-  .ad-cheer-icon {
-    display: grid;
-    place-items: center;
-    width: 40px;
-    height: 40px;
-    border: 1px solid var(--line);
-    border-radius: 50%;
-    background: var(--surface);
-    color: var(--navy);
-  }
-  .ad-cheer b {
-    display: block;
-    color: var(--navy);
-    font-size: 14px;
-  }
-  .ad-cheer span {
-    color: var(--muted);
-    font-size: 13px;
-  }
   .ad-rows {
     list-style: none;
     margin: 0;
@@ -2387,27 +2093,6 @@
   }
   .ad-row:last-child {
     border-bottom: 0;
-  }
-  .ad-date {
-    flex: none;
-    width: 46px;
-    padding: 5px 0;
-    border: 1px solid var(--line);
-    border-radius: 8px;
-    text-align: center;
-    line-height: 1.1;
-  }
-  .ad-date b {
-    display: block;
-    color: var(--navy);
-    font-size: 17px;
-  }
-  .ad-date span {
-    color: var(--muted);
-    font-size: 10px;
-    font-weight: 700;
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
   }
   .ad-row-main {
     flex: 1;
@@ -2427,25 +2112,6 @@
   .ad-row-main span {
     color: var(--muted);
     font-size: 13px;
-  }
-  .ad-checklist {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-  }
-  .ad-checklist li {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    padding: 8px 0;
-    border-bottom: 1px solid var(--line);
-    font-size: 14px;
-  }
-  .ad-checklist li:last-child {
-    border-bottom: 0;
-  }
-  .ad-checklist li > span:nth-child(2) {
-    flex: 1;
   }
   .ad-check-dot {
     display: grid;
@@ -2480,23 +2146,7 @@
     display: grid;
     gap: 10px;
   }
-  /* An auditor's engagement card (#214): the whole card opens the final report, through its title's link. */
-  .ad-card-link {
-    position: relative;
-    transition: box-shadow 0.15s;
-  }
-  .ad-card-link:hover {
-    box-shadow: 0 4px 18px color-mix(in srgb, var(--navy) 14%, transparent);
-  }
-  .ad-card-link-target::after {
-    content: '';
-    position: absolute;
-    inset: 0;
-  }
   /* Sections of a long page */
-  .ad-section {
-    margin-top: 8px;
-  }
   .ad-section-head {
     display: flex;
     align-items: center;
@@ -2510,14 +2160,6 @@
     color: var(--navy);
     font-size: 18px;
     font-weight: 800;
-  }
-  .ad-section-head .ad-count {
-    padding: 1px 8px;
-    border-radius: 999px;
-    background: var(--surface-alt);
-    color: var(--muted);
-    font-size: 12px;
-    font-weight: 700;
   }
   .ad-req {
     margin-left: 3px;
@@ -2567,18 +2209,6 @@
     width: 120px;
     height: 6px;
   }
-  .ad-glance-strip {
-    display: grid;
-    grid-template-columns: repeat(2, 1fr);
-    grid-auto-rows: 1fr;
-    gap: 10px;
-  }
-  /* Full width (no workspace card beside it): the four facts in one row. */
-  @media (min-width: 1024px) {
-    .ad-glance-wide {
-      grid-template-columns: repeat(4, 1fr);
-    }
-  }
   .ad-roles-compact {
     display: grid;
     gap: 10px;
@@ -2607,24 +2237,6 @@
     color: var(--muted);
     font-size: 12.5px;
     line-height: 1.35;
-  }
-  .ad-glance-fact {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    padding: 10px 14px;
-    border: 1px solid var(--line);
-    border-radius: var(--radius);
-    background: var(--surface);
-    font-size: 13.5px;
-    color: var(--muted);
-  }
-  .ad-glance-fact b {
-    color: var(--navy);
-    font-size: 16px;
-  }
-  .ad-glance-fact .ad-head-icon {
-    margin: 0;
   }
   .ad-role-row {
     display: flex;
@@ -2728,42 +2340,6 @@
     max-height: 320px;
     overflow-y: auto;
   }
-  /* Tabs on a page */
-  .ad-tabs {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 4px 20px;
-    list-style: none;
-    margin: 0 0 16px;
-    padding: 0;
-    border-bottom: 1px solid var(--line);
-  }
-  .ad-tabs a {
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-    padding: 10px 2px;
-    border-bottom: 3px solid transparent;
-    margin-bottom: -1px;
-    color: var(--muted);
-    font-size: 15px;
-    font-weight: 700;
-    text-decoration: none;
-  }
-  .ad-tabs a:hover {
-    color: var(--navy);
-  }
-  .ad-tabs a[aria-current='page'] {
-    color: var(--navy);
-    border-bottom-color: var(--brand);
-  }
-  .ad-tabs .ad-count {
-    padding: 1px 8px;
-    border-radius: 999px;
-    background: var(--surface-alt);
-    color: var(--muted);
-    font-size: 12px;
-  }
   /* Role cards */
   .ad-roles {
     display: grid;
@@ -2798,28 +2374,25 @@
     color: var(--muted);
     font-size: 13px;
   }
-  .ad-role-pick {
-    cursor: pointer;
-  }
-  .ad-role-pick input {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip: rect(0 0 0 0);
-  }
-  .ad-role-pick:has(input:checked) {
-    border-color: var(--navy);
-    background: var(--tint);
-    box-shadow: inset 0 0 0 1px var(--navy);
-  }
-  .ad-role-pick:has(input:checked) .ad-role-icon {
-    background: var(--brand);
-    color: var(--ink);
-  }
-  .ad-role-pick:has(input:focus-visible) {
-    outline: 2px solid var(--ink);
-    outline-offset: 2px;
+  /* On a phone, a person's role and remove go under their name. */
+  @media (max-width: 639px) {
+    .ad-people-table thead {
+      display: none;
+    }
+    .ad-people-table tr {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      align-items: center;
+      padding: 8px 0;
+      border-bottom: 1px solid var(--line);
+    }
+    .ad-people-table td {
+      padding: 4px 0;
+      border: 0;
+    }
+    .ad-people-table td:first-child {
+      grid-column: 1 / -1;
+    }
   }
   .ad-role-chip {
     display: inline-flex;
@@ -2831,19 +2404,6 @@
     height: 26px;
     border-radius: 8px;
     grid-row: auto;
-  }
-  /* A workspace's initials */
-  .ad-ws-avatar {
-    display: grid;
-    place-items: center;
-    width: 52px;
-    height: 52px;
-    border-radius: 14px;
-    background: var(--navy);
-    color: var(--brand);
-    font-size: 20px;
-    font-weight: 800;
-    letter-spacing: -0.02em;
   }
   /* The vertical rule between a header's facts and its figure */
   .ad-rule-v {
@@ -2929,11 +2489,6 @@
     font-size: 11.5px;
     font-weight: 600;
     white-space: nowrap;
-  }
-  .ad-tagtype {
-    padding: 12px 14px;
-    border: 1px solid var(--line);
-    border-radius: 10px;
   }
   /* MultiSelect: a button with the chosen values as chips, opening a searchable list of checkable options */
   .ad-ms {
@@ -3120,8 +2675,7 @@
     .ad-tools {
       grid-template-columns: repeat(2, minmax(0, 1fr));
     }
-    .ad-tiles,
-    .ad-tiles-5 {
+    .ad-tiles {
       grid-template-columns: repeat(2, 1fr);
     }
     .ad-wizard {
@@ -3142,18 +2696,6 @@
     .ad-header {
       padding-top: 14px;
       padding-bottom: 14px;
-    }
-    .ad-account-name {
-      display: none;
-    }
-    .ad-account-trigger {
-      padding-right: 10px;
-    }
-    /* The header wraps and the trigger sits at the left, so the menu opens to the right. */
-    .ad-account-menu {
-      left: 0;
-      right: auto;
-      min-width: min(300px, calc(100vw - 32px));
     }
     .ad-h1 {
       font-size: 24px;
@@ -3201,6 +2743,26 @@
     }
   }
   @media print {
+    /* The funder's form over its month prints alone. */
+    body:has(> .ff-over) > :not(.ff-over),
+    .ff-over .ad-modal-head {
+      display: none;
+    }
+    .ff-over .ad-backdrop {
+      position: static;
+      display: block;
+      padding: 0;
+      background: none;
+    }
+    .ff-over .ad-modal {
+      width: 100%;
+      max-height: none;
+      box-shadow: none;
+    }
+    .ff-over .ad-modal-body {
+      overflow: visible;
+      padding: 0;
+    }
     .ad-top,
     .ad-crumbs {
       display: none;
@@ -3266,41 +2828,6 @@
 }
 
 /* Workspace Settings → Your role in month end reporting (WorkspacePage.tsx). */
-.ad-me-setting {
-  margin-bottom: 14px;
-  padding-bottom: 14px;
-  border-bottom: 1px solid var(--line);
-}
-.ad-me-setting small {
-  display: block;
-  margin: 4px 0 0 24px;
-}
-.ad-me-steps {
-  display: grid;
-  gap: 12px;
-}
-.ad-me-steps li {
-  display: grid;
-  grid-template-columns: 28px minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 12px;
-}
-.ad-me-steps small {
-  display: block;
-  color: var(--muted);
-  font-size: 12px;
-}
-.ad-me-n {
-  display: grid;
-  place-items: center;
-  width: 28px;
-  height: 28px;
-  border-radius: 999px;
-  background: var(--navy);
-  color: var(--on-dark);
-  font-size: 13px;
-  font-weight: 800;
-}
 
 /* What just happened, or a standing state (Notice): coloured text, no box. "That worked" fades (fade). */
 .ad-quiet {
@@ -3422,8 +2949,6 @@
     display: none;
   }
 }
-/* ─── end #113 prefill path picker ──────────────────────────────────── */
-
 /* ─── #113 prefill review-step colours ─ */
 /* Prefilled values are marked on their source line only (highlighting the whole field was too much):
  * a royal-lavender pill with a twinkling ✨, on the "From the award letter, page N: …" line each field has. */
@@ -3737,17 +3262,174 @@
 }
 /* ─── end #113 prefill review-step colours ─ */
 
-/* ─── #113 prefill warn banner (proposed component, needs owner sign-off) ─ */
-.ad-warnbanner {
+/* A folded part of a page (Fold.tsx). */
+.ad-fold > summary {
   display: flex;
+  align-items: center;
   gap: 10px;
-  align-items: flex-start;
-  margin: 0 0 14px;
-  padding: 10px 14px;
-  border-radius: 10px;
-  background: var(--warn-tint);
-  font-size: 14px;
+  min-height: 44px;
+  cursor: pointer;
+  list-style: none;
   font-weight: 700;
-  color: var(--warn);
 }
-/* ─── end #113 prefill warn banner ──────────────────────────────────── */
+.ad-fold > summary::-webkit-details-marker {
+  display: none;
+}
+.ad-fold-chev {
+  flex: none;
+  color: var(--muted);
+  font-size: 10px;
+  transition: transform 0.2s;
+}
+.ad-fold[open] > summary .ad-fold-chev {
+  transform: rotate(90deg);
+}
+.ad-fold-head {
+  flex: 1;
+  min-width: 0;
+}
+.ad-fold-head small {
+  display: block;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+}
+.ad-fold-aside {
+  flex: none;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+}
+.ad-fold-body {
+  padding: 4px 0 14px;
+}
+
+/* "How to …?" sections and folded parts glide open (docs/ui-design-rules.md, 4.2), where the browser can. */
+@supports (interpolate-size: allow-keywords) {
+  @media (prefers-reduced-motion: no-preference) {
+    :root {
+      interpolate-size: allow-keywords;
+    }
+    :is(.ss-help, .ad-hand-help, .ad-fold)::details-content {
+      height: 0;
+      overflow: clip;
+      transition:
+        height 0.2s ease-out,
+        content-visibility 0.2s allow-discrete;
+    }
+    :is(.ss-help, .ad-hand-help, .ad-fold)[open]::details-content {
+      height: auto;
+    }
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ad-fold-chev {
+    transition: none;
+  }
+}
+
+/* A page's shape while it loads (Placeholder.tsx). */
+.ad-ph {
+  display: grid;
+  gap: 16px;
+}
+.ad-ph i {
+  display: block;
+  height: 14px;
+  border-radius: 7px;
+  background: linear-gradient(90deg, var(--line) 25%, var(--surface-alt) 45%, var(--line) 65%);
+  background-size: 300% 100%;
+  animation: ad-ph 1.4s linear infinite;
+}
+.ad-ph .ad-ph-kick {
+  width: 160px;
+  height: 11px;
+}
+.ad-ph .ad-ph-title {
+  width: min(320px, 70%);
+  height: 28px;
+}
+.ad-ph .ad-ph-line {
+  width: min(520px, 90%);
+}
+.ad-ph-card {
+  display: grid;
+  gap: 16px;
+  padding: 22px;
+}
+.ad-ph .ad-ph-head {
+  width: 200px;
+  height: 18px;
+}
+@keyframes ad-ph {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: 0 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ad-ph i {
+    animation: none;
+  }
+}
+
+/* A quiet button that reads as a link: a second action beside the one main button. */
+.ad-linkbtn {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  font-weight: 700;
+  text-align: left;
+  cursor: pointer;
+}
+.ad-linkbtn:hover {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.ad-linkbtn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.ad-linkbtn-danger {
+  color: var(--danger);
+}
+
+/* Long names take two lines at most in a list, never more. */
+.ad-name2 {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+.ad-fbar {
+  display: block;
+  height: 7px;
+}
+.ad-fbar.is-over > i {
+  background: var(--alert);
+}
+.ad-fbar.is-under > i {
+  background: var(--yellow);
+}
+.ad-steps8 {
+  display: flex;
+  gap: 3px;
+  margin-bottom: 3px;
+}
+.ad-steps8 i {
+  width: 14px;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--line);
+}
+.ad-steps8 .is-done {
+  background: var(--brand);
+}
+.ad-steps8 .is-now {
+  background: var(--yellow);
+}

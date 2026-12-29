@@ -4,24 +4,21 @@ import { useApi } from '@/hooks/useApi'
 import { AddParticipantModal } from '@/components/AddParticipantModal'
 import { shortDate } from '@/lib/format'
 import { missingItems } from '@/lib/workflow'
-import { Button, Chip, Empty, ErrorNote, Modal, inputClass } from '@/components/ui'
+import { Button, Card, Chip, Empty, ErrorNote, Modal, inputClass } from '@/components/ui'
 import { DocumentLink } from '@/components/DocumentLink'
 import { TagChips, TagFilter, TagsModal } from '@/components/Tags'
-import { useMemberships } from '@/auth/memberships'
-import { auditsIn } from '@/lib/auditor'
 
 const ENROLLMENT: Record<string, string> = { new: 'new this year', carryover: 'carried over' }
 
 /**
- * Step 5's list: every participant with how much of their eligibility file is on file, searchable, with a
- * filter for files that still miss something. Opening one shows its checklist, with an upload in place
- * for each missing item and Previous / Next through the list as filtered.
+ * The engagement's Participants tab: every participant with how much of their eligibility file is on file, searchable,
+ * with a filter for files that still miss something. Opening one shows its checklist in a dialog, with an upload in
+ * place for each missing item and Previous / Next through the list as filtered.
  */
-export function ParticipantsModal({
+export function Participants({
   c,
   items,
   initialFileFor,
-  onClose,
   onAdd,
   onChanged,
 }: {
@@ -29,7 +26,6 @@ export function ParticipantsModal({
   items: EligibilityItemDef[]
   /** Open straight on this participant's file. */
   initialFileFor?: string
-  onClose: () => void
   onAdd: () => void
   /** After an upload into a participant's file, with the engagement as the upload answered it. */
   onChanged: (engagement: EngagementDetail) => void
@@ -41,8 +37,6 @@ export function ParticipantsModal({
   const [tagging, setTagging] = useState<ParticipantDto | null>(null)
   const [editing, setEditing] = useState<ParticipantDto | null>(null)
   const api = useApi()
-  // An auditor sees what is on each file, never what is still missing: that is the team's to-do (#186).
-  const audit = auditsIn(useMemberships(), c.workspaceId)
   const files = c.participants.map((p) => {
     const have = new Set(p.documents.map((d) => d.purpose))
     return {
@@ -68,15 +62,14 @@ export function ParticipantsModal({
 
   return (
     <>
-      <Modal
-        title={current ? `${current.displayName}'s eligibility file` : 'Participants'}
-        onClose={onClose}
-        wide
-      >
-        {current ? (
+      {current && (
+        <Modal
+          title={`${current.displayName}'s eligibility file`}
+          onClose={() => setFileFor(null)}
+          wide
+        >
           <ParticipantFile
             c={c}
-            audit={audit}
             items={items}
             p={current}
             order={order}
@@ -84,119 +77,110 @@ export function ParticipantsModal({
             onSwitch={setFileFor}
             onChanged={onChanged}
           />
-        ) : (
-          <>
-            <div className="mb-3 flex flex-wrap items-center gap-3">
-              {!audit && (
-                <Chip tone={files.length > 0 && complete === files.length ? 'ok' : 'warn'}>
-                  {complete} of {files.length} complete
-                </Chip>
-              )}
-              <input
-                className={`${inputClass} max-w-xs`}
-                placeholder="Search by name or id"
-                value={q}
-                onChange={(e) => setQ(e.target.value)}
-              />
-              {!audit && (
-                <label className="inline-flex items-center gap-2 text-sm">
-                  <input
-                    type="checkbox"
-                    checked={onlyMissing}
-                    onChange={(e) => setOnlyMissing(e.target.checked)}
-                  />
-                  only files with something missing
-                </label>
-              )}
-              <TagFilter types={c.tagTypes} target="participant" value={tag} onChange={setTag} />
-              <span className="flex-1" />
-              {c.canManage && (
-                <Button size="sm" onClick={onAdd}>
-                  + Add participant
-                </Button>
-              )}
-            </div>
-            <p className="mb-3 text-xs text-soft">
-              {audit
-                ? 'Open a file to see the records on it. Personal records: every read logged.'
-                : 'Open a file to see each item and upload what is missing. Personal records: download only, every read logged.'}
-            </p>
-            {files.length === 0 && (
-              <Empty>
-                No participants yet. Add each person the program serves the day they enroll.
-              </Empty>
-            )}
-            {files.length > 0 && shown.length === 0 && <Empty>Nothing matches.</Empty>}
-            {shown.length > 0 && (
-              <div className="max-h-[60vh] overflow-auto">
-                <table className="ad-table">
-                  <tbody>
-                    {shown.map((f) => (
-                      <tr key={f.p.id}>
-                        <td className="whitespace-nowrap">
-                          <span className="font-semibold">{f.p.displayName}</span>
-                          <span className="ad-table-sub">
-                            <span className="ad-mono">{f.p.participantId}</span> ·{' '}
-                            {ENROLLMENT[f.p.enrollmentStatus] ?? f.p.enrollmentStatus}
-                          </span>
-                          <TagChips types={c.tagTypes} tags={f.p.tags} />
-                        </td>
-                        {audit ? (
-                          <td className="w-[32%] text-xs text-soft">
-                            {f.onFile} record{f.onFile === 1 ? '' : 's'} on file
-                          </td>
-                        ) : (
-                          <td className="w-[32%]">
-                            <div className="mb-1 text-xs text-soft">
-                              {f.onFile} of {items.length} items on file
-                            </div>
-                            <div className="ad-progress ad-progress-sm">
-                              <i
-                                style={{
-                                  width: `${(f.onFile / Math.max(1, items.length)) * 100}%`,
-                                }}
-                              />
-                            </div>
-                            {f.missing.length > 0 && (
-                              <p className="mt-1 text-xs font-semibold text-danger">
-                                Missing: {f.missing.map((i) => i.label.toLowerCase()).join(', ')}
-                              </p>
-                            )}
-                          </td>
-                        )}
-                        <td className="whitespace-nowrap">
-                          {audit ? null : f.missing.length === 0 ? (
-                            <Chip tone="ok">complete</Chip>
-                          ) : (
-                            <Chip tone={f.attested ? 'info' : 'danger'} fill={!f.attested}>
-                              {f.missing.length} missing
-                            </Chip>
-                          )}
-                        </td>
-                        <td className="whitespace-nowrap text-right">
-                          {c.canManage && (
-                            <>
-                              <Button size="sm" kind="ghost" onClick={() => setEditing(f.p)}>
-                                edit
-                              </Button>
-                              <Button size="sm" kind="ghost" onClick={() => setTagging(f.p)}>
-                                tags
-                              </Button>
-                            </>
-                          )}
-                          <Button size="sm" onClick={() => setFileFor(f.p.id)}>
-                            {c.canManage && f.missing.length > 0 ? 'Complete file' : 'Open file'}
-                          </Button>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </>
+        </Modal>
+      )}
+      <Card
+        title="Participants"
+        aside={
+          c.canManage && (
+            <Button size="sm" kind="primary" onClick={onAdd}>
+              + Add participant
+            </Button>
+          )
+        }
+      >
+        <div className="mb-3 flex flex-wrap items-center gap-3">
+          <Chip tone={files.length > 0 && complete === files.length ? 'ok' : 'warn'}>
+            {complete} of {files.length} complete
+          </Chip>
+          <input
+            className={`${inputClass} max-w-xs`}
+            placeholder="Search by name or id"
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+          />
+          <label className="inline-flex items-center gap-2 text-sm">
+            <input
+              type="checkbox"
+              checked={onlyMissing}
+              onChange={(e) => setOnlyMissing(e.target.checked)}
+            />
+            only files with something missing
+          </label>
+          <TagFilter types={c.tagTypes} target="participant" value={tag} onChange={setTag} />
+        </div>
+        <p className="mb-3 text-xs text-soft">
+          Open a file to see each item and upload what is missing. Personal records: download only,
+          every read logged.
+        </p>
+        {files.length === 0 && (
+          <Empty>
+            No participants yet. Add each person the program serves the day they enroll.
+          </Empty>
         )}
-      </Modal>
+        {files.length > 0 && shown.length === 0 && <Empty>Nothing matches.</Empty>}
+        {shown.length > 0 && (
+          <div className="ad-tablewrap">
+            <table className="ad-table">
+              <tbody>
+                {shown.map((f) => (
+                  <tr key={f.p.id}>
+                    <td className="whitespace-nowrap">
+                      <span className="font-semibold">{f.p.displayName}</span>
+                      <span className="ad-table-sub">
+                        <span className="ad-mono">{f.p.participantId}</span> ·{' '}
+                        {ENROLLMENT[f.p.enrollmentStatus] ?? f.p.enrollmentStatus}
+                      </span>
+                      <TagChips types={c.tagTypes} tags={f.p.tags} />
+                    </td>
+                    <td className="w-[32%]">
+                      <div className="mb-1 text-xs text-soft">
+                        {f.onFile} of {items.length} items on file
+                      </div>
+                      <div className="ad-progress ad-progress-sm">
+                        <i
+                          style={{
+                            width: `${(f.onFile / Math.max(1, items.length)) * 100}%`,
+                          }}
+                        />
+                      </div>
+                      {f.missing.length > 0 && (
+                        <p className="mt-1 text-xs font-semibold text-danger">
+                          Missing: {f.missing.map((i) => i.label.toLowerCase()).join(', ')}
+                        </p>
+                      )}
+                    </td>
+                    <td className="whitespace-nowrap">
+                      {f.missing.length === 0 ? (
+                        <Chip tone="ok">complete</Chip>
+                      ) : (
+                        <Chip tone={f.attested ? 'info' : 'danger'} fill={!f.attested}>
+                          {f.missing.length} missing
+                        </Chip>
+                      )}
+                    </td>
+                    <td className="whitespace-nowrap text-right">
+                      {c.canManage && (
+                        <>
+                          <Button size="sm" kind="ghost" onClick={() => setEditing(f.p)}>
+                            edit
+                          </Button>
+                          <Button size="sm" kind="ghost" onClick={() => setTagging(f.p)}>
+                            tags
+                          </Button>
+                        </>
+                      )}
+                      <Button size="sm" onClick={() => setFileFor(f.p.id)}>
+                        {c.canManage && f.missing.length > 0 ? 'Complete file' : 'Open file'}
+                      </Button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Card>
       {editing && (
         <AddParticipantModal
           engagementId={c.id}
@@ -234,7 +218,6 @@ export function ParticipantsModal({
 /** One participant's checklist: every item, on file or not, with an upload in place for each missing one. */
 function ParticipantFile({
   c,
-  audit,
   items,
   p,
   order,
@@ -243,8 +226,6 @@ function ParticipantFile({
   onChanged,
 }: {
   c: EngagementDetail
-  /** An auditor: only the items on file, no "missing" (#186). */
-  audit: boolean
   items: EligibilityItemDef[]
   p: ParticipantDto
   order: string[]
@@ -295,7 +276,7 @@ function ParticipantFile({
         </Button>
         <span className="ad-mono">{p.participantId}</span>
         <span className="text-soft">{ENROLLMENT[p.enrollmentStatus] ?? p.enrollmentStatus}</span>
-        {audit ? null : missing.length === 0 ? (
+        {missing.length === 0 ? (
           <Chip tone="ok">complete</Chip>
         ) : (
           <Chip tone={have.has('self-attestation') ? 'info' : 'danger'} fill>
@@ -326,9 +307,8 @@ function ParticipantFile({
         )}
       </div>
       <p className="mb-3 text-xs text-soft">
-        {audit
-          ? 'Personal records: every read logged.'
-          : 'Required items are marked *. Each upload saves at once. Personal records: owners and auditors open them, every read logged.'}
+        Required items are marked *. Each upload saves at once. Personal records: owners and
+        auditors open them, every read logged.
       </p>
       <table className="ad-table">
         <thead>
@@ -339,14 +319,14 @@ function ParticipantFile({
           </tr>
         </thead>
         <tbody>
-          {(audit ? items.filter((i) => have.has(i.key)) : items).map((item) => {
+          {items.map((item) => {
             const doc = have.get(item.key)
             return (
               <tr key={item.key}>
                 <td>
                   <span className="font-semibold">
                     {item.label}
-                    {item.required && !audit && <span className="text-danger">*</span>}
+                    {item.required && <span className="text-danger">*</span>}
                   </span>
                 </td>
                 <td>

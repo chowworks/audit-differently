@@ -7,7 +7,8 @@ import {
 } from '@ad/types'
 import { useApi, useLoad } from '@/hooks/useApi'
 import { shortDate } from '@/lib/format'
-import { Card, Empty, ErrorNote } from '@/components/ui'
+import { Placeholder } from '@/components/Placeholder'
+import { Card, ErrorNote } from '@/components/ui'
 import { AdminHow } from '@/pages/AdminPage'
 import './admin-highlights.css'
 
@@ -142,7 +143,7 @@ export function HighlightsSection({ onSaved }: { onSaved: () => void }) {
   const [saved, setSaved] = useState<string | null>(null)
   const [saveError, setSaveError] = useState<string | null>(null)
   if (error) return <ErrorNote message={error} />
-  if (!data) return <Empty>Loading…</Empty>
+  if (!data) return <Placeholder />
   /** A tick saves at once (a new row of the setting's history); the last tick of a proof type cannot be cleared. */
   const toggle = async (s: HighlightSettingDto, f: HighlightField, on: boolean) => {
     const fields = on ? [...s.fields, f] : s.fields.filter((x) => x !== f)

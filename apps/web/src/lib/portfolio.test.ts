@@ -1,10 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import type { EngagementSummary } from '@ad/types'
-import { applyList, filterPortfolio, onTile } from './portfolio'
+import { applyList, onTile } from './portfolio'
 
 const today = new Date('2026-12-16T12:00:00Z')
-const kim = { id: 'u-kim', email: 'kim@example.org' }
-const avery = { id: 'u-avery', email: 'avery@example.org' }
 
 const award = (over: Partial<EngagementSummary>): EngagementSummary =>
   ({
@@ -19,18 +17,16 @@ const award = (over: Partial<EngagementSummary>): EngagementSummary =>
     requestedAmount: null,
     awardAmount: 1000,
     budgetLineCount: 3,
-    accountant: null,
     reports: [],
     ...over,
   }) as EngagementSummary
 
 const list = [
-  award({ id: 'a', name: 'Summer Youth Jobs', number: 'WB-26-014', accountant: kim }),
+  award({ id: 'a', name: 'Summer Youth Jobs', number: 'WB-26-014' }),
   award({
     id: 'b',
     name: 'Coding Pathway',
     number: 'WB-26-021',
-    accountant: avery,
     awardAmount: 96000,
   }),
   award({ id: 'c', name: 'Adult Reentry', number: 'CS-26-003', awardAmount: 60000 }),
@@ -39,7 +35,6 @@ const list = [
     name: 'Tech Apprenticeship',
     status: 'awarded',
     budgetLineCount: 0,
-    accountant: kim,
   }),
   award({
     id: 'e',
@@ -66,8 +61,7 @@ const list = [
   }),
 ]
 const ids = (xs: EngagementSummary[]) => xs.map((x) => x.id)
-const on = (key: Parameters<typeof onTile>[0], accountant = '') =>
-  ids(list.filter((c) => onTile(key, c, { today, me: kim.email, accountant })))
+const on = (key: Parameters<typeof onTile>[0]) => ids(list.filter((c) => onTile(key, c, today)))
 
 describe('the Overview tiles', () => {
   it('count each award once by its state; past its end date is Expired', () => {
@@ -80,31 +74,13 @@ describe('the Overview tiles', () => {
   it('count awarded or active awards with no budget lines as budgets in process', () => {
     expect(on('budgets')).toEqual(['d'])
   })
-
-  it("count the person's own and unassigned active awards as managed, or the chosen Accountant's", () => {
-    expect(on('managed')).toEqual(['a', 'c'])
-    expect(on('managed', avery.id)).toEqual(['b'])
-    expect(on('managed', 'none')).toEqual(['c'])
-  })
 })
 
 describe('the filters', () => {
   it('never counts a lost proposal as a report due, even with dates (#89 review)', () => {
-    const ctx = { today, me: kim.email, accountant: '' }
     const dated = { status: 'proposed' as const, awardAmount: null }
-    expect(onTile('due', award(dated), ctx)).toBe(true)
-    expect(onTile('due', award({ ...dated, status: 'lost' }), ctx)).toBe(false)
-  })
-
-  it('narrow to one award or one Accountant, or the unassigned ones', () => {
-    expect(ids(filterPortfolio(list, { award: 'b', accountant: '' }))).toEqual(['b'])
-    expect(ids(filterPortfolio(list, { award: '', accountant: kim.id }))).toEqual(['a', 'd'])
-    expect(ids(filterPortfolio(list, { award: '', accountant: 'none' }))).toEqual([
-      'c',
-      'e',
-      'f',
-      'g',
-    ])
+    expect(onTile('due', award(dated), today)).toBe(true)
+    expect(onTile('due', award({ ...dated, status: 'lost' }), today)).toBe(false)
   })
 })
 
@@ -120,9 +96,13 @@ describe('the award list', () => {
     ])
   })
 
-  it('searches the ID, title, funder and Accountant, and filters a column by its values', () => {
-    expect(ids(applyList(list, { search: 'avery' }, today))).toEqual(['b'])
+  it('searches the ID, title and funder, and filters a column by its values', () => {
+    expect(ids(applyList(list, { search: 'coding' }, today))).toEqual(['b'])
     expect(ids(applyList(list, { search: 'wb-26' }, today))).toEqual(['b', 'a'])
+    // A view saved while the list still had an Accountant column.
+    expect(
+      ids(applyList(list, { filters: { accountant: ['x'], state: ['Lost'] } }, today))
+    ).toEqual(['f'])
     expect(ids(applyList(list, { filters: { state: ['Lost', 'Expired'] } }, today))).toEqual([
       'f',
       'g',

@@ -1,8 +1,6 @@
-import { Link } from 'react-router-dom'
 import type { ReceiptsInboxDto, StaffListDto, WorkspacePayrollPeriodDto } from '@ad/types'
 import { useLoad } from '@/hooks/useApi'
 import { periodLabel } from '@/lib/format'
-import './workspace-actions.css'
 
 /** One thing only an owner can do, waiting on them now. */
 export interface OwnerAction {
@@ -39,7 +37,7 @@ export function useOwnerActions(workspaceId: string, bookkeepersSeeStaffPayroll:
       line: "Sent to the workspace's address; say what each is and where it goes.",
       count: toFile.length,
       action: 'File them',
-      href: '#receipts',
+      href: `/workspaces/${workspaceId}/files`,
     })
   const failed = (inbox?.items ?? []).filter((r) => r.status === 'failed')
   if (failed.length)
@@ -50,7 +48,7 @@ export function useOwnerActions(workspaceId: string, bookkeepersSeeStaffPayroll:
       line: "The email provider didn't answer. Run it again, or dismiss it if it's not needed.",
       count: failed.length,
       action: 'Run again or dismiss',
-      href: '#receipts',
+      href: `/workspaces/${workspaceId}/files`,
     })
   const tagged = new Set((staff?.staff ?? []).flatMap((s) => s.engagements.map((e) => e.id)))
   const untagged = (staff?.engagements ?? []).filter(
@@ -67,7 +65,7 @@ export function useOwnerActions(workspaceId: string, bookkeepersSeeStaffPayroll:
       line: 'Their timecards and pay are filed to the engagements they are tagged to.',
       count: untagged.length,
       action: 'Tag staff',
-      href: `/workspaces/${workspaceId}/staff`,
+      href: `/workspaces/${workspaceId}/people#staff`,
     })
   const missing = (periods ?? []).filter(
     (p) => p.period < thisMonth() && p.months > 0 && p.payLines === 0
@@ -84,57 +82,8 @@ export function useOwnerActions(workspaceId: string, bookkeepersSeeStaffPayroll:
       line: "Bookkeepers don't see staff payroll here, so month end waits on your files.",
       count: missing.length,
       action: 'Process month end',
-      href: `/workspaces/${workspaceId}/payroll?period=${first.period}`,
+      href: `/workspaces/${workspaceId}/close?period=${first.period}`,
     })
   }
   return actions
-}
-
-function Go({ a, className }: { a: OwnerAction; className: string }) {
-  return a.href.startsWith('#') ? (
-    <a href={a.href} className={className}>
-      {a.action}
-    </a>
-  ) : (
-    <Link to={a.href} className={className}>
-      {a.action}
-    </Link>
-  )
-}
-
-const Badge = ({ n }: { n: number }) => <span className="wa-badge">{n}</span>
-
-/** The owner's actions at the top of the workspace page; nothing shows when nothing waits. */
-export function WorkspaceActions({
-  workspaceId,
-  bookkeepersSeeStaffPayroll,
-}: {
-  workspaceId: string
-  bookkeepersSeeStaffPayroll: boolean
-}) {
-  const actions = useOwnerActions(workspaceId, bookkeepersSeeStaffPayroll)
-  const total = actions.reduce((t, a) => t + a.count, 0)
-  if (!actions.length) return null
-  return (
-    <section className="ad-card wa-list" aria-label="Workspace Owner Actions">
-      <header>
-        <h2 className="ad-card-title">Workspace Owner Actions</h2>
-        <Badge n={total} />
-      </header>
-      <ul>
-        {actions.map((a) => (
-          <li key={a.key}>
-            <span className="wa-tile-icon" aria-hidden="true">
-              {a.icon}
-            </span>
-            <span>
-              <b>{a.title}</b>
-              <small>{a.line}</small>
-            </span>
-            <Go a={a} className="ad-btn ad-btn-navy ad-btn-sm" />
-          </li>
-        ))}
-      </ul>
-    </section>
-  )
 }

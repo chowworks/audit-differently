@@ -73,9 +73,6 @@ export const failedWords = (f: { error: string | null }) =>
       ? 'could not be read'
       : 'no text found'
 
-export const foundWords = (page?: number | null, ai?: boolean) =>
-  `✓ ${ai ? '✨ Found by AI' : 'Found'}${page ? `, page ${page}` : ''}`
-
 /** The line under a proof on both grids: how sure it is, in its colour, and Show when there is a line to highlight. */
 export function ProofFoot({
   state,
@@ -124,27 +121,6 @@ export function FoundProof({
       )}
       <ProofFoot state={state} text={text} onShow={onShow} />
     </>
-  )
-}
-
-/** Beside a section's heading, as a plain line: a green "✓ N auto-matched", then in red what the owner must act on. */
-export function Tally({
-  matched,
-  off = 0,
-  toReview,
-}: {
-  matched: number
-  /** On no engagement (owner's wording, 2026-10-19): "12 not on an engagement". */
-  off?: number
-  toReview: number
-}) {
-  const n = (x: number) => x.toLocaleString('en-US')
-  return (
-    <span className="mx-tally">
-      <span className="mx-tally-ok">✓ {n(matched)} auto-matched</span>
-      {off > 0 && <span className="mx-tally-warn">{n(off)} not on an engagement</span>}
-      {toReview > 0 && <span className="mx-tally-danger">{n(toReview)} to review</span>}
-    </span>
   )
 }
 
@@ -218,15 +194,3 @@ export function LineCapNotes({ files }: { files: { fileName: string }[] }) {
     </>
   )
 }
-
-/** The fix for a row the person must look at: a small link that opens its dialog, not a button. */
-export function Resolve({ onClick, label = 'Resolve' }: { onClick: () => void; label?: string }) {
-  return (
-    <button type="button" className="mx-resolve" onClick={onClick}>
-      🛠️ {label}
-    </button>
-  )
-}
-
-/** The two files Set for selected fills in. */
-export type BulkFiles = { timesheet: string; register: string }
