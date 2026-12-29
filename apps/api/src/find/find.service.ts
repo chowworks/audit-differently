@@ -2,6 +2,7 @@ import { Injectable, NotFoundException } from '@nestjs/common'
 import type { Prisma } from '@prisma/client'
 import {
   DOCUMENT_KIND_LABELS,
+  REPORT_LINE_LABELS,
   FIND_KINDS,
   FIND_MAX_LENGTH,
   FIND_MIN_LENGTH,
@@ -12,6 +13,7 @@ import {
   type FindHit,
   type FindKind,
   type FindResult,
+  type ReportLine,
 } from '@ad/types'
 import { AccessLogService } from '../core/access-log.service'
 import { workspaceRole, type Caller } from '../core/caller'
@@ -25,7 +27,7 @@ const day = (d: Date) => d.toISOString().slice(0, 10)
 
 /** The words of a search: exact, any case, as every search here. */
 export function wordsOf(typed: string): string[] {
-  return typed.trim().slice(0, FIND_MAX_LENGTH).split(/\s+/).filter(Boolean).slice(0, 8)
+  return typed.trim().slice(0, FIND_MAX_LENGTH).split(/\s+/).filter(Boolean)
 }
 
 /** A word that reads as an amount ("1200", "$1,200.50"), as a number; else null. */
@@ -35,8 +37,10 @@ export function amountOf(word: string): number | null {
   return Number.isFinite(n) ? n : null
 }
 
+/** Postgres LIKE reads `%`, `_` and a backslash as patterns; a typed one is only itself. */
+export const literal = (word: string) => word.replace(/[\\%_]/g, (c) => `\\${c}`)
 const has = (field: string, word: string) => ({
-  [field]: { contains: word, mode: 'insensitive' as const },
+  [field]: { contains: literal(word), mode: 'insensitive' as const },
 })
 /** Every word in one of these fields (or matched by `more`, for an amount, a tag or a kind). */
 const everyWord = <W>(words: string[], fields: string[], more?: (w: string) => W[]) => ({
@@ -86,6 +90,12 @@ export class FindService {
     const amount = (fields: string[]) => (w: string) => {
       const n = amountOf(w)
       return n === null ? [] : fields.map((f) => ({ [f]: n }))
+    }
+    const reportLines = (w: string) => {
+      const found = (Object.keys(REPORT_LINE_LABELS) as ReportLine[]).filter((l) =>
+        REPORT_LINE_LABELS[l].toLowerCase().includes(w.toLowerCase())
+      )
+      return found.length ? [{ reportLine: { in: found } }] : []
     }
     const kinds = (w: string) => {
       const found = (Object.keys(DOCUMENT_KIND_LABELS) as DocumentKind[]).filter((k) =>
@@ -137,7 +147,11 @@ export class FindService {
     } as Prisma.StaffMemberWhereInput
     const lineWhere = {
       ...inWorkspace,
-      ...everyWord(words, ['name', 'narrative', 'reportLine'], amount(['amount'])),
+      // The report line as the Budget screen names it ("Staff Fringe Benefits"), not its key.
+      ...everyWord(words, ['name', 'narrative'], (w) => [
+        ...amount(['amount'])(w),
+        ...reportLines(w),
+      ]),
     } as Prisma.BudgetLineWhereInput
     const findingWhere = {
       ...inWorkspace,
@@ -166,7 +180,14 @@ export class FindService {
         where: documentWhere,
         orderBy: { uploadedAt: 'desc' },
         take,
-        include: { engagement },
+        include: {
+          engagement,
+          // The participants whose files hold it: one of another engagement can hold a document too.
+          participants: {
+            select: { participant: { select: { engagement } } },
+            orderBy: { participantId: 'asc' },
+          },
+        },
       }),
       this.prisma.budgetLine.findMany({
         where: lineWhere,
@@ -202,6 +223,17 @@ export class FindService {
       total.finding,
     ] = counts
 
+    // A month's document opens on its month's page, which is where it is shown.
+    const months = await this.prisma.monthlyReport.findMany({
+      where: {
+        ...inWorkspace,
+        OR: documents
+          .filter((d) => d.engagementId && d.period)
+          .map((d) => ({ engagementId: d.engagementId!, period: d.period! })),
+      },
+      select: { id: true, engagementId: true, period: true },
+    })
+    const monthOf = new Map(months.map((m) => [`${m.engagementId}:${m.period}`, m.id]))
     const of = (e: { id: string; name: string } | null) => ({
       engagementId: e?.id ?? null,
       engagementName: e?.name ?? null,
@@ -244,8 +276,19 @@ export class FindService {
         ]
           .filter(Boolean)
           .join(' · '),
-        ...of(d.engagement),
-        reportId: null,
+        // Where it can be seen: a participant's file (on that participant's engagement, its own one first), its
+        // month's page, else the engagement's Files.
+        ...of(
+          d.participants.length
+            ? (
+                d.participants.find((p) => p.participant.engagement.id === d.engagementId) ??
+                d.participants[0]!
+              ).participant.engagement
+            : d.engagement
+        ),
+        participantFile: d.participants.length > 0,
+        reportId:
+          (d.engagementId && d.period && monthOf.get(`${d.engagementId}:${d.period}`)) || null,
         period: d.period,
       })),
       ...lines.map((l) => ({

@@ -4826,9 +4826,11 @@ export interface FindHit {
   detail: string
   engagementId: string | null
   engagementName: string | null
-  /** The month it is on (a transaction, a finding), to open it there. */
+  /** The month it is on (a transaction, a finding, a month's document), to open it there. */
   reportId: string | null
   period: string | null
+  /** A document in a participant's file, which opens on the engagement's Participants. */
+  participantFile?: boolean
 }
 
 export interface FindResult {
