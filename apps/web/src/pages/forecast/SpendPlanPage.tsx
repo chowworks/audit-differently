@@ -33,6 +33,8 @@ const BAR_BASE = 120
 const BAR_TOP = 100
 /** With Shift, an arrow key moves a point this much. */
 const BIG_STEP = 1000
+/** While it is drawn, a plan may run this far past the approved amount (Save still waits for it to match). */
+const DRAW_ROOM = 1.25
 
 /** Shapes to start from: each month's weight, stretched over the award's months. */
 const SHAPES: [string, string, (t: number) => number][] = [
@@ -104,17 +106,20 @@ function PlanEditor({ d, lineId }: { d: ForecastData; lineId: string }) {
   const [busy, setBusy] = useState(false)
   const [failed, setFailed] = useState<string | null>(null)
   const [removing, setRemoving] = useState(false)
+  // The month box being typed in, as typed: every other box shows its month's amount.
+  const [typing, setTyping] = useState<{ i: number; text: string } | null>(null)
 
   /** Keeps every point between the one before it and the approved amount: a plan to date never goes down. */
-  const fix = (c: number[]) => {
-    const out = c.map((v) => Math.max(0, Math.min(budget, v)))
-    for (let i = 1; i < out.length; i++) if (out[i] < out[i - 1]) out[i] = out[i - 1]
-    return out
-  }
+  /**
+   * Moving a point changes that month alone: every later point moves with it, so the months after keep their own
+   * amounts and any month can be smaller or bigger than the one before. A month never goes below $0.
+   */
   const setAt = (i: number, v: number) => {
-    const next = cum.slice()
-    next[i] = Math.max(i > 0 ? next[i - 1] : 0, snap(v))
-    setCum(fix(next))
+    const floor = i > 0 ? cum[i - 1] : 0
+    const want = Math.max(floor, Math.round(v / SPEND_PLAN_STEP) * SPEND_PLAN_STEP)
+    const delta = Math.min(want - cum[i], budget * DRAW_ROOM - cum[n - 1])
+    if (!delta) return
+    setCum(cum.map((x, j) => (j >= i ? cents(x + delta) : x)))
     setShape(null)
   }
   const monthly = cum.map((v, i) => cents(v - (i ? cum[i - 1] : 0)))
@@ -173,8 +178,9 @@ function PlanEditor({ d, lineId }: { d: ForecastData; lineId: string }) {
         }`
 
   // The chart.
+  // Room for a plan drawn past the approved amount, so the scale holds still while a point is dragged.
   const top = niceTop(
-    Math.max(budget, withPlan.projected ?? 0, spentCum[Math.max(0, lastI)] ?? 0) * 1.06
+    Math.max(budget * DRAW_ROOM, withPlan.projected ?? 0, spentCum[Math.max(0, lastI)] ?? 0)
   )
   const xOf = (i: number) => X0 + ((i + 1) / n) * (X1 - X0)
   const yOf = (v: number) => Y0 - (v / top) * (Y0 - Y1)
@@ -394,7 +400,7 @@ function PlanEditor({ d, lineId }: { d: ForecastData; lineId: string }) {
                   role="slider"
                   aria-label={`Plan to date by the end of ${periodLabel(months[i])}`}
                   aria-valuemin={0}
-                  aria-valuemax={budget}
+                  aria-valuemax={budget * DRAW_ROOM}
                   aria-valuenow={v}
                   aria-valuetext={money(v)}
                   onPointerDown={(ev) => {
@@ -414,8 +420,9 @@ function PlanEditor({ d, lineId }: { d: ForecastData; lineId: string }) {
             ))}
           </svg>
           <p className="pl-help">
-            Points snap to {money(SPEND_PLAN_STEP).replace(/\.\d\d$/, '')}. A point never goes below
-            the month before it. With the keyboard: Tab to a point, then the arrow keys (
+            Moving a point changes that month only: the points after it move with it. Points snap to{' '}
+            {money(SPEND_PLAN_STEP).replace(/\.\d\d$/, '')}, and a month never goes below $0. With
+            the keyboard: Tab to a point, then the arrow keys (
             {money(SPEND_PLAN_STEP).replace(/\.\d\d$/, '')}; with Shift,{' '}
             {money(BIG_STEP).replace(/\.\d\d$/, '')}).
           </p>
@@ -532,20 +539,20 @@ function PlanEditor({ d, lineId }: { d: ForecastData; lineId: string }) {
                           id={`plan-${m}`}
                           className="ad-input pl-num"
                           inputMode="decimal"
-                          // Typed in place: the month's amount as it stands, kept when the person leaves the box.
-                          key={`${m}:${monthly[i]}`}
-                          defaultValue={String(monthly[i])}
-                          onBlur={(ev) => {
-                            const want = Number(ev.target.value.replace(/[$,\s]/g, ''))
-                            if (!Number.isFinite(want) || want < 0) {
-                              ev.target.value = String(monthly[i])
-                              return
-                            }
+                          // Counts as it is typed: this month alone changes, any amount from $0 up.
+                          value={typing?.i === i ? typing.text : String(monthly[i])}
+                          onChange={(ev) => {
+                            const text = ev.target.value
+                            setTyping({ i, text })
+                            const clean = text.replace(/[$,\s]/g, '')
+                            const want = clean === '' ? 0 : Number(clean)
+                            if (!Number.isFinite(want) || want < 0) return
                             const next = monthly.slice()
                             next[i] = cents(want)
                             setCum(toDate(next))
                             setShape(null)
                           }}
+                          onBlur={() => setTyping(null)}
                         />
                       </td>
                       <td className="ad-num">{money(cum[i])}</td>

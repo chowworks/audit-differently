@@ -735,9 +735,11 @@
   cursor: ns-resize;
   outline: none;
 }
-.pl-pt:focus-visible {
+.pl-chart .pl-pt:focus-visible {
   stroke: var(--navy);
   stroke-width: 4;
+  /* Its own ring is the focus mark: no square box around a round point. */
+  outline: none;
 }
 .pl-bar-plan,
 .pl-sq-plan {
