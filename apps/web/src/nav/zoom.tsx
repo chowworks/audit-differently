@@ -325,7 +325,12 @@ export function ZoomProvider({
       const until = Date.now() + WAIT
       const here = shown.current
       const find = () => {
-        if (shown.current !== here) return
+        // The address moved on before the page came back (/overview sends you on to your workspace): drop the old
+        // page's picture, or it stays drawn over the new page.
+        if (shown.current !== here) {
+          old?.remove()
+          return
+        }
         const el = z
           .into!.map((s) => main.current?.querySelector(s))
           .find((x): x is Element => !!x && x.getClientRects().length > 0)
