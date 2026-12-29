@@ -61,6 +61,7 @@ const workspace = () => ({
 
 function service() {
   const prisma = {
+    systemSetting: { findFirst: jest.fn().mockResolvedValue(null) },
     workspace: {
       ...scoped(workspace()),
       create: jest.fn(async ({ data }: { data: { name: string } }) => ({ id: W, ...data })),

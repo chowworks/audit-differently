@@ -2,7 +2,8 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useParams } from 'react-router-dom'
 import {
   PAYROLL_DOCUMENT_KINDS,
-  SHARED_SESSION_MINUTES,
+  INITIAL_SYSTEM_VALUES,
+  minutesInWords,
   type ReportItem,
   type ReportLine,
   type SharedLinkGate,
@@ -22,7 +23,7 @@ import './shared.css'
 /**
  * A shared link's page (#236), for one named person with no account. It asks for a code emailed to them, then shows
  * the transactions the owner chose, today's rows, each with its documents in the app's viewer, and a zip of it all.
- * The session the code opened lives in this tab only, for SHARED_SESSION_MINUTES; then the page asks for a new code.
+ * The session the code opened lives in this tab only, for the minutes the link's gate names (a system setting); then the page asks for a new code.
  */
 export function SharedPage() {
   const { token = '' } = useParams()
@@ -51,16 +52,20 @@ export function SharedPage() {
     [key]
   )
 
-  // The hour a code opens the page for, from when it was entered: then back to the code step.
+  // The time a code opens the page for, from when it was entered: then back to the code step.
+  const minutes = gate?.sessionMinutes ?? INITIAL_SYSTEM_VALUES['shared-session-minutes']
   useEffect(() => {
     if (!session) return
     const started = Number(sessionStorage.getItem(`${key}:at`) ?? Date.now())
     const t = setTimeout(
-      () => lock('This page closed after an hour. Ask for a new code to open it again.'),
-      Math.max(started + SHARED_SESSION_MINUTES * 60_000 - Date.now(), 0)
+      () =>
+        lock(
+          `This page closed after ${minutesInWords(minutes)}. Ask for a new code to open it again.`
+        ),
+      Math.max(started + minutes * 60_000 - Date.now(), 0)
     )
     return () => clearTimeout(t)
-  }, [session, key, lock])
+  }, [session, key, lock, minutes])
 
   // A link turned off, resent or past its day closes an open page too: asked again each minute and on return to the
   // tab (the link's own check, which reads no records and logs nothing), and at the link's end.
@@ -324,7 +329,7 @@ function CodeStep({
             This link works until {localDate(gate.expiresAt)}
           </li>
           <li>
-            <Icon name="key" size={15} />A code opens it for {SHARED_SESSION_MINUTES} minutes
+            <Icon name="key" size={15} />A code opens it for {minutesInWords(gate.sessionMinutes)}
           </li>
           <li>
             <Icon name="shield" size={15} />

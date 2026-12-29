@@ -1,150 +1,140 @@
 import { useState } from 'react'
-import { DEFAULT_MAX_FUNDERS, MAX_FUNDERS_RANGE, type SystemSettingsDto } from '@ad/types'
+import {
+  EMAIL_PAGE_SETTINGS,
+  SYSTEM_SETTINGS,
+  SYSTEM_SETTING_KEYS,
+  systemSettingProblem,
+  type SystemSettingKey,
+  type SystemSettingsDto,
+} from '@ad/types'
 import { useApi, useLoad } from '@/hooks/useApi'
 import { shortDate } from '@/lib/format'
 import { Placeholder } from '@/components/Placeholder'
-import { Button, Card, Empty, ErrorNote, inputClass } from '@/components/ui'
-import { AdminHow, AdminToolHead } from '@/pages/AdminPage'
+import { Button, Card, ErrorNote, SavedMark, inputClass } from '@/components/ui'
+import { AdminToolHead } from '@/pages/AdminPage'
 import './admin-highlights.css'
 
-/** Admin tools → System settings (#96): the numbers that hold for every workspace, and every change to them. */
+/**
+ * Admin tools → System settings (#96; Chow, 2026-12-29): the numbers that hold for every workspace, grouped, with one
+ * Save for the page. Every change goes to the Admin change history. Email administration keeps its own on its page.
+ */
 export function AdminSettingsPage() {
-  const { data, error, setData } = useLoad<SystemSettingsDto>('/admin/settings')
+  const keys = SYSTEM_SETTING_KEYS.filter((k) => !EMAIL_PAGE_SETTINGS.includes(k))
   return (
     <>
       <AdminToolHead to="/admin/settings" />
-      <ErrorNote message={error} />
-      {!data && !error && <Placeholder />}
-      {data && (
-        <div className="grid gap-6">
-          <Limits data={data} onSaved={setData} />
-          <History data={data} />
-        </div>
-      )}
+      <SettingsForm keys={keys} />
     </>
   )
 }
 
-function Limits({
-  data,
-  onSaved,
-}: {
-  data: SystemSettingsDto
-  onSaved: (d: SystemSettingsDto) => void
-}) {
+/**
+ * The settings `keys` names, one card per group, and one Save under them that sends every changed value at once (the
+ * API saves them together or not at all). Off until a value changes; each value is checked beside its field first.
+ */
+export function SettingsForm({ keys }: { keys: SystemSettingKey[] }) {
   const api = useApi()
-  const [typed, setTyped] = useState(String(data.maxFunders))
+  const { data, error, setData } = useLoad<SystemSettingsDto>('/admin/settings')
+  const [typed, setTyped] = useState<Partial<Record<SystemSettingKey, string>>>({})
   const [busy, setBusy] = useState(false)
-  const [saved, setSaved] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  const { min, max } = MAX_FUNDERS_RANGE
-  const last = data.history[0]
+  const [savedAt, setSavedAt] = useState<number | null>(null)
+  const [failed, setFailed] = useState<string | null>(null)
+  if (error) return <ErrorNote message={error} />
+  if (!data) return <Placeholder />
+
+  const shown = (k: SystemSettingKey) => typed[k] ?? String(data.values[k])
+  const next = { ...data.values }
+  for (const k of keys) next[k] = shown(k).trim() === '' ? NaN : Number(shown(k))
+  const changed = keys.filter((k) => next[k] !== data.values[k])
+  const problems = Object.fromEntries(
+    changed.map((k) => [k, systemSettingProblem(k, next[k], next)])
+  ) as Partial<Record<SystemSettingKey, string | null>>
+  const blocked = changed.some((k) => problems[k])
+
   const save = async (ev: React.FormEvent) => {
     ev.preventDefault()
+    if (!changed.length || blocked) return
     setBusy(true)
-    setSaved(false)
-    setError(null)
+    setFailed(null)
     try {
-      const now = await api.put<SystemSettingsDto>('/admin/settings', { maxFunders: Number(typed) })
-      onSaved(now)
-      setTyped(String(now.maxFunders))
-      setSaved(true)
+      const values = Object.fromEntries(changed.map((k) => [k, next[k]]))
+      setData(await api.put<SystemSettingsDto>('/admin/settings', { values }))
+      setTyped({})
+      setSavedAt(Date.now())
     } catch (e) {
-      setError((e as Error).message)
+      setFailed((e as Error).message)
     } finally {
       setBusy(false)
     }
   }
-  return (
-    <Card title="Limits">
-      <form className="ad-pr-row" onSubmit={save}>
-        <div className="ad-hl-head">
-          <b>Funders on one award</b>
-          <span className="text-xs text-soft">
-            The most funders an award can have, from {min} to {max}.
-          </span>
-          <span className="text-xs text-soft" role="status">
-            {busy
-              ? 'Saving…'
-              : saved
-                ? '✓ Saved'
-                : last
-                  ? `Changed by ${last.changedByEmail ?? 'an admin'}, ${shortDate(last.changedAt)}`
-                  : `Default: ${DEFAULT_MAX_FUNDERS}`}
-          </span>
-        </div>
-        <div className="grid gap-1">
-          <div className="flex items-center gap-2 text-sm">
-            <span className="ad-pr-days">
-              <input
-                type="number"
-                required
-                min={min}
-                max={max}
-                className={inputClass}
-                value={typed}
-                aria-label="Funders on one award"
-                onChange={(e) => {
-                  setTyped(e.target.value)
-                  setSaved(false)
-                }}
-              />
-            </span>
-            funders
-            <Button
-              type="submit"
-              kind="navy"
-              size="sm"
-              disabled={busy || typed === String(data.maxFunders)}
-            >
-              Save
-            </Button>
-          </div>
-          {error && <p className="text-sm font-semibold text-danger">{error}</p>}
-        </div>
-      </form>
-      <AdminHow to="/admin/settings" />
-    </Card>
-  )
-}
 
-function History({ data }: { data: SystemSettingsDto }) {
+  const groups = [...new Set(keys.map((k) => SYSTEM_SETTINGS[k].group))]
   return (
-    <Card title="Change history">
-      {data.history.length === 0 ? (
-        <Empty>Nothing changed yet: every setting is as the app ships it.</Empty>
-      ) : (
-        <div className="ad-tablewrap">
-          <table className="ad-table">
-            <thead>
-              <tr>
-                <th>When</th>
-                <th>Who</th>
-                <th>What changed</th>
-              </tr>
-            </thead>
-            <tbody>
-              {data.history.map((c) => (
-                <tr key={c.changedAt}>
-                  <td className="whitespace-nowrap">
-                    {shortDate(c.changedAt)}
-                    <span className="ad-table-sub">
-                      {new Date(c.changedAt).toLocaleTimeString([], {
-                        hour: 'numeric',
-                        minute: '2-digit',
-                      })}
-                    </span>
-                  </td>
-                  <td>{c.changedByEmail ?? 'An admin'}</td>
-                  <td>
-                    Funders on one award: {c.before} → {c.after}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-    </Card>
+    <form className="grid gap-4" onSubmit={save}>
+      {groups.map((g) => (
+        <Card key={g} title={g}>
+          <div className="grid gap-3">
+            {keys
+              .filter((k) => SYSTEM_SETTINGS[k].group === g)
+              .map((k) => {
+                const s = SYSTEM_SETTINGS[k]
+                const last = data.lastChange[k]
+                return (
+                  <div key={k} className="ad-pr-row">
+                    <div className="ad-hl-head">
+                      <label htmlFor={`setting-${k}`}>
+                        <b>{s.label}</b>
+                      </label>
+                      <span className="text-xs text-soft">
+                        {s.hint} From {s.min} to {s.max}.
+                      </span>
+                      <span className="text-xs text-soft">
+                        {last
+                          ? `Changed by ${last.changedByEmail ?? 'an admin'}, ${shortDate(last.changedAt)}`
+                          : `As the app ships it (${s.initial})`}
+                      </span>
+                    </div>
+                    <div className="grid gap-1">
+                      <div className="flex items-center gap-2 text-sm">
+                        <span className="ad-pr-days">
+                          <input
+                            id={`setting-${k}`}
+                            type="number"
+                            required
+                            min={s.min}
+                            max={s.max}
+                            step={1}
+                            inputMode="numeric"
+                            className={inputClass}
+                            value={shown(k)}
+                            aria-invalid={!!problems[k]}
+                            onChange={(e) => setTyped((t) => ({ ...t, [k]: e.target.value }))}
+                          />
+                        </span>
+                        {s.unit}
+                      </div>
+                      {problems[k] && (
+                        <p className="text-sm font-semibold text-danger">{problems[k]}</p>
+                      )}
+                    </div>
+                  </div>
+                )
+              })}
+          </div>
+        </Card>
+      ))}
+      <div className="flex flex-wrap items-center gap-3">
+        <Button type="submit" kind="navy" disabled={busy || !changed.length || blocked}>
+          {busy ? 'Saving…' : 'Save'}
+        </Button>
+        {changed.length > 0 && !busy && (
+          <span className="text-sm text-soft">
+            {changed.length === 1 ? '1 change' : `${changed.length} changes`} not saved yet
+          </span>
+        )}
+        <SavedMark at={savedAt}>Saved</SavedMark>
+      </div>
+      <ErrorNote message={failed} />
+    </form>
   )
 }

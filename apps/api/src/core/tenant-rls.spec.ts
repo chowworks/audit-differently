@@ -4491,12 +4491,41 @@ suite('tenant isolation', () => {
       await as({ user: 'admin-1', admin: true }, async () => {
         expect((await add('admin-1')).rows).toBe(1)
         expect((await add('owner-W1')).error).toMatch(/row-level security/)
-        for (const [value, key] of [[1], [51], [5, 'other']] as [number, string?][])
+        for (const [value, key] of [
+          [1],
+          [51],
+          [5, 'other'],
+          [366, 'max-grace-days'],
+          [6, 'unfiled-email-days'],
+          [2, 'shared-code-tries'],
+        ] as [number, string?][])
           expect((await add('admin-1', value, key)).error).toMatch(/value_check/)
+        expect((await add('admin-1', 0, 'max-grace-days')).rows).toBe(1)
+        expect((await add('admin-1', 365, 'unfiled-email-days')).rows).toBe(1)
         expect((await attempt(`UPDATE "SystemSetting" SET "value" = 3`)).rows).toBe(0)
         expect((await attempt(`DELETE FROM "SystemSetting"`)).rows).toBe(0)
       })
       await db.query(`DELETE FROM "SystemSetting"`)
+    })
+
+    it('keeps what an admin did with no history of its own: the mark adds and reads it, in its own name', async () => {
+      const add = (id: string, actor = 'admin-1', kind = 'email-run-again') =>
+        attempt(
+          `INSERT INTO "AdminAction" ("id","actorId","kind","subject","detail") VALUES ('${id}','${actor}','${kind}','a@docs.example.org','Ran again')`
+        )
+      await as({ user: 'admin-1', admin: true }, async () => {
+        expect((await add('AA-1')).rows).toBe(1)
+        expect(await ids('AdminAction')).toEqual(['AA-1'])
+        expect((await add('AA-2', 'owner-W1')).error).toMatch(/row-level security/)
+        expect((await add('AA-3', 'admin-1', 'anything')).error).toMatch(/kind_check/)
+        expect((await attempt(`UPDATE "AdminAction" SET "detail" = 'x'`)).rows).toBe(0)
+        expect((await attempt(`DELETE FROM "AdminAction"`)).rows).toBe(0)
+      })
+      await as({ workspaces: ['W1'], user: 'owner-W1' }, async () => {
+        expect(await count('AdminAction')).toBe(0)
+        expect((await add('AA-4', 'owner-W1')).error).toMatch(/row-level security/)
+      })
+      await db.query(`DELETE FROM "AdminAction"`)
     })
   })
 

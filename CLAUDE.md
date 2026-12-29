@@ -145,7 +145,7 @@ Decided 2026-10-11 with the owner: one mental model, named from the bookkeeper's
 - **Engagement** = an `Engagement` row, with `kind` (`ENGAGEMENT_KINDS`: grant, contract, cooperative
   agreement, other) and `status` (proposed, awarded, active, closed). It may start at the proposal, so the
   award and contract facts are optional columns. An optional **grace period** (#92, owner's decisions, 2026-12-10:
-  `graceBefore`, `graceAfter`, whole days, 0 to 90, `MAX_GRACE_DAYS`) only widens the dates a transaction may carry
+  `graceBefore`, `graceAfter`, whole days, 0 to the system setting, 90 until changed) only widens the dates a transaction may carry
   (`awardWindow`'s `allowedStart`/`allowedEnd`, `packages/types`): import transactions, Month End Close, emailed documents
   and the `date-outside-contract` check accept them, and one dated in the grace period is filed in the contract's first
   or last month (`filingPeriod`). It never adds a month or moves the contract's dates: months that can be started, next
@@ -159,8 +159,8 @@ Decided 2026-10-11 with the owner: one mental model, named from the bookkeeper's
   admin in no workspace lands there) an admin lists every workspace with its people, creates one for a customer
   with its first owner named by email (`POST /workspaces`, the only way a workspace is made), renames any
   workspace and manages its people and lists, reads its suggestions (`/admin/workspaces/...`), and makes or unmakes
-  other admins (`/admin/users`, `/admin/admins`; never their own role; at most 20, `MAX_PLATFORM_ADMINS`; every
-  attempt that reaches Clerk is an append-only `PlatformRoleChange` row, shown as "Admin changes"). Platform admins also see and rerun the emailed documents that went nowhere or were refused or failed, metadata
+  other admins (`/admin/users`, `/admin/admins`; never their own role; at most the system setting, 20 until changed; every
+  attempt that reaches Clerk is an append-only `PlatformRoleChange` row). Platform admins also see and rerun the emailed documents that went nowhere or were refused or failed, metadata
   only, never attachments (owner's decision, 2026-10-16; Admin tools → Email administration). Email administration also lists every documents address used, with the
   emails received since removal and when the last arrived (worked out from the refused emails), and an admin releases a
   previously used one (never a current one; no quiet period). The row keeps who released it and when (set by the
@@ -169,8 +169,19 @@ Decided 2026-10-11 with the owner: one mental model, named from the bookkeeper's
   row writes its access-log line in the same transaction, and the database refuses it without one (`app_admin_reran`,
   migration `20261016000100`). The signed-in person's own list is "Your workspaces"; Admin tools has tiles (Manage admins,
   Manage workspaces, Email administration, File Matching: the matchers' statistics, the payroll reading words and day
-  windows, proof highlighting and every change to them, on one page; System settings: the numbers that hold for every
-  workspace, `SystemSetting`, append-only, migration `20261231000100`). Workspace level
+  windows and proof highlighting, on one page; System settings; Admin change history). The header names the tool
+  ("Admin tools: Rule sets"), with no breadcrumb. **System settings** (Chow, 2026-12-29) are the numbers that hold for
+  every workspace, one entry each in `SYSTEM_SETTINGS` (`packages/types/src/system-settings.ts`: funders on an award,
+  the longest grace period and retention, a shared link's days, code and session minutes and tries, program names,
+  platform admins, and how long unfiled emails are kept, which Email administration shows on its own page), in
+  `SystemSetting` (append-only, the newest row per key in force; the database holds each key to the same range,
+  migration `20261231000200`), on one page with one Save (all or nothing). Pages read them from `GET /settings`
+  (`useSystemValues`); the API checks every value again. A hard-coded limit a person might want to change goes there;
+  file sizes and row ceilings that protect the server stay in code. **The Admin change history** (`/admin/history`)
+  lists every change a platform admin made, newest first: admin roles, File Matching, system settings, emails run
+  again (`AdminAction`, append-only, written in the rerun's own transaction) and documents addresses released. Admin
+  changes only: what an admin changes inside a workspace stays in that workspace's access log, and a tool page keeps no
+  history of its own. Workspace level
   only: an admin reads no engagement, record, access log or deletion summary and deletes no workspace, and where they
   are also a member they have exactly that membership's rights. An admin **may seat themself** in any workspace, in
   any role (owner's decision, 2026-10-14), and then reads its records as that member; the log line says so ("…
@@ -383,8 +394,8 @@ of two.
 - **Shared links** (#236; owner's decisions, 2026-12-22): an owner shares chosen transactions of the final report with
   one named person who is not a user (`ShareLink`, `ShareLinkAccess`). The link's address carries a random token (its
   SHA-256 kept, found through `share_link_find`); opening it emails a 6-digit code to the link's own email (10 minutes,
-  5 tries, 5 codes an hour); the code opens the page for 60 minutes in all (`SHARED_SESSION_MINUTES`). A link lasts 7
-  days (`SHARED_LINK_DAYS`), extended or turned off by an owner. The request opening one runs as `runAsSharedLink`: the
+  5 tries, 5 codes an hour); the code opens the page for 60 minutes in all. A link lasts 7 days, at most 30, extended
+  or turned off by an owner. Those numbers, but the codes an hour, are system settings. The request opening one runs as `runAsSharedLink`: the
   link's workspace, no person, read as an auditor would (`linkCaller`), answering only the link's transactions on
   submitted months and their documents (`apps/api/src/shared-links/shared-view.service.ts`); the database refuses its
   writes but its own `ShareLinkAccess` rows and `DataAccessLog` lines (the `app.shared_link` mark, ignored beside a

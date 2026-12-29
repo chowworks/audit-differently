@@ -77,6 +77,7 @@ function setup(opts: { documents?: string[] } = {}) {
     update: jest.fn(async () => ({})),
   }
   const prisma = {
+    systemSetting: { findFirst: jest.fn().mockResolvedValue(null) },
     $queryRaw: jest.fn(async () => [{ id: link.id, workspaceId: link.workspaceId }]),
     shareLink: { findUnique: jest.fn(async () => link) },
     shareLinkAccess: access,

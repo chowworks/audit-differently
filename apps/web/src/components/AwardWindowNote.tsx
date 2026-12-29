@@ -1,10 +1,5 @@
-import {
-  awardWindow,
-  graceWords,
-  MAX_GRACE_DAYS,
-  type AwardDates,
-  type EngagementInput,
-} from '@ad/types'
+import { awardWindow, graceWords, type AwardDates, type EngagementInput } from '@ad/types'
+import { useSystemValues } from '@/hooks/useSystemValues'
 import { periodLabel, shortDate } from '@/lib/format'
 import { Field, inputClass } from '@/components/ui'
 
@@ -25,7 +20,8 @@ export function AwardWindowNote({
 }) {
   // A grace value out of range (typed past the field's max) is shown beside its field; working out dates from it
   // could throw, so nothing is shown until it is fixed.
-  if (graceError(dates.graceBefore) || graceError(dates.graceAfter)) return null
+  const most = useSystemValues()['max-grace-days']
+  if (graceError(dates.graceBefore, most) || graceError(dates.graceAfter, most)) return null
   const w = awardWindow(dates)
   if (!w || w.end < w.start) return null
   const grace = w.graceBefore > 0 || w.graceAfter > 0
@@ -43,11 +39,11 @@ export function AwardWindowNote({
   )
 }
 
-/** A grace-period field's value: whole days from 0 to MAX_GRACE_DAYS, or why it isn't. */
-export const graceError = (n: number | null | undefined) =>
-  n == null || (Number.isInteger(n) && n >= 0 && n <= MAX_GRACE_DAYS)
+/** A grace-period field's value: whole days from 0 to `most` (the system setting), or why it isn't. */
+export const graceError = (n: number | null | undefined, most: number) =>
+  n == null || (Number.isInteger(n) && n >= 0 && n <= most)
     ? undefined
-    : `Enter a whole number of days from 0 to ${MAX_GRACE_DAYS}`
+    : `Enter a whole number of days from 0 to ${most}`
 
 /** The award's dates in one line for an engagement's facts: "Jan 1, 2026 to Dec 31, 2026 · 12 months · grace …". */
 export function awardDatesWords(c: AwardDates): string | null {
@@ -78,16 +74,17 @@ export function GraceFields({
   set: <K extends keyof EngagementInput>(k: K, v: EngagementInput[K]) => void
   errors?: Partial<Record<GraceKey, string>>
 }) {
+  const most = useSystemValues()['max-grace-days']
   const field = (k: GraceKey, label: string) => (
     <Field
       label={label}
-      hint={`Optional, up to ${MAX_GRACE_DAYS} days. Only for matching expenses and proof.`}
+      hint={`Optional, up to ${most} days. Only for matching expenses and proof.`}
       error={errors[k]}
     >
       <input
         type="number"
         min="0"
-        max={MAX_GRACE_DAYS}
+        max={most}
         className={inputClass}
         value={form[k] ?? 0}
         onChange={(e) => set(k, e.target.value === '' ? 0 : Number(e.target.value))}

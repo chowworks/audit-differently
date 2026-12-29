@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import {
+  EMAIL_PAGE_SETTINGS,
   INBOUND_RECEIPT_STATUS_LABELS,
   type AdminInboundDto,
   type AdminInboundReceiptDto,
@@ -24,6 +25,7 @@ import {
 } from '@/components/ui'
 import { Icon, type IconName } from '@/components/icons'
 import { AdminHow, AdminToolHead } from '@/pages/AdminPage'
+import { SettingsForm } from '@/pages/AdminSettingsPage'
 
 // Solid chips, told apart by colour and a sign: waiting grey, failed amber (usually passing: run it again), refused red
 // (a deliberate no).
@@ -227,6 +229,7 @@ export function AdminEmailPage() {
             {table}
             <AdminHow to="/admin/email" />
           </Card>
+          <SettingsForm keys={EMAIL_PAGE_SETTINGS} />
         </section>
         <ReceiptsAddresses />
       </div>

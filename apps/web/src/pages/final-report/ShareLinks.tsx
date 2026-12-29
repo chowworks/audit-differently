@@ -1,12 +1,12 @@
 import { useState } from 'react'
 import {
-  SHARED_LINK_DAYS,
-  SHARED_LINK_MAX_DAYS,
   type ReportItem,
   type SharedLinkCreated,
   type SharedLinkDto,
+  type SystemValues,
 } from '@ad/types'
 import { useApi, useLoad } from '@/hooks/useApi'
+import { useSystemValues } from '@/hooks/useSystemValues'
 import { localDate, money, shortDate, shortTime } from '@/lib/format'
 import { Button, Card, ErrorNote, Field, Modal, Notice, inputClass } from '@/components/ui'
 import { HandCard } from '@/components/HandCard'
@@ -21,13 +21,13 @@ const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 const day = (d: Date) =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 
-/** The days a link may end on: tomorrow to SHARED_LINK_MAX_DAYS ahead, and the default SHARED_LINK_DAYS ahead. */
-const endRange = () => {
+/** The days a link may end on: tomorrow to the longest a link can last, and a new link's days ahead (system settings). */
+const endRange = (v: SystemValues) => {
   const now = Date.now()
   return {
     min: day(new Date(now + 86_400_000)),
-    max: day(new Date(now + SHARED_LINK_MAX_DAYS * 86_400_000)),
-    usual: day(new Date(now + SHARED_LINK_DAYS * 86_400_000)),
+    max: day(new Date(now + v['shared-link-max-days'] * 86_400_000)),
+    usual: day(new Date(now + v['shared-link-days'] * 86_400_000)),
   }
 }
 
@@ -44,9 +44,14 @@ function UntilField({
   onChange: (v: string) => void
   error: string | null
 }) {
-  const { min, max } = endRange()
+  const values = useSystemValues()
+  const { min, max } = endRange(values)
   return (
-    <Field label="Works until" hint={`Up to ${SHARED_LINK_MAX_DAYS} days from today`} error={error}>
+    <Field
+      label="Works until"
+      hint={`Up to ${values['shared-link-max-days']} days from today`}
+      error={error}
+    >
       <input
         type="date"
         className={inputClass}
@@ -75,10 +80,11 @@ export function ShareModal({
   onShared: (link: SharedLinkDto) => void
 }) {
   const api = useApi()
+  const values = useSystemValues()
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
   const [confirm, setConfirm] = useState(false)
-  const [until, setUntil] = useState(() => endRange().usual)
+  const [until, setUntil] = useState(() => endRange(values).usual)
   const [tried, setTried] = useState(false)
   const [busy, setBusy] = useState(false)
   const [failed, setFailed] = useState<string | null>(null)
@@ -93,8 +99,8 @@ export function ShareModal({
       : null,
     confirm: !confirm ? 'Tick this to share' : null,
     until:
-      !until || until < endRange().min || until > endRange().max
-        ? `Choose a day from tomorrow to ${shortDate(endRange().max)}`
+      !until || until < endRange(values).min || until > endRange(values).max
+        ? `Choose a day from tomorrow to ${shortDate(endRange(values).max)}`
         : null,
   }
   const missing = Object.values(problems).filter(Boolean).length
@@ -500,8 +506,8 @@ export function SharedLinksCard({
 }
 
 /**
- * Extend a link to a day the owner picks (Chow, 2026-12-22: "let them set how long"), at most SHARED_LINK_MAX_DAYS from
- * today. It works through the end of that day; the same address keeps working.
+ * Extend a link to a day the owner picks (Chow, 2026-12-22: "let them set how long"), at most the longest a link can
+ * last (a system setting) from today. It works through the end of that day; the same address keeps working.
  */
 function ExtendModal({
   link,
@@ -514,7 +520,7 @@ function ExtendModal({
   onClose: () => void
   onExtend: (until: string) => Promise<void>
 }) {
-  const { min, max } = endRange()
+  const { min, max } = endRange(useSystemValues())
   const current = day(new Date(link.expiresAt))
   const [until, setUntil] = useState(current >= min && current <= max ? current : min)
   const [error, setError] = useState<string | null>(null)

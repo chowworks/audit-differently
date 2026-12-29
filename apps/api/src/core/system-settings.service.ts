@@ -1,64 +1,128 @@
 import { BadRequestException, Injectable } from '@nestjs/common'
 import type { Prisma } from '@prisma/client'
-import { DEFAULT_MAX_FUNDERS, MAX_FUNDERS_RANGE, type SystemSettingsDto } from '@ad/types'
+import {
+  EMAIL_PAGE_SETTINGS,
+  INITIAL_SYSTEM_VALUES,
+  SYSTEM_SETTINGS,
+  SYSTEM_SETTING_KEYS,
+  systemSettingProblem,
+  type AdminHistoryEntry,
+  type SystemSettingKey,
+  type SystemSettingsDto,
+  type SystemValues,
+} from '@ad/types'
 import { PrismaService } from '../prisma/prisma.service'
 import type { Caller } from './caller'
 
-const MAX_FUNDERS_KEY = 'max-funders'
-/** How many saves the history shows, newest first. */
-const HISTORY = 100
+type Db = Pick<Prisma.TransactionClient, 'systemSetting'>
 
-/** The most funders an award may have, as a platform admin set it (#96). */
-export async function maxFunders(
-  db: Pick<Prisma.TransactionClient, 'systemSetting'>
-): Promise<number> {
-  const row = await db.systemSetting.findFirst({
-    where: { key: MAX_FUNDERS_KEY },
-    orderBy: { changedAt: 'desc' },
-  })
-  return row?.value ?? DEFAULT_MAX_FUNDERS
+/** One setting as a platform admin set it (its newest row), else as the app ships it. */
+export async function systemValue(db: Db, key: SystemSettingKey): Promise<number> {
+  const row = await db.systemSetting.findFirst({ where: { key }, orderBy: { changedAt: 'desc' } })
+  return row?.value ?? SYSTEM_SETTINGS[key].initial
 }
 
+/** The most funders an award may have (#96). */
+export const maxFunders = (db: Db) => systemValue(db, 'max-funders')
+
+/** Every setting in force: each key's newest row, else as the app ships it. */
+export async function systemValues(db: Db): Promise<SystemValues> {
+  const rows = await db.systemSetting.findMany({
+    distinct: ['key'],
+    orderBy: [{ key: 'asc' }, { changedAt: 'desc' }],
+  })
+  const values = { ...INITIAL_SYSTEM_VALUES }
+  for (const r of rows) if (r.key in values) values[r.key as SystemSettingKey] = r.value
+  return values
+}
+
+/** How many saves the Admin change history reads. */
+const HISTORY = 200
+
 /**
- * The numbers that hold for every workspace, set by a platform admin in Admin tools → System settings. Append-only
- * (migration 20261231000100): the rows are their own history, and the newest per key is in force.
+ * The numbers that hold for every workspace, set by a platform admin in Admin tools → System settings (and Email
+ * administration's own). Append-only (migrations 20261231000100 and ..0200): the rows are their own history, and the
+ * newest per key is in force.
  */
 @Injectable()
 export class SystemSettingsService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async get(): Promise<SystemSettingsDto> {
-    const rows = await this.prisma.systemSetting.findMany({
-      where: { key: MAX_FUNDERS_KEY },
-      orderBy: { changedAt: 'desc' },
-      take: HISTORY + 1,
-    })
-    return {
-      maxFunders: rows[0]?.value ?? DEFAULT_MAX_FUNDERS,
-      history: rows.slice(0, HISTORY).map((row, i) => ({
-        changedAt: row.changedAt.toISOString(),
-        changedByEmail: row.changedByEmail,
-        before: rows[i + 1]?.value ?? DEFAULT_MAX_FUNDERS,
-        after: row.value,
-      })),
-    }
+  /** Every value in force, for any signed-in page that shows or checks one. */
+  values(): Promise<SystemValues> {
+    return systemValues(this.prisma)
   }
 
-  /** A platform admin sets the limit, in their own name. No award loses a funder: a lower one holds from the next save. */
-  async setMaxFunders(admin: Caller, value: number): Promise<SystemSettingsDto> {
-    const { min, max } = MAX_FUNDERS_RANGE
-    if (!Number.isInteger(value) || value < min || value > max)
-      throw new BadRequestException(`Enter a whole number of funders, ${min} to ${max}`)
-    // The number already in force is no change, and adds nothing to the history.
-    if (value !== (await maxFunders(this.prisma)))
-      await this.prisma.systemSetting.create({
-        data: {
-          key: MAX_FUNDERS_KEY,
-          value,
-          changedById: admin.userId,
-          changedByEmail: admin.email,
-        },
+  async get(): Promise<SystemSettingsDto> {
+    const rows = await this.prisma.systemSetting.findMany({
+      distinct: ['key'],
+      orderBy: [{ key: 'asc' }, { changedAt: 'desc' }],
+    })
+    const values = { ...INITIAL_SYSTEM_VALUES }
+    const lastChange: SystemSettingsDto['lastChange'] = {}
+    for (const r of rows) {
+      if (!(r.key in values)) continue
+      const key = r.key as SystemSettingKey
+      values[key] = r.value
+      lastChange[key] = { changedAt: r.changedAt.toISOString(), changedByEmail: r.changedByEmail }
+    }
+    return { values, lastChange }
+  }
+
+  /**
+   * A platform admin saves the page, in their own name: each value that differs from the one in force is a new row, all
+   * in one transaction, so a refused value saves nothing. Lowering a limit removes nothing: it holds from the next save.
+   */
+  async save(admin: Caller, changes: Partial<Record<string, unknown>>): Promise<SystemSettingsDto> {
+    const unknown = Object.keys(changes).filter((k) => !(k in SYSTEM_SETTINGS))
+    if (unknown.length) throw new BadRequestException(`Not a setting: ${unknown.join(', ')}`)
+    await this.prisma.$transaction(async (tx) => {
+      const now = await systemValues(tx)
+      const next = { ...now, ...(changes as Partial<SystemValues>) }
+      const problems = SYSTEM_SETTING_KEYS.filter((k) => k in changes).flatMap((k) => {
+        const p = systemSettingProblem(k, next[k], next)
+        return p ? [`${SYSTEM_SETTINGS[k].label}: ${p}`] : []
       })
+      if (problems.length) throw new BadRequestException(problems.join('. '))
+      for (const key of SYSTEM_SETTING_KEYS)
+        if (key in changes && next[key] !== now[key])
+          await tx.systemSetting.create({
+            data: { key, value: next[key], changedById: admin.userId, changedByEmail: admin.email },
+          })
+    })
     return this.get()
+  }
+
+  /** Every save, newest first, as the Admin change history shows it: the setting, and its value before and after. */
+  async history(): Promise<AdminHistoryEntry[]> {
+    const rows = await this.prisma.systemSetting.findMany({
+      orderBy: { changedAt: 'desc' },
+      take: HISTORY,
+    })
+    // The value before a save is the key's next older row; the oldest one read for a key looks further back.
+    const entries: AdminHistoryEntry[] = []
+    for (const [i, r] of rows.entries()) {
+      if (!(r.key in SYSTEM_SETTINGS)) continue
+      const key = r.key as SystemSettingKey
+      const older = rows.slice(i + 1).find((o) => o.key === key)
+      const before =
+        older?.value ??
+        (
+          await this.prisma.systemSetting.findFirst({
+            where: { key, changedAt: { lt: r.changedAt } },
+            orderBy: { changedAt: 'desc' },
+          })
+        )?.value ??
+        SYSTEM_SETTINGS[key].initial
+      const s = SYSTEM_SETTINGS[key]
+      entries.push({
+        at: r.changedAt.toISOString(),
+        byEmail: r.changedByEmail,
+        area: EMAIL_PAGE_SETTINGS.includes(key) ? 'email' : 'settings',
+        subject: s.label,
+        changes: [`${before} → ${r.value} ${s.unit}`],
+      })
+    }
+    return entries
   }
 }

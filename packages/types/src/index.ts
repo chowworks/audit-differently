@@ -714,12 +714,12 @@ export const ENGAGEMENT_STATUSES = ['proposed', 'awarded', 'active', 'closed', '
 export type EngagementStatus = (typeof ENGAGEMENT_STATUSES)[number]
 
 /**
- * An award's optional grace period (#92): days before its start date and after its end date, 0 to MAX_GRACE_DAYS each
+ * An award's optional grace period (#92): days before its start date and after its end date, 0 to the system setting each
  * (owner's decisions, 2026-12-10). It only widens the dates a transaction, receipt or proof may carry and still be
  * the award's; it never adds a month or moves the contract's dates (months, reports, due dates and the funder's form
  * keep the contract's own).
  */
-export const MAX_GRACE_DAYS = 90
+// The longest grace period is a system setting ('max-grace-days', SYSTEM_SETTINGS; Chow, 2026-12-29).
 
 /** The award's dates as an engagement holds them: YYYY-MM-DD (or a full ISO time), and its grace period in days. */
 export interface AwardDates {
@@ -1984,7 +1984,7 @@ export interface EngagementInput {
   code?: string | null
   periodStart?: string | null
   periodEnd?: string | null
-  /** The grace period (#92): days before the start and after the end, 0 to MAX_GRACE_DAYS each. */
+  /** The grace period (#92): days before the start and after the end, 0 to the system setting each. */
   graceBefore?: number
   graceAfter?: number
   /** Tags of the types that apply to engagements, from the workspace's list. */
@@ -2062,8 +2062,7 @@ export const DELETE_PHRASE = 'delete permanently'
 /** How long we keep our own copy of the full export taken before a deletion (an R2 lifecycle rule expires it). */
 export const RETAINED_COPY_DAYS = 30
 
-/** The longest retention period an owner may set, in years (#238). */
-export const MAX_RETENTION_YEARS = 50
+// The longest retention period an owner may set is a system setting ('max-retention-years', SYSTEM_SETTINGS).
 
 /**
  * How long an engagement's documents are kept (#238): the workspace's setting, or the engagement's own, counted from
@@ -2085,16 +2084,11 @@ export interface EngagementRetention {
   ended: boolean
 }
 
-/** Whole years in 1..MAX_RETENTION_YEARS, or null (indefinitely); anything else is not a retention period. */
-export function retentionError(years: unknown): string | null {
+/** Whole years in 1..`most` (the system setting), or null (indefinitely); anything else is not a retention period. */
+export function retentionError(years: unknown, most: number): string | null {
   if (years === null) return null
-  if (
-    typeof years !== 'number' ||
-    !Number.isInteger(years) ||
-    years < 1 ||
-    years > MAX_RETENTION_YEARS
-  )
-    return `Enter whole years, 1 to ${MAX_RETENTION_YEARS}`
+  if (typeof years !== 'number' || !Number.isInteger(years) || years < 1 || years > most)
+    return `Enter whole years, 1 to ${most}`
   return null
 }
 
@@ -2278,8 +2272,7 @@ export interface AdminListDto {
   complete: boolean
 }
 
-/** At most this many platform admins at once (owner's decision, 2026-10-14). */
-export const MAX_PLATFORM_ADMINS = 20
+// The most platform admins at once is a system setting ('max-platform-admins', SYSTEM_SETTINGS).
 
 /** One attempt to make or unmake a platform admin, as the Admin tools page lists them (PlatformRoleChange). */
 export interface PlatformRoleChangeDto {
@@ -4308,7 +4301,7 @@ export const NOT_OURS = 'none'
 
 /** At most this many programs, this many names each, this long each. */
 export const MAX_PROGRAMS = 500
-export const MAX_PROGRAM_NAMES = 20
+// The most names each is a system setting ('max-program-names', SYSTEM_SETTINGS).
 export const MAX_PROGRAM_NAME_LENGTH = 200
 
 /** A name as it is compared: lower case, letters and digits, single spaces ("Board/WIB (In-School…" → "board wib in school…"). */
@@ -4682,15 +4675,8 @@ export function finalReportItems(m: FinalReportMonth): ReportItem[] {
   ]
 }
 
-/** How long a shared link lasts from when it is made or sent again (Chow, 2026-12-22). */
-export const SHARED_LINK_DAYS = 7
-
-/** How far ahead an owner may set a shared link's end, from today (Chow, 2026-12-22: the owner sets how long). */
-export const SHARED_LINK_MAX_DAYS = 30
-/** An emailed code works for this long. */
-export const SHARED_CODE_MINUTES = 10
-/** A code opens the shared page for this long in all (Chow, 2026-12-22); then the page asks for a new code. */
-export const SHARED_SESSION_MINUTES = 60
+// How long a shared link lasts, how far ahead it may end, and how long a code and the page it opens last are system
+// settings (SYSTEM_SETTINGS, 'shared-link-days' and the rest; Chow, 2026-12-29).
 
 /** A transaction as it was when the link was made: kept on the link as the record of what was shared. */
 export interface SharedItemSnapshot {
@@ -4740,6 +4726,8 @@ export interface SharedLinkGate {
   emailHint: string
   workspaceName: string
   expiresAt: string
+  /** How long a code opens the page for (the system setting). */
+  sessionMinutes: number
 }
 
 /**
@@ -4808,3 +4796,4 @@ export interface FindResult {
 
 export * from './rule-sets'
 export * from './funders'
+export * from './system-settings'

@@ -200,7 +200,17 @@ export function Header({ hdr }: { hdr: RefObject<HTMLElement> }) {
 
   const segments: Segment[] = []
   if (place.other && !place.workspaceId)
-    segments.push({ key: 'other', label: 'Page', name: place.other })
+    segments.push({
+      key: 'other',
+      label: place.section ?? 'Page',
+      name: place.other,
+      // An admin tool's name goes back up: to Admin tools, or from a workspace to Manage workspaces.
+      to: place.section
+        ? pathname.split('/').length > 3
+          ? pathname.split('/').slice(0, 3).join('/')
+          : '/admin'
+        : undefined,
+    })
   else if (place.level === 0)
     segments.push({ key: 'top', label: 'Top level', name: 'Your workspaces' })
   else {
@@ -279,6 +289,10 @@ export function Header({ hdr }: { hdr: RefObject<HTMLElement> }) {
                     >
                       {words}
                     </button>
+                  ) : s.to ? (
+                    <Link to={s.to} className="nv-seg">
+                      {words}
+                    </Link>
                   ) : (
                     <span className="nv-seg">{words}</span>
                   )}
@@ -394,6 +408,8 @@ interface Segment {
   label: string
   name: string
   list?: boolean
+  /** A plain link instead of a menu (an admin tool goes back up to Admin tools). */
+  to?: string
 }
 
 /** The month and its two arrows stay on one line; everything else in the path may wrap on a phone. */
