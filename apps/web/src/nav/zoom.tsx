@@ -126,6 +126,8 @@ export function ZoomProvider({
         width: `${q.width}px`,
         height: `${q.height}px`,
         zIndex: String(z),
+        // Solid, so the page underneath (still loading, waiting to be zoomed into) never shows through it.
+        backgroundColor: getComputedStyle(document.body).backgroundColor,
       })
       return copy
     },
