@@ -7,6 +7,7 @@ import {
   type EngagementRetention,
   type WorkspaceDetail,
 } from '@ad/types'
+import { ActionRow } from '@/components/DangerZone'
 import { HandCard } from '@/components/HandCard'
 import { Button, ErrorNote, Field, Modal, inputClass } from '@/components/ui'
 import { useApi } from '@/hooks/useApi'
@@ -140,20 +141,20 @@ export function WorkspaceRetention({
   const [open, setOpen] = useState(false)
   const years = w.retentionYears ?? null
   return (
-    <div className="grid gap-3">
-      <p className="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm">
-        <span>
-          <span aria-hidden="true">🗂️ </span>
-          Documents are kept{' '}
-          <b>{years == null ? 'indefinitely' : `${retentionWords(years)} after each award date`}</b>
-          . An engagement may have its own.
-        </span>
-        {w.canManage && (
-          <Button kind="navy" size="sm" onClick={() => setOpen(true)}>
-            Change
-          </Button>
-        )}
-      </p>
+    <>
+      <ActionRow
+        title="How long documents are kept"
+        action={
+          w.canManage && (
+            <Button kind="navy" size="sm" onClick={() => setOpen(true)}>
+              Change…
+            </Button>
+          )
+        }
+      >
+        {years == null ? 'Indefinitely' : `${retentionWords(years)} after each award date`}. An
+        engagement may have its own.
+      </ActionRow>
       {w.retentionEnded.length > 0 && (
         <HandCard
           icon="🗂️"
@@ -193,7 +194,7 @@ export function WorkspaceRetention({
           }}
         />
       )}
-    </div>
+    </>
   )
 }
 

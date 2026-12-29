@@ -1,3 +1,4 @@
+import { SettingsLink } from '@/nav/SettingsLink'
 import { Link } from 'react-router-dom'
 import {
   DROPPED_DECISION_WHY_LABELS,
@@ -69,12 +70,10 @@ export function PlanWords({
                       .join('; ')}
                   </span>
                   {x.missing.includes('people') && (
-                    <Link to={`/workspaces/${run.workspaceId}/staff`}>Tag staff →</Link>
+                    <Link to={`/workspaces/${run.workspaceId}/people#staff`}>Tag staff →</Link>
                   )}
                   {x.missing.includes('budget') && (
-                    <Link to={`/workspaces/${run.workspaceId}#payroll-rollup`}>
-                      Map Payroll Budget Line Items →
-                    </Link>
+                    <SettingsLink at="payroll-rollup">Map Payroll Budget Line Items →</SettingsLink>
                   )}
                 </li>
               ))}
@@ -120,9 +119,7 @@ export function PlanWords({
                     {u.engagementName}: {money(u.amount)} of{' '}
                     {PAYROLL_BUDGET_KIND_LABELS[u.kind].toLowerCase()}
                   </span>
-                  <Link to={`/workspaces/${run.workspaceId}#payroll-rollup`}>
-                    Map Payroll Budget Line Items →
-                  </Link>
+                  <SettingsLink at="payroll-rollup">Map Payroll Budget Line Items →</SettingsLink>
                 </li>
               ))}
             </ul>

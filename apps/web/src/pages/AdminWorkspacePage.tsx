@@ -2,6 +2,7 @@ import { useParams } from 'react-router-dom'
 import type { AdminWorkspaceDetail } from '@ad/types'
 import { useLoad } from '@/hooks/useApi'
 import { shortDate } from '@/lib/format'
+import { Placeholder } from '@/components/Placeholder'
 import { Card, Chip, Empty, ErrorNote } from '@/components/ui'
 import { People, Rename, Tags } from '@/pages/WorkspacePage'
 import { ReceiptsAddress } from '@/components/ReceiptsInbox'
@@ -33,7 +34,7 @@ export function AdminWorkspacePage() {
     return (
       <>
         {crumbs()}
-        <Empty>Loading…</Empty>
+        <Placeholder />
       </>
     )
   const w = { ...data, canManage: true }
@@ -56,7 +57,9 @@ export function AdminWorkspacePage() {
         <div className="grid content-start gap-4 lg:col-span-3">
           <People w={w} onChange={reload} base={BASE} findPeople />
           <Rename w={w} onChange={reload} base={BASE} />
-          <ReceiptsAddress w={{ ...w, canManage: false }} onChange={reload} />
+          <Card title="Documents">
+            <ReceiptsAddress w={{ ...w, canManage: false }} onChange={reload} />
+          </Card>
           <Tags w={w} onChange={reload} base={BASE} />
           <Card title="Suggestions">
             {w.suggestions.length === 0 && <Empty>No suggestions yet.</Empty>}

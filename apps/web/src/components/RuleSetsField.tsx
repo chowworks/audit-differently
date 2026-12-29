@@ -292,8 +292,9 @@ export function RuleSetsField({
             <span>
               {workspaceRuleSets.length
                 ? `${names(workspaceRuleSets)}.`
-                : 'The workspace has none yet. An owner sets them under Configuration Data.'}{' '}
-              A change on the workspace page reaches this engagement.
+                : 'The workspace has none yet. An owner sets them in Workspace Settings.'}{' '}
+              A change in Workspace Settings (Rule Sets for Every Engagement) reaches this
+              engagement.
             </span>
           </label>
           <label className="ad-kind">

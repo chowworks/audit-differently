@@ -4,6 +4,7 @@ import type { AdminListDto, AdminUserDto, PlatformRoleChangeDto } from '@ad/type
 import { useApi, useLoad } from '@/hooks/useApi'
 import { usePeopleSearch } from '@/hooks/usePeopleSearch'
 import { shortDate } from '@/lib/format'
+import { Placeholder } from '@/components/Placeholder'
 import { Button, Card, Chip, Empty, ErrorNote, SavedMark, inputClass } from '@/components/ui'
 import { HandCard } from '@/components/HandCard'
 import { AdminHow, AdminToolHead } from '@/pages/AdminPage'
@@ -100,7 +101,7 @@ function Admins() {
       <div className="lg:col-span-3">
         <Card title="Admins">
           <ErrorNote message={error ?? admins.error} />
-          {admins.loading && !admins.data && <Empty>Loading…</Empty>}
+          {admins.loading && !admins.data && <Placeholder />}
           {admins.data && (
             <>
               <table className="ad-table">
@@ -174,7 +175,7 @@ function AdminChanges({
   return (
     <Card title="Admin changes">
       <ErrorNote message={changes.error} />
-      {changes.loading && !changes.data && <Empty>Loading…</Empty>}
+      {changes.loading && !changes.data && <Placeholder />}
       {changes.data?.length === 0 && <Empty>No admin has been made or unmade yet.</Empty>}
       {!!changes.data?.length && (
         <div className="ad-tablewrap">

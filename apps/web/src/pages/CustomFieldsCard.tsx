@@ -262,10 +262,7 @@ export function CustomFieldsCard({
                       ? 'Every award type'
                       : f.kinds.map((k) => ENGAGEMENT_KIND_LABELS[k]).join(', ')}
                   </td>
-                  <td className="text-sm">
-                    {f.required ? 'Required' : 'Optional'}
-                    {f.onOverview && <span className="ad-table-sub">On overview cards</span>}
-                  </td>
+                  <td className="text-sm">{f.required ? 'Required' : 'Optional'}</td>
                   {canManage && (
                     <td className="ad-num">
                       <Button
@@ -504,14 +501,6 @@ export function CustomFieldsCard({
                 </div>
               </div>
             )}
-            <label className="inline-flex items-center gap-2 text-sm">
-              <input
-                type="checkbox"
-                checked={d.onOverview === true}
-                onChange={(e) => change({ onOverview: e.target.checked })}
-              />
-              Show on the Overview's engagement cards
-            </label>
             <div className="mt-1 flex justify-end gap-2">
               <Button kind="ghost" onClick={close} disabled={busy}>
                 Cancel

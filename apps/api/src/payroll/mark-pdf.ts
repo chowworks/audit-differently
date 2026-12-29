@@ -1,3 +1,4 @@
+import { BadRequestException } from '@nestjs/common'
 import { sheetCopy } from './payroll-details'
 import { PDFArray, PDFDict, PDFDocument, PDFName, rgb } from 'pdf-lib'
 import type { BooksSplitDto, PayrollSplitDto, StatementMark } from '@ad/types'
@@ -9,6 +10,8 @@ export interface MarkedPdf {
   bytes: Uint8Array
   /** Marks left off the copy: all of them when the statement is encrypted or damaged (then `bytes` is the original). */
   notDrawn: StatementMark[]
+  /** The file went out as given (encrypted, damaged or too large to open): nothing of the copy was drawn. */
+  asStored?: true
 }
 
 /** The notes a copy for one item keeps: links and form fields, which point at no one. */
@@ -48,9 +51,9 @@ export async function markPdf(
   try {
     pdf = await PDFDocument.load(bytes, { updateMetadata: false, ignoreEncryption: true })
   } catch {
-    return { bytes, notDrawn: marks }
+    return { bytes, notDrawn: marks, asStored: true }
   }
-  if (pdf.isEncrypted) return { bytes, notDrawn: marks }
+  if (pdf.isEncrypted) return { bytes, notDrawn: marks, asStored: true }
   if (options.strip) stripPointers(pdf)
   const pages = pdf.getPages()
   const notDrawn: StatementMark[] = []
@@ -83,12 +86,13 @@ export async function markPdf(
   try {
     return { bytes: await pdf.save(), notDrawn }
   } catch {
-    return { bytes, notDrawn: marks }
+    return { bytes, notDrawn: marks, asStored: true }
   }
 }
 
 /** Said where marks could not be drawn, followed by `markPlace` of each. */
-export const NOT_DRAWN = 'The marked lines could not be drawn on this copy (encrypted or damaged):'
+export const NOT_DRAWN =
+  'The marked lines could not be drawn on this copy (encrypted, damaged or too large to open):'
 
 /** Where a mark sits, so a reader can find the line by hand: "page 2, at 48, 677". */
 export const markPlace = (m: StatementMark) =>
@@ -109,7 +113,14 @@ export const itemCopy = async (
 ): Promise<MarkedPdf> => {
   // Payroll details is a spreadsheet (an xlsx begins like a zip): its marks are rows and cells, filled yellow (#22).
   if (!isSheet(bytes)) return markPdf(bytes, marks, { strip: true, note })
-  const marked = await sheetCopy(bytes, marks)
+  let marked: Buffer
+  try {
+    marked = await sheetCopy(bytes, marks)
+  } catch (e) {
+    // A spreadsheet the size check refuses is not opened: the original as stored, its marks listed as not drawn.
+    if (e instanceof BadRequestException) return { bytes, notDrawn: marks, asStored: true }
+    throw e
+  }
   if (!booksNote) return { bytes: new Uint8Array(marked), notDrawn: [] }
   try {
     return { bytes: new Uint8Array(await withBooksNote(marked, booksNote)), notDrawn: [] }
@@ -118,6 +129,12 @@ export const itemCopy = async (
     return { bytes: new Uint8Array(marked), notDrawn: [] }
   }
 }
+
+/**
+ * How an item's copy was served, for its access-log line: "highlighted", or "as stored" when the file went out as it is
+ * (encrypted, damaged or too large to open), whether or not it had marks to draw.
+ */
+export const servedAs = (copy: MarkedPdf | null) => (copy?.asStored ? 'as stored' : 'highlighted')
 
 /** The files an item's own copy is drawn for: PDFs, and payroll details' spreadsheets. */
 export const COPIED_TYPES = [

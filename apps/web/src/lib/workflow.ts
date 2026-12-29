@@ -8,6 +8,10 @@ import {
 } from '@ad/types'
 import { periodLabel, shortDate } from './format'
 
+/** What a month has recorded: its expenses and its participants' payments, either of which may be all it holds. */
+export const recordedIn = (r: Pick<ReportSummary, 'expenseCount' | 'paymentCount'>) =>
+  r.expenseCount + (r.paymentCount ?? 0)
+
 /**
  * The eight steps a team walks for each engagement, from the proposal to the final audit, read off the
  * records on file. Pure: give it an engagement (and its participants when you have them) and it says which
@@ -152,13 +156,6 @@ export function missingItems(p: ParticipantDto, items: EligibilityItemDef[]): El
   return items.filter((i) => i.required && !have.has(i.key))
 }
 
-export function eligibilityComplete(
-  p: ParticipantDto,
-  items: EligibilityItemDef[] = DEFAULT_ELIGIBILITY_ITEMS
-): boolean {
-  return missingItems(p, items).length === 0
-}
-
 /**
  * The month's signed copy that counts: the newest one uploaded after its latest reopening (any, if it was never
  * reopened). An older one is the copy that was submitted before the month was reopened, kept as history.
@@ -187,6 +184,9 @@ export function workflow(
   items: EligibilityItemDef[] = DEFAULT_ELIGIBILITY_ITEMS
 ): Workflow {
   const here = `/engagements/${c.id}`
+  // Steps 1 to 4 are kept on the Files tab, each under its own heading; the audit package is on Audit readiness.
+  const at = (key: StepKey) => (key === 'audit' ? `${here}#audit` : `${here}/files#${key}`)
+  const monthAt = (p: string) => `${here}/months?period=${p}`
   const doc = (kind: DocumentKind, period: string | null = null) =>
     c.documents.find((d) => d.kind === kind && (d.period ?? null) === period)
   const file = (key: StepKey, kind: DocumentKind, label: string): RecordItem => {
@@ -202,7 +202,7 @@ export function workflow(
         waived: true,
         kind,
         note: `not issued: ${reason}`,
-        href: `${here}#${key}`,
+        href: at(key),
       }
     return {
       key: `${key}:${kind}`,
@@ -211,7 +211,7 @@ export function workflow(
       done: !!d,
       kind,
       document: d,
-      href: `${here}#${key}`,
+      href: at(key),
     }
   }
   const fact = (
@@ -228,7 +228,7 @@ export function workflow(
     done,
     field: true,
     note,
-    href: `${here}#${key}`,
+    href: at(key),
   })
   const kept = (t: EngagementTrack) => (c.tracks ?? ENGAGEMENT_TRACKS).includes(t)
   const periods = expectedPeriods(c, today)
@@ -246,30 +246,30 @@ export function workflow(
         task: `Start ${month} and record its expenses`,
         done: false,
         note: 'month not started',
-        href: `${here}#ledger`,
+        href: monthAt(p),
       }
-    const done = r.expenseCount > 0 && r.openBlockers === 0
+    const done = recordedIn(r) > 0 && r.openBlockers === 0
     return {
       key: `ledger:${p}`,
       label: month,
       done,
       href: `/reports/${r.id}`,
       task:
-        r.expenseCount === 0
+        recordedIn(r) === 0
           ? `Record the ${month} expenses and attach the proof`
           : r.openBlockers > 0
-            ? `Clear ${plural(r.openBlockers, 'blocking check')} on ${month}`
+            ? `Fix ${plural(r.openBlockers, 'thing')} on ${month}`
             : r.openAttention > 0
-              ? `Look at ${plural(r.openAttention, 'check')} on ${month}`
+              ? `Look at ${plural(r.openAttention, 'thing')} on ${month}`
               : `${month} is complete`,
       note:
-        r.expenseCount === 0
+        recordedIn(r) === 0
           ? 'no expenses yet'
           : r.openBlockers > 0
-            ? `${r.openBlockers} blocking`
+            ? `${r.openBlockers} to fix`
             : r.openAttention > 0
               ? `${r.openAttention} to look at`
-              : `${r.expenseCount} expenses, proof complete`,
+              : `${recordedIn(r)} ${r.expenseCount ? 'expenses' : 'payments'}, proof complete`,
     }
   })
 
@@ -284,7 +284,7 @@ export function workflow(
       key: `submission:${p}`,
       label: month,
       done,
-      href: r ? `/reports/${r.id}` : `${here}#ledger`,
+      href: r ? `/reports/${r.id}` : monthAt(p),
       kind: 'signed-report',
       document: signed,
       task: !r
@@ -314,7 +314,7 @@ export function workflow(
 
   // Step 5: one record per participant when they are known (the engagement page); the overview works
   // from the summary's counts and keeps one record that counts for all of them.
-  const participantsHref = `${here}#participants`
+  const participantsHref = `${here}/participants`
   const firstParticipant: RecordItem = {
     key: 'participants:first',
     label: 'First participant enrolled',
@@ -416,13 +416,16 @@ export function workflow(
           'Enter the contract number and its start and end dates',
           !!c.number && !!c.periodStart && !!c.periodEnd
         ),
-        fact(
-          'contract',
-          'budget',
-          'Approved budget',
-          'Enter the approved budget',
-          c.budgetLineCount > 0
-        ),
+        {
+          ...fact(
+            'contract',
+            'budget',
+            'Approved budget',
+            'Enter the approved budget',
+            c.budgetLineCount > 0
+          ),
+          href: `${here}/budget`,
+        },
       ],
       state: 'todo',
     },
@@ -489,7 +492,7 @@ export function nextDue(
   for (const p of periods) {
     const r = c.reports.find((x) => x.period === p)
     if (!r || !submitted(r)) {
-      const due = r ? r.dueDate : dueDateFor(p, 12)
+      const due = r ? r.dueDate : dueDateFor(p, c.reportDueDay ?? 12)
       return { period: p, dueDate: due, report: r ?? null }
     }
   }
@@ -497,7 +500,11 @@ export function nextDue(
   const current = today.toISOString().slice(0, 7)
   if (current <= monthOf(c.periodEnd) && current >= monthOf(c.periodStart)) {
     const r = c.reports.find((x) => x.period === current)
-    return { period: current, dueDate: r ? r.dueDate : dueDateFor(current, 12), report: r ?? null }
+    return {
+      period: current,
+      dueDate: r ? r.dueDate : dueDateFor(current, c.reportDueDay ?? 12),
+      report: r ?? null,
+    }
   }
   return null
 }

@@ -12,7 +12,8 @@ import { ApiTokenProvider } from '@/hooks/useApi'
 import { ApiError, apiDownload, apiFetch } from '@/services/api'
 import { proofLabel, transactions } from '@/lib/final-report'
 import { localDate, money, periodLabel, shortDate } from '@/lib/format'
-import { Button, Card, Empty, ErrorNote, Notice, Tile } from '@/components/ui'
+import { Placeholder } from '@/components/Placeholder'
+import { Button, Card, ErrorNote, Notice, Tile } from '@/components/ui'
 import { Evidence, TransactionView, pageOf } from '../final-report/TransactionView'
 import { Icon } from '@/components/icons'
 import '../final-report/final-report.css'
@@ -125,7 +126,7 @@ export function SharedPage() {
   if (!gate)
     return (
       <Frame>
-        <Empty>Loading…</Empty>
+        <Placeholder />
       </Frame>
     )
   return (
@@ -374,7 +375,7 @@ function Shared({
 
   const label = useMemo(() => new Map(r?.lineLabels.map((l) => [l.line, l.label])), [r])
   if (failed && !r) return <ErrorNote message={failed} />
-  if (!r) return <Empty>Loading…</Empty>
+  if (!r) return <Placeholder />
   const total = r.items.reduce((t, i) => t + i.amount, 0)
 
   const download = async () => {

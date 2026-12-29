@@ -637,7 +637,7 @@ export function ImportTransactionsModal({
                             ) : c.match && categories[c.value] === c.match ? (
                               <small className="text-soft">
                                 {c.from === 'list'
-                                  ? '✓ Mapped on the workspace page'
+                                  ? '✓ Mapped in Workspace Settings'
                                   : '✓ Matched by name'}
                               </small>
                             ) : (

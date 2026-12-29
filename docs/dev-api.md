@@ -150,7 +150,7 @@ Payroll, each with its own time report, register, a pay stub per participant, an
   insurance booked from prepaid (no class). Its Receipts folder has the invoices of the software, the fee, the office
   supplies and the vouchers, each matched to its bill; the rent has none, so its lines show a bill to find or drop.
 
-The tour: on Engagement staffing, add the three staff, then tag Morgan to both engagements, Priya to In-School Youth and
+The tour: on People, under Engagement staffing, add the three staff, then tag Morgan to both engagements, Priya to In-School Youth and
 Sam to Adult IT; upload the sample on Workspace payroll for September 2026. Before Save, Staff shows the three matched
 and Taylor Brooks in red ("On the register, not on your staff list"); Participants shows each participant twice (one
 pay stub per run) and Alex Rivera in red ("Pay stub names someone on no participant list"). Save writes each staff

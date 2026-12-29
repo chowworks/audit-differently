@@ -4,12 +4,16 @@ import { paceOf } from '@/lib/forecast'
 
 /**
  * The burn rate's Every award view (#90): each award's spending against its approved budget, drawn as the burn rate
- * draws a budget line, and the awards to watch. Counted as the burn rate counts: closed and submitted months only.
+ * draws a budget line, and the awards to watch. Spending counts every month, open ones
+ * included; an even pace is measured at the last closed month, as the burn rate does.
  */
 
 export interface AwardRow {
   f: AwardFunds
+  /** Everything charged so far, the open months included. */
   spent: number
+  /** The part of it in months still open: not held against an even pace. */
+  open: number
   /** Approved budget minus spent: negative when it is spent past its budget. */
   left: number
   /** How much of its period is behind it at its last counted month, 0 to 1: where an even pace would be. */
@@ -29,7 +33,9 @@ export function awardPace(f: AwardFunds): number {
   const end = f.periodEnd?.slice(0, 7)
   if (!start || !end) return 0
   const total = Math.max(0, monthsBetween(start, end))
-  const last = f.counted[f.counted.length - 1] ?? start
+  const last = f.counted[f.counted.length - 1]
+  // No closed month yet: nothing to hold against an even pace.
+  if (!last) return 0
   return total ? Math.min(1, Math.max(0, monthsBetween(start, last) / total)) : 0
 }
 
@@ -38,12 +44,16 @@ export function awardRows(funds: AwardFunds[]): AwardRow[] {
   return funds
     .filter((f) => f.budget > 0)
     .map((f) => {
-      const spent = cents(f.spent.reduce((t, n) => t + n, 0))
+      const add = (xs: number[]) => cents(xs.reduce((t, n) => t + n, 0))
+      const closed = add(f.spent)
+      const open = add(f.openSpent ?? [])
+      const spent = cents(closed + open)
       const pace = awardPace(f)
-      const p = paceOf(spent, f.budget, pace)
+      const p = paceOf(closed, f.budget, pace)
       return {
         f,
         spent,
+        open,
         left: cents(f.budget - spent),
         pace,
         // Over budget counts once, as over, though it is also ahead of pace.
@@ -98,6 +108,12 @@ export function watchCounts(rows: AwardRow[]): {
  */
 export function lineSeries(rows: AwardRow[]): { series: LineSeries[]; undated: number } {
   const dated = rows.filter((r) => r.f.periodStart && r.f.periodEnd)
+  // Every month it has spent in, open ones included, oldest first.
+  const spentIn = (f: AwardFunds) =>
+    [
+      ...f.counted.map((m, i) => ({ m, n: f.spent[i] ?? 0 })),
+      ...(f.open ?? []).map((m, i) => ({ m, n: f.openSpent?.[i] ?? 0 })),
+    ].sort((a, b) => a.m.localeCompare(b.m))
   const each: LineSeries[] = dated.map(({ f }) => ({
     id: f.engagementId,
     name: f.name,
@@ -105,8 +121,8 @@ export function lineSeries(rows: AwardRow[]): { series: LineSeries[]; undated: n
     start: f.periodStart!.slice(0, 7),
     end: f.periodEnd!.slice(0, 7),
     endDate: f.periodEnd!,
-    counted: f.counted,
-    byMonth: f.spent,
+    counted: spentIn(f).map((x) => x.m),
+    byMonth: spentIn(f).map((x) => x.n),
   }))
   if (each.length < 2) return { series: each, undated: rows.length - dated.length }
   const counted = [...new Set(each.flatMap((s) => s.counted))].sort()
@@ -124,18 +140,4 @@ export function lineSeries(rows: AwardRow[]): { series: LineSeries[]; undated: n
     ),
   }
   return { series: [all, ...each], undated: rows.length - dated.length }
-}
-
-/** The awards the Overview's Accountant filter picks (#90): '' every one, 'none' the unassigned ones, else one person's. */
-export function byAccountant(funds: AwardFunds[], accountant: string): AwardFunds[] {
-  if (!accountant) return funds
-  return funds.filter((f) =>
-    accountant === 'none' ? f.accountant == null : f.accountant?.id === accountant
-  )
-}
-
-/** A burn rate address, every award ('') or one, keeping the Accountant filter. */
-export function burnRateTo(award: string, accountant: string): string {
-  const q = accountant ? `?${new URLSearchParams({ accountant })}` : ''
-  return `${award ? `/engagements/${award}/forecast` : '/burn-rate'}${q}`
 }

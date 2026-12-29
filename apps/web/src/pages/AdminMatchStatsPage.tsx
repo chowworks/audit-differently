@@ -11,6 +11,7 @@ import {
 } from '@ad/types'
 import { useLoad } from '@/hooks/useApi'
 import { shortDate } from '@/lib/format'
+import { Placeholder } from '@/components/Placeholder'
 import { Card, Chip, Empty, ErrorNote, Tile, type Tone } from '@/components/ui'
 import { AdminHow } from '@/pages/AdminPage'
 
@@ -90,7 +91,7 @@ export function MatchStatsSection() {
         <ErrorNote
           message={status === 403 ? 'You are no longer a platform admin. Reload the page.' : error}
         />
-        {!data && !error && <Empty>Loading…</Empty>}
+        {!data && !error && <Placeholder />}
         {data && t && t.runs === 0 && <Empty>No match runs in this period yet.</Empty>}
         {data && t && t.runs > 0 && (
           <>

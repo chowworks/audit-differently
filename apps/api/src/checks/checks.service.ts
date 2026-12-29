@@ -403,6 +403,33 @@ export function payrollRematchOf(report: { payrollRematchNeeded?: boolean }): bo
   return report.payrollRematchNeeded === true
 }
 
+/**
+ * The budget lines of a closed month with no confirmed explanation (#115). Each closed month is explained for itself on
+ * the burn rate page (its Explain button opens that month), so a later month closing never strands it. Empty for a
+ * draft or a submitted month.
+ */
+async function unexplainedOf(
+  prisma: PrismaClient,
+  report: {
+    id: string
+    engagementId: string
+    period: string
+    status: string
+    engagement: { budgetLines: { id: string; name: string; sortOrder: number }[] }
+  }
+): Promise<string[]> {
+  if (report.status !== 'closed' || !report.engagement.budgetLines.length) return []
+  const done = await prisma.budgetLineExplanation.findMany({
+    where: { monthlyReportId: report.id, confirmedAt: { not: null } },
+    select: { budgetLineId: true },
+  })
+  const explained = new Set(done.map((x) => x.budgetLineId))
+  return [...report.engagement.budgetLines]
+    .sort((a, b) => a.sortOrder - b.sortOrder)
+    .filter((l) => !explained.has(l.id))
+    .map((l) => l.name)
+}
+
 async function findingsOf(prisma: PrismaClient, reportId: string): Promise<Finding[]> {
   {
     const report = await prisma.monthlyReport.findUniqueOrThrow({
@@ -546,6 +573,7 @@ async function findingsOf(prisma: PrismaClient, reportId: string): Promise<Findi
       payrollNotLinked: await payrollNotLinkedOf(prisma, report),
       payrollRematch: payrollRematchOf(report),
       payrollRematchEarlier: await earlierRematchOf(prisma, report),
+      unexplained: await unexplainedOf(prisma, report),
       earlierExpenses: earlier.map((e) => ({
         id: e.id,
         vendor: e.vendor,

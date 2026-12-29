@@ -18,6 +18,9 @@ export const TERMS_REQUIRED_EVENT = 'ad:terms-required'
 /** Fired on `window` after a change to the caller's own memberships (an admin named themself an owner); the app asks /me again. */
 export const ME_CHANGED_EVENT = 'ad:me-changed'
 
+/** Fired on `window` after any change the API accepted; the header asks for the engagements again (nav/NavData.tsx). */
+export const DATA_CHANGED_EVENT = 'ad:data-changed'
+
 /** Hashing reads the whole file into memory; above this the tab could freeze, so only the size is checked. */
 const HASH_LIMIT_BYTES = 500 * 1024 * 1024
 
@@ -134,6 +137,7 @@ export async function apiFetch<T>(
       window.dispatchEvent(new Event(TERMS_REQUIRED_EVENT))
     throw new ApiError(response.status, message, body)
   }
+  if ((init.method ?? 'GET') !== 'GET') window.dispatchEvent(new Event(DATA_CHANGED_EVENT))
   if (response.status === 204) return undefined as T
   // A route that answers null (nothing open, nothing found) sends an empty body: that is null, not an error.
   const text = await response.text()

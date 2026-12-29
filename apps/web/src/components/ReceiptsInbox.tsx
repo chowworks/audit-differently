@@ -24,8 +24,11 @@ import {
 import { useApi, useLoad } from '@/hooks/useApi'
 import { ApiError } from '@/services/api'
 import { shortDate } from '@/lib/format'
+import { Fold } from '@/components/Fold'
+import { ActionRow } from '@/components/DangerZone'
 import { HandCard } from '@/components/HandCard'
 import { CopyPill } from '@/components/MatchReceipts'
+import { Placeholder } from '@/components/Placeholder'
 import {
   Button,
   Card,
@@ -44,12 +47,12 @@ import {
 const SUBJECT_WORDS = EMAILED_KINDS.map((k) => EMAILED_KIND_WORDS[k][0]!)
 
 /**
- * "How it works" inside the navy card (#197): closed until clicked, the navy form of the "How to …?" line. A pill with
+ * "How it works" inside the navy card (#197): shown on the Files tabs, closed until clicked elsewhere, the navy form of the "How to …?" line. A pill with
  * the "i" circle and a chevron that flips when it opens.
  */
-function HowItWorks({ children }: { children: React.ReactNode }) {
+function HowItWorks({ open, children }: { open: boolean; children: React.ReactNode }) {
   return (
-    <details className="ad-hand-help">
+    <details className="ad-hand-help" open={open}>
       <summary>
         <span className="ad-hand-i" aria-hidden="true">
           i
@@ -143,7 +146,7 @@ export function ReceiptsAddress({
   const api = useApi()
   const [local, setLocal] = useState('')
   const [error, setError] = useState<string | null>(null)
-  // "That address isn't available": said under the field, not at the top (CLAUDE.md, "Something wrong in a form").
+  // "That address isn't available": said under the field, not at the top (docs/ui-design-rules.md, "Something wrong in a form").
   const [taken, setTaken] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [changing, setChanging] = useState(false)
@@ -182,80 +185,82 @@ export function ReceiptsAddress({
     }
   }
   return (
-    <Card title="Set Up Document Email Address">
-      <p className="mb-3 text-sm text-soft">
-        Owners and bookkeepers email receipts, payroll files and award documents here from their own
-        address. One address for the whole workspace.
-      </p>
+    <>
       <ErrorNote message={error} />
-      {w.receiptsAddress ? (
-        <div className="flex flex-wrap items-center gap-3">
-          <p className="ad-mono text-sm">{w.receiptsEmail ?? w.receiptsAddress}</p>
-          {w.canManage && (
+      <ActionRow
+        title="Documents email"
+        action={
+          w.receiptsAddress &&
+          w.canManage && (
             <Button size="sm" kind="navy" onClick={() => setChanging(true)}>
-              Change address
+              Change address…
             </Button>
-          )}
-        </div>
-      ) : w.canManage ? (
-        <form onSubmit={save} className="flex flex-wrap items-center gap-2">
-          <input
-            className={`${inputClass} ad-mono max-w-xs`}
-            aria-label="Documents address, the part before the @"
-            placeholder="your-team"
-            value={local}
-            maxLength={40}
-            onChange={(e) => {
-              setLocal(e.target.value)
-              setTaken(null)
-            }}
-          />
-          <span className="ad-mono text-sm text-soft">@{domain ?? 'your documents domain'}</span>
-          <Button type="submit" kind="navy" disabled={busy || !clean || !valid}>
-            Save address
-          </Button>
-          {!valid || taken ? (
-            <small className="ad-field-error w-full" role="alert">
-              {taken ??
-                '3 to 40 lowercase letters, digits and hyphens, starting and ending with a letter or digit.'}
-            </small>
-          ) : (
-            <small className="w-full text-soft">
-              Choose carefully: an address once used is never used again, by any workspace.
-            </small>
-          )}
-        </form>
-      ) : (
-        <p className="text-sm">Not set yet. An owner sets it.</p>
-      )}
+          )
+        }
+      >
+        {w.receiptsAddress && (
+          <span className="ad-mono block text-sm">{w.receiptsEmail ?? w.receiptsAddress}</span>
+        )}
+        Owners and bookkeepers email receipts, payroll files and award documents here from their own
+        address.
+        {!w.receiptsAddress && !w.canManage && ' Not set yet. An owner sets it.'}
+        {!w.receiptsAddress && w.canManage && (
+          <form onSubmit={save} className="mt-3 flex flex-wrap items-center gap-2">
+            <input
+              className={`${inputClass} ad-mono max-w-xs`}
+              aria-label="Documents address, the part before the @"
+              placeholder="your-team"
+              value={local}
+              maxLength={40}
+              onChange={(e) => {
+                setLocal(e.target.value)
+                setTaken(null)
+              }}
+            />
+            <span className="ad-mono text-sm text-soft">@{domain ?? 'your documents domain'}</span>
+            <Button type="submit" size="sm" kind="navy" disabled={busy || !clean || !valid}>
+              Save address
+            </Button>
+            {!valid || taken ? (
+              <small className="ad-field-error w-full" role="alert">
+                {taken ??
+                  '3 to 40 lowercase letters, digits and hyphens, starting and ending with a letter or digit.'}
+              </small>
+            ) : (
+              <small className="w-full text-soft">
+                Choose carefully: an address once used is never used again, by any workspace.
+              </small>
+            )}
+          </form>
+        )}
+      </ActionRow>
       {w.aiAvailable && w.readEmailedReceiptsWithAi !== undefined && (
-        <div className="ad-ai-optin mt-4">
-          <span className="ad-ai-tag">✨ Optional AI Automation</span>
-          {w.canManage ? (
-            <label className="flex items-center gap-2 text-sm">
+        <ActionRow
+          title="Read emailed documents with AI"
+          action={
+            w.canManage ? (
               <input
                 type="checkbox"
+                aria-label="Read emailed documents with AI"
                 checked={w.readEmailedReceiptsWithAi}
                 disabled={busy}
                 onChange={(e) => setAi(e.target.checked)}
               />
-              Read emailed documents with AI
-            </label>
-          ) : (
-            <p className="text-sm">
-              Read emailed documents with AI: {w.readEmailedReceiptsWithAi ? 'on' : 'off'}. An owner
-              changes it.
-            </p>
-          )}
-          <small className="text-soft">
-            Nobody is there to ask when documents are emailed in. When this is on, a receipt whose
-            PDF text does not give the amount, date and vendor is sent to an AI model to read them,
-            and award documents (&quot;award&quot; in the subject) are sent to make a new engagement
-            from them. Only the attached files are sent, never the email itself. Off, you type what
-            the text does not give, and award emails make no engagement. Turned on before award
-            emails existed? It now covers them too.
-          </small>
-        </div>
+            ) : (
+              <span>{w.readEmailedReceiptsWithAi ? 'On' : 'Off'}. An owner changes it.</span>
+            )
+          }
+        >
+          <span className="ad-ai-tag my-1 inline-block">✨ Optional AI Automation</span>
+          <span className="block">
+            On, a receipt whose PDF text does not give the amount, date and vendor is sent to an AI
+            model to read them, and award documents (&quot;award&quot; in the subject) are sent to
+            make a new engagement. Only the attached files are sent, never the email itself. Off,
+            you type what the text does not give, and award emails make no engagement.
+            {w.readEmailedReceiptsWithAi &&
+              ' Turned on before award emails existed? It now covers them too.'}
+          </span>
+        </ActionRow>
       )}
       {changing && w.receiptsAddress && (
         <ChangeReceiptsAddress
@@ -268,7 +273,7 @@ export function ReceiptsAddress({
           }}
         />
       )}
-    </Card>
+    </>
   )
 }
 
@@ -368,6 +373,80 @@ function ChangeReceiptsAddress({
 }
 
 /**
+ * Emailing documents in, explained once for both kinds of email (#197): the address, then each question with its
+ * subject, an example and its steps behind "How it works". Its own box, beside whatever lists what arrived; only
+ * owners and bookkeepers send, so an auditor sees none of it.
+ */
+export function EmailInBox({
+  address,
+  steps = false,
+}: {
+  address: string | null
+  /** Its "How it works" steps start open. */
+  steps?: boolean
+}) {
+  if (!address) return null
+  return (
+    <HandCard
+      title="Quickly email in documents for processing"
+      icon="📬"
+      lead="Email documents and receipts to link them to your workspace and engagements."
+    >
+      <CopyPill label="Email" value={address} />
+      <div className={steps ? 'ad-hand-two' : undefined}>
+        <div className="ad-hand-q">
+          <h4>Emailing receipts?</h4>
+          <p className="ad-hand-address">
+            <span className="ad-hand-address-label">Subject</span>
+            <span className="ad-mono">&lt;word&gt; &lt;month&gt;</span>
+          </p>
+          <CopyPill label="Example" value="receipts November" />
+          <HowItWorks open={steps}>
+            <li>Send from the email you sign in with, up to 10 files per email.</li>
+            <li>
+              Subject word:{' '}
+              {SUBJECT_WORDS.map((w, i) => (
+                <Fragment key={w}>
+                  {i > 0 && ' '}
+                  <code className="ad-hand-word">{w}</code>
+                </Fragment>
+              ))}
+              . No word: they&apos;re receipts. Add an engagement&apos;s code to file them on its
+              month.
+            </li>
+            <li>Name the month, or they go in this month. We email you where they went.</li>
+            <li>Never email eligibility records: upload those on the engagement.</li>
+          </HowItWorks>
+        </div>
+        <div className="ad-hand-q">
+          <h4>Emailing documents to start an engagement?</h4>
+          <p className="ad-hand-address">
+            <span className="ad-hand-address-label">Subject</span>
+            <span className="ad-mono">award &lt;engagement name&gt;</span>
+          </p>
+          <CopyPill label="Example" value="award Summer Bridge" />
+          <HowItWorks open={steps}>
+            <li>
+              Put <code className="ad-hand-word">award</code> in the subject. No month is needed.
+            </li>
+            <li>
+              Attach the award letter, contract, proposal or budget (PDF, Word, PNG or JPG), each
+              file with its own name. Reading works best on PDF or Word files you get directly from
+              the funder vs scans or photos.
+            </li>
+            <li>
+              It needs &ldquo;Read emailed documents with AI&rdquo; turned on by an owner in
+              Workspace Settings.
+            </li>
+            <li>We email you what to check. Fix each item, then press Mark reviewed.</li>
+          </HowItWorks>
+        </div>
+      </div>
+    </HandCard>
+  )
+}
+
+/**
  * The emailed documents inbox: every emailed receipt or payroll file and what became of it, newest first. Owners and
  * bookkeepers run a failed one again, and file one that needs filing as what they say it is, into the month (and, for a
  * receipt, the engagement) they choose; an auditor reads.
@@ -376,12 +455,15 @@ export function ReceiptsInbox({
   workspaceId,
   address,
   engagements,
+  engagementId,
   onChange,
 }: {
   workspaceId: string
   /** The workspace's receipts email as the page has it, so a change shows here at once (the inbox's own is older). */
   address: string | null
   engagements: EngagementSummary[]
+  /** Lists only the documents of this engagement: its Files tab. */
+  engagementId?: string
   /** After a receipt is filed, dismissed or run again: the page's owner actions count it again. */
   onChange?: () => void
 }) {
@@ -402,7 +484,7 @@ export function ReceiptsInbox({
   const [moving, setMoving] = useState<InboundReceiptDto | null>(null)
   const [moved, setMoved] = useState<string | null>(null)
   if (error) return <ErrorNote message={error} />
-  if (!data) return <Empty>Loading…</Empty>
+  if (!data) return <Placeholder />
   const runAgain = async (id: string) => {
     setBusy(id)
     setActionError(null)
@@ -414,79 +496,103 @@ export function ReceiptsInbox({
       setBusy(null)
     }
   }
+  const listed = engagementId
+    ? data.items.filter((r) => r.engagementId === engagementId)
+    : data.items
+  const settled = (r: InboundReceiptDto) =>
+    r.status === 'filed' || r.status === 'rejected' || r.status === 'dismissed'
+  const open = listed.filter((r) => !settled(r))
+  const done = listed.filter(settled)
+  const table = (items: InboundReceiptDto[]) => (
+    <div className="ad-tablewrap">
+      <table className="ad-table ad-table-fit">
+        <thead>
+          <tr>
+            <th>Received</th>
+            <th>From</th>
+            <th>Subject</th>
+            <th>Status</th>
+            <th>What happened</th>
+            {data.canManage && <th></th>}
+          </tr>
+        </thead>
+        <tbody>
+          {items.map((r) => (
+            <tr key={r.id}>
+              <td className="whitespace-nowrap">{shortDate(r.receivedAt)}</td>
+              <td className="ad-mono text-xs">
+                {r.fromAddress ? <EmailText value={r.fromAddress} /> : '—'}
+              </td>
+              <td>{r.subject || <span className="text-soft">(no subject)</span>}</td>
+              <td>
+                <Chip tone={TONE[r.status]}>{INBOUND_RECEIPT_STATUS_LABELS[r.status]}</Chip>
+              </td>
+              <td className="text-sm">
+                {r.status === 'filed' &&
+                  (r.award && r.engagementId ? (
+                    <Link to={`/engagements/${r.engagementId}/files`}>{whereFiled(r)}</Link>
+                  ) : (
+                    <span>{whereFiled(r)}</span>
+                  ))}
+                {r.reason && <span>{capitalize(r.reason)}</span>}
+                {r.error && <span className="ad-table-sub">{r.error}</span>}
+              </td>
+              {data.canManage && (
+                <td>
+                  {/* Stacked, so the column stays narrow and the table fits its card. */}
+                  <div className="ad-row-actions">
+                    {r.status === 'unmatched' && (
+                      <Button size="sm" kind="navy" onClick={() => setFiling(r)}>
+                        File it
+                      </Button>
+                    )}
+                    {(r.status === 'failed' || r.status === 'unmatched') && (
+                      <button
+                        type="button"
+                        className="ad-linkbtn"
+                        disabled={busy === r.id}
+                        onClick={() => runAgain(r.id)}
+                      >
+                        Run again
+                      </button>
+                    )}
+                    {(r.status === 'failed' || r.status === 'unmatched') && (
+                      <button
+                        type="button"
+                        className="ad-linkbtn ad-linkbtn-danger"
+                        onClick={() => setDismissing(r)}
+                      >
+                        Dismiss
+                      </button>
+                    )}
+                    {/* Whoever emailed it, or an owner, until an owner matched it: the server says which. */}
+                    {r.status === 'filed' && r.documentCount > 0 && !r.award && (
+                      <Button size="sm" kind="navy" onClick={() => setMoving(r)}>
+                        Move to…
+                      </Button>
+                    )}
+                  </div>
+                </td>
+              )}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  )
   return (
-    <Card title="Emailed documents">
+    <Card title="Reconcile documents we couldn't match">
       {!data.configured ? (
         <Notice tone="info">
           Emailing documents in is not set up on this server yet: it needs the email provider
           connected first. Documents that came in elsewhere still show below.
         </Notice>
-      ) : address ? (
-        // One card for both kinds of email (#197): the address once, then each question with its subject, an example
-        // and its steps behind "How it works". Only owners and bookkeepers send, so an auditor sees none of it.
-        data.canManage && (
-          <div className="mb-4">
-            <HandCard
-              title="Quickly email in documents for processing"
-              icon="📬"
-              lead="Email documents and receipts to link them to your workspace and engagements."
-            >
-              <CopyPill label="Email" value={address} />
-              <div className="ad-hand-q">
-                <h4>Emailing receipts?</h4>
-                <p className="ad-hand-address">
-                  <span className="ad-hand-address-label">Subject</span>
-                  <span className="ad-mono">&lt;word&gt; &lt;month&gt;</span>
-                </p>
-                <CopyPill label="Example" value="receipts November" />
-                <HowItWorks>
-                  <li>Send from the email you sign in with, up to 10 files per email.</li>
-                  <li>
-                    Subject word:{' '}
-                    {SUBJECT_WORDS.map((w, i) => (
-                      <Fragment key={w}>
-                        {i > 0 && ' '}
-                        <code className="ad-hand-word">{w}</code>
-                      </Fragment>
-                    ))}
-                    . No word: they&apos;re receipts. Add an engagement&apos;s code to file them on
-                    its month.
-                  </li>
-                  <li>Name the month, or they go in this month. We email you where they went.</li>
-                  <li>Never email eligibility records: upload those on the engagement.</li>
-                </HowItWorks>
-              </div>
-              <div className="ad-hand-q">
-                <h4>Emailing documents to start an engagement?</h4>
-                <p className="ad-hand-address">
-                  <span className="ad-hand-address-label">Subject</span>
-                  <span className="ad-mono">award &lt;engagement name&gt;</span>
-                </p>
-                <CopyPill label="Example" value="award Summer Bridge" />
-                <HowItWorks>
-                  <li>
-                    Put <code className="ad-hand-word">award</code> in the subject. No month is
-                    needed.
-                  </li>
-                  <li>
-                    Attach the award letter, contract, proposal or budget (PDF, Word, PNG or JPG),
-                    each file with its own name. Reading works best on PDF or Word files you get
-                    directly from the funder vs scans or photos.
-                  </li>
-                  <li>
-                    It needs &ldquo;Read emailed documents with AI&rdquo; turned on by an owner on
-                    the workspace page.
-                  </li>
-                  <li>We email you what to check. Fix each item, then press Mark reviewed.</li>
-                </HowItWorks>
-              </div>
-            </HandCard>
-          </div>
-        )
       ) : (
-        <Notice tone="info">
-          Not set up yet: an owner sets the documents address under Workspace Settings.
-        </Notice>
+        !address && (
+          <Notice tone="info">
+            Not set up yet: an owner sets the documents address under Workspace Settings.
+          </Notice>
+        )
       )}
       <ErrorNote message={actionError} />
       {moved && (
@@ -494,82 +600,17 @@ export function ReceiptsInbox({
           {moved}
         </Notice>
       )}
-      {data.items.length === 0 ? (
-        <p className="text-sm text-soft">Nothing emailed in yet.</p>
+      {open.length === 0 ? (
+        <p className="text-sm text-soft">
+          {listed.length ? 'Every emailed document is filed.' : 'Nothing emailed in yet.'}
+        </p>
       ) : (
-        <div className="ad-tablewrap">
-          <table className="ad-table ad-table-fit">
-            <thead>
-              <tr>
-                <th>Received</th>
-                <th>From</th>
-                <th>Subject</th>
-                <th>Status</th>
-                <th>What happened</th>
-                {data.canManage && <th></th>}
-              </tr>
-            </thead>
-            <tbody>
-              {data.items.map((r) => (
-                <tr key={r.id}>
-                  <td className="whitespace-nowrap">{shortDate(r.receivedAt)}</td>
-                  <td className="ad-mono text-xs">
-                    {r.fromAddress ? <EmailText value={r.fromAddress} /> : '—'}
-                  </td>
-                  <td>{r.subject || <span className="text-soft">(no subject)</span>}</td>
-                  <td>
-                    <Chip tone={TONE[r.status]}>{INBOUND_RECEIPT_STATUS_LABELS[r.status]}</Chip>
-                  </td>
-                  <td className="text-sm">
-                    {r.status === 'filed' &&
-                      (r.award && r.engagementId ? (
-                        <Link to={`/engagements/${r.engagementId}`}>{whereFiled(r)}</Link>
-                      ) : (
-                        <span>{whereFiled(r)}</span>
-                      ))}
-                    {r.reason && <span>{capitalize(r.reason)}</span>}
-                    {r.error && <span className="ad-table-sub">{r.error}</span>}
-                  </td>
-                  {data.canManage && (
-                    <td>
-                      {/* Stacked, so the column stays narrow and the table fits its card. */}
-                      <div className="ad-row-actions">
-                        {r.status === 'unmatched' && (
-                          <>
-                            <Button size="sm" kind="navy" onClick={() => setFiling(r)}>
-                              File it
-                            </Button>
-                          </>
-                        )}
-                        {(r.status === 'failed' || r.status === 'unmatched') && (
-                          <Button
-                            size="sm"
-                            kind="navy"
-                            disabled={busy === r.id}
-                            onClick={() => runAgain(r.id)}
-                          >
-                            Run again
-                          </Button>
-                        )}
-                        {(r.status === 'failed' || r.status === 'unmatched') && (
-                          <Button size="sm" kind="navy" onClick={() => setDismissing(r)}>
-                            Dismiss
-                          </Button>
-                        )}
-                        {/* Whoever emailed it, or an owner, until an owner matched it: the server says which. */}
-                        {r.status === 'filed' && r.documentCount > 0 && !r.award && (
-                          <Button size="sm" kind="navy" onClick={() => setMoving(r)}>
-                            Move to…
-                          </Button>
-                        )}
-                      </div>
-                    </td>
-                  )}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        table(open)
+      )}
+      {done.length > 0 && (
+        <Fold className="mt-3" head={`${done.length} already filed or refused`}>
+          {table(done)}
+        </Fold>
       )}
       {dismissing && (
         <DismissModal

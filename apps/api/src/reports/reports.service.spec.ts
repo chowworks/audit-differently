@@ -9,7 +9,7 @@ import type { ExpenseInput, WexPaymentInput } from '@ad/types'
 import { member, OTHER, scoped, stranger, W } from '../core/testing/callers'
 import { expectNoneOf, fakeLog } from '../core/testing/log'
 import { StagedFile } from '../documents/staged-file'
-import { ReportsService } from './reports.service'
+import { payProved, ReportsService } from './reports.service'
 
 /** The gates on a month: members read it, owners and bookkeepers change a draft, nobody else sees it. */
 const report = (status = 'draft') => ({
@@ -74,6 +74,7 @@ const report = (status = 'draft') => ({
     budgetLines: [
       {
         id: 'bl-acct',
+        payroll: [],
         name: 'Accounting',
         reportLine: 'program-costs',
         amount: 6000,
@@ -81,6 +82,7 @@ const report = (status = 'draft') => ({
       },
       {
         id: 'bl-staff',
+        payroll: [],
         name: 'Personnel',
         reportLine: 'staff-salaries',
         amount: 18000,
@@ -210,6 +212,7 @@ function service(status = 'draft', over: Record<string, unknown> = {}) {
       })),
     },
     check: { findMany: jest.fn().mockResolvedValue([]) },
+    budgetLineExplanation: { updateMany: jest.fn().mockResolvedValue({ count: 0 }) },
     reportReopening: {
       count: jest.fn().mockResolvedValue(0),
       findFirst: jest.fn().mockResolvedValue(null),
@@ -518,6 +521,16 @@ describe('ReportsService', () => {
       },
     ])
     expectNoneOf(log.entries, ['Jordan', '900001'])
+  })
+
+  it('logs opening the month once, and its own refresh only for someone who never opened it', async () => {
+    const { service: s, log } = service()
+    const owner = member('owner')
+    await s.get(owner, 'r-1')
+    await s.get(owner, 'r-1', true)
+    expect(log.entries).toHaveLength(1)
+    await s.get({ ...owner, userId: 'u-other' }, 'r-1', true)
+    expect(log.entries).toHaveLength(2)
   })
 
   it('compares the month’s spending with the current budget: approved plus saved modifications (#93)', async () => {
@@ -855,12 +868,23 @@ describe('ReportsService', () => {
     })
   })
 
+  it('lets only an owner approve the month-end closing (#216)', async () => {
+    const { service: s, writes, log } = service()
+    expect((await s.get(member('owner'), 'r-1')).can.close).toBe(true)
+    log.entries.length = 0
+    await expect(s.approveClosing(member('bookkeeper'), 'r-1', closing)).rejects.toThrow(
+      'Only a workspace owner approves the month-end closing'
+    )
+    for (const w of writes) expect(w).not.toHaveBeenCalled()
+    expect(log.entries).toEqual([])
+  })
+
   it('refuses to submit a month before its month-end closing is approved', async () => {
     const who = member('bookkeeper')
     const draft = service()
     expect((await draft.service.get(who, 'r-1')).can).toEqual({
       edit: true,
-      close: true,
+      close: false,
       sendBack: false,
       requestEdits: true,
       submit: false,
@@ -900,7 +924,7 @@ describe('ReportsService', () => {
     await expect(closed.service.addExpense(who, 'r-1', expense)).rejects.toThrow(
       'The month-end closing of September 2026 is approved; send it back to change the month'
     )
-    await expect(closed.service.approveClosing(who, 'r-1', closing)).rejects.toThrow(
+    await expect(closed.service.approveClosing(member('owner'), 'r-1', closing)).rejects.toThrow(
       ConflictException
     )
     await expect(closed.service.sendBack(who, 'r-1', '  ')).rejects.toThrow(BadRequestException)
@@ -919,6 +943,18 @@ describe('ReportsService', () => {
         sentBackByEmail: who.email,
       },
     })
+    // Its budget line explanations were written for the numbers as they were: each is confirmed again (#115).
+    expect(closed.prisma.budgetLineExplanation.updateMany).toHaveBeenCalledWith({
+      where: { monthlyReportId: 'r-1', confirmedAt: { not: null } },
+      data: { confirmedAt: null, confirmedByEmail: null },
+    })
+  })
+
+  it('runs the checks again once the month is closed, so those of a closed month show at once (#115)', async () => {
+    const draft = service('draft')
+    await draft.service.approveClosing(member('owner'), 'r-1', closing)
+    const update = draft.prisma.monthlyReport.update.mock.invocationCallOrder[0]!
+    expect(draft.checks.refresh.mock.invocationCallOrder.some((n: number) => n > update)).toBe(true)
   })
 
   describe('asking for edits', () => {
@@ -1405,7 +1441,7 @@ describe('ReportsService', () => {
       await draft.service.deleteExpense(who, 'x-1'),
       await draft.service.addWexPayment(who, 'r-1', wex),
       await draft.service.attachToWex(who, 'wx-1', 'timesheet', 'd-1'),
-      await draft.service.approveClosing(who, 'r-1', closing),
+      await draft.service.approveClosing(member('owner'), 'r-1', closing),
     ]
     const closed = service('closed')
     answers.push(await closed.service.sendBack(who, 'r-1', 'Jordan Sample is missing a timesheet'))
@@ -1862,5 +1898,15 @@ describe('ReportsService: the workspace payroll match (GitHub issue #22)', () =>
         },
       ],
     })
+  })
+})
+
+describe('payroll matched by the engagement', () => {
+  it('needs a proof of pay on every pay, and some pay to match', () => {
+    const pay = (...purposes: string[]) => ({ documents: purposes.map((purpose) => ({ purpose })) })
+    expect(payProved([])).toBe(false)
+    expect(payProved([pay('timesheet', 'register'), pay('payment')])).toBe(true)
+    expect(payProved([pay('register'), pay()])).toBe(false)
+    expect(payProved([pay('invoice')])).toBe(false)
   })
 })
