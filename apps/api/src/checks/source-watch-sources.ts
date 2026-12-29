@@ -1,8 +1,8 @@
 import type { RuleSet } from '@ad/types'
 
-// What the watcher reads: the eCFR sections the rule sets cite. Written out by hand, because a rule may cite
-// more sections than it links to; the spec fails when a rule cites one that is not here. Sources with no
-// clean feed (Delaware Code, executive orders, GSA, the U.S. Code) are listed below for manual review.
+// What the watcher reads: the eCFR sections and other official pages the rule sets cite. Written out by hand,
+// because a rule may cite more sections than it links to; the spec fails when a rule cites one that is not
+// here. A source a rule links that is not read here falls to manual review.
 const SECTIONS: Record<string, string[]> = {
   '2': [
     '200.307',
@@ -46,8 +46,42 @@ export const ECFR_SOURCES: WatchedSource[] = Object.entries(SECTIONS).flatMap(([
   }))
 )
 
-// Sources with no clean feed (state pages, PDFs, GSA rates, U.S. Code) are checked by hand on a schedule:
-// either by the rule set's own `updateDue` date, or quarterly from its `reviewedOn` date.
+// Delaware Code sections by chapter page, as title/chapter/subchapter.
+const DELAWARE_SECTIONS: Record<string, string[]> = {
+  'title21/c021/sc01': ['2118'],
+  'title21/c029/sc01': ['2902'],
+  'title29/c069/sc01': ['6902', '6904', '6908'],
+  'title29/c069/sc03': ['6926'],
+  'title29/c069/sc04': ['6960'],
+  'title29/c069/sc06': ['6980', '6982', '6986', '6989B'],
+  'title29/c100': ['10003'],
+}
+
+export const WEB_SOURCES: WatchedSource[] = [
+  ...Object.entries(DELAWARE_SECTIONS).flatMap(([chapter, sections]) =>
+    sections.map((section) => ({
+      citation: `${/^title(\d+)/.exec(chapter)?.[1]} Del. C. ${section}`,
+      url: `https://delcode.delaware.gov/${chapter}/index.html#${section}`,
+    }))
+  ),
+  { citation: '49 U.S.C. 40118', url: 'https://uscode.house.gov/us/usc/t49/s40118/' },
+  { citation: 'GSA mileage rates', url: 'https://www.gsa.gov/mileage' },
+  {
+    citation: 'Delaware Executive Order 22',
+    url: 'https://governor.delaware.gov/executive-orders/executive-order-22/',
+  },
+  {
+    citation: 'Delaware Executive Order 49',
+    url: 'https://archivesfiles.delaware.gov/Executive-Orders/Carney/Carney_EO049.pdf',
+  },
+]
+
+export const ALL_SOURCES: WatchedSource[] = [...ECFR_SOURCES, ...WEB_SOURCES]
+
+const WEB_PAGES = new Set(WEB_SOURCES.map((s) => s.url.split('#')[0]))
+
+// A source nothing reads is checked by hand: by the rule set's own `updateDue` date, or quarterly from its
+// `reviewedOn` date. A watched page is listed only once its `updateDue` date arrives.
 export const MANUAL_REVIEW_DAYS = 90
 
 export interface ManualSource {
@@ -130,10 +164,13 @@ export function manualReviewSources(ruleSets: readonly RuleSet[], today: string)
     }
   }
 
-  return [...byKey.values()].map((e) => {
+  return [...byKey.values()].flatMap((e) => {
+    const watched = e.url !== null && WEB_PAGES.has(e.url)
     let reason: string | null = null
     if (e.updateDue !== null && today >= e.updateDue) {
       reason = `scheduled update due ${e.updateDue}`
+    } else if (watched) {
+      return []
     } else if (e.lastChecked === null) {
       reason = 'never checked'
     } else if (daysSince(e.lastChecked, today) > MANUAL_REVIEW_DAYS) {

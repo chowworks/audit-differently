@@ -90,6 +90,66 @@
       "hash": "23d6dcf7cb64c0055169acdd22614722aa629302828cc58cee764db74c96d579",
       "savedOn": "2026-12-29"
     },
+    "21 Del. C. 2118": {
+      "url": "https://delcode.delaware.gov/title21/c021/sc01/index.html#2118",
+      "hash": "f1ff4e44b8f080020c68961a35249b3bbf5a702c35fe87ddb7c88b814d8cdd58",
+      "savedOn": "2026-12-29"
+    },
+    "21 Del. C. 2902": {
+      "url": "https://delcode.delaware.gov/title21/c029/sc01/index.html#2902",
+      "hash": "40f74f9cd30955f3ff791d2098414fa6f35f807895966104cbf868cbfc98eb1c",
+      "savedOn": "2026-12-29"
+    },
+    "29 Del. C. 10003": {
+      "url": "https://delcode.delaware.gov/title29/c100/index.html#10003",
+      "hash": "002113d45cdd173da84906106f1ff2cf64958c26184df09a2094478941be0c56",
+      "savedOn": "2026-12-29"
+    },
+    "29 Del. C. 6902": {
+      "url": "https://delcode.delaware.gov/title29/c069/sc01/index.html#6902",
+      "hash": "1972eb65cce3ff74e2ee8ff82c64742cb01693d8bb5795b211b2900fbefce533",
+      "savedOn": "2026-12-29"
+    },
+    "29 Del. C. 6904": {
+      "url": "https://delcode.delaware.gov/title29/c069/sc01/index.html#6904",
+      "hash": "d811e14e83831dd6ee809008220d7290c8622e06896f083529d1bfd294dce010",
+      "savedOn": "2026-12-29"
+    },
+    "29 Del. C. 6908": {
+      "url": "https://delcode.delaware.gov/title29/c069/sc01/index.html#6908",
+      "hash": "50a86c7a817fc9418922e8348036f073e42272b9325f396cf7d311ee647aa894",
+      "savedOn": "2026-12-29"
+    },
+    "29 Del. C. 6926": {
+      "url": "https://delcode.delaware.gov/title29/c069/sc03/index.html#6926",
+      "hash": "568928e1e71f46a92426b11638e1d8ae4e740f337d38fc5dc191a6e71170ef99",
+      "savedOn": "2026-12-29"
+    },
+    "29 Del. C. 6960": {
+      "url": "https://delcode.delaware.gov/title29/c069/sc04/index.html#6960",
+      "hash": "3374c481cc2362abaa26b95462ecbef7259af09aeb190d52e0758dfa4ffe2d78",
+      "savedOn": "2026-12-29"
+    },
+    "29 Del. C. 6980": {
+      "url": "https://delcode.delaware.gov/title29/c069/sc06/index.html#6980",
+      "hash": "186ddba9a4bf2e69a2bf5c6e26fff951671063e014ae81831c4e5640c59af1f3",
+      "savedOn": "2026-12-29"
+    },
+    "29 Del. C. 6982": {
+      "url": "https://delcode.delaware.gov/title29/c069/sc06/index.html#6982",
+      "hash": "40943092c7bcec819d4d75f5009b9ce3923b1b0f58d0132747c341d0722fbda5",
+      "savedOn": "2026-12-29"
+    },
+    "29 Del. C. 6986": {
+      "url": "https://delcode.delaware.gov/title29/c069/sc06/index.html#6986",
+      "hash": "e26e4da5638ccc2dc9f396f73142b21fd6285cb6c38a3e44ea82b606bc70bd9b",
+      "savedOn": "2026-12-29"
+    },
+    "29 Del. C. 6989B": {
+      "url": "https://delcode.delaware.gov/title29/c069/sc06/index.html#6989B",
+      "hash": "d8a50b867be90c4d495787e7d62fd2ccb2647032353b028cf7aaf20b4337d8ce",
+      "savedOn": "2026-12-29"
+    },
     "41 CFR 301-10.132": {
       "url": "https://www.ecfr.gov/current/title-41/section-301-10.132",
       "hash": "2c07c7559be2ef832dcd7e0357d3b0146c8cb68119d89198e016e82ae18afb2d",
@@ -133,6 +193,26 @@
     "48 CFR 31.205-46": {
       "url": "https://www.ecfr.gov/current/title-48/section-31.205-46",
       "hash": "662d879af7c24a054b0db3f119f95eaa45f43276d79a1f386630615489c274c6",
+      "savedOn": "2026-12-29"
+    },
+    "49 U.S.C. 40118": {
+      "url": "https://uscode.house.gov/us/usc/t49/s40118/",
+      "hash": "1744b2750d82787c2fc9cf168718d12b2c9f61ba4fa2a3c0eb31b3be3c079e8f",
+      "savedOn": "2026-12-29"
+    },
+    "Delaware Executive Order 22": {
+      "url": "https://governor.delaware.gov/executive-orders/executive-order-22/",
+      "hash": "55a3a2450abbea175988e52ff0a046c41c2894a0487e98ac115620d7bfabd912",
+      "savedOn": "2026-12-29"
+    },
+    "Delaware Executive Order 49": {
+      "url": "https://archivesfiles.delaware.gov/Executive-Orders/Carney/Carney_EO049.pdf",
+      "hash": "37c63d1b461b0aa865067b9a151bed988d6ef305175b98ea2c58648644dda42f",
+      "savedOn": "2026-12-29"
+    },
+    "GSA mileage rates": {
+      "url": "https://www.gsa.gov/mileage",
+      "hash": "14b3463340ecf0328e70bd4ed25c1105bd08d065b40189f7ff9ccf38eac9a83b",
       "savedOn": "2026-12-29"
     }
   }

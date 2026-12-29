@@ -224,7 +224,7 @@ describe('source-watch file store', () => {
         async () => ({ text: FIXTURE_V1, reason: '' }),
         '2026-12-29'
       )
-    ).rejects.toThrow('Unknown eCFR source')
+    ).rejects.toThrow('Unknown source')
     await expect(
       acceptSource(
         'FIXTURE 1 CFR 1.1',
@@ -273,7 +273,7 @@ describe('source-watch file store', () => {
       manual
     )
     expect(out).toContain(
-      'eCFR: 3 checked (0 unchanged, 1 changed, 1 first-run, 1 could not check)'
+      'Sources: 3 checked (0 unchanged, 1 changed, 1 first-run, 1 could not check)'
     )
     expect(out.indexOf('Manual review:')).toBeLessThan(out.indexOf('Tickets to file by hand:'))
     expect(out).toContain('Missing saved copy')
@@ -281,5 +281,9 @@ describe('source-watch file store', () => {
     expect(out).toContain('[Checks] Source text changed: FIXTURE 1 CFR 1.1')
     expect(out).toContain('Still failing (no new ticket drafted): FIXTURE 1 CFR 1.2')
     expect(out).toContain('FIXTURE State Law 1 — scheduled update due 2027-01-01')
+  })
+
+  it('says so when no source needs a manual review', () => {
+    expect(formatRunSummary([], [])).toContain('Manual review: none due')
   })
 })

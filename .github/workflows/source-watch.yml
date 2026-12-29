@@ -1,7 +1,7 @@
 name: Source watch
 
-# Checks the official eCFR sections our rule sets cite against ops/source-watch-baselines.json once a week, and lists
-# any non-eCFR sources due for manual review (#228). Reports only: posts findings to the team's Google Chat space
+# Checks the official sources our rule sets cite against ops/source-watch-baselines.json once a week, and lists any
+# source due for manual review (#228). Reports only: posts findings to the team's Google Chat space
 # (GOOGLE_CHAT_WEBHOOK) and the run summary so a person can file tickets by hand. Never opens GitHub issues and never
 # edits rules.
 #
@@ -27,7 +27,7 @@ jobs:
     concurrency:
       group: source-watch
       cancel-in-progress: false
-    # Runs npm ci and builds @ad/types before checking eCFR, so it stays on ubuntu-latest (github-costs).
+    # Runs npm ci and builds @ad/types before checking the sources, so it stays on ubuntu-latest (github-costs).
     # Job timeout leaves room after the watcher's 12-minute step timeout so the failure alert step can still run.
     runs-on: ubuntu-latest
     timeout-minutes: 18

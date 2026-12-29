@@ -159,7 +159,7 @@ export async function acceptSource(
 ): Promise<AcceptResult> {
   const source = sources.find((s) => s.citation === citation)
   if (!source) {
-    throw new Error(`Unknown eCFR source: "${citation}"`)
+    throw new Error(`Unknown source: "${citation}"`)
   }
   const { text, reason } = await fetchText(source.url)
   const j = judge(text, null, reason)
@@ -212,7 +212,7 @@ export function formatRunSummary(
   for (const r of reports) counts[r.kind] += 1
 
   const lines: string[] = [
-    `eCFR: ${reports.length} checked (${counts.unchanged} unchanged, ${counts.changed} changed, ${counts['first-run']} first-run, ${counts['could-not-check']} could not check)`,
+    `Sources: ${reports.length} checked (${counts.unchanged} unchanged, ${counts.changed} changed, ${counts['first-run']} first-run, ${counts['could-not-check']} could not check)`,
   ]
 
   // Put due manual reviews near the top so a long list of eCFR tickets can never truncate them in Chat.
@@ -222,7 +222,12 @@ export function formatRunSummary(
     .filter((d): d is string => d !== null)
     .sort()
   const oldest = checkedDates[0] ?? 'none'
-  lines.push('', `Manual review: ${due.length} of ${manual.length} due (oldest check: ${oldest})`)
+  lines.push(
+    '',
+    manual.length === 0
+      ? 'Manual review: none due'
+      : `Manual review: ${due.length} of ${manual.length} due (oldest check: ${oldest})`
+  )
   for (const m of due) {
     lines.push(`- ${m.citations.join(', ')} — ${m.reason}`)
     if (m.url) lines.push(`  Source: ${m.url}`)

@@ -2,7 +2,7 @@ import { RULE_SETS, type RuleSet } from '@ad/types'
 import { join } from 'node:path'
 import { ecfrReader } from './source-watch-ecfr'
 import {
-  ECFR_SOURCES,
+  ALL_SOURCES,
   isEcfrUrl,
   MANUAL_REVIEW_DAYS,
   manualReviewSources,
@@ -76,14 +76,13 @@ describe('ecfrReader', () => {
   })
 })
 
-describe('ECFR_SOURCES', () => {
+describe('watched sources', () => {
   const rules = RULE_SETS.flatMap((s) => s.versions.flatMap((v) => v.rules))
-  const watched = new Set(ECFR_SOURCES.map((s) => s.citation))
+  const watched = new Set(ALL_SOURCES.map((s) => s.citation))
 
   it('covers every page a rule links to', () => {
-    const urls = new Set(ECFR_SOURCES.map((s) => s.url))
-    const linked = rules.flatMap((r) => (r.url && isEcfrUrl(r.url) ? [r.url] : []))
-    expect(linked.filter((u) => !urls.has(u))).toEqual([])
+    const pages = new Set(ALL_SOURCES.map((s) => s.url.split('#')[0]))
+    expect(rules.filter((r) => !r.url || !pages.has(r.url))).toEqual([])
   })
 
   it('matches only real ecfr.gov hosts', () => {
@@ -105,10 +104,20 @@ describe('ECFR_SOURCES', () => {
     expect(cited.filter((c) => !watched.has(c))).toEqual([])
   })
 
+  it('covers every Delaware Code section a rule cites', () => {
+    const cited = rules.flatMap((r) =>
+      [...r.citation.matchAll(/(\d+) Del\. C\. (\d+[A-Z]?)/g)].map(
+        ([, t, s]) => `${t} Del. C. ${s}`
+      )
+    )
+    expect(cited.length).toBeGreaterThan(0)
+    expect(cited.filter((c) => !watched.has(c))).toEqual([])
+  })
+
   it('has a saved baseline hash and matching URL in ops/source-watch-baselines.json for every source', () => {
     const baselinesPath = join(__dirname, '../../../../ops/source-watch-baselines.json')
     const baselines = loadBaselines(baselinesPath)
-    const missing = ECFR_SOURCES.filter((s) => {
+    const missing = ALL_SOURCES.filter((s) => {
       const saved = baselines.sources[s.citation]
       return !saved || saved.url !== s.url || !saved.hash || !/^[a-f0-9]{64}$/.test(saved.hash)
     })
@@ -117,18 +126,8 @@ describe('ECFR_SOURCES', () => {
 })
 
 describe('manualReviewSources', () => {
-  it('accounts for every rule in RULE_SETS not covered by eCFR', () => {
-    const ecfrUrls = new Set(ECFR_SOURCES.map((s) => s.url))
-    const manual = manualReviewSources(RULE_SETS, '2026-12-29')
-    const manualUrls = new Set(manual.map((m) => m.url))
-
-    const latestRules = RULE_SETS.flatMap((s) => s.versions[s.versions.length - 1]?.rules ?? [])
-    const uncovered = latestRules.filter(
-      (r) => !(r.url && ecfrUrls.has(r.url)) && !manualUrls.has(r.url)
-    )
-    expect(uncovered).toEqual([])
-    expect(manual.length).toBeGreaterThan(0)
-    expect(manual.every((m) => !m.due)).toBe(true)
+  it('lists no watched source before its scheduled update date', () => {
+    expect(manualReviewSources(RULE_SETS, '2026-12-29')).toEqual([])
   })
 
   it('flags a source on its scheduled updateDue date', () => {

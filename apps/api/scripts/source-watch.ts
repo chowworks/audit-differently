@@ -1,6 +1,7 @@
 /**
- * Checks the official eCFR sections our rule sets cite against their saved fingerprints in
- * ops/source-watch-baselines.json, and lists any non-eCFR sources due for manual review (#228).
+ * Checks the official sources our rule sets cite (eCFR, Delaware Code, the U.S. Code, GSA, Delaware executive
+ * orders) against their saved fingerprints in ops/source-watch-baselines.json, and lists any source due for
+ * manual review (#228).
  * Reports only: never edits a rule and never opens a GitHub issue.
  *
  *   npm run source-watch -w @ad/api                                                # check and save first-run copies / failures
@@ -12,7 +13,7 @@ import { RULE_SETS } from '@ad/types'
 import { join } from 'node:path'
 import { runWatch } from '../src/checks/source-watch'
 import { ecfrReader } from '../src/checks/source-watch-ecfr'
-import { ECFR_SOURCES, manualReviewSources } from '../src/checks/source-watch-sources'
+import { ALL_SOURCES, isEcfrUrl, manualReviewSources } from '../src/checks/source-watch-sources'
 import {
   acceptSource,
   fileWatchDeps,
@@ -22,6 +23,7 @@ import {
   saveFailureState,
   watchesFromBaselines,
 } from '../src/checks/source-watch-store'
+import { webReader } from '../src/checks/source-watch-web'
 
 const BASELINES = join(__dirname, '../../../ops/source-watch-baselines.json')
 
@@ -38,7 +40,9 @@ async function main() {
   const hasFailuresFile = args.includes('--failures-file')
   const today = new Date().toISOString().slice(0, 10)
   const baselines = loadBaselines(BASELINES)
-  const fetchText = ecfrReader()
+  const ecfr = ecfrReader()
+  const web = webReader()
+  const fetchText = (url: string) => (isEcfrUrl(url) ? ecfr(url) : web(url))
 
   if (hasAccept) {
     const citation = flagValue(args, '--accept')
@@ -49,7 +53,7 @@ async function main() {
       process.exit(1)
     }
     const expectedHash = flagValue(args, '--hash')
-    const res = await acceptSource(citation, ECFR_SOURCES, baselines, BASELINES, fetchText, today, {
+    const res = await acceptSource(citation, ALL_SOURCES, baselines, BASELINES, fetchText, today, {
       expectedHash,
       dryRun,
     })
@@ -80,8 +84,8 @@ async function main() {
   }
 
   const reports = await runWatch(
-    watchesFromBaselines(ECFR_SOURCES, baselines, separateFailures?.state),
-    fileWatchDeps(BASELINES, ECFR_SOURCES, baselines, fetchText, today, separateFailures),
+    watchesFromBaselines(ALL_SOURCES, baselines, separateFailures?.state),
+    fileWatchDeps(BASELINES, ALL_SOURCES, baselines, fetchText, today, separateFailures),
     {
       dryRun,
       saveStart: !dryRun && !separateFailures,
