@@ -10,6 +10,7 @@ import {
   fundersOf,
   sameFunders,
   settlePercents,
+  submittedTo,
   type AwardFunder,
 } from '@ad/types'
 import {
@@ -175,6 +176,10 @@ describe('an award of several funders', () => {
   it('accepts shares that total the award, and names them together', () => {
     expect(funderProblemWords(two, 100000)).toEqual([])
     expect(funderNames([...two, funder('c')])).toBe('Harbor Board, City Fund and Funder c')
+    expect(submittedTo(['Harbor Board', 'City Fund'])).toBe('Harbor Board & City Fund')
+    expect(submittedTo(['Harbor Board', 'City Fund', 'Elm Trust'])).toBe(
+      'Harbor Board, City Fund & Elm Trust'
+    )
     expect(
       funderContacts([{ ...two[0]!, contactName: 'Dana', contactEmail: 'd@example.org' }])
     ).toBe('Dana, d@example.org')

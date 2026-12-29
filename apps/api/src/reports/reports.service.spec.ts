@@ -326,6 +326,22 @@ describe('ReportsService', () => {
     expect(log.entries).toEqual([])
   })
 
+  it('names each funder for the printed form, one or several (#96)', async () => {
+    const funders = [
+      { id: 'f-1', name: 'Demo Workforce Board', percent: 60, amount: 75000 },
+      { id: 'f-2', name: 'Demo City Fund', percent: 40, amount: 50000 },
+    ]
+    const names = async (over: object) =>
+      (
+        await service('draft', { engagement: { ...report().engagement, ...over } }).service.get(
+          member('owner'),
+          'r-1'
+        )
+      ).engagement.funders
+    expect(await names({})).toEqual(['Demo Workforce Board'])
+    expect(await names({ funders })).toEqual(['Demo Workforce Board', 'Demo City Fund'])
+  })
+
   it('logs the open of a month as one line naming what it lists', async () => {
     const { service: s, log } = service()
     const who = member('owner')

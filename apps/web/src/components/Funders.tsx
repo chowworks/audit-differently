@@ -5,6 +5,7 @@ import {
   FUNDER_FIELD_LABELS,
   funderProblems,
   funderTotals,
+  isBlankFunder,
   MAX_FUNDERS,
   settlePercents,
   type AwardFunder,
@@ -201,6 +202,8 @@ export function FundersField({
   const auto = useRef<string | null>(null)
   // One funder left after a removal: the award's own number and terms count again.
   const [leftAlone, setLeftAlone] = useState(false)
+  // The funder whose removal is being asked about.
+  const [removing, setRemoving] = useState<string | null>(null)
   // A field's problem shows once the person leaves it, and every one once Save was pressed.
   const [left, setLeft] = useState<Record<string, boolean>>({})
   const leave = (i: number, k: keyof AwardFunder) => {
@@ -231,6 +234,11 @@ export function FundersField({
         }))
     setLeftAlone(false)
     onChange([...now, blankFunder(crypto.randomUUID())])
+  }
+  const remove = (id: string) => {
+    setRemoving(null)
+    setLeftAlone(funders.length === 2)
+    onChange(funders.filter((f) => f.id !== id))
   }
   const text = (
     i: number,
@@ -318,15 +326,28 @@ export function FundersField({
                 </span>
                 {!open && summary && <span className="text-soft"> · {summary}</span>}
               </button>
-              {several && (
+              {several && removing === f.id && (
+                <span className="flex flex-wrap items-center justify-end gap-2">
+                  <b>Remove {label}?</b>
+                  <button
+                    type="button"
+                    className="cursor-pointer border-0 bg-transparent p-0 font-semibold text-danger hover:underline"
+                    onClick={() => remove(f.id)}
+                  >
+                    Yes, remove
+                  </button>
+                  <Button kind="ghost" size="sm" autoFocus onClick={() => setRemoving(null)}>
+                    Keep
+                  </Button>
+                </span>
+              )}
+              {several && removing !== f.id && (
                 <button
                   type="button"
                   aria-label={`Remove ${label}`}
                   className="cursor-pointer border-0 bg-transparent p-0 font-semibold text-danger hover:underline"
-                  onClick={() => {
-                    setLeftAlone(funders.length === 2)
-                    onChange(funders.filter((_, j) => j !== i))
-                  }}
+                  // A row with nothing entered yet has nothing to lose.
+                  onClick={() => (isBlankFunder(f) ? remove(f.id) : setRemoving(f.id))}
                 >
                   Remove
                 </button>

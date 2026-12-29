@@ -85,7 +85,7 @@ export const blankFunder = (id: string): AwardFunder => ({
 })
 
 /** Whether anything was entered for a funder. */
-const isBlank = (f: AwardFunder) =>
+export const isBlankFunder = (f: AwardFunder) =>
   Object.entries(f).every(([k, v]) => k === 'id' || v == null || v === '')
 
 /** One funder alone keeps no number, amount, percentage or indirect rate: they are the award's. */
@@ -120,7 +120,7 @@ export function cleanFunders(value: unknown): AwardFunder[] {
     })
   if (list.length !== 1) return list
   const only = withoutShare(list[0]!)
-  return isBlank(only) ? [] : [only]
+  return isBlankFunder(only) ? [] : [only]
 }
 
 /** Whether two lists say the same once stored: an unchanged list is neither checked nor written. */
@@ -198,6 +198,10 @@ export function funderNames(list: AwardFunder[]): string {
     : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`
 }
 
+/** Several funders as the monthly report's form names them: "Harbor Board, City Fund & Elm Trust". */
+export const submittedTo = (names: string[]) =>
+  names.length < 2 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} & ${names.at(-1)}`
+
 /** The funders' contacts in words, kept as the engagement's `funderContact`. */
 export const funderContacts = (list: AwardFunder[]) =>
   list
@@ -261,7 +265,7 @@ export function funderProblems(given: AwardFunder[], awardAmount: unknown): Fund
   const rows = given.map((f, i) => {
     const p: FunderProblems['rows'][number] = {}
     if (!f.name.trim()) {
-      if (several || !isBlank(withoutShare(f))) p.name = 'Name the funding organization'
+      if (several || !isBlankFunder(withoutShare(f))) p.name = 'Name the funding organization'
     } else if (names.indexOf(names[i]!) !== i) p.name = 'This funder is already on the list'
     for (const k of ['name', ...FUNDER_TEXT] as const)
       // One funder's number and rate are the award's own, not entered here.

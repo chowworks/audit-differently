@@ -2485,6 +2485,8 @@ export interface ReportDetail {
     /** The short code an emailed receipt's subject names to land in this engagement (e.g. "RYS26"). */
     code?: string | null
     funder: string | null
+    /** Each funder's name (#96), for the printed form: several are listed on it, not joined into its title. */
+    funders?: string[]
     periodStart: string | null
     periodEnd: string | null
     graceBefore: number
