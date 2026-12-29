@@ -168,17 +168,6 @@
 
 /* Steps. */
 
-/* A step's mark. */
-.rl-mark-done {
-  border-color: var(--ok);
-  background: var(--ok);
-  color: var(--on-dark);
-}
-.rl-mark-current {
-  border-color: var(--primary);
-  color: var(--primary);
-}
-
 .rl-c-tilebtn {
   font: inherit;
   text-align: left;

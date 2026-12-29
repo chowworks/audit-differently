@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useRef, useState } from 'react'
-import { REPORT_STATUS_LABELS, type CheckSeverity, type ReportStatus } from '@ad/types'
+import { type CheckSeverity } from '@ad/types'
 import { Link } from 'react-router-dom'
 
 export type Tone = 'ok' | 'warn' | 'danger' | 'info' | 'muted' | 'accent'
@@ -28,20 +28,10 @@ export function Chip({
   )
 }
 
-export const statusTone: Record<ReportStatus, Tone> = {
-  draft: 'muted',
-  closed: 'info',
-  submitted: 'ok',
-}
-
 export const severityTone: Record<CheckSeverity, Tone> = {
   blocker: 'danger',
   attention: 'warn',
   info: 'info',
-}
-
-export function StatusChip({ status }: { status: ReportStatus }) {
-  return <Chip tone={statusTone[status]}>{REPORT_STATUS_LABELS[status] ?? status}</Chip>
 }
 
 export function Button({

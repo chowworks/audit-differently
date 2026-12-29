@@ -562,12 +562,6 @@
 .fc-row:has(.fc-why) {
   align-items: start;
 }
-.fc-explain-head {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  margin-bottom: 12px;
-}
 .fc-explain-note {
   margin: 0;
   font-size: 14px;

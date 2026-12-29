@@ -152,13 +152,6 @@ export function missingItems(p: ParticipantDto, items: EligibilityItemDef[]): El
   return items.filter((i) => i.required && !have.has(i.key))
 }
 
-export function eligibilityComplete(
-  p: ParticipantDto,
-  items: EligibilityItemDef[] = DEFAULT_ELIGIBILITY_ITEMS
-): boolean {
-  return missingItems(p, items).length === 0
-}
-
 /**
  * The month's signed copy that counts: the newest one uploaded after its latest reopening (any, if it was never
  * reopened). An older one is the copy that was submitted before the month was reopened, kept as history.

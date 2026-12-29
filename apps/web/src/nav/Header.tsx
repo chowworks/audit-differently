@@ -12,7 +12,7 @@ import { useClerk, useUser } from '@clerk/clerk-react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { ENGAGEMENT_KIND_LABELS, ROLE_LABELS, type EngagementSummary, type Role } from '@ad/types'
 import { useMemberships } from '@/auth/memberships'
-import { Icon } from '@/components/icons'
+import { Icon, type IconName } from '@/components/icons'
 import { initials } from '@/lib/initials'
 import { Mark } from '@/components/Mark'
 import { ThemeOptions } from '@/components/ThemePicker'
@@ -939,10 +939,10 @@ export function AccountButton({
   const { isAdmin } = useRole()
   const email = user?.primaryEmailAddress?.emailAddress ?? ''
   const name = user?.fullName || email
-  const item = (icon: ReactNode, words: string, to: string, current = false, small?: string) => (
+  const item = (icon: IconName, words: string, to: string, current = false, small?: string) => (
     <Link to={to} className="nv-it" aria-current={current || undefined} onClick={onClose}>
       <span className="nv-mic" aria-hidden="true">
-        {icon}
+        <Icon name={icon} />
       </span>
       <span>
         {words}
@@ -963,7 +963,7 @@ export function AccountButton({
         {user?.hasImage ? <img src={user.imageUrl} alt="" /> : initials(name) || 'A'}
       </button>
       {open && (
-        <Pop onClose={onClose} label="Account" className="nv-pop-right">
+        <Pop onClose={onClose} label="Account" className="nv-pop-right nv-pop-me">
           <div className="nv-who">
             <b>{name}</b>
             <small>
@@ -973,12 +973,12 @@ export function AccountButton({
           </div>
           {workspaceId &&
             role === 'auditor' &&
-            item('📊', 'Final reports', workspacePath(workspaceId), tab === 'home')}
+            item('chart', 'Final reports', workspacePath(workspaceId), tab === 'home')}
           {workspaceId && role && role !== 'auditor' && (
             <>
               {role === 'owner' &&
                 item(
-                  '🏠',
+                  'home',
                   'Home',
                   workspacePath(workspaceId),
                   tab === 'home',
@@ -986,29 +986,34 @@ export function AccountButton({
                 )}
               {role === 'bookkeeper' &&
                 item(
-                  '🏠',
+                  'home',
                   'Home',
                   landing(workspaceId, role, engagements ?? []),
                   false,
                   'My Engagements'
                 )}
               {role === 'owner' &&
-                item('🗓', 'Month End Close', workspacePath(workspaceId, 'close'), tab === 'close')}
+                item(
+                  'calendar',
+                  'Month End Close',
+                  workspacePath(workspaceId, 'close'),
+                  tab === 'close'
+                )}
               {item(
-                '📁',
+                'briefcase',
                 'Engagements',
                 workspacePath(workspaceId, 'engagements'),
                 tab === 'engagements'
               )}
               {role === 'owner' &&
-                item('💰', 'Budgets', workspacePath(workspaceId, 'budgets'), tab === 'budgets')}
+                item('dollar', 'Budgets', workspacePath(workspaceId, 'budgets'), tab === 'budgets')}
               {role === 'owner' &&
-                item('🗂', 'Files', workspacePath(workspaceId, 'files'), tab === 'files')}
+                item('folder', 'Files', workspacePath(workspaceId, 'files'), tab === 'files')}
               {role === 'owner' &&
-                item('👥', 'People', workspacePath(workspaceId, 'people'), tab === 'people')}
+                item('people', 'People', workspacePath(workspaceId, 'people'), tab === 'people')}
               {role === 'bookkeeper' &&
                 item(
-                  '📥',
+                  'mail',
                   'Emailed documents',
                   workspacePath(workspaceId, 'emailed'),
                   tab === 'emailed'
@@ -1021,8 +1026,10 @@ export function AccountButton({
               </button>
             </>
           )}
-          {!adminOnly && item('📖', 'Rule sets', '/rule-sets')}
-          {isAdmin && item('🛠', 'Admin tools', '/admin')}
+          <div className="nv-group">
+            {!adminOnly && item('book', 'Rule sets', '/rule-sets')}
+            {isAdmin && item('wrench', 'Admin tools', '/admin')}
+          </div>
           <ThemeOptions />
           <div className="nv-foot">
             <a href="/release-notes/">Release notes</a>

@@ -17,6 +17,11 @@ export type IconName =
   | 'clipboard'
   | 'search'
   | 'plus'
+  | 'home'
+  | 'folder'
+  | 'dollar'
+  | 'book'
+  | 'wrench'
 
 const PATHS: Record<IconName, React.ReactNode> = {
   briefcase: (
@@ -87,6 +92,22 @@ const PATHS: Record<IconName, React.ReactNode> = {
     </>
   ),
   check: <path d="M5 12l4 4 10-10" />,
+  home: <path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z" />,
+  folder: (
+    <path d="M3 6.5a1.5 1.5 0 0 1 1.5-1.5H9l2 2.5h8.5A1.5 1.5 0 0 1 21 9v9a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18z" />
+  ),
+  dollar: (
+    <>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M14.8 9.2c-.4-1-1.5-1.5-2.8-1.5-1.6 0-2.8.8-2.8 2.1 0 3 5.8 1.4 5.8 4.4 0 1.3-1.3 2.1-3 2.1-1.4 0-2.6-.6-3-1.7M12 6v12" />
+    </>
+  ),
+  book: (
+    <path d="M12 7c-1.6-1.5-4.2-2-8-2v13c3.8 0 6.4.5 8 2 1.6-1.5 4.2-2 8-2V5c-3.8 0-6.4.5-8 2zM12 7v13" />
+  ),
+  wrench: (
+    <path d="M14.5 6.5a4.5 4.5 0 0 1 5.7-1.2l-3 3 .6 2 2 .6 1-1a4.5 4.5 0 0 1-6 4.2L8.5 20.4a2 2 0 0 1-2.9-2.9l6.3-6.3a4.5 4.5 0 0 1 2.6-4.7z" />
+  ),
   plus: <path d="M12 5v14M5 12h14" />,
   chart: (
     <>

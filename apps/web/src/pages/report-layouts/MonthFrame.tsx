@@ -13,6 +13,7 @@ import {
 import { useApi } from '@/hooks/useApi'
 import { nextPeriod, periodLabel, shortDate } from '@/lib/format'
 import { Button, Chip, ErrorNote } from '@/components/ui'
+import { ImportTransactionsModal } from '@/components/ImportTransactionsModal'
 import { MonthGrid, Pop, waitWords } from '@/nav/Header'
 import { useEngagementsOf, useNav } from '@/nav/NavData'
 import {
@@ -266,6 +267,7 @@ export function MonthToStart({ c, period }: { c: EngagementSummary; period: stri
   const zoom = useZoom()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [importing, setImporting] = useState(false)
   const s = monthState(c, period)
   const month = periodLabel(period).split(' ')[0]!
   const start = async () => {
@@ -305,13 +307,30 @@ export function MonthToStart({ c, period }: { c: EngagementSummary; period: stri
               {shortDate(dueOf(c, period))}.
             </p>
             {role !== 'auditor' && (
-              <Button kind="navy" onClick={() => void start()} disabled={busy}>
-                Start {month}
-              </Button>
+              <span className="mf-start-acts">
+                <Button kind="navy" onClick={() => void start()} disabled={busy}>
+                  Start {month}
+                </Button>
+                {/* An export from the books starts every month it has rows for. */}
+                <button type="button" className="ad-linkbtn" onClick={() => setImporting(true)}>
+                  Import transactions
+                </button>
+              </span>
             )}
           </>
         )}
       </div>
+      {importing && (
+        <ImportTransactionsModal
+          engagementId={c.id}
+          onClose={() => {
+            setImporting(false)
+            // The months it started are known by the engagements' list; read after the dialog's last step is seen.
+            void refresh().catch(() => undefined)
+          }}
+          onImported={() => undefined}
+        />
+      )}
     </MonthFrame>
   )
 }

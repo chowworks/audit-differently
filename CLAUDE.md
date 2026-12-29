@@ -283,7 +283,7 @@ Decided 2026-10-11 with the owner: one mental model, named from the bookkeeper's
 - **Deleting is permanent and owner-only** (`apps/api/src/deletion/`; a bookkeeper or auditor gets 403, another
   workspace's row 404). An owner deletes an engagement, and the workspace once no engagement remains. A month with
   nothing to submit (a draft with no expense, payroll, file or reopening) is the one smaller delete: an owner removes
-  it from the month's More menu (`DELETE /reports/:id`), logged. The order is
+  it on the month itself (`DELETE /reports/:id`), logged. The order is
   fixed: `POST .../deletion` plans a full export, split into zips of about 1.5 GB of files each, and `GET .../deletion/:deletionId/parts/:n` sends each part (the audit package plus everything the owner may see: unfiled
   records, budget, months, checks; `AuditPackageService.plan` with `complete`) and writes a `DeletionRecord`; the
   record becomes `downloaded` only when every part's response has finished, and `DELETE` needs that record (this engagement,

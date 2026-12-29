@@ -128,17 +128,16 @@
 
   /* The account menu's groups (theme picker). */
   .ad-account-group {
-    margin: 0;
-    padding: 0 0 6px;
+    margin: 6px 0 0;
+    padding: 6px 0 0;
     border: 0;
+    border-top: 1px solid var(--line);
     min-width: 0;
   }
-  .ad-account-group + .ad-account-group {
-    margin-top: 6px;
-    padding-top: 6px;
-    border-top: 1px solid var(--line);
-  }
   .ad-account-heading {
+    /* Floated, so the group's line stays above it (a legend sits on the line). */
+    float: left;
+    width: 100%;
     margin: 0;
     padding: 6px 12px 4px;
     color: var(--muted);
@@ -146,10 +145,6 @@
     font-weight: 700;
     letter-spacing: 0.04em;
     text-transform: uppercase;
-  }
-  .ad-account-group .ad-input {
-    margin: 2px 4px 4px;
-    width: calc(100% - 8px);
   }
   .ad-account-option {
     display: flex;
@@ -1084,64 +1079,6 @@
       grid-template-columns: 1fr;
     }
   }
-  /* A matching cell: the document chosen or attached, and under it how it got there. */
-  .ad-matchcell {
-    display: table-cell;
-    min-width: 180px;
-    max-width: 240px;
-  }
-  .ad-matchcell .ad-chip {
-    display: inline-block;
-    max-width: 100%;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  /* A matching cell's state: the select's border and the note under it agree. */
-  .ad-matchcell .ad-match-ok {
-    border-color: var(--ok);
-  }
-  .ad-matchcell .ad-match-guess {
-    border-color: #f2c200;
-    border-width: 2px;
-  }
-  .ad-matchcell .ad-match-missing {
-    border-color: var(--danger);
-    border-width: 2px;
-  }
-  .ad-matchcell small.ad-match-note-ok {
-    color: var(--ok);
-    font-weight: 700;
-  }
-  .ad-matchcell small.ad-match-note-guess {
-    color: #7a5d00;
-    font-weight: 700;
-  }
-  .ad-matchcell small.ad-match-note-missing {
-    color: var(--danger);
-    font-weight: 700;
-  }
-  .ad-matchcell small {
-    display: block;
-    margin-top: 2px;
-    font-size: 12px;
-  }
-  /* The note and its "Show" link (the found line, highlighted on the page) side by side. */
-  .ad-matchcell .ad-match-foot {
-    display: flex;
-    align-items: baseline;
-    gap: 8px;
-  }
-  .ad-matchcell .ad-match-show {
-    font-size: 12px;
-    font-weight: 700;
-    color: var(--navy, #1d3557);
-    text-decoration: underline;
-    background: none;
-    border: 0;
-    padding: 0;
-    cursor: pointer;
-  }
   /* "Replace this month's payroll files": the option, and the line that says it is under way. */
   .ad-replace-opt {
     display: flex;
@@ -1157,14 +1094,6 @@
     display: block;
     color: var(--muted);
     font-size: 13px;
-  }
-  .ad-replacing {
-    margin: 0 0 12px;
-    padding: 8px 12px;
-    border-left: 4px solid var(--rl-caution, #f2c200);
-    background: var(--surface-alt);
-    font-size: 14px;
-    font-weight: 700;
   }
   /* What a payroll zip holds, folder by folder, once opened: the month page's tiles, one per folder. */
   .ad-zip-head {
@@ -1445,30 +1374,6 @@
     text-align: center;
     color: var(--muted);
     font-size: 14px;
-  }
-
-  /* Checks list */
-  .ad-checks {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-  }
-  .ad-checks li {
-    display: flex;
-    align-items: flex-start;
-    gap: 12px;
-    padding: 10px 0;
-    border-bottom: 1px solid var(--line);
-    font-size: 14px;
-  }
-  .ad-checks li:last-child {
-    border-bottom: 0;
-  }
-  .ad-checks .ad-chip {
-    flex: none;
-    margin-top: 1px;
-    min-width: 92px;
-    justify-content: center;
   }
 
   /* Dialog (markup from Learn Differently's Modal) */
@@ -2148,35 +2053,6 @@
     color: rgba(255, 255, 255, 0.6);
     opacity: 1;
   }
-  /* The encouragement card beside the tiles */
-  .ad-cheer {
-    display: grid;
-    grid-template-columns: 40px 1fr;
-    gap: 14px;
-    align-items: center;
-    padding: 18px 20px;
-    border-radius: var(--radius);
-    background: var(--tint);
-  }
-  .ad-cheer-icon {
-    display: grid;
-    place-items: center;
-    width: 40px;
-    height: 40px;
-    border: 1px solid var(--line);
-    border-radius: 50%;
-    background: var(--surface);
-    color: var(--navy);
-  }
-  .ad-cheer b {
-    display: block;
-    color: var(--navy);
-    font-size: 14px;
-  }
-  .ad-cheer span {
-    color: var(--muted);
-    font-size: 13px;
-  }
   .ad-rows {
     list-style: none;
     margin: 0;
@@ -2438,35 +2314,6 @@
     max-height: 320px;
     overflow-y: auto;
   }
-  /* Tabs on a page */
-  .ad-tabs {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 4px 20px;
-    list-style: none;
-    margin: 0 0 16px;
-    padding: 0;
-    border-bottom: 1px solid var(--line);
-  }
-  .ad-tabs a {
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-    padding: 10px 2px;
-    border-bottom: 3px solid transparent;
-    margin-bottom: -1px;
-    color: var(--muted);
-    font-size: 15px;
-    font-weight: 700;
-    text-decoration: none;
-  }
-  .ad-tabs a:hover {
-    color: var(--navy);
-  }
-  .ad-tabs a[aria-current='page'] {
-    color: var(--navy);
-    border-bottom-color: var(--brand);
-  }
   /* Role cards */
   .ad-roles {
     display: grid;
@@ -2500,29 +2347,6 @@
   .ad-role span {
     color: var(--muted);
     font-size: 13px;
-  }
-  .ad-role-pick {
-    cursor: pointer;
-  }
-  .ad-role-pick input {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip: rect(0 0 0 0);
-  }
-  .ad-role-pick:has(input:checked) {
-    border-color: var(--navy);
-    background: var(--tint);
-    box-shadow: inset 0 0 0 1px var(--navy);
-  }
-  .ad-role-pick:has(input:checked) .ad-role-icon {
-    background: var(--brand);
-    color: var(--ink);
-  }
-  .ad-role-pick:has(input:focus-visible) {
-    outline: 2px solid var(--ink);
-    outline-offset: 2px;
   }
   .ad-role-chip {
     display: inline-flex;
@@ -2619,11 +2443,6 @@
     font-size: 11.5px;
     font-weight: 600;
     white-space: nowrap;
-  }
-  .ad-tagtype {
-    padding: 12px 14px;
-    border: 1px solid var(--line);
-    border-radius: 10px;
   }
   /* MultiSelect: a button with the chosen values as chips, opening a searchable list of checkable options */
   .ad-ms {
@@ -3064,8 +2883,6 @@
     display: none;
   }
 }
-/* ─── end #113 prefill path picker ──────────────────────────────────── */
-
 /* ─── #113 prefill review-step colours ─ */
 /* Prefilled values are marked on their source line only (highlighting the whole field was too much):
  * a royal-lavender pill with a twinkling ✨, on the "From the award letter, page N: …" line each field has. */
@@ -3378,21 +3195,6 @@
   outline-offset: 2px;
 }
 /* ─── end #113 prefill review-step colours ─ */
-
-/* ─── #113 prefill warn banner (proposed component, needs owner sign-off) ─ */
-.ad-warnbanner {
-  display: flex;
-  gap: 10px;
-  align-items: flex-start;
-  margin: 0 0 14px;
-  padding: 10px 14px;
-  border-radius: 10px;
-  background: var(--warn-tint);
-  font-size: 14px;
-  font-weight: 700;
-  color: var(--warn);
-}
-/* ─── end #113 prefill warn banner ──────────────────────────────────── */
 
 /* A folded part of a page (Fold.tsx). */
 .ad-fold > summary {

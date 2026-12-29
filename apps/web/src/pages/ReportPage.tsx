@@ -27,6 +27,7 @@ import {
 } from '@/components/ui'
 import { DocumentLink } from '@/components/DocumentLink'
 import { AttachModal } from '@/components/AttachModal'
+import { DocumentMenuModal } from '@/components/DocumentMenuModal'
 import { ImportTransactionsModal } from '@/components/ImportTransactionsModal'
 import { MatchReceipts } from '@/components/MatchReceipts'
 import { PayrollProof } from '@/components/PayrollProof'
@@ -80,6 +81,8 @@ export function Month({
   const [highlight, setHighlight] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [earlier, setEarlier] = useState(false)
+  // The signed copy on file: open it, replace it or remove it.
+  const [signedMenu, setSignedMenu] = useState(false)
   const navigate = useNavigate()
   const memberships = useMemberships()
 
@@ -138,6 +141,24 @@ export function Month({
       `${periodLabel(r.period)} submitted to ${r.engagement.funder ?? 'the funder'}.`
     )
   }
+  const downloadBundle = async () => {
+    setBusy(true)
+    setNotice(null)
+    try {
+      await api.download(
+        `/reports/${r.id}/bundle`,
+        `${r.engagement.name} - ${periodLabel(r.period)} - bundle.zip`
+      )
+      setNotice({
+        tone: 'ok',
+        text: "Month's bundle downloaded. The download is in the access log.",
+      })
+    } catch (e) {
+      setNotice({ tone: 'danger', text: (e as Error).message })
+    } finally {
+      setBusy(false)
+    }
+  }
   /** An empty month: nothing to submit, so an owner deletes it, after a yes, and lands on its engagement. */
   const deleteMonth = async () => {
     if (
@@ -188,6 +209,35 @@ export function Month({
             <EarlierSubmissions report={r} />
           </div>
         </Modal>
+      )}
+      {signedMenu && r.signedCopy && (
+        <DocumentMenuModal
+          doc={r.signedCopy}
+          canManage={r.status !== 'submitted'}
+          replaceWith={{
+            workspaceId: r.engagement.workspace.id,
+            engagementId: r.engagement.id,
+            kind: 'signed-report',
+            period: r.period,
+          }}
+          onClose={() => setSignedMenu(false)}
+          onChanged={({ added, removedId }) => {
+            setSignedMenu(false)
+            setData({
+              ...r,
+              documents: [
+                ...(added ? [added] : []),
+                ...r.documents.filter((x) => x.id !== removedId),
+              ],
+              signedCopy: added ?? null,
+              can: { ...r.can, attachSigned: !added },
+            })
+            setNotice({
+              tone: 'ok',
+              text: added ? 'Signed copy replaced.' : 'Signed copy removed.',
+            })
+          }}
+        />
       )}
       {signing && (
         <AttachModal
@@ -294,6 +344,21 @@ export function Month({
             <Link to={`/reports/${r.id}/form`} className="ad-linkbtn">
               Funder&apos;s form
             </Link>
+            {r.signedCopy && (
+              <button type="button" className="ad-linkbtn" onClick={() => setSignedMenu(true)}>
+                Signed copy
+              </button>
+            )}
+            <button
+              type="button"
+              className="mf-dl"
+              disabled={busy}
+              onClick={() => void downloadBundle()}
+              aria-label="Download the month's bundle"
+              title="Download the month's bundle: the signed report, the ledger summary and the supporting records in one zip, to send with the invoice. Personal records are never in it."
+            >
+              ⬇️
+            </button>
           </>
         }
         facts={

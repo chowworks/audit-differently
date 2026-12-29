@@ -25,18 +25,6 @@
   font-weight: 700;
 }
 /* The month's payroll files table (WorkspacePayrollFiles.tsx, WorkspacePayrollReview.tsx). */
-.wpc-remove {
-  color: var(--danger);
-  font-size: 13px;
-  font-weight: 600;
-}
-.wpc-remove:hover:not(:disabled) {
-  text-decoration: underline;
-}
-.wpc-remove:disabled {
-  opacity: 0.5;
-  cursor: default;
-}
 /* A file's view and download, beside its date. */
 .wpc-open {
   color: var(--accent);
@@ -280,10 +268,6 @@
   justify-self: start;
   font-weight: 700;
 }
-.wpd-warn {
-  color: var(--warn);
-  font-weight: 600;
-}
 /* The reconciliation's three tiles, red, yellow and green, as the month page's (owner's decision, 2026-11-14). */
 .wpd-rtiles {
   display: grid;
@@ -364,12 +348,6 @@
   display: block;
   font-size: 13px;
   color: var(--ink);
-}
-
-.wpd-stats {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
-  gap: 12px;
 }
 /* A card whose month started after the last match: its payroll is not on it until the files are matched again. */
 .wpd-unmatched {
