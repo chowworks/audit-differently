@@ -3963,7 +3963,7 @@ suite('tenant isolation', () => {
       })
     })
 
-    it('gives a bookkeeper the reserved time alone, of their own workspace (migration 20261230000200)', async () => {
+    it('gives a bookkeeper the reserved time alone, of their own workspace (migration 20261231000200)', async () => {
       await db.exec(`UPDATE "StaffMember" SET "reservedPercent" = 10 WHERE id IN ('SM-1', 'SM-W2')`)
       const reserved = async (ws: string) =>
         (await db.query(`SELECT * FROM "app_staff_reserved_time"($1)`, [ws])).rows

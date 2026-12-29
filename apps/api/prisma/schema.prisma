@@ -923,7 +923,7 @@ model StaffMember {
   name            String
   role            String?
   /// Reserved time: percent of their time no program pays for (professional development, say); the hours share takes
-  /// it off their program hours (migration 20261230000200)
+  /// it off their program hours (migration 20261231000200)
   reservedPercent Decimal           @default(0) @db.Decimal(5, 2)
   createdAt       DateTime          @default(now())
   updatedAt       DateTime          @updatedAt
