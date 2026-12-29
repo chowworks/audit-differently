@@ -153,7 +153,7 @@ export default function App() {
           path="/sign-in/*"
           element={
             <div className="min-h-screen flex flex-col">
-              <div className="flex flex-1 items-center justify-center p-6">
+              <main className="flex flex-1 items-center justify-center p-6">
                 {/* One form for everyone (#180): an email or Google account with no account yet makes
                     it here, under /sign-in/create, instead of being handed to a sign-up page we don't
                     have. */}
@@ -164,7 +164,7 @@ export default function App() {
                   signUpFallbackRedirectUrl="/overview"
                   withSignUp
                 />
-              </div>
+              </main>
               <SiteFooter />
             </div>
           }

@@ -3455,3 +3455,8 @@
 .ad-steps8 .is-now {
   background: var(--yellow);
 }
+
+/* A chart's "Show as table" (components/ChartTable.tsx, #118). */
+.ad-chart-table {
+  margin-top: 10px;
+}
