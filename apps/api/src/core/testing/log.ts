@@ -59,6 +59,17 @@ export function fakeLog(db: unknown) {
       entries.push(entry)
       actors.push(caller)
     }),
+    recentLists: jest.fn(
+      async (caller: unknown, ids: string[], resource: LogEntry['resource']) =>
+        new Set(
+          entries
+            .filter(
+              (e, i) => actors[i] === caller && e.resource === resource && e.action === 'list'
+            )
+            .map((e) => e.workspaceId)
+            .filter((id) => ids.includes(id))
+        )
+    ),
     also: jest.fn(async (_tx: unknown, caller: unknown, entry: LogEntry) => {
       entries.push(entry)
       actors.push(caller)

@@ -8,6 +8,10 @@ import {
 } from '@ad/types'
 import { periodLabel, shortDate } from './format'
 
+/** What a month has recorded: its expenses and its participants' payments, either of which may be all it holds. */
+export const recordedIn = (r: Pick<ReportSummary, 'expenseCount' | 'paymentCount'>) =>
+  r.expenseCount + (r.paymentCount ?? 0)
+
 /**
  * The eight steps a team walks for each engagement, from the proposal to the final audit, read off the
  * records on file. Pure: give it an engagement (and its participants when you have them) and it says which
@@ -244,14 +248,14 @@ export function workflow(
         note: 'month not started',
         href: monthAt(p),
       }
-    const done = r.expenseCount > 0 && r.openBlockers === 0
+    const done = recordedIn(r) > 0 && r.openBlockers === 0
     return {
       key: `ledger:${p}`,
       label: month,
       done,
       href: `/reports/${r.id}`,
       task:
-        r.expenseCount === 0
+        recordedIn(r) === 0
           ? `Record the ${month} expenses and attach the proof`
           : r.openBlockers > 0
             ? `Fix ${plural(r.openBlockers, 'thing')} on ${month}`
@@ -259,13 +263,13 @@ export function workflow(
               ? `Look at ${plural(r.openAttention, 'thing')} on ${month}`
               : `${month} is complete`,
       note:
-        r.expenseCount === 0
+        recordedIn(r) === 0
           ? 'no expenses yet'
           : r.openBlockers > 0
             ? `${r.openBlockers} to fix`
             : r.openAttention > 0
               ? `${r.openAttention} to look at`
-              : `${r.expenseCount} expenses, proof complete`,
+              : `${recordedIn(r)} ${r.expenseCount ? 'expenses' : 'payments'}, proof complete`,
     }
   })
 

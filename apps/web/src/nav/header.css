@@ -1,5 +1,5 @@
 /* The app's header (#216): the path, the tabs under it, Zoom out, and the lists that drop from them. Its colours come
-   from the theme's --header-bg and --header-ink, so every theme reads. `nv-` is this folder's own prefix. */
+   from --header-bg and --header-ink. `nv-` is this folder's own prefix. */
 :root {
   --nv-ease: cubic-bezier(0.22, 1, 0.36, 1);
   --nv-width: 1400px;
@@ -245,7 +245,12 @@ button.nv-seg:hover,
   background: color-mix(in srgb, var(--brand) 18%, transparent);
   color: color-mix(in srgb, var(--brand) 55%, var(--header-ink));
   border-radius: 99px;
-  padding: 3px 9px;
+  padding: 1px 8px;
+  /* On the workspace's name, not between it and the label above. */
+  align-self: flex-end;
+  margin: 0 6px 6px 0;
+  line-height: 17px;
+  white-space: nowrap;
 }
 .nv-hdr .nv-av {
   width: 36px;
@@ -701,7 +706,7 @@ button.nv-seg:hover,
   text-decoration: underline;
   text-underline-offset: 3px;
 }
-/* The account menu: its pages, references and themes are one list, coloured by the chosen theme. */
+/* The account menu: its pages, and references are one list. */
 .nv-pop-me {
   width: 330px;
 }

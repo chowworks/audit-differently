@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useMemo, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, type ReactNode } from 'react'
 import { useLocation } from 'react-router-dom'
 import type { EngagementSummary, ReceiptsInboxDto, Role } from '@ad/types'
 import { useMemberships } from '@/auth/memberships'
@@ -47,6 +47,10 @@ export function NavProvider({ children }: { children: ReactNode }) {
     [pathname, search, engagements]
   )
   const role = roleIn(memberships, found.workspaceId ?? undefined)
+  const inside = role && found.workspaceId
+  useEffect(() => {
+    if (inside) lastWorkspace.set(inside)
+  }, [inside])
 
   const inboxOf = found.workspaceId && role && role !== 'auditor' ? found.workspaceId : null
   const { data: inbox, reload } = useLoad<ReceiptsInboxDto>(

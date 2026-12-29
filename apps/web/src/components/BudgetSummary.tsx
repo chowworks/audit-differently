@@ -594,7 +594,11 @@ export function ManageBudgetModal({
             Upload budget
           </Button>
           {lines.length > 0 && (
-            <Link className="ad-btn ad-btn-navy ad-btn-sm" to={`/engagements/${c.id}/budget`}>
+            <Link
+              className="ad-btn ad-btn-navy ad-btn-sm"
+              to={`/engagements/${c.id}/budget`}
+              onClick={onClose}
+            >
               Burn rate and forecast →
             </Link>
           )}

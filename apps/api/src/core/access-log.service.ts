@@ -44,6 +44,29 @@ export class AccessLogService {
   }
 
   /**
+   * Of these workspaces, the ones whose log already has this person's own line for opening the list in the last 12
+   * hours: a page fetching it again after their own change needs no second one.
+   */
+  async recentLists(
+    caller: Caller,
+    workspaceIds: string[],
+    resource: LogEntry['resource']
+  ): Promise<Set<string>> {
+    const lines = await this.prisma.dataAccessLog.findMany({
+      where: {
+        actorId: caller.userId,
+        workspaceId: { in: workspaceIds },
+        resource,
+        action: 'list',
+        createdAt: { gte: new Date(Date.now() - 12 * 60 * 60 * 1000) },
+      },
+      select: { workspaceId: true },
+      distinct: ['workspaceId'],
+    })
+    return new Set(lines.map((l) => l.workspaceId))
+  }
+
+  /**
    * One more line inside a `change`, on the `tx` its `write` was given: for a change that also changes other rows,
    * each with a line of its own (a budget change sends back the closed months). Kept with the change, or neither.
    */

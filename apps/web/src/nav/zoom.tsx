@@ -62,7 +62,6 @@ const sideWay = (a: Place, b: Place) =>
 /** What on the page above opens this place, best first: its month's row, its engagement's, its workspace's card. */
 const doorsTo = (p: Place): string[] =>
   [
-    p.level === 3 && p.reportId && `a[href="/reports/${p.reportId}/form"]`,
     p.level === 3 && p.workspaceId && '[data-zoom="job"]',
     p.reportId && `[data-zoom~="report:${p.reportId}"]`,
     p.engagementId && `[data-zoom~="eng:${p.engagementId}"]`,

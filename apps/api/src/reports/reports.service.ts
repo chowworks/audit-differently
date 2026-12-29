@@ -9,6 +9,7 @@ import {
   ALLOCATION_TYPE_LABELS,
   ALLOCATION_TYPES,
   DOCUMENT_PURPOSES,
+  isPayrollLine,
   PAYROLL_DOCUMENT_KINDS,
   PERSONAL_DOCUMENT_ROLES,
   REPORT_LINE_LABELS,
@@ -469,6 +470,9 @@ export class ReportsService {
       ].map((d) => [d.id, d])
     )
     const notes = !auditor
+    const expenses = r.expenses.map((e) =>
+      expenseDto(e, lineNames, countsOnBudget(e, covers.get(r.id)))
+    )
     return {
       id: r.id,
       period: r.period,
@@ -507,7 +511,14 @@ export class ReportsService {
       signedCopy: signed ? documentDto(signed) : null,
       isFinal: r.isFinal,
       payrollMatched:
-        !auditor && (!!r.payrollMatchedAt || !c.budgetLines.some((b) => b.payroll.length)),
+        !auditor &&
+        (!!r.payrollMatchedAt ||
+          !c.budgetLines.some((b) => b.payroll.length) ||
+          (!r.payrollRematchNeeded &&
+            payProved([
+              ...expenses.filter((e) => e.counts && isPayrollLine(e)),
+              ...r.wexPayments,
+            ]))),
       engagement: {
         id: c.id,
         kind: c.kind as ReportDetail['engagement']['kind'],
@@ -547,9 +558,7 @@ export class ReportsService {
         earlier,
         spentNow
       ),
-      expenses: r.expenses.map((e) =>
-        expenseDto(e, lineNames, countsOnBudget(e, covers.get(r.id)))
-      ),
+      expenses,
       wexPayments: r.wexPayments.map(wexDto),
       checks: (auditor ? [] : [...r.checks])
         .sort(
@@ -1376,6 +1385,13 @@ async function changeMonthRow(
 }
 
 /** The line of a change to the month's own row. */
+/** The month has pay on it and each has a proof the payroll match links: what the engagement's own match leaves behind. */
+export const payProved = (pay: { documents: { purpose: string }[] }[]) =>
+  pay.length > 0 &&
+  pay.every((p) =>
+    p.documents.some((d) => ['timesheet', 'register', 'payment'].includes(d.purpose))
+  )
+
 function reportLine(
   r: ReportRow,
   before: MonthlyReport,

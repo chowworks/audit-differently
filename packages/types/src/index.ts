@@ -1821,6 +1821,8 @@ export interface ReportSummary {
   lastReopenedAt: string | null
   billedThisPeriod: number
   expenseCount: number
+  /** Its participants' payments, which a month may hold with no expense. */
+  paymentCount: number
   /** Charges (or other things) to fix before the closing, each counted once however many checks it fails. */
   openBlockers: number
   /** The rest that only need a look. */
@@ -2435,8 +2437,8 @@ export interface ReportDetail {
   signedCopy: DocumentDto | null
   isFinal: boolean
   /**
-   * The workspace's payroll match was saved for this month, or its budget holds no payroll to match; approving a month
-   * never matched warns first, never blocks.
+   * The workspace's payroll match was saved for this month, or every pay on it has its proof (the engagement's own match
+   * links it), or its budget holds no payroll to match. Approving a month never matched warns first, never blocks.
    */
   payrollMatched?: boolean
   engagement: {

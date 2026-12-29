@@ -3,6 +3,7 @@
 import type { EngagementSummary, ReportSummary, Role } from '@ad/types'
 import type { Memberships } from '@/lib/auditor'
 import { nextPeriod } from '@/lib/format'
+import { recordedIn } from '@/lib/workflow'
 
 export type WorkspaceTab =
   'home' | 'engagements' | 'close' | 'budgets' | 'files' | 'people' | 'emailed'
@@ -238,7 +239,7 @@ export function monthState(c: EngagementSummary, period: string, today = new Dat
     key: 'draft',
     words: report.openBlockers
       ? `${report.openBlockers} to fix`
-      : report.expenseCount
+      : recordedIn(report)
         ? 'Ready to close'
         : 'Nothing recorded',
     late,
@@ -248,7 +249,7 @@ export function monthState(c: EngagementSummary, period: string, today = new Dat
 
 /** A draft month with something recorded and nothing that blocks it: an owner may approve its closing. */
 export const readyToClose = (r: ReportSummary) =>
-  r.status === 'draft' && r.expenseCount > 0 && r.openBlockers === 0
+  r.status === 'draft' && recordedIn(r) > 0 && r.openBlockers === 0
 
 /** What waits on this person in an engagement's months: an owner's approvals and signatures, a bookkeeper's fixes. */
 export function waitingOn(c: EngagementSummary, role: Role | null): number {
@@ -318,10 +319,11 @@ export function outOf(
 ): string | null {
   const levels = levelsFor(memberships, p.workspaceId, engagements)
   if (p.other && !p.workspaceId) return '/overview'
-  const up = levels.filter((l) => l < p.level).pop()
+  // A match in Month End Close is over the workspace, not over a month.
+  const up = levels.filter((l) => l < p.level && !(l === 2 && p.level === 3 && !p.reportId)).pop()
   if (up === undefined) return null
   if (up === 0) return '/workspaces'
-  if (up === 2) return p.reportId ? `/reports/${p.reportId}` : null
+  if (up === 2) return `/reports/${p.reportId}`
   if (!p.workspaceId) return '/workspaces'
   if (p.level === 3)
     return `${workspacePath(p.workspaceId, p.tab as WorkspaceTab)}${p.period ? `?period=${p.period}` : ''}`

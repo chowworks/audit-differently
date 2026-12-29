@@ -15,7 +15,6 @@ import { useMemberships } from '@/auth/memberships'
 import { Icon, type IconName } from '@/components/icons'
 import { initials } from '@/lib/initials'
 import { Mark } from '@/components/Mark'
-import { ThemeOptions } from '@/components/ThemePicker'
 import { Chip, inputClass } from '@/components/ui'
 import { useRole } from '@/hooks/useRole'
 import { nextPeriod, periodLabel } from '@/lib/format'
@@ -277,6 +276,9 @@ export function Header({ hdr }: { hdr: RefObject<HTMLElement> }) {
                   ) : (
                     <span className="nv-seg">{words}</span>
                   )}
+                  {s.key === 'workspaces' && role && (
+                    <span className="nv-role">{ROLE_LABELS[role]}</span>
+                  )}
                   {pop === key && key === 'workspaces' && (
                     <WorkspacesPop onClose={shut} here={place.workspaceId} all={all} />
                   )}
@@ -341,7 +343,6 @@ export function Header({ hdr }: { hdr: RefObject<HTMLElement> }) {
               <Icon name="gear" />
             </button>
           )}
-          {role && <span className="nv-role">{ROLE_LABELS[role]}</span>}
           <AccountButton
             open={pop === 'me'}
             toggle={() => setPop(pop === 'me' ? null : 'me')}
@@ -912,7 +913,7 @@ function MonthsPop({
   )
 }
 
-/** The avatar and its menu: who you are, this workspace's pages, the shared references, the theme, and Sign out. */
+/** The avatar and its menu: who you are, this workspace's pages, the shared references and Sign out. */
 export function AccountButton({
   open,
   toggle,
@@ -1030,7 +1031,6 @@ export function AccountButton({
             {!adminOnly && item('book', 'Rule sets', '/rule-sets')}
             {isAdmin && item('wrench', 'Admin tools', '/admin')}
           </div>
-          <ThemeOptions />
           <div className="nv-foot">
             <a href="/release-notes/">Release notes</a>
             <button type="button" className="nv-lk" onClick={() => void signOut()}>

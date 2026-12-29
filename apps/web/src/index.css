@@ -2,8 +2,8 @@
 @tailwind components;
 @tailwind utilities;
 
-/* Tokens. Learn Differently's palette with green as the highlight: this is the "navy-band" theme; the
-   others in themes.css override what differs, and the account menu picks one (theme.tsx). */
+/* Tokens. Learn Differently's palette with green as the highlight: a navy header band,
+   green buttons, bright green rules. */
 :root {
   --ink: #0b1f2e;
   --navy: #0b1f2e;
@@ -37,7 +37,7 @@
   --alert: #d63a3a;
   --danger: #9b1c1c;
   --danger-tint: #fbe9e9;
-  /* A budget modification's part of a budget (#93): one blue every theme keeps, apart from the greens. */
+  /* A budget modification's part of a budget (#93): one blue, apart from the greens. */
   --modified: #2563a8;
 }
 
@@ -126,56 +126,6 @@
     text-underline-offset: 7px;
   }
 
-  /* The account menu's groups (theme picker). */
-  .ad-account-group {
-    margin: 6px 0 0;
-    padding: 6px 0 0;
-    border: 0;
-    border-top: 1px solid var(--line);
-    min-width: 0;
-  }
-  .ad-account-heading {
-    /* Floated, so the group's line stays above it (a legend sits on the line). */
-    float: left;
-    width: 100%;
-    margin: 0;
-    padding: 6px 12px 4px;
-    color: var(--muted);
-    font-size: 12px;
-    font-weight: 700;
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
-  }
-  .ad-account-option {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    width: 100%;
-    padding: 9px 12px;
-    border: 0;
-    border-radius: 10px;
-    background: transparent;
-    color: var(--ink);
-    font: inherit;
-    font-size: 15px;
-    font-weight: 600;
-    text-align: left;
-    cursor: pointer;
-  }
-  .ad-account-option:hover,
-  .ad-account-option:has(:focus-visible) {
-    background: var(--paper);
-  }
-  .ad-account-option input {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip: rect(0 0 0 0);
-  }
-  .ad-account-option:has(input:checked) {
-    background: var(--tint);
-  }
   .ad-main {
     padding-top: 16px;
     padding-bottom: 64px;
@@ -2697,6 +2647,26 @@
     }
   }
   @media print {
+    /* The funder's form over its month prints alone. */
+    body:has(> .ff-over) > :not(.ff-over),
+    .ff-over .ad-modal-head {
+      display: none;
+    }
+    .ff-over .ad-backdrop {
+      position: static;
+      display: block;
+      padding: 0;
+      background: none;
+    }
+    .ff-over .ad-modal {
+      width: 100%;
+      max-height: none;
+      box-shadow: none;
+    }
+    .ff-over .ad-modal-body {
+      overflow: visible;
+      padding: 0;
+    }
     .ad-top,
     .ad-crumbs {
       display: none;

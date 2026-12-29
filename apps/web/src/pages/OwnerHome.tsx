@@ -370,7 +370,9 @@ export function OwnerHome({
           <Card title="Budgets to look at">
             {watch &&
               look.length === 0 &&
-              (early ? (
+              (!watch.length ? (
+                <p className="text-sm text-soft">No engagement has an approved budget yet.</p>
+              ) : early ? (
                 <p className="text-sm text-soft">
                   {few(early, 'budget')} can&apos;t be projected yet: too few closed months, or no
                   award dates.

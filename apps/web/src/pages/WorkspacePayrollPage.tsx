@@ -56,7 +56,7 @@ import { useMonthModal } from '@/pages/MonthModal'
 import { EmailInBox, ReceiptsInbox } from '@/components/ReceiptsInbox'
 import { Placeholder } from '@/components/Placeholder'
 import { useMonths } from '@/hooks/useMonths'
-import { useEngagementsOf } from '@/nav/NavData'
+import { useEngagementsOf, useNav } from '@/nav/NavData'
 import { closingMonth, dueOf, inMonth } from '@/nav/places'
 import { useRowEditing, type RowEditing } from '@/pages/report-layouts/row-editing'
 import { WorkspaceExpenses } from '@/pages/WorkspaceExpenses'
@@ -212,6 +212,7 @@ export function WorkspacePayrollPage({ part }: { part: MonthEndPart }) {
     status,
   } = useLoad<WorkspacePayrollPeriodDto[]>(`/workspaces/${id}/payroll`)
   const engagements = useEngagementsOf(id)
+  const { error: listError } = useNav()
   // The month in the header: the one asked for, else the one the workspace is closing.
   const asked = params.get('period') ?? (engagements ? closingMonth(engagements) : null)
   /** Whether any engagement has started it: there is nothing to read before. */
@@ -326,7 +327,8 @@ export function WorkspacePayrollPage({ part }: { part: MonthEndPart }) {
   }, [finishReady])
   if (wStatus === 404 || status === 404 || (w && !reader))
     return <OwnersOnly what={PART_TITLE[part]} />
-  if (wError || error) return <ErrorNote message={wError ?? error} />
+  const failed = wError ?? error ?? (engagements ? null : listError)
+  if (failed) return <ErrorNote message={failed} />
   if (!w || !periods || !engagements || !asked) return <Placeholder />
   const owner = w.myRole === 'owner'
   const shownRecon = recon.data?.period === period ? recon.data : null

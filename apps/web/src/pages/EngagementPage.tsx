@@ -330,7 +330,11 @@ export function EngagementPage() {
         </div>
       </section>
       {c.budgetLines.length > 0 && (
-        <AwardForecast key={query.get('month') ?? ''} id={c.id} month={query.get('month')} />
+        <AwardForecast
+          key={`${c.id}:${query.get('month') ?? ''}`}
+          id={c.id}
+          month={query.get('month')}
+        />
       )}
     </>
   )

@@ -4,7 +4,7 @@ import { ROLE_LABELS, type WorkspaceDetail } from '@ad/types'
 import { useSession } from '@/auth/session'
 import { HandCard } from '@/components/HandCard'
 import { Placeholder } from '@/components/Placeholder'
-import { Button } from '@/components/ui'
+import { Button, ErrorNote } from '@/components/ui'
 import { useLoad } from '@/hooks/useApi'
 import { useNav } from '@/nav/NavData'
 import { landing } from '@/nav/places'
@@ -14,12 +14,13 @@ import { landing } from '@/nav/places'
  * auditor is told no more than that it is the owners'.
  */
 export function OwnersOnly({ what }: { what: string }) {
-  const { place, role, engagements } = useNav()
+  const { place, role, engagements, error } = useNav()
   const { displayName, email } = useSession()
   const { signOut } = useClerk()
   const { data: w, loading } = useLoad<WorkspaceDetail>(
     place.workspaceId && `/workspaces/${place.workspaceId}`
   )
+  if (error) return <ErrorNote message={error} />
   if (loading || !engagements) return <Placeholder cards={1} />
   const owners = (w?.members ?? []).filter((m) => m.role === 'owner')
   const names = owners.map((m) => m.displayName ?? m.email).join(' and ')

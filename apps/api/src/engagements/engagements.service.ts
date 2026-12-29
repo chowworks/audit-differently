@@ -300,11 +300,13 @@ export class EngagementsService {
     monthlyReports: {
       include: {
         expenses: { select: { allocatedAmount: true } },
+        _count: { select: { wexPayments: true } },
         checks: {
           where: { status: 'open' },
           select: {
             severity: true,
             code: true,
+            message: true,
             expenseId: true,
             wexPaymentId: true,
             participantId: true,
@@ -340,7 +342,8 @@ export class EngagementsService {
 
   /**
    * The engagements of every workspace the caller belongs to (the overview, and a workspace's own page). One line in
-   * each workspace's log, with that workspace's own counts: no workspace learns another's size.
+   * each workspace's log, with that workspace's own counts: no workspace learns another's size. `again` is the page
+   * fetching them after the person's own change, which is not another read.
    */
   async list(caller: Caller, again = false): Promise<EngagementSummary[]> {
     const rows = await this.prisma.engagement.findMany({
@@ -349,11 +352,15 @@ export class EngagementsService {
       orderBy: [{ workspace: { name: 'asc' } }, { name: 'asc' }],
     })
     const summaries = rows.map((c) => this.summary(caller, c))
-    if (again) return summaries
     const byWorkspace = new Map<string, EngagementSummary[]>()
     for (const c of summaries)
       byWorkspace.set(c.workspaceId, [...(byWorkspace.get(c.workspaceId) ?? []), c])
+    // `again` comes from the browser, so it never skips a line by itself: only where this person's own line is on file.
+    const logged = again
+      ? await this.log.recentLists(caller, [...byWorkspace.keys()], 'engagement')
+      : new Set<string>()
     for (const [workspaceId, list] of byWorkspace) {
+      if (logged.has(workspaceId)) continue
       const records = list.reduce((t, c) => t + c.documents.length, 0)
       await this.log.log(caller, {
         workspaceId,
@@ -1205,6 +1212,7 @@ export class EngagementsService {
     return this.reportSummary({
       ...report,
       expenses: [],
+      _count: { wexPayments: 0 },
       checks: findings,
     })
   }
@@ -1353,6 +1361,7 @@ export class EngagementsService {
       dueDate: Date
       submittedAt: Date | null
       expenses: { allocatedAmount: unknown }[]
+      _count: { wexPayments: number }
       checks: OpenCheck[]
       /** The latest reopening first, if any. */
       reopenings?: { reopenedAt: Date }[]
@@ -1369,6 +1378,7 @@ export class EngagementsService {
       lastReopenedAt: r.reopenings?.[0] ? iso(r.reopenings[0].reopenedAt) : null,
       billedThisPeriod: r.expenses.reduce((t, e) => t + Number(e.allocatedAmount), 0),
       expenseCount: r.expenses.length,
+      paymentCount: r._count.wexPayments,
       ...(checks ? toFix(r.checks) : { openBlockers: 0, openAttention: 0 }),
     }
   }
@@ -1377,6 +1387,7 @@ export class EngagementsService {
 interface OpenCheck {
   severity: string
   code: string
+  message: string
   expenseId?: string | null
   wexPaymentId?: string | null
   participantId?: string | null
@@ -1384,13 +1395,14 @@ interface OpenCheck {
 
 /**
  * How many things a month's open checks ask someone to fix, as its page counts them: a charge once, however many of its
- * documents are missing, and to fix before to look at.
+ * documents are missing, and to fix before to look at. A finding on the whole month is its own thing (each budget line
+ * over its budget is one).
  */
 export function toFix(checks: OpenCheck[]): { openBlockers: number; openAttention: number } {
   const of = (severity: string) =>
     checks
       .filter((k) => k.severity === severity)
-      .map((k) => k.expenseId ?? k.wexPaymentId ?? k.participantId ?? k.code)
+      .map((k) => k.expenseId ?? k.wexPaymentId ?? k.participantId ?? `${k.code}:${k.message}`)
   const blocked = new Set(of('blocker'))
   return {
     openBlockers: blocked.size,

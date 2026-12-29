@@ -13,6 +13,7 @@ const report = (id: string, period: string, on: Partial<ReportSummary> = {}) =>
     openBlockers: 0,
     openAttention: 0,
     expenseCount: 2,
+    paymentCount: 0,
     ...on,
   }) as ReportSummary
 const engagement = (id: string, reports: ReportSummary[], on: Partial<EngagementSummary> = {}) =>
@@ -86,6 +87,9 @@ describe('zooming out', () => {
     expect(outOf(home, as('owner'), both)).toBeNull()
     expect(outOf(home, as('owner', 2), both)).toBe('/workspaces')
     expect(levelsFor(as('auditor'), 'w1', [a])).toEqual([2])
+    // A match is over Month End Close, and has no month of one engagement to go back to.
+    const match = placeOf('/workspaces/w1/close', '?period=2026-11&view=match', both)
+    expect(outOf(match, as('owner'), both)).toBe('/workspaces/w1/close?period=2026-11')
   })
 })
 
@@ -96,6 +100,12 @@ describe('what waits on a person', () => {
     expect(waitingOn(b, 'owner')).toBe(0)
     expect(waitingOn(b, 'bookkeeper')).toBe(3)
     expect(waitingOn(b, 'auditor')).toBe(0)
+  })
+  it('counts a month that holds only payments to participants', () => {
+    const only = (paymentCount: number) =>
+      engagement('p', [report('p11', '2026-11', { expenseCount: 0, paymentCount })])
+    expect(waitingOn(only(2), 'owner')).toBe(1)
+    expect(waitingOn(only(0), 'owner')).toBe(0)
   })
 })
 

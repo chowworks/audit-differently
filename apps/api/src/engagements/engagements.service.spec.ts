@@ -13,7 +13,7 @@ import {
 } from '@ad/types'
 import { member, OTHER, scoped, stranger, W } from '../core/testing/callers'
 import { expectNoneOf, fakeLog } from '../core/testing/log'
-import { EngagementsService } from './engagements.service'
+import { EngagementsService, toFix } from './engagements.service'
 
 /** Who may read and change an engagement, and that a foreign one is a 404 and nothing more. */
 const engagement = () => ({
@@ -166,6 +166,7 @@ describe('EngagementsService', () => {
       dueDate: new Date(`${period}-12T00:00:00Z`),
       submittedAt: status === 'submitted' ? new Date(`${period}-10T00:00:00Z`) : null,
       expenses: [{ allocatedAmount: billed }],
+      _count: { wexPayments: 0 },
       checks: [
         { severity: 'blocker', code: 'a', expenseId: 'x' },
         { severity: 'blocker', code: 'b', expenseId: 'x' },
@@ -859,6 +860,21 @@ describe('EngagementsService', () => {
     // The header fetching them after the person's own change is the same read, not another.
     expect(await s.list(both, true)).toHaveLength(3)
     expect(log.entries).toHaveLength(2)
+    // Asked for by someone who never opened the list, it is a read like any other.
+    expect(await s.list({ ...both, userId: 'u-other' }, true)).toHaveLength(3)
+    expect(log.entries).toHaveLength(4)
+  })
+
+  it('counts a charge once, and each finding on the whole month as its own', () => {
+    const k = (over: object) => ({ severity: 'attention', code: 'x', message: 'm', ...over })
+    expect(
+      toFix([
+        k({ expenseId: 'e1', severity: 'blocker' }),
+        k({ expenseId: 'e1', code: 'y' }),
+        k({ code: 'budget-overrun', message: 'Supplies: over by $5.' }),
+        k({ code: 'budget-overrun', message: 'Travel: over by $9.' }),
+      ])
+    ).toEqual({ openBlockers: 1, openAttention: 2 })
   })
 
   it('saves ruleSets and awardTerms and leaves every month as it is, as no check reads them yet (#14)', async () => {

@@ -25,6 +25,7 @@ import {
   monthsOf,
   monthState,
   prevPeriod,
+  readyToClose,
   waitingOn,
 } from '@/nav/places'
 import { useZoom } from '@/nav/zoom'
@@ -240,7 +241,7 @@ function WorkLine() {
   if (role !== 'bookkeeper') return null
   const need = list.filter((c) => waitingOn(c, role)).length
   const open = list.flatMap((c) => c.reports.filter((r) => r.status !== 'submitted'))
-  const approve = open.filter((r) => r.status === 'draft' && r.expenseCount && !r.openBlockers)
+  const approve = open.filter(readyToClose)
   const sign = open.filter((r) => r.status === 'closed')
   const withOwner = [
     approve.length && `${approve.length} with the owner to approve`,

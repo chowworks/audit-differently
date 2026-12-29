@@ -15,8 +15,7 @@ function MonthModal({ reportId, onClose }: { reportId: string; onClose: () => vo
 }
 
 /**
- * The month open over a list, kept in the address (`?open=`): the browser's Back closes it, and Close on the funder's
- * form opened from it comes back to it.
+ * The month open over a list, kept in the address (`?open=`): the browser's Back closes it.
  */
 export function useMonthModal() {
   const [params, setParams] = useSearchParams()

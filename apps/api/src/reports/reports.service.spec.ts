@@ -9,7 +9,7 @@ import type { ExpenseInput, WexPaymentInput } from '@ad/types'
 import { member, OTHER, scoped, stranger, W } from '../core/testing/callers'
 import { expectNoneOf, fakeLog } from '../core/testing/log'
 import { StagedFile } from '../documents/staged-file'
-import { ReportsService } from './reports.service'
+import { payProved, ReportsService } from './reports.service'
 
 /** The gates on a month: members read it, owners and bookkeepers change a draft, nobody else sees it. */
 const report = (status = 'draft') => ({
@@ -1709,5 +1709,15 @@ describe('ReportsService: the workspace payroll match (GitHub issue #22)', () =>
         },
       ],
     })
+  })
+})
+
+describe('payroll matched by the engagement', () => {
+  it('needs a proof of pay on every pay, and some pay to match', () => {
+    const pay = (...purposes: string[]) => ({ documents: purposes.map((purpose) => ({ purpose })) })
+    expect(payProved([])).toBe(false)
+    expect(payProved([pay('timesheet', 'register'), pay('payment')])).toBe(true)
+    expect(payProved([pay('register'), pay()])).toBe(false)
+    expect(payProved([pay('invoice')])).toBe(false)
   })
 })

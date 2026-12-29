@@ -1,10 +1,11 @@
 import { Fragment } from 'react'
-import { useLocation, useNavigate, useParams } from 'react-router-dom'
+import { createPortal } from 'react-dom'
+import { useNavigate, useParams } from 'react-router-dom'
 import { WEX_REPORT_LINES, tagValueLabel, type LineRow, type ReportDetail } from '@ad/types'
 import { useLoad } from '@/hooks/useApi'
 import { money, periodLabel, shortDate } from '@/lib/format'
 import { Placeholder } from '@/components/Placeholder'
-import { Button, ErrorNote } from '@/components/ui'
+import { Button, ErrorNote, Modal } from '@/components/ui'
 
 /**
  * The funder's own review section (Section VI), in the form's own words: we produce their form (owner's decision,
@@ -39,14 +40,65 @@ const ordinal = (n: number) => {
   return `${n}${suffix ?? 'TH'}`
 }
 
-/** The funder's monthly financial report form, filled from the ledger. Print it or save it as a PDF. */
+const LEAD =
+  "The funder's monthly financial report, filled from the ledger. Print it or save it as a PDF."
+
+/** The funder's form on its own page, for its address: Close opens the month. */
 export function ReportFormPage() {
   const { id } = useParams()
   const navigate = useNavigate()
-  const { key } = useLocation()
   const { data: r, error } = useLoad<ReportDetail>(id ? `/reports/${id}` : null)
   if (error) return <ErrorNote message={error} />
   if (!r) return <Placeholder cards={1} />
+  return (
+    <div className="mx-auto max-w-4xl">
+      <div className="ad-head print:hidden">
+        <div>
+          <h1 className="ad-h1">Funder's form</h1>
+          <p className="ad-sub">{LEAD}</p>
+        </div>
+        <FormActions onClose={() => navigate(`/reports/${r.id}`)} />
+      </div>
+      <FundersForm report={r} />
+    </div>
+  )
+}
+
+/** The funder's form over its month, so Close is back where it was opened. Beside the app in the page, to print alone. */
+export function FundersFormModal({
+  report,
+  onClose,
+}: {
+  report: ReportDetail
+  onClose: () => void
+}) {
+  return createPortal(
+    <div className="ff-over">
+      <Modal title="Funder's form" onClose={onClose} wide>
+        <div className="ad-head print:hidden">
+          <p className="ad-sub">{LEAD}</p>
+          <FormActions onClose={onClose} />
+        </div>
+        <FundersForm report={report} />
+      </Modal>
+    </div>,
+    document.body
+  )
+}
+
+const FormActions = ({ onClose }: { onClose: () => void }) => (
+  <div className="ad-actions">
+    <Button kind="ghost" onClick={onClose}>
+      Close
+    </Button>
+    <Button kind="navy" onClick={() => window.print()}>
+      Print / Save as PDF
+    </Button>
+  </div>
+)
+
+/** The funder's monthly financial report form, filled from the ledger. */
+function FundersForm({ report: r }: { report: ReportDetail }) {
   const total = (
     k: 'previouslyBilled' | 'billedThisPeriod' | 'cumulative' | 'budget' | 'remaining'
   ) => r.lines.reduce((t, l) => t + l[k], 0)
@@ -81,28 +133,7 @@ export function ReportFormPage() {
     ? new Date(r.submittedAt).toLocaleDateString('en-US', { month: 'long', year: 'numeric' })
     : '—'
   return (
-    <div className="mx-auto max-w-4xl">
-      <div className="ad-head print:hidden">
-        <div>
-          <h1 className="ad-h1">Funder's form</h1>
-          <p className="ad-sub">
-            The funder's monthly financial report, filled from the ledger. Print it or save it as a
-            PDF.
-          </p>
-        </div>
-        <div className="ad-actions">
-          {/* Back to where it was opened: the month's page, or the month over a list. */}
-          <Button
-            kind="ghost"
-            onClick={() => (key === 'default' ? navigate(`/reports/${r.id}`) : navigate(-1))}
-          >
-            Close
-          </Button>
-          <Button kind="navy" onClick={() => window.print()}>
-            Print / Save as PDF
-          </Button>
-        </div>
-      </div>
+    <>
       <div className="border border-ink bg-white p-6 font-sans text-[13px] leading-tight text-ink">
         <h1 className="text-center text-xs font-semibold">{r.engagement.funder ?? ''}</h1>
         <h2 className="text-center text-lg font-extrabold">MONTHLY FINANCIAL REPORT</h2>
@@ -315,6 +346,6 @@ export function ReportFormPage() {
         Computed from the ledger: line totals are the sum of the month's expenses by report line;
         previously billed is every earlier month of this engagement.
       </p>
-    </div>
+    </>
   )
 }

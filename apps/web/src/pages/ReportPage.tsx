@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Link, Navigate, useNavigate, useParams } from 'react-router-dom'
+import { Navigate, useNavigate, useParams } from 'react-router-dom'
 import {
   ENGAGEMENT_KIND_LABELS,
   type ClosingInput,
@@ -31,6 +31,7 @@ import { DocumentMenuModal } from '@/components/DocumentMenuModal'
 import { ImportTransactionsModal } from '@/components/ImportTransactionsModal'
 import { MatchReceipts } from '@/components/MatchReceipts'
 import { PayrollProof } from '@/components/PayrollProof'
+import { FundersFormModal } from './ReportFormPage'
 import { MonthFrame } from './report-layouts/MonthFrame'
 import { MonthView } from './report-layouts/MonthView'
 import { unexplainedCheck } from './report-layouts/shared'
@@ -40,7 +41,7 @@ import { useRowEditing } from './report-layouts/row-editing'
 export function ReportPage() {
   const { id } = useParams()
   const memberships = useMemberships()
-  const { engagements, refresh } = useNav()
+  const { engagements, error, refresh } = useNav()
   const c = engagements?.find((e) => e.reports.some((r) => r.id === id))
   const known = !!c
   // A month made a moment ago is not in the list yet: fetch it once more.
@@ -51,6 +52,7 @@ export function ReportPage() {
   // An auditor's one page of an engagement is its final report (#214), whichever month a link names.
   if (c && auditsIn(memberships, c.workspaceId))
     return <Navigate to={`/engagements/${c.id}/report`} replace />
+  if (error && !engagements) return <ErrorNote message={error} />
   if (!engagements) return <Placeholder cards={2} />
   return id ? <Month key={id} id={id} engagement={c ?? null} /> : null
 }
@@ -66,7 +68,7 @@ export function Month({
 }: {
   id: string
   engagement: EngagementSummary | null
-  /** In a dialog: closes it when the month is deleted or left for another page. */
+  /** In a dialog: closes it when the month is deleted. */
   onGone?: () => void
 }) {
   const api = useApi()
@@ -81,6 +83,8 @@ export function Month({
   const [highlight, setHighlight] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [earlier, setEarlier] = useState(false)
+  const [form, setForm] = useState(false)
+  const { refresh } = useNav()
   // The signed copy on file: open it, replace it or remove it.
   const [signedMenu, setSignedMenu] = useState(false)
   const navigate = useNavigate()
@@ -170,7 +174,10 @@ export function Month({
     setBusy(true)
     try {
       const { engagementId } = await api.del<{ engagementId: string }>(`/reports/${r.id}`)
-      onGone?.()
+      // The list still names the month: without this its address would lead back to the report just deleted.
+      await refresh().catch(() => undefined)
+      // Over a list, closing it is back on the list.
+      if (onGone) return onGone()
       navigate(`/engagements/${engagementId}/months?period=${r.period}`)
     } catch (e) {
       setNotice({ tone: 'danger', text: (e as Error).message })
@@ -203,6 +210,7 @@ export function Month({
         />
       )}
       {rows.modals}
+      {form && <FundersFormModal report={r} onClose={() => setForm(false)} />}
       {earlier && (
         <Modal title="Earlier submissions" onClose={() => setEarlier(false)} wide>
           <div className="rl-c-dialog">
@@ -341,9 +349,9 @@ export function Month({
                 Earlier submissions ({r.reopenings.length})
               </button>
             )}
-            <Link to={`/reports/${r.id}/form`} className="ad-linkbtn">
+            <button type="button" className="ad-linkbtn" onClick={() => setForm(true)}>
               Funder&apos;s form
-            </Link>
+            </button>
             {r.signedCopy && (
               <button type="button" className="ad-linkbtn" onClick={() => setSignedMenu(true)}>
                 Signed copy
