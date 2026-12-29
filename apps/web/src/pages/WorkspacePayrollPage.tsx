@@ -355,9 +355,9 @@ export function WorkspacePayrollPage({ part }: { part: MonthEndPart }) {
   if (failed) return <ErrorNote message={failed} />
   if (!w || !periods || !engagements || !asked) return <Placeholder />
   const owner = w.myRole === 'owner'
-  const shownRecon = recon.data?.period === period ? recon.data : null
-  const shownFiles = files.data?.period === period ? files.data : null
-  const shownExpenses = expenses.data?.period === period ? expenses.data : null
+  const shownRecon = recon.data
+  const shownFiles = files.data
+  const shownExpenses = expenses.data
   /**
    * Receipts added from Actions or File Management: filed, read and matched to the month's bills as the zip's are, then
    * the wizard opens at Expense matching to check them (owner's decision, 2026-11-14: an added file always opens it).

@@ -109,7 +109,7 @@ export function useCards(workspaceId: string, period: string, version: number, e
   useEffect(() => {
     if (version) void reload()
   }, [version, reload])
-  return { cards: data?.period === period ? data.engagements : null, error }
+  return { cards: data?.engagements ?? null, error }
 }
 
 /** Each engagement's colour, as on the staffing page. */

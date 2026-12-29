@@ -363,6 +363,8 @@ of two.
 - **Features stay inside one workspace** (owner's hard rule, 2026-12-29): the workspace is a security boundary, so a
   list, total, search or export covers the current workspace only, even for a person in several. What works across
   them is a short list the owner agrees to: Your workspaces, the header's workspace switch, Admin tools.
+  Nor does a page ever show another address's records while its own load: the web app loads them with `useLoad`, which
+  keeps each answer with its address, and a route that names an id sits in `PerId` (`nav/Doors.tsx`).
 - Every table that holds engagement, report, expense, document, participant or check data carries
   `workspaceId`, set by a database trigger from the parent row and NOT NULL; application code never
   chooses it (an engagement and a document name their workspace themselves). New such table: the column

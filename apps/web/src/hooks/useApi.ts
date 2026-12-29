@@ -1,4 +1,13 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type SetStateAction,
+} from 'react'
 import { useSession } from '@/auth/session'
 import { ApiError, apiBytes, apiDownload, apiFetch } from '@/services/api'
 
@@ -37,36 +46,76 @@ export function useApi() {
   }, [getToken])
 }
 
-/** Loads `path` when it or the session changes; `reload` fetches it again in place. `status` is a failed load's HTTP status. */
+/** What an address answered, kept with that address. */
+export interface Answer<T> {
+  path: string
+  data: T | null
+  error: string | null
+  status: number | null
+}
+
+/** The answer, only while its own address is the one asked for: another workspace's, engagement's or month's is none. */
+export const answerFor = <T>(answer: Answer<T> | null, path: string | null) =>
+  answer?.path === path ? answer : null
+
+/**
+ * Loads `path` when it or the session changes; `reload` fetches it again in place, with what is there kept meanwhile.
+ * `status` is a failed load's HTTP status. Records are only ever shown for the address they were loaded from: when
+ * `path` changes, `data` and `error` are empty from that render on, and a `setData` for the address left does nothing.
+ */
 export function useLoad<T>(path: string | null) {
   const api = useApi()
-  const [data, setData] = useState<T | null>(null)
-  const [error, setError] = useState<string | null>(null)
-  const [status, setStatus] = useState<number | null>(null)
-  const [loading, setLoading] = useState(!!path)
+  const [answer, setAnswer] = useState<Answer<T> | null>(null)
+  const [busy, setBusy] = useState(false)
   const version = useRef(0)
+  const now = useRef(path)
+  now.current = path
   const load = useCallback(async () => {
-    if (!path) return
+    // A reload asked for by the address left would drop the new one's answer.
+    if (!path || now.current !== path) return
     const v = ++version.current
-    setLoading(true)
+    setBusy(true)
     try {
-      const d = await api.get<T>(path)
-      if (v === version.current) {
-        setData(d)
-        setError(null)
-        setStatus(null)
-      }
+      const data = await api.get<T>(path)
+      if (v === version.current) setAnswer({ path, data, error: null, status: null })
     } catch (e) {
-      if (v === version.current) {
-        setError((e as Error).message)
-        setStatus(e instanceof ApiError ? e.status : null)
-      }
+      if (v === version.current)
+        setAnswer((was) => ({
+          path,
+          data: answerFor(was, path)?.data ?? null,
+          error: (e as Error).message,
+          status: e instanceof ApiError ? e.status : null,
+        }))
     } finally {
-      if (v === version.current) setLoading(false)
+      if (v === version.current) setBusy(false)
     }
   }, [api, path])
   useEffect(() => {
     void load()
   }, [load])
-  return { data, error, status, loading, reload: load, setData }
+
+  const setData = useCallback(
+    (next: SetStateAction<T | null>) => {
+      if (!path || now.current !== path) return
+      setAnswer((was) => {
+        const here = answerFor(was, path)
+        const data =
+          typeof next === 'function'
+            ? (next as (was: T | null) => T | null)(here?.data ?? null)
+            : next
+        return { path, data, error: here?.error ?? null, status: here?.status ?? null }
+      })
+    },
+    [path]
+  )
+
+  const here = answerFor(answer, path)
+  return {
+    data: here?.data ?? null,
+    error: here?.error ?? null,
+    status: here?.status ?? null,
+    loading: !!path && (busy || !here),
+    reload: load,
+    setData,
+  }
 }

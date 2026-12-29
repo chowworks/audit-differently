@@ -99,7 +99,7 @@ export function WorkspaceExpenses({
   const [busy, setBusy] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [viewing, setViewing] = useState<Viewing | null>(null)
-  const d = load.data?.period === period ? load.data : null
+  const d = load.data
   const title = `Match expenses & receipts: ${periodLabel(period)}`
   if (load.error)
     return (
