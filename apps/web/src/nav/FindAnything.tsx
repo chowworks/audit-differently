@@ -80,7 +80,7 @@ export function FindAnything({
       </label>
       <div className="nv-list">
         {hits.map((f, i) => (
-          <div key={`${f.to ?? f.settings}:${f.title}`}>
+          <div key={`${i}:${f.to ?? f.settings}:${f.title}`}>
             {(i === 0 || hits[i - 1]!.group !== f.group) && <h4>{f.group}</h4>}
             <button
               type="button"
