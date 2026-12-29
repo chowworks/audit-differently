@@ -54,6 +54,8 @@ import {
   type Transaction,
 } from './mapping'
 import { headerKey, readTable, type Table } from './table'
+import { booksRowsOf, type BooksRow } from './books-rows'
+import { programNamesIn } from '../payroll/program-names'
 
 /** The file as the controller hands it over (multer's memory storage). */
 export type ImportFile = { originalname: string; buffer: Buffer }
@@ -69,6 +71,8 @@ type Ready = Transaction & {
   fingerprint: string
   /** A payroll transaction's kind: kept for payroll reconciliation, counted only until the match covers it. */
   payrollKind?: PayrollBudgetKind | null
+  /** This program's share of a cost the books share out (a books export, `booksRowsOf`): saved as the books allocate it. */
+  share?: BooksRow['share']
 }
 
 /** A line imported before whose payroll choice this import changes. */
@@ -236,13 +240,13 @@ export class ImportsService {
   ): Promise<ImportPreviewDto> {
     const c = await this.writable(caller, engagementId)
     const table = await readTable(file.buffer, file.originalname)
-    return (await this.plan(c, table, request)).preview
+    return (await this.plan(c, table, request, await this.booksOf(c, file))).preview
   }
 
   /**
    * Step 5: imports the rows the preview said are ready, in one transaction with one line in the access log: the
-   * months they need are started as drafts, and every row becomes an expense line (all of it charged to this program,
-   * a direct cost). The checks of each month touched then run again.
+   * months they need are started as drafts, and every row becomes an expense line: all of it charged to this program (a
+   * direct cost), or, from a books export, this program's share of a cost the books share out. The checks of each month touched then run again.
    */
   async import(
     caller: Caller,
@@ -252,7 +256,12 @@ export class ImportsService {
   ): Promise<ImportResultDto> {
     const c = await this.writable(caller, engagementId)
     const table = await readTable(file.buffer, file.originalname)
-    const { preview, ready, updates, columns, categories } = await this.plan(c, table, request)
+    const { preview, ready, updates, columns, categories } = await this.plan(
+      c,
+      table,
+      request,
+      await this.booksOf(c, file)
+    )
     const choices = this.choicesOf(
       c,
       columns,
@@ -324,9 +333,15 @@ export class ImportsService {
                 vendor: r.vendor,
                 memo: r.memo || null,
                 account: r.account,
-                totalCost: r.amount.toFixed(2),
+                totalCost: (r.share?.total ?? r.amount).toFixed(2),
                 allocatedAmount: r.amount.toFixed(2),
-                allocationType: 'direct',
+                allocationType: r.share ? 'books' : 'direct',
+                ...(r.share
+                  ? {
+                      allocationNote: r.share.note,
+                      booksSplit: r.share.split as unknown as Prisma.InputJsonValue,
+                    }
+                  : {}),
                 budgetLineId: r.budgetLineId,
                 reportLine: r.reportLine,
                 importFingerprint: r.fingerprint,
@@ -440,8 +455,27 @@ export class ImportsService {
     )
   }
 
-  /** The file through the mapping: each row ready (with its month, item number and report line) or left out, and why. */
-  private async plan(c: Engagement, table: Table, request: unknown) {
+  /** The file's rows as Month End Close's books reader reads them, when it is a books export with a class column. */
+  private async booksOf(c: Engagement, file: ImportFile) {
+    return booksRowsOf(
+      file.buffer,
+      file.originalname,
+      c,
+      programNamesIn(c.workspace.programNames),
+      await this.listFor(c)
+    )
+  }
+
+  /**
+   * The file through the mapping: each row ready (with its month, item number and report line) or left out, and why. A
+   * books export (`books`) is read as Month End Close reads it: only this program's class, and its share of a shared cost.
+   */
+  private async plan(
+    c: Engagement,
+    table: Table,
+    request: unknown,
+    books: Map<number, BooksRow> | null = null
+  ) {
     const w = windowOf(c)
     if (!w) throw new BadRequestException('Set the contract period (step 4) before importing')
     const req = (request ?? {}) as Partial<ImportRequest>
@@ -498,6 +532,24 @@ export class ImportsService {
         out('A heading or total line, not a transaction')
         continue
       }
+      // A books export: the row as Month End Close reads it. A cost of another program, or one held for sharing out,
+      // is not this program's; a line on no expense account (the bank's side of a bill, say) is read as before.
+      const booked = books?.get(t.line)
+      if (booked && booked.line.engagementId !== c.id && t.amount != null && t.amount > 0) {
+        const why = {
+          'allocation-pool': `Held for sharing out ("${booked.line.className}"): the books' allocation entry charges each program its share`,
+          'no-class': 'No class in the books: they charge it to no program',
+          'no-program': `Another class in the books ("${booked.line.className}"): not this program's`,
+          'not-ours': `Another program's class in the books ("${booked.line.className}")`,
+        } as Partial<Record<string, string>>
+        const reason = why[booked.line.status]
+        if (reason) {
+          out(reason)
+          continue
+        }
+      }
+      const share = booked?.share ?? null
+      if (share && !t.vendor) t.vendor = booked!.line.vendor.slice(0, 200)
       // "Payroll transactions confirmation": a payroll row (by its account or category, or the person's answer) goes to
       // the budget line ticked for its kind, marked payroll; the rest are matched to budget lines by category.
       const found = isPayrollRow(t)
@@ -627,6 +679,7 @@ export class ImportsService {
         budgetLineId,
         fingerprint,
         payrollKind: isPayroll ? kind : null,
+        share: isPayroll ? null : share,
       })
     }
 
@@ -654,7 +707,12 @@ export class ImportsService {
           total: round(s.total),
         })),
       rows: ready.map((r) =>
-        dto(r, { period: r.period, itemNumber: r.itemNumber, reportLine: r.reportLine })
+        dto(r, {
+          period: r.period,
+          itemNumber: r.itemNumber,
+          reportLine: r.reportLine,
+          ...(r.share ? { shareOf: r.share.total } : {}),
+        })
       ),
       notImported,
       payroll,

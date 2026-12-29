@@ -1,5 +1,10 @@
 import * as ExcelJS from 'exceljs'
-import type { BooksSplitDto, StatementMark } from '@ad/types'
+import {
+  DOCUMENT_KIND_LABELS,
+  type BooksSplitDto,
+  type DocumentKind,
+  type StatementMark,
+} from '@ad/types'
 
 /**
  * The note a books line's copy of the accounting export opens with (owner's decision, 2026-11-12): a shared cost's
@@ -50,20 +55,66 @@ export function booksNoteText(split: BooksSplitDto) {
 export const splitMarks = (split: BooksSplitDto): StatementMark[] =>
   (split.at ?? []).map(({ page, row }) => ({ page, x: 0, y: row, width: 1, height: 1 }))
 
+/**
+ * The note every copy draws, as a page, a sheet or a Word page (owner's decision, 2026-12-29: the split pay stub's note
+ * page is the model): its title, what it says, the table (its heading, each row with this line's marked, the total),
+ * the lines under it, and the footer.
+ */
+export interface NoteText {
+  title: string
+  body: string
+  head: [string, string]
+  rows: { label: string; amount: string; mine: boolean }[]
+  total: { label: string; amount: string } | null
+  /** Lines under the table: what came off, and what the bookkeeper said. */
+  after: { label: string; amount?: string }[]
+  footer: string
+}
+
+/** "receipt", "bank statement", "books": what a note's footer calls the file that follows it. */
+export const fileWord = (kind: string) =>
+  kind === 'payroll-details' ? 'books' : (DOCUMENT_KIND_LABELS[kind as DocumentKind] ?? 'file')
+
+/** A books split's note, for the export itself or for a receipt or payment of the bill it shares out. */
+export function booksNote(split: BooksSplitDto, kind = 'payroll-details'): NoteText {
+  const t = booksNoteText(split)
+  const word = fileWord(kind)
+  return {
+    title: t.title,
+    body: t.body,
+    head: ['Program (class)', 'Amount'],
+    rows: t.rows.map((r) => ({ label: r.className, amount: r.amount, mine: r.mine })),
+    total: { label: 'Total', amount: t.total },
+    after: t.billed
+      ? [
+          ...t.less.map((x) => ({ label: x.words, amount: x.amount })),
+          { label: 'This line bills', amount: t.billed },
+        ]
+      : [],
+    footer:
+      kind === 'payroll-details'
+        ? t.footer
+        : `Added by Audit Differently to this copy of the ${word}. The ${word} follows.`,
+  }
+}
+
 const NOTE_SHEET = 'Note'
 const YELLOW = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFFF176' } } as const
+
+/** The books export with its split's note as the first sheet. */
+export const withBooksNote = (bytes: Uint8Array, split: BooksSplitDto) =>
+  withNoteSheet(bytes, booksNote(split))
 
 /**
  * The workbook with the note as its first sheet: its own sheets untouched, after it. The note's sheet takes a name the
  * workbook does not have ("Note", else "Note 2", …).
  */
-export async function withBooksNote(bytes: Uint8Array, split: BooksSplitDto): Promise<Buffer> {
+export async function withNoteSheet(bytes: Uint8Array, text: NoteText): Promise<Buffer> {
   const book = new ExcelJS.Workbook()
   await book.xlsx.load(Buffer.from(bytes) as unknown as ArrayBuffer)
   const names = new Set(book.worksheets.map((w) => w.name.toLowerCase()))
   let name = NOTE_SHEET
   for (let k = 2; names.has(name.toLowerCase()); k++) name = `${NOTE_SHEET} ${k}`
-  const text = booksNoteText(split)
   const sheet = book.addWorksheet(name)
   sheet.columns = [{ width: 64 }, { width: 16 }]
   sheet.addRow([text.title]).font = { bold: true, size: 14 }
@@ -73,31 +124,31 @@ export async function withBooksNote(bytes: Uint8Array, split: BooksSplitDto): Pr
   body.getCell(1).alignment = { wrapText: true, vertical: 'top' }
   body.height = 48
   sheet.addRow([])
-  const head = sheet.addRow(['Program (class)', 'Amount'])
+  const head = sheet.addRow(text.head)
   head.font = { bold: true }
   head.getCell(2).alignment = { horizontal: 'right' }
   for (const r of text.rows) {
-    const row = sheet.addRow([r.mine ? `${r.className}  ← this line` : r.className, r.amount])
+    const row = sheet.addRow([r.mine ? `${r.label}  ← this line` : r.label, r.amount])
     row.getCell(2).alignment = { horizontal: 'right' }
     if (r.mine) {
       row.font = { bold: true }
       row.eachCell({ includeEmpty: true }, (c) => (c.fill = YELLOW))
     }
   }
-  const total = sheet.addRow(['Total', text.total])
-  total.font = { bold: true }
-  total.getCell(2).alignment = { horizontal: 'right' }
-  total.getCell(1).border = total.getCell(2).border = { top: { style: 'thin' } }
-  if (text.billed) {
+  if (text.total) {
+    const total = sheet.addRow([text.total.label, text.total.amount])
+    total.font = { bold: true }
+    total.getCell(2).alignment = { horizontal: 'right' }
+    total.getCell(1).border = total.getCell(2).border = { top: { style: 'thin' } }
+  }
+  if (text.after.length) {
     sheet.addRow([])
-    for (const x of text.less) {
-      const row = sheet.addRow([x.words, x.amount])
+    for (const x of text.after) {
+      const row = sheet.addRow(x.amount ? [x.label, x.amount] : [x.label])
       row.getCell(1).alignment = { wrapText: true }
       row.getCell(2).alignment = { horizontal: 'right' }
+      if (x.label === 'This line bills') row.font = { bold: true }
     }
-    const billed = sheet.addRow(['This line bills', text.billed])
-    billed.font = { bold: true }
-    billed.getCell(2).alignment = { horizontal: 'right' }
   }
   sheet.addRow([])
   sheet.addRow([text.footer]).font = { italic: true, color: { argb: 'FF666666' } }

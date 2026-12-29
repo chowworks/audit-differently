@@ -10,7 +10,8 @@ import {
 import { randomUUID } from 'node:crypto'
 import { Prisma, type ShareLink } from '@prisma/client'
 import {
-  PAYROLL_DOCUMENT_KINDS,
+  opensAsOwnCopy,
+  ownCopyFile,
   REPORT_LINES,
   REPORT_LINE_LABELS,
   SHARED_CODE_MINUTES,
@@ -455,10 +456,13 @@ export class SharedViewService {
         const used = new Set<string>()
         for (const d of i.documents) {
           const doc = d.document
-          let name = safeName(doc.fileName)
-          for (let k = 2; used.has(name); k++) name = safeName(`${k} ${doc.fileName}`)
+          // A payroll proof, or a shared cost's receipt or payment, as this transaction's own copy (its type may change:
+          // a picture becomes a PDF, a CSV a spreadsheet).
+          const own = opensAsOwnCopy(doc.kind, d.purpose, i.allocationType)
+          const fileName = own ? ownCopyFile(doc).fileName : doc.fileName
+          let name = safeName(fileName)
+          for (let k = 2; used.has(name); k++) name = safeName(`${k} ${fileName}`)
           used.add(name)
-          const payroll = (PAYROLL_DOCUMENT_KINDS as readonly string[]).includes(doc.kind)
           entries.push([
             `${folders[n]}/${name}`,
             // Read when the zip reaches it, after this request's context is gone: so as the link again, and only while
@@ -466,7 +470,7 @@ export class SharedViewService {
             () =>
               runAsSharedLink(l.workspaceId!, l.id, async () => {
                 await this.stillOpen(l.id, opened)
-                return payroll
+                return own
                   ? (await this.payroll.proofCopy(caller, i.target, i.id, doc.id, { quiet: true }))
                       .bytes
                   : (await this.documents.file(caller, doc.id, { quiet: true })).bytes

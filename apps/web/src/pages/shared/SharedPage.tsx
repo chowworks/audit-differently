@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useParams } from 'react-router-dom'
 import {
-  PAYROLL_DOCUMENT_KINDS,
+  opensAsOwnCopy,
   SHARED_SESSION_MINUTES,
   type ReportItem,
   type ReportLine,
@@ -10,7 +10,7 @@ import {
 } from '@ad/types'
 import { ApiTokenProvider } from '@/hooks/useApi'
 import { ApiError, apiDownload, apiFetch } from '@/services/api'
-import { proofLabel, transactions } from '@/lib/final-report'
+import { proofDoc, proofLabel, transactions } from '@/lib/final-report'
 import { localDate, money, periodLabel, shortDate } from '@/lib/format'
 import { Placeholder } from '@/components/Placeholder'
 import { Button, Card, ErrorNote, Notice, Tile } from '@/components/ui'
@@ -472,11 +472,11 @@ function Shared({
           ]}
           steps={open.item.documents.map((d) => ({
             title: proofLabel(d),
-            doc: d.document,
-            src: (PAYROLL_DOCUMENT_KINDS as readonly string[]).includes(d.document.kind)
+            doc: proofDoc(open.item, d),
+            src: opensAsOwnCopy(d.document.kind, d.purpose, open.item.allocationType)
               ? `/shared/${token}/proof/${open.item.target}/${open.item.id}/${d.document.id}`
               : `/shared/${token}/documents/${d.document.id}/file`,
-            page: pageOf(d, open.item.noteFirst),
+            page: pageOf(d, open.item),
           }))}
           step={open.at}
           onStep={(n) => setOpen({ item: open.item, at: n })}

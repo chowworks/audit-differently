@@ -110,6 +110,10 @@ const report = (vendor = 'Ledger & Co.') => ({
   expenses: [
     {
       itemNumber: 'RYS-11',
+      allocationType: 'direct',
+      totalCost: null as number | null,
+      allocationNote: null as string | null,
+      booksSplit: null,
       date: new Date('2026-09-02T00:00:00Z'),
       vendor,
       allocatedAmount: 555,
@@ -122,6 +126,10 @@ const report = (vendor = 'Ledger & Co.') => ({
     },
     {
       itemNumber: 'RYS-16',
+      allocationType: 'direct',
+      totalCost: null as number | null,
+      allocationNote: null as string | null,
+      booksSplit: null,
       date: new Date('2026-09-09T00:00:00Z'),
       vendor: 'Northline Computers',
       allocatedAmount: 5200,
@@ -133,6 +141,10 @@ const report = (vendor = 'Ledger & Co.') => ({
     },
     {
       itemNumber: 'RYS-13',
+      allocationType: 'direct',
+      totalCost: null as number | null,
+      allocationNote: null as string | null,
+      booksSplit: null,
       date: new Date('2026-09-25T00:00:00Z'),
       vendor: 'PayPeople Payroll',
       allocatedAmount: 280,
@@ -282,13 +294,28 @@ describe('MonthBundleService', () => {
   it("draws the marked payroll line on that item's own copy of the statement", async () => {
     const spy = jest.spyOn(marking, 'itemCopy')
     const { text, entries } = await download('owner')
-    expect(spy).toHaveBeenCalledWith(expect.any(Uint8Array), [mark])
+    expect(spy).toHaveBeenCalledWith(expect.any(Uint8Array), [mark], null, null)
     spy.mockRestore()
     const pdf = Object.entries(entries).find(([p]) => p.endsWith('Bundle.pdf'))![1]
     const lines = (await readStatement(Buffer.from(pdf))).lines.map((l) => l.text)
     expect(lines).toContain('1 place highlighted on this copy, for RYS-11 alone.')
     expect(text('README.txt')).toContain('highlighted (the stored statement is unchanged).')
     expect(text('README.txt')).not.toContain('NOT DRAWN')
+  })
+
+  it("opens a shared line's invoice and bank statement with the note of its share", async () => {
+    const r = report()
+    Object.assign(r.expenses[0]!, {
+      allocationType: 'usage',
+      totalCost: 1110,
+      allocationNote: 'Half the seats are this program',
+    })
+    const { entries } = await download('owner', r)
+    const pdf = Object.entries(entries).find(([p]) => p.endsWith('Bundle.pdf'))![1]
+    const lines = (await readStatement(Buffer.from(pdf))).lines.map((l) => l.text)
+    // One note before the invoice, one before RYS-11's copy of the statement; none for RYS-16.
+    expect(lines.filter((l) => l === 'Why this line is $555.00 of $1,110.00')).toHaveLength(2)
+    expect(lines).toContain('How the share was worked out: Half the seats are this program')
   })
 
   it('never says a line is highlighted on an encrypted statement, and says where the mark is', async () => {

@@ -206,6 +206,7 @@ const GATED = [
   'POST /api/shared-links/:id/turn-off',
   'GET /api/reports/:id',
   'GET /api/reports/:id/bundle',
+  'GET /api/reports/:id/payroll-hours',
   'POST /api/reports/:id/expenses',
   'PATCH /api/expenses/:id',
   'DELETE /api/expenses/:id',

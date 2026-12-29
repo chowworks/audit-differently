@@ -1,5 +1,10 @@
 import { useState } from 'react'
-import type { AttachedDocument, DocumentDto, ReportLine } from '@ad/types'
+import {
+  copyOpensWithNote,
+  type AttachedDocument,
+  type DocumentDto,
+  type ReportLine,
+} from '@ad/types'
 import { money, shortDate } from '@/lib/format'
 import { proofLabel, type ReportItem } from '@/lib/final-report'
 import { Button, Modal, inputClass } from '@/components/ui'
@@ -35,11 +40,20 @@ export const short = (period: string) =>
   `${SHORT_MONTHS[Number(period.slice(5, 7)) - 1]} ${period.slice(0, 4)}`
 
 /**
- * The page a proof opens at: its highlight's. A split staff line's pay stub opens at its first page, the note of the
- * split the API puts before the stub (as the month page's `firstPage`).
+ * The page a proof opens at: its highlight's. A proof whose copy opens with a note (a split staff line's pay stub, a
+ * shared cost's receipt or payment) opens at its first page, the note the API puts before it (as the month page's
+ * `firstPage`).
  */
-export const pageOf = (d: AttachedDocument, noteFirst: boolean) =>
-  noteFirst && d.document.kind === 'paystub' ? undefined : (d.mark?.page ?? d.marks?.[0]?.page)
+export const pageOf = (
+  d: AttachedDocument,
+  item: Pick<ReportItem, 'noteFirst' | 'allocationType'>
+) =>
+  copyOpensWithNote(d.document.kind, d.purpose, {
+    allocationType: item.allocationType,
+    payrollSplit: item.noteFirst || null,
+  })
+    ? undefined
+    : (d.mark?.page ?? d.marks?.[0]?.page)
 
 const cents = (n: number) => Math.round(n * 100) / 100
 

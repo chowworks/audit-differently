@@ -99,7 +99,7 @@ const row = (over: Record<string, unknown> = {}) => ({
 
 function setup(
   plan: { lines: BooksLineDto[]; existing: ReturnType<typeof row>[]; unread?: string[] },
-  db: { months?: object[]; taken?: object[]; persons?: object[] } = {}
+  db: { months?: object[]; taken?: object[]; persons?: object[]; allocations?: object[] } = {}
 ) {
   const order: string[] = []
   const track =
@@ -133,8 +133,12 @@ function setup(
       }),
     },
     expenseDocument: {
-      findMany: jest.fn(async (args: { where: { byMatch?: boolean } }) =>
-        args.where.byMatch === false ? (db.persons ?? []) : []
+      findMany: jest.fn(async (args: { where: { byMatch?: boolean; purpose?: string } }) =>
+        args.where.byMatch === false
+          ? (db.persons ?? [])
+          : args.where.purpose === 'allocation'
+            ? (db.allocations ?? [])
+            : []
       ),
       deleteMany: jest.fn(track('expenseDocument.deleteMany', { count: 0 })),
       createMany: jest.fn(track('expenseDocument.createMany', { count: 0 })),
@@ -171,6 +175,48 @@ function setup(
 }
 
 describe('ExpensesService.save', () => {
+  // A line split by class, saved before: the month re-matched with a new copy of the same export.
+  const split = {
+    how: 'split' as const,
+    transactionId: '9003',
+    date: '2026-09-05',
+    account: '60301 Software and Subscription',
+    total: 200,
+    rows: [{ className: 'Youth Coding Program', amount: 80, mine: true }],
+    less: [],
+    billed: 80,
+    at: [{ page: 1, row: 5 }],
+  }
+  const refiled = {
+    files: [{ id: 'd-export-new', fileName: 'books.csv', transactions: [{ id: '9003' }] }],
+  }
+
+  it('links an unchanged split line to the export filed again, so it keeps its allocation worksheet', async () => {
+    const { s, prisma } = setup({
+      lines: [line({ saved: 'same', split })],
+      existing: [row()],
+      ...refiled,
+    } as never)
+    await s.save(owner, W, '2026-09')
+    expect(prisma.expense.update).not.toHaveBeenCalled()
+    expect(prisma.expenseDocument.upsert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { expenseId_documentId: { expenseId: 'x-1', documentId: 'd-export-new' } },
+        create: expect.objectContaining({ purpose: 'allocation', byMatch: true }),
+      })
+    )
+  })
+
+  it('writes nothing for an unchanged split line already linked to the export that holds it', async () => {
+    const { s, prisma, log } = setup(
+      { lines: [line({ saved: 'same', split })], existing: [row()], ...refiled } as never,
+      { allocations: [{ expenseId: 'x-1', documentId: 'd-export-new' }] }
+    )
+    await s.save(owner, W, '2026-09')
+    expect(prisma.expenseDocument.upsert).not.toHaveBeenCalled()
+    expect(log.entries).toEqual([])
+  })
+
   it('removes a line the books moved to another engagement before writing it afresh there, never in place', async () => {
     const { s, prisma, order } = setup(
       {

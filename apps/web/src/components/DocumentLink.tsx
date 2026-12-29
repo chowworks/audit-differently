@@ -1,6 +1,12 @@
 import { useState } from 'react'
 import { createPortal } from 'react-dom'
-import { DOCUMENT_KIND_LABELS, PAYROLL_DOCUMENT_KINDS, type DocumentDto } from '@ad/types'
+import {
+  DOCUMENT_KIND_LABELS,
+  opensAsOwnCopy,
+  ownCopyFile,
+  type AllocationType,
+  type DocumentDto,
+} from '@ad/types'
 import { useApi } from '@/hooks/useApi'
 import { Modal } from '@/components/ui'
 import { DocumentViewer, canView } from '@/components/DocumentViewer'
@@ -8,7 +14,8 @@ import { DocumentViewer, canView } from '@/components/DocumentViewer'
 /**
  * Opens a document in the app's viewer (PDF, picture, CSV, spreadsheet or Word file), from its bytes through the API,
  * which logs the open. With `proofOf`, a payroll proof opens as that item's own copy instead, drawn by the API with only
- * that item's highlights. Every viewer has Download under the file's own name. A type the app cannot show opens from
+ * that item's highlights, and a shared cost's receipt or payment (its `purpose`) as its own copy with the note of its
+ * share first. Every viewer has Download under the file's own name. A type the app cannot show opens from
  * its short-lived link.
  */
 export function DocumentLink({
@@ -16,12 +23,21 @@ export function DocumentLink({
   children,
   className = '',
   proofOf,
+  purpose = '',
   page,
 }: {
   doc: DocumentDto
   children?: React.ReactNode
   className?: string
-  proofOf?: { target: 'expense' | 'wex'; id: string }
+  /** The item whose own copy this proof opens as; `own` when the caller already knows it is one (the package's tree). */
+  proofOf?: {
+    target: 'expense' | 'wex'
+    id: string
+    allocationType?: AllocationType | null
+    own?: boolean
+  }
+  /** What the proof is on its item (receipt, payment, …): a shared cost's receipt and payment open as its own copy. */
+  purpose?: string
   /** The page a PDF opens at in the viewer: where its highlight is. */
   page?: number
 }) {
@@ -30,8 +46,10 @@ export function DocumentLink({
   const [viewing, setViewing] = useState(false)
   const copy =
     proofOf &&
-    (PAYROLL_DOCUMENT_KINDS as readonly string[]).includes(doc.kind) &&
+    (proofOf.own || opensAsOwnCopy(doc.kind, purpose, proofOf.allocationType)) &&
     `/payroll/${proofOf.target}/${proofOf.id}/proof/${doc.id}`
+  // A picture's own copy is a PDF, a CSV's a spreadsheet: the viewer shows what the API sends.
+  const shown = copy ? ownCopyFile(doc) : doc
   const open = async () => {
     if (canView(doc)) return setViewing(true)
     try {
@@ -61,7 +79,7 @@ export function DocumentLink({
             wide
           >
             <DocumentViewer
-              file={doc}
+              file={shown}
               doc={doc}
               src={copy || `/documents/${doc.id}/file`}
               page={page}

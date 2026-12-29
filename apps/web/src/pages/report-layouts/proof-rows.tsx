@@ -6,9 +6,11 @@
 import { useState, type ReactNode } from 'react'
 import {
   ALLOCATION_TYPE_LABELS,
+  copyOpensWithNote,
   DOCUMENT_KIND_LABELS,
   DOCUMENT_PURPOSE_LABELS,
   isPayrollLine,
+  type AllocationType,
   type CheckDto,
   type DocumentPurpose,
   type ExpenseDto,
@@ -107,9 +109,17 @@ export function SeeChecks({
  */
 export function firstPage(
   d: ExpenseDto['documents'][number],
-  noteFirst = false
+  noteFirst = false,
+  allocationType: AllocationType | null = null
 ): number | undefined {
-  if (noteFirst && d.document.kind === 'paystub') return undefined
+  // A copy that opens with a note (a split pay stub, a shared cost's receipt or payment) opens on the note.
+  if (
+    copyOpensWithNote(d.document.kind, d.purpose, {
+      allocationType,
+      payrollSplit: noteFirst || null,
+    })
+  )
+    return undefined
   return d.mark?.page ?? d.marks?.[0]?.page
 }
 
@@ -146,8 +156,11 @@ export function ProofChips({
   docs: ExpenseDto['documents']
   testId: string
   onAdd: (purpose: DocumentPurpose) => void
-  /** A payroll or books line: its proofs open as its own highlighted copies. */
-  proofOf?: { target: 'expense' | 'wex'; id: string }
+  /**
+   * A payroll or books line, or a shared cost: its proofs open as its own copies (highlighted; a shared cost's receipt
+   * and payment with the note of its share first).
+   */
+  proofOf?: { target: 'expense' | 'wex'; id: string; allocationType?: AllocationType | null }
   /** False: "Bookkeepers see staff payroll" is off, so the proofs show as labels that open nothing. */
   files?: boolean
   /** A split staff line: its pay stub's copy opens with the note of the split. */
@@ -161,7 +174,12 @@ export function ProofChips({
         return d ? (
           <Chip key={purpose} tone="ok" fill title={files ? d.document.fileName : undefined}>
             {files ? (
-              <DocumentLink doc={d.document} proofOf={proofOf} page={firstPage(d, noteFirst)}>
+              <DocumentLink
+                doc={d.document}
+                proofOf={proofOf}
+                purpose={d.purpose}
+                page={firstPage(d, noteFirst, proofOf?.allocationType)}
+              >
                 ✓ {DOCUMENT_PURPOSE_LABELS[purpose]}
               </DocumentLink>
             ) : (
@@ -195,7 +213,8 @@ export function ProofChips({
               <DocumentLink
                 doc={d.document}
                 proofOf={needed.includes(d.purpose) ? proofOf : undefined}
-                page={firstPage(d, noteFirst)}
+                purpose={d.purpose}
+                page={firstPage(d, noteFirst, proofOf?.allocationType)}
               >
                 {word}
               </DocumentLink>
@@ -348,7 +367,11 @@ export function ExpenseRow({
           docs={e.documents}
           testId={e.itemNumber}
           onAdd={onAdd}
-          proofOf={e.fromBooks ? { target: 'expense', id: e.id } : undefined}
+          proofOf={
+            e.fromBooks || e.allocationType !== 'direct'
+              ? { target: 'expense', id: e.id, allocationType: e.allocationType }
+              : undefined
+          }
         />
         <SeeChecks checks={checks} open={checksOpen} onToggle={onToggleChecks} />
         <RowChecks checks={checks} open={checksOpen} />
@@ -451,7 +474,11 @@ export function PayrollRow({
           docs={f.docs}
           testId={row.kind === 'expense' ? row.e.itemNumber : row.w.participantNumber}
           onAdd={onAdd}
-          proofOf={{ target: row.kind, id: row.id }}
+          proofOf={{
+            target: row.kind,
+            id: row.id,
+            allocationType: row.kind === 'expense' ? row.e.allocationType : null,
+          }}
           files={files}
           noteFirst={row.kind === 'expense' && !!row.e.payrollSplit}
         />

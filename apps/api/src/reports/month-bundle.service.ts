@@ -29,6 +29,8 @@ import { keyInWorkspace } from '../documents/documents.service'
 import { csv, day, ext, money, safe } from '../engagements/audit-package.service'
 import { zipEntries, type ZipSource } from '../engagements/zip-stream'
 import { itemCopy, markPlace, NOT_DRAWN } from '../payroll/mark-pdf'
+import type { NoteText } from '../expenses/books-note'
+import { shareNote } from '../expenses/share-note'
 import { PrismaService } from '../prisma/prisma.service'
 import {
   currentSignedCopy,
@@ -149,6 +151,8 @@ interface Section {
   marks: StatementMark[]
   /** The marks that could not be drawn on the bundle's copy (all of them when the file is not in Bundle.pdf). */
   notDrawn: StatementMark[]
+  /** A shared cost's receipt or payment: its own copy opens with the note of its share (owner's decision, 2026-12-29). */
+  shared?: NoteText | null
 }
 
 export interface MonthBundle {
@@ -314,7 +318,7 @@ export class MonthBundleService {
       d: Doc,
       part: Section['part'],
       support?: Support,
-      link?: { mark?: unknown; marks?: unknown; item: string }
+      link?: { mark?: unknown; marks?: unknown; item: string; shared?: NoteText | null }
     ) => {
       if (d.workspaceId !== workspaceId || !keyInWorkspace(d)) throw new NotFoundException()
       if (isPersonal(d)) {
@@ -323,18 +327,21 @@ export class MonthBundleService {
       }
       const placed = PAYROLL_PROOF.has(d.kind) && part === 'ledger' ? 'payroll' : part
       const own = link ? marksOf(link) : []
-      const key = own.length && PAYROLL_PROOF.has(d.kind) ? `${d.id}#${link!.item}` : d.id
+      const shared = link?.shared ?? null
+      const key =
+        (own.length && PAYROLL_PROOF.has(d.kind)) || shared ? `${d.id}#${link!.item}` : d.id
       const s = sections.get(key) ?? {
         part: placed,
         doc: d,
         supports: [],
         marks: [],
         notDrawn: [],
+        shared,
       }
       sections.set(key, s)
       filedDocs.add(d.id)
       if (support) s.supports.push(support)
-      if (key !== d.id) s.marks.push(...own)
+      if (key !== d.id && PAYROLL_PROOF.has(d.kind)) s.marks.push(...own)
     }
     const lastReopenedAt = r.reopenings[r.reopenings.length - 1]?.reopenedAt
     const signed = currentSignedCopy(
@@ -359,7 +366,15 @@ export class MonthBundleService {
           ed.document,
           'ledger',
           { item: e.itemNumber, who: e.vendor, purpose: purposeLabel(ed.purpose), amount },
-          { mark: ed.mark, marks: ed.marks, item: `expense ${e.id}` }
+          {
+            mark: ed.mark,
+            marks: ed.marks,
+            item: `expense ${e.id}`,
+            shared:
+              ed.purpose === 'invoice' || ed.purpose === 'payment'
+                ? shareNote(e, ed.document.kind)
+                : null,
+          }
         )
     }
     for (const w of r.wexPayments)
@@ -444,7 +459,8 @@ export class MonthBundleService {
           if (decoded != null) inPdf += decoded - (s.doc.size ?? 0)
           if (inPdf > MAX_BUNDLE_PDF_BYTES) throw tooBig(inPdf)
         }
-        if (s.doc.contentType !== 'application/pdf') {
+        // A shared cost's picture goes through its own copy below: the note's page, then the picture.
+        if (s.doc.contentType !== 'application/pdf' && !s.shared) {
           const image =
             s.doc.contentType === 'image/png'
               ? await pdf.embedPng(bytes)
@@ -461,8 +477,8 @@ export class MonthBundleService {
               .addPage(PAGE)
               .drawImage(image, { x: (PAGE[0] - w) / 2, y: (PAGE[1] - h) / 2, width: w, height: h })
         }
-        if (s.marks.length) {
-          const marked = await itemCopy(bytes, s.marks)
+        if (s.marks.length || s.shared) {
+          const marked = await itemCopy(bytes, s.marks, null, s.shared)
           bytes = marked.bytes
           s.notDrawn = marked.notDrawn
         }

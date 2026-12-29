@@ -425,6 +425,49 @@ export const ALLOCATION_TYPE_LABELS: Record<AllocationType, string> = {
   books: 'Shared, as the books allocate it',
 }
 
+/**
+ * Whether an item's proof opens as that item's own copy (owner's decision, 2026-12-29: the pay stub's note page is the
+ * model): a payroll proof, highlighted for it alone; and a shared cost's receipt or payment proof, which shows the whole
+ * bill, so its copy opens with a note of this line's share.
+ */
+export const opensAsOwnCopy = (
+  kind: string,
+  purpose: string,
+  allocationType?: AllocationType | null
+) =>
+  (PAYROLL_DOCUMENT_KINDS as readonly string[]).includes(kind) ||
+  (!!allocationType &&
+    allocationType !== 'direct' &&
+    (purpose === 'invoice' || purpose === 'payment'))
+
+/** Whether this proof's own copy opens with a note page or sheet: a split pay stub, or a shared cost's receipt or payment. */
+export const copyOpensWithNote = (
+  kind: string,
+  purpose: string,
+  item: { allocationType?: AllocationType | null; payrollSplit?: unknown }
+) =>
+  (kind === 'paystub' && !!item.payrollSplit) ||
+  (!!item.allocationType &&
+    item.allocationType !== 'direct' &&
+    (purpose === 'invoice' || purpose === 'payment'))
+
+const SHEET_TYPE = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+/**
+ * How an item's own copy is served: a picture becomes a PDF (the note its first page) and a CSV a spreadsheet (the
+ * note its first sheet, its rows highlighted); the rest keep their type. The stored file is never changed.
+ */
+export function ownCopyFile<F extends { fileName: string; contentType: string }>(f: F): F {
+  const to =
+    f.contentType === 'image/png' || f.contentType === 'image/jpeg'
+      ? { type: 'application/pdf', ext: '.pdf' }
+      : f.contentType === 'text/csv'
+        ? { type: SHEET_TYPE, ext: '.xlsx' }
+        : null
+  return to
+    ? { ...f, contentType: to.type, fileName: f.fileName.replace(/(\.[^.]+)?$/, to.ext) }
+    : f
+}
+
 export const DOCUMENT_KINDS = [
   'invoice',
   'receipt',
@@ -1279,6 +1322,28 @@ export interface DocumentDto {
  * How a person's pay (or employer taxes and benefits) in one run is charged across programs, as payroll details charge
  * it, with the hours each program's time report row shows: why a payroll line is less than the pay stub shows.
  */
+/**
+ * "Shared, by payroll hours", proposed from the month's time reports (owner's decision, 2026-12-29): the hours on this
+ * engagement's program over everyone's hours on them. The bookkeeper checks it and may change it before saving.
+ */
+export interface PayrollHoursShareDto {
+  /** yyyy-mm */
+  period: string
+  /** Hours on this engagement's program, and on every program. Null when no time report shows hours by program. */
+  hours: number | null
+  allHours: number | null
+  /** Percent, two decimals. */
+  percent: number | null
+  /** How many people the time reports name. */
+  people: number
+  /** The time reports read, by file name. */
+  files: string[]
+  /** The words for "How the share was worked out", ready to keep on the line. */
+  note: string | null
+  /** Why there is no figure: none of the month's time reports shows hours by program. */
+  why: string | null
+}
+
 export interface PayrollSplitDto {
   /** pay: the person's pay itself; taxes: the employer's taxes and benefits on it. */
   kind: 'pay' | 'taxes'
@@ -2633,6 +2698,8 @@ export interface ImportRowDto {
   itemNumber?: string
   reportLine?: ReportLine
   reason?: string
+  /** A books export's shared cost: the whole the books share out, of which this row is the program's share. */
+  shareOf?: number
 }
 
 export interface ImportPreviewDto {
@@ -4644,6 +4711,8 @@ export interface ReportItem {
   documents: AttachedDocument[]
   /** A split staff pay line: its pay stub's copy opens with the note of the split first (as on the month page). */
   noteFirst: boolean
+  /** An expense's share: a shared cost's receipt and payment open as its own copy, the note of its share first. */
+  allocationType: AllocationType | null
 }
 
 /** Every item of a month, expenses then participants' pay, each on the form line it counts on. */
@@ -4662,6 +4731,7 @@ export function finalReportItems(m: FinalReportMonth): ReportItem[] {
       amount: e.allocatedAmount,
       documents: e.documents,
       noteFirst: !!e.payrollSplit,
+      allocationType: e.allocationType,
     })),
     ...(m.participantPayLine
       ? m.wexPayments.map((w) => ({
@@ -4677,6 +4747,7 @@ export function finalReportItems(m: FinalReportMonth): ReportItem[] {
           amount: w.grossAmount,
           documents: w.documents,
           noteFirst: false,
+          allocationType: null,
         }))
       : []),
   ]

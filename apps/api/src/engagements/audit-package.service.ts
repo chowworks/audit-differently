@@ -6,6 +6,8 @@ import {
   ENGAGEMENT_KIND_LABELS,
   ENGAGEMENT_TRACK_LABELS,
   ENGAGEMENT_TRACKS,
+  opensAsOwnCopy,
+  ownCopyFile,
   PAYROLL_DOCUMENT_KINDS,
   PERSONAL_DOCUMENT_ROLES,
   REPORT_LINE_LABELS,
@@ -21,6 +23,7 @@ import {
   type FinalReportPackageFile,
   type ReportLine,
   type Role,
+  type AllocationType,
   type BooksSplitDto,
   type PayrollSplitDto,
   type StatementMark,
@@ -44,7 +47,8 @@ import {
 } from '../core/caller'
 import { countsOnBudget, participantPaySpend, payrollCovers } from '../reports/report-lines'
 import { howMany } from '../core/changes'
-import { splitMarks } from '../expenses/books-note'
+import { booksNote, splitMarks, type NoteText } from '../expenses/books-note'
+import { shareNote } from '../expenses/share-note'
 import { itemCopy, markPlace, NOT_DRAWN } from '../payroll/mark-pdf'
 import { PrismaService } from '../prisma/prisma.service'
 import { FUNDER_FIELD_LABELS, fundersOf, graceWords } from '@ad/types'
@@ -300,8 +304,9 @@ export class AuditPackageService {
     const marks = new Map<string, StatementMark[]>()
     // A split staff line's own copy of its pay stub opens with the note of its split, by its path.
     const notes = new Map<string, PayrollSplitDto>()
-    // A books line's own copy of its accounting export opens with how the books charge its shared cost, by its path.
-    const booksNotes = new Map<string, BooksSplitDto>()
+    // A shared cost's own copy of its proof opens with the note of its share, by its path: the accounting export of a
+    // books line (how the books charge it), and a shared cost's receipt or payment (owner's decision, 2026-12-29).
+    const shares = new Map<string, NoteText>()
     // The record behind each stored file, and the item whose own copy it is, by its path (#214).
     const sources = new Map<string, PackageSource>()
     const reopened: string[] = []
@@ -335,8 +340,8 @@ export class AuditPackageService {
       itemMarks?: StatementMark[],
       /** A split staff line's pay stub: its copy opens with the note of the split. */
       note?: PayrollSplitDto | null,
-      /** A books line's accounting export: its copy opens with how the books charge the shared cost. */
-      booksNote?: BooksSplitDto | null
+      /** A shared cost's proof: its copy opens with the note of its share. */
+      shared?: NoteText | null
     ) => {
       let path = `${root}/${relPath}`
       let n = 2
@@ -347,7 +352,7 @@ export class AuditPackageService {
       sources.set(path, { doc, copyOf: meta.copyOf ?? null })
       if (itemMarks?.length) marks.set(path, itemMarks)
       if (note) notes.set(path, note)
-      if (booksNote) booksNotes.set(path, booksNote)
+      if (shared) shares.set(path, shared)
       placedDocs.add(doc.id)
       if (doc.sensitivity === 'personal') personalPaths.add(path)
       count++
@@ -473,20 +478,29 @@ export class AuditPackageService {
             d.kind === 'paystub' && d.contentType === 'application/pdf'
               ? ((e.payrollSplit ?? null) as PayrollSplitDto | null)
               : null
-          const booksNote =
+          const split =
             d.kind === 'payroll-details' && e.booksKey
               ? ((e.booksSplit ?? null) as BooksSplitDto | null)
               : null
-          if (booksNote) mine = splitMarks(booksNote)
-          if ((mine.length || note || booksNote) && PAYROLL_KINDS.has(d.kind))
+          if (split) mine = splitMarks(split)
+          // A shared cost's receipt or payment: its own copy opens with the note of its share (2026-12-29).
+          const shared = split
+            ? booksNote(split)
+            : ed.purpose === 'invoice' || ed.purpose === 'payment'
+              ? shareNote(e, d.kind)
+              : null
+          if (
+            (mine.length || note || shared) &&
+            opensAsOwnCopy(d.kind, ed.purpose, e.allocationType as AllocationType)
+          )
             paths.push(
               await add(
-                `${folder}/${e.booksKey ? 'Books' : 'Payroll'}/${safe(`${e.itemNumber} - ${e.vendor}`)}/${purposeLabel(ed.purpose)} - ${safe(d.fileName)}`,
+                `${folder}/${e.booksKey ? 'Books' : shared ? 'Shared costs' : 'Payroll'}/${safe(`${e.itemNumber} - ${e.vendor}`)}/${purposeLabel(ed.purpose)} - ${safe(ownCopyFile(d).fileName)}`,
                 d,
                 { ...meta, copyOf: { target: 'expense', id: e.id } },
                 mine,
                 note,
-                booksNote
+                shared
               )
             )
         }
@@ -883,7 +897,7 @@ export class AuditPackageService {
       personalPaths,
       marks,
       notes,
-      booksNotes,
+      shares,
       notDrawn,
     }
   }
@@ -897,9 +911,9 @@ export class AuditPackageService {
     const bytes = new Uint8Array(await this.storage.read(key))
     const marks = plan.marks?.get(path) ?? []
     const note = plan.notes?.get(path)
-    const booksNote = plan.booksNotes?.get(path)
-    if ((!marks.length && !note && !booksNote) || plan.notDrawn?.has(path)) return bytes
-    const marked = await itemCopy(bytes, marks, note, booksNote)
+    const shared = plan.shares?.get(path)
+    if ((!marks.length && !note && !shared) || plan.notDrawn?.has(path)) return bytes
+    const marked = await itemCopy(bytes, marks, note, shared)
     if (marked.notDrawn.length) {
       this.logger.error('A statement could not be marked as its plan said it would be')
       throw new Error('A marked statement changed while the package was made')
@@ -1034,6 +1048,6 @@ export interface PackagePlan {
   notDrawn?: Map<string, StatementMark[]>
   /** A split staff line's own copy of its pay stub, by path: the note of the split goes first. */
   notes?: Map<string, PayrollSplitDto>
-  /** A books line's own copy of its accounting export, by path: the note of how the books charge the cost goes first. */
-  booksNotes?: Map<string, BooksSplitDto>
+  /** A shared cost's own copy of its proof (receipt, payment, books export), by path: the note of its share goes first. */
+  shares?: Map<string, NoteText>
 }
