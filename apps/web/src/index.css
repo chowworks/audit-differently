@@ -596,6 +596,8 @@
   /* Tables */
   .ad-tablewrap {
     overflow-x: auto;
+    /* Holds a column header's hidden label (sr-only is absolute) inside the scroll, or the page scrolls sideways. */
+    position: relative;
   }
   .ad-table {
     width: 100%;
