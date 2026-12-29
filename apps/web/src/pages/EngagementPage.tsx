@@ -49,6 +49,7 @@ import { roleIn } from '@/lib/auditor'
 import { useChangedOver } from '@/hooks/useChanged'
 import { useEngagementsOf, useNav } from '@/nav/NavData'
 import { currentMonth, monthPath } from '@/nav/places'
+import { EngagementFiles } from '@/pages/EngagementFiles'
 import { AwardForecast } from '@/pages/forecast/AwardForecast'
 import { MonthToStart } from '@/pages/report-layouts/MonthFrame'
 import { awardTermsSummary, ruleSetLabel, ruleSetShortLabel } from '@/components/RuleSetsField'
@@ -286,9 +287,16 @@ export function EngagementPage() {
   )
 
   const files = (
-    <div className="grid gap-4">
+    <FilesTab
+      c={c}
+      role={role}
+      onAdd={(what, title) =>
+        what === 'other' ? setAddingOther(true) : setRecord({ kind: what, title })
+      }
+      onChange={(d) => setMenu({ doc: d, kind: d.kind, period: null })}
+    >
       <Card title="Award files">
-        <ol className="ad-steps">
+        <ol className="ad-steps eg-award">
           {w.steps.slice(0, 4).map((s) => (
             <StepRow
               key={s.key}
@@ -323,8 +331,7 @@ export function EngagementPage() {
           />
         </ol>
       </Card>
-      <Emailed c={c} />
-    </div>
+    </FilesTab>
   )
 
   const budget = (
@@ -904,20 +911,41 @@ function Details({
 }
 
 /** How to email documents in, and the emailed ones that name this engagement. */
-function Emailed({ c }: { c: EngagementDetail }) {
-  const { data: w } = useLoad<WorkspaceDetail>(`/workspaces/${c.workspaceId}`)
+function FilesTab({
+  c,
+  role,
+  onAdd,
+  onChange,
+  children,
+}: Omit<Parameters<typeof EngagementFiles>[0], 'w'> & { children: ReactNode }) {
+  const { data: w, error } = useLoad<WorkspaceDetail>(`/workspaces/${c.workspaceId}`)
   const engagements = useEngagementsOf(c.workspaceId)
-  if (!w || !engagements) return null
+  const { hash } = useLocation()
+  const ready = !!w && !!engagements
+  // A link to one step's files, once the cards above it are there.
+  useEffect(() => {
+    if (ready && hash.length > 1) document.getElementById(hash.slice(1))?.scrollIntoView()
+  }, [ready, hash])
+  if (error)
+    return (
+      <>
+        <ErrorNote message={error} />
+        {children}
+      </>
+    )
+  if (!w || !engagements) return <Placeholder cards={2} />
   return (
-    <>
-      <EmailInBox address={w.receiptsEmail} steps />
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
       <ReceiptsInbox
         workspaceId={c.workspaceId}
         address={w.receiptsEmail}
         engagements={engagements}
         engagementId={c.id}
       />
-    </>
+      <EngagementFiles c={c} w={w} role={role} onAdd={onAdd} onChange={onChange} />
+      {children}
+      <EmailInBox address={w.receiptsEmail} steps />
+    </div>
   )
 }
 

@@ -205,7 +205,13 @@ export function FileMenu({ label, items }: { label: string; items: FileMenuItem[
         const d = e.currentTarget
         if (!d.open) return setAt(null)
         const r = d.querySelector('summary')!.getBoundingClientRect()
-        setAt({ top: r.bottom + 4, right: Math.max(16, window.innerWidth - r.right) })
+        // Near the bottom of the window it opens upward, so no item is out of reach.
+        const tall = d.querySelector('ul')!.offsetHeight
+        const below = r.bottom + 4
+        setAt({
+          top: below + tall > window.innerHeight ? Math.max(8, r.top - 4 - tall) : below,
+          right: Math.max(16, window.innerWidth - r.right),
+        })
       }}
     >
       <summary className="wpc-open" aria-label={label} title="More">
@@ -740,8 +746,6 @@ export function PayrollFilesCard({
         )}
         {!files && !error ? (
           <Empty>Loading the files…</Empty>
-        ) : list.length === 0 && !receipts ? (
-          <Empty>No payroll files for {periodLabel(period)} yet.</Empty>
         ) : (
           <ul className="wpc-files wpc-tree" aria-label={`${periodLabel(period)} files`}>
             {payrollFolders(list).map((g) => {

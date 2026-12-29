@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { useParams, useSearchParams } from 'react-router-dom'
+import { Link, useParams, useSearchParams } from 'react-router-dom'
 import {
   MAX_WORKSPACE_PAYROLL_FILES,
   PAYROLL_SLOT_KIND,
@@ -522,7 +522,6 @@ export function WorkspacePayrollPage({ part }: { part: MonthEndPart }) {
   }
   const emailed = part === 'files' && !view && (
     <>
-      <EmailInBox address={w.receiptsEmail} steps />
       <ReceiptsInbox
         workspaceId={w.id}
         address={w.receiptsEmail}
@@ -849,17 +848,25 @@ export function WorkspacePayrollPage({ part }: { part: MonthEndPart }) {
             </>
           )}
           {part === 'files' && !focus && (!saved || shownFiles?.files.length === 0) && (
-            // With no files yet the match shows no File Management card, even once expenses were saved; how long documents
-            // are kept still shows (#238).
-            <Card title="File Management">
-              <div className="grid gap-3">
-                {retention}
+            // With no payroll files yet the match shows no File Management card: its folders show all the same, empty,
+            // with the month's receipts and how long documents are kept (#238).
+            <PayrollFilesCard
+              period={period}
+              files={shownFiles}
+              error={filesError}
+              receipts={monthReceipts}
+              manage={manage}
+              retention={retention}
+              title="File Management"
+              note={
                 <p className="text-sm text-soft">
-                  No files for {periodLabel(period)} yet. They arrive with the month&apos;s payroll
-                  match.
+                  {periodLabel(period)}&apos;s payroll files arrive with its payroll match.{' '}
+                  <Link to={`/workspaces/${w.id}/close?period=${period}`} className="ad-linkbtn">
+                    Go to Month End Close
+                  </Link>
                 </p>
-              </div>
-            </Card>
+              }
+            />
           )}
           {/* The files card on Files once the month is matched; opened from Actions, the match on its own. */}
           <div hidden={!focus && (part !== 'files' || !saved)}>
@@ -910,6 +917,7 @@ export function WorkspacePayrollPage({ part }: { part: MonthEndPart }) {
               }}
             />
           </div>
+          {part === 'files' && !view && <EmailInBox address={w.receiptsEmail} steps />}
         </div>
       )}
       {monthModal}

@@ -151,13 +151,15 @@
   color: var(--ad-warn, #8a5a00);
   white-space: nowrap;
 }
-.wpc-leaf-date {
+.wpc-leaf-date,
+.wpc-leaf-kind {
   font-size: 12px;
   opacity: 0.65;
   white-space: nowrap;
 }
 @media (max-width: 560px) {
-  .wpc-leaf-date {
+  .wpc-leaf-date,
+  .wpc-leaf-kind {
     display: none;
   }
 }
@@ -414,4 +416,7 @@
 .rl-more li > button.wpc-menu-danger {
   color: var(--danger);
   font-weight: 600;
+}
+button.wpc-leaf-name {
+  text-align: left;
 }

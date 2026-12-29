@@ -436,18 +436,6 @@ export function OwnerHome({
         </div>
       </div>
 
-      <div className="mt-4 grid gap-3">
-        <EmailInBox address={w.receiptsEmail} />
-        <p className="oh-foot ad-card !px-5 !py-3">
-          <span>
-            {toFile
-              ? `${few(toFile, 'emailed document')} to file`
-              : 'Every emailed document is filed'}
-          </span>
-          <Link to={workspacePath(w.id, 'files')}>{toFile ? 'File them' : 'See them'} →</Link>
-        </p>
-      </div>
-
       <Card
         title="This workspace"
         className="mt-4"
@@ -471,6 +459,18 @@ export function OwnerHome({
           watch={watch}
         />
       </Card>
+
+      <div className="mt-4 grid gap-3">
+        <EmailInBox address={w.receiptsEmail} />
+        <p className="oh-foot ad-card !px-5 !py-3">
+          <span>
+            {toFile
+              ? `${few(toFile, 'emailed document')} to file`
+              : 'Every emailed document is filed'}
+          </span>
+          <Link to={workspacePath(w.id, 'files')}>{toFile ? 'File them' : 'See them'} →</Link>
+        </p>
+      </div>
 
       <details className="ss-help !mt-5">
         <summary>

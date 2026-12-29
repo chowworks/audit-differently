@@ -413,6 +413,16 @@
 }
 
 /* Download all artifacts (#214): the card's words beside the zip's own folders, the button on what it downloads. */
+/* Brought into view under the header. */
+#fr-breakdown {
+  scroll-margin-top: 120px;
+}
+/* The two ways on beside each other for an owner: read here, or share. */
+.fr-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr));
+  gap: 16px;
+}
 .fr-dl {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
