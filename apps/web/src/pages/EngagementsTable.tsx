@@ -357,7 +357,14 @@ function Working({
             </span>
           </>
         ) : (
-          <span className="text-soft">None left</span>
+          <span className="text-soft">
+            {c.status !== 'lost' && !(c.periodStart && c.periodEnd)
+              ? 'No dates yet'
+              : c.status !== 'lost' &&
+                  c.periodStart!.slice(0, 10) > today.toISOString().slice(0, 10)
+                ? `Starts ${shortDate(c.periodStart!)}`
+                : 'None left'}
+          </span>
         )}
       </td>
       <td className="min-w-[210px]">
