@@ -2,6 +2,7 @@
 // adding one needs no migration; the allowed values are listed here once.
 
 import type { AwardTerms } from './rule-sets'
+import type { AwardFunder } from './funders'
 
 // ── Monthly financial report lines ──────────────────────────────────────────
 // The seven lines of the agency's monthly financial report, in the order they appear on the form.
@@ -1869,6 +1870,10 @@ export interface EngagementSummary {
 export interface EngagementDetail extends EngagementSummary {
   /** How long its documents are kept, and whether that time is up (#238): the Danger zone says so. */
   retention: EngagementRetention
+  /** Its funders, each with its share (#96); `funder` is their names in words. */
+  funders: AwardFunder[]
+  /** The most it may have, as a platform admin set it for every workspace. */
+  maxFunders: number
   funderContact: string | null
   solicitation: string | null
   proposalSubmittedOn: string | null
@@ -1967,6 +1972,8 @@ export interface EngagementInput {
   tracks?: EngagementTrack[]
   funder?: string | null
   funderContact?: string | null
+  /** The whole list of funders (#96); it sets `funder` and `funderContact` too. */
+  funders?: AwardFunder[]
   solicitation?: string | null
   requestedAmount?: number | null
   /** YYYY-MM-DD */
@@ -2438,6 +2445,8 @@ export interface ReportDetail {
     /** The short code an emailed receipt's subject names to land in this engagement (e.g. "RYS26"). */
     code?: string | null
     funder: string | null
+    /** Each funder's name (#96), for the printed form: several are listed on it, not joined into its title. */
+    funders?: string[]
     periodStart: string | null
     periodEnd: string | null
     graceBefore: number
@@ -4798,3 +4807,4 @@ export interface FindResult {
 }
 
 export * from './rule-sets'
+export * from './funders'

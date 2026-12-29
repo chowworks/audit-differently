@@ -14,6 +14,15 @@ export function parseHighlightsBody(body: unknown): string[] {
   return fields ?? []
 }
 
+/** PUT /admin/settings (System settings): the most funders an award may have. */
+export function parseSettingsBody(body: unknown): number {
+  const r = new BodyReader(body)
+  const n = r.any('maxFunders')
+  if (typeof n !== 'number') r.problem('maxFunders', 'maxFunders must be a number')
+  r.done()
+  return n as number
+}
+
 /** POST /admin/receipts-addresses/:id/release (Email administration): the count of emails the admin saw. */
 export function parseReleaseBody(body: unknown): number {
   const r = new BodyReader(body)

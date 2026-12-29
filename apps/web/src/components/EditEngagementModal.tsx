@@ -1,10 +1,12 @@
 import { useState } from 'react'
 import {
+  blankFunder,
   cleanAwardTerms,
   customFieldsFor,
   DEFAULT_ELIGIBILITY_ITEMS,
   ENGAGEMENT_KINDS,
   ENGAGEMENT_KIND_LABELS,
+  sameFunders,
   type DocumentKind,
   type EligibilityItemDef,
   type EngagementDetail,
@@ -15,6 +17,7 @@ import { Button, ErrorNote, Field, Modal, MoneyInput, inputClass } from '@/compo
 import { TagPicker } from '@/components/Tags'
 import { GraceFields, graceError } from '@/components/AwardWindowNote'
 import { CustomFieldInputs, missingFieldNames, sendableValues } from '@/components/CustomFields'
+import { FundersField, fixLine, funderFieldNames } from '@/components/Funders'
 import { RuleSetsField, awardTermsFieldNames } from '@/components/RuleSetsField'
 
 const day = (iso: string | null) => (iso ? iso.slice(0, 10) : '')
@@ -55,8 +58,7 @@ export function EditEngagementModal({
     kind: c.kind,
     name: c.name,
     solicitation: c.solicitation ?? '',
-    funder: c.funder ?? '',
-    funderContact: c.funderContact ?? '',
+    funders: c.funders.length ? c.funders : [blankFunder('funder-1')],
     tags: c.tags,
     requestedAmount: c.requestedAmount,
     proposalSubmittedOn: day(c.proposalSubmittedOn),
@@ -84,6 +86,8 @@ export function EditEngagementModal({
   })
   // Set once Save found a required custom field empty: each one is then marked beside it.
   const [showMissing, setShowMissing] = useState(false)
+  // The groups a person or a failed Save opened or closed; the rest are as the dialog opened.
+  const [opened, setOpened] = useState<Record<string, boolean>>({})
   const [newItem, setNewItem] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -105,18 +109,31 @@ export function EditEngagementModal({
     graceBefore: graceError(form.graceBefore),
     graceAfter: graceError(form.graceAfter),
   }
-  const save = async (ev: React.FormEvent) => {
-    ev.preventDefault()
-    const missing = [
-      ...missingFieldNames(c.customFields, form.kind!, form.customValues ?? {}),
+  // Funders are checked once they, or the award several of them share, changed: an old award's may break a rule made since.
+  const award = form.awardAmount || null
+  const checkFunders =
+    !sameFunders(form.funders, c.funders) ||
+    ((form.funders?.length ?? 0) > 1 && award !== (c.awardAmount || null))
+  /** What is left to fix, by the group it is in. */
+  const toFix: Record<string, string[]> = {
+    custom: missingFieldNames(c.customFields, form.kind!, form.customValues ?? {}),
+    'award-letter': checkFunders ? funderFieldNames(form.funders ?? [], award) : [],
+    contract: [
       ...(dateErrors.periodEnd ? ['Ends'] : []),
       ...(dateErrors.graceBefore ? ['Grace days before the start'] : []),
       ...(dateErrors.graceAfter ? ['Grace days after the end'] : []),
-      ...awardTermsFieldNames(form.awardTerms),
-    ]
+    ],
+    rules: awardTermsFieldNames(form.awardTerms),
+  }
+  const missing = Object.values(toFix).flat()
+  const save = async (ev: React.FormEvent) => {
+    ev.preventDefault()
     if (missing.length) {
       setShowMissing(true)
-      setError(`Fill in or fix ${missing.join(', ')} before saving`)
+      setError(null)
+      // A closed group would hide what is wrong in it.
+      const wrong = Object.keys(toFix).filter((k) => toFix[k]!.length)
+      setOpened((o) => ({ ...o, ...Object.fromEntries(wrong.map((k) => [k, true])) }))
       return
     }
     setBusy(true)
@@ -146,7 +163,13 @@ export function EditEngagementModal({
     </Field>
   )
   const group = (key: string, title: string, children: React.ReactNode) => (
-    <details open={!focus || focus === key}>
+    <details
+      open={opened[key] ?? (!focus || focus === key)}
+      onToggle={(e) => {
+        const { open } = e.currentTarget
+        setOpened((o) => ({ ...o, [key]: open }))
+      }}
+    >
       <summary className="ad-group-title cursor-pointer">{title}</summary>
       <div className="grid gap-4 pb-3 sm:grid-cols-2">{children}</div>
     </details>
@@ -154,7 +177,7 @@ export function EditEngagementModal({
   return (
     <Modal title={`Details of ${c.name}`} onClose={onClose} wide>
       <form onSubmit={save} className="grid gap-3">
-        <ErrorNote message={error} />
+        <ErrorNote message={showMissing && missing.length ? fixLine(missing) : error} />
         <div className="grid gap-4 pb-2 sm:grid-cols-2">
           <Field label="Name" required>
             <input
@@ -206,8 +229,6 @@ export function EditEngagementModal({
           'Step 1 · Proposal',
           <>
             {text('solicitation', 'Proposal name', undefined, 'sm:col-span-2')}
-            {text('funder', 'Funding organization', 'Who awards it and audits it')}
-            {text('funderContact', 'Funding organization contact')}
             <div className="ad-field sm:col-span-2">
               <span>Tags</span>
               <TagPicker
@@ -236,7 +257,7 @@ export function EditEngagementModal({
         )}
         {group(
           'award-letter',
-          'Step 2 · Award',
+          'Step 2 · Award and funders',
           <>
             <Field label="Award amount">
               <MoneyInput
@@ -252,6 +273,15 @@ export function EditEngagementModal({
                 onChange={(e) => set('awardedOn', e.target.value)}
               />
             </Field>
+            <FundersField
+              funders={form.funders ?? []}
+              onChange={(v) => set('funders', v)}
+              awardAmount={award}
+              awardNumber={form.number ?? ''}
+              indirectTerms={form.indirectTerms ?? ''}
+              maxFunders={c.maxFunders}
+              showErrors={showMissing && checkFunders}
+            />
           </>
         )}
         {group(

@@ -130,6 +130,9 @@ const ADMIN = [
   'GET /api/admin/expense-matching',
   'PUT /api/admin/expense-matching',
   'GET /api/admin/expense-matching/history',
+  // System settings: the numbers that hold for every workspace.
+  'GET /api/admin/settings',
+  'PUT /api/admin/settings',
   // Matching statistics: counts, sizes and durations of finished match runs, across workspaces.
   'GET /api/admin/match-stats',
   // Email administration → Receipts addresses: every address used, and releasing a previously used one (never a

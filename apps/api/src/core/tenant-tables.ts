@@ -81,6 +81,9 @@ export const TENANT_TABLES: ReadonlySet<string> = new Set([
   // No workspace: the day windows a platform admin set for matching the books' bills to their proof (migration
   // 20261112000200). Its insert policy reads app.admin and app.user_id.
   'ExpenseMatchingSetting',
+  // No workspace: the numbers a platform admin set for every one (migration 20261231000100). Its insert policy reads
+  // app.admin and app.user_id.
+  'SystemSetting',
 ])
 
 type Fields = Map<string, string> // relation field name -> the model it points at

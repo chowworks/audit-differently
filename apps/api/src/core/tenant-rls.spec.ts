@@ -4478,6 +4478,26 @@ suite('tenant isolation', () => {
       })
       await db.query(`DELETE FROM "ExpenseMatchingSetting"`)
     })
+
+    it('lets only a platform admin set a system setting, in their own name and its range (#96)', async () => {
+      const add = (by: string, value = 12, key = 'max-funders') =>
+        attempt(
+          `INSERT INTO "SystemSetting" ("id","key","value","changedById") VALUES (gen_random_uuid()::text,'${key}',${value},'${by}')`
+        )
+      await as({ workspaces: ['W1'], user: 'owner-W1' }, async () => {
+        expect((await add('owner-W1')).error).toMatch(/row-level security/)
+        expect((await db.query(`SELECT * FROM "SystemSetting"`)).rows).toEqual([])
+      })
+      await as({ user: 'admin-1', admin: true }, async () => {
+        expect((await add('admin-1')).rows).toBe(1)
+        expect((await add('owner-W1')).error).toMatch(/row-level security/)
+        for (const [value, key] of [[1], [51], [5, 'other']] as [number, string?][])
+          expect((await add('admin-1', value, key)).error).toMatch(/value_check/)
+        expect((await attempt(`UPDATE "SystemSetting" SET "value" = 3`)).rows).toBe(0)
+        expect((await attempt(`DELETE FROM "SystemSetting"`)).rows).toBe(0)
+      })
+      await db.query(`DELETE FROM "SystemSetting"`)
+    })
   })
 
   describe("the books' review fixes (migration 20261112000400)", () => {

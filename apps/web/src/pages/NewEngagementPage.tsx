@@ -727,7 +727,7 @@ export function NewEngagementPage() {
       <Field
         label="Funding organization"
         required
-        hint="Who you sent it to; they award it and audit it"
+        hint="Who you sent it to; they award it and audit it. More than one? Name one here and add the others later, under Edit details"
       >
         <input
           className={inputClass}

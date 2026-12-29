@@ -1,7 +1,13 @@
 import { Fragment } from 'react'
 import { createPortal } from 'react-dom'
 import { useNavigate, useParams } from 'react-router-dom'
-import { WEX_REPORT_LINES, tagValueLabel, type LineRow, type ReportDetail } from '@ad/types'
+import {
+  WEX_REPORT_LINES,
+  submittedTo,
+  tagValueLabel,
+  type LineRow,
+  type ReportDetail,
+} from '@ad/types'
 import { useLoad } from '@/hooks/useApi'
 import { money, periodLabel, shortDate } from '@/lib/format'
 import { Placeholder } from '@/components/Placeholder'
@@ -132,11 +138,21 @@ function FundersForm({ report: r }: { report: ReportDetail }) {
   const submittedMonth = r.submittedAt
     ? new Date(r.submittedAt).toLocaleDateString('en-US', { month: 'long', year: 'numeric' })
     : '—'
+  // Several funders are listed under the title; joined into it, they read as one long name (owner's decision, 2026-12-29).
+  const funders = r.engagement.funders ?? []
+  const several = funders.length > 1
   return (
     <>
       <div className="border border-ink bg-white p-6 font-sans text-[13px] leading-tight text-ink">
-        <h1 className="text-center text-xs font-semibold">{r.engagement.funder ?? ''}</h1>
+        {!several && (
+          <h1 className="text-center text-xs font-semibold">{r.engagement.funder ?? ''}</h1>
+        )}
         <h2 className="text-center text-lg font-extrabold">MONTHLY FINANCIAL REPORT</h2>
+        {several && (
+          <p className="text-center">
+            <b>Submitted to:</b> {submittedTo(funders)}
+          </p>
+        )}
         <div className="mt-2 bg-alt px-2 text-center text-xs font-bold">
           SECTION I CONTRACTOR DATA
         </div>
@@ -324,7 +340,7 @@ function FundersForm({ report: r }: { report: ReportDetail }) {
           <b>REPORT IS DUE ON THE {ordinal(r.engagement.reportDueDay)} OF EACH MONTH</b>
         </p>
         <div className="bg-alt px-2 text-center text-xs font-bold">
-          SECTION VI - {(r.engagement.funder ?? 'FUNDER').toUpperCase()} REVIEW
+          SECTION VI - {((!several && r.engagement.funder) || 'FUNDER').toUpperCase()} REVIEW
         </div>
         <div className="grid grid-cols-2 gap-8 px-1 py-1">
           <div>
