@@ -159,7 +159,15 @@ export function StatementViewer({
           )}
         </div>
       )}
-      <div className="ad-statement-pane" ref={pane}>
+      <div
+        className="ad-statement-pane"
+        ref={pane}
+        // A box that scrolls must take the focus, so the keyboard can scroll it (WCAG 2.1.1).
+        // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex
+        tabIndex={0}
+        role="region"
+        aria-label="The document's pages"
+      >
         {!pdf && !error && <p className="text-sm text-soft">Opening the statement…</p>}
         {pdf &&
           first &&
