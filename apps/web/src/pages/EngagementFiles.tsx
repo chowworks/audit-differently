@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import {
   DOCUMENT_KIND_LABELS,
@@ -7,13 +7,15 @@ import {
   type DocumentDto,
   type DocumentKind,
   type EngagementDetail,
+  type EngagementSummary,
   type EngagementTrack,
   type Role,
   type WorkspaceDetail,
 } from '@ad/types'
 import { DocumentLink } from '@/components/DocumentLink'
-import { Card } from '@/components/ui'
-import { monthPath, workspacePath } from '@/nav/places'
+import { Card, Empty, ErrorNote } from '@/components/ui'
+import { useLoad } from '@/hooks/useApi'
+import { engagementPath, monthPath, workspacePath } from '@/nav/places'
 import { periodLabel, shortDate } from '@/lib/format'
 import { FileMenu } from '@/pages/WorkspacePayrollFiles'
 import '@/pages/workspace-payroll-summary.css'
@@ -87,24 +89,29 @@ export function engagementFolders(
   ]
 }
 
-/** File Management for one engagement: the same tree as the workspace's Files, over every file the engagement has. */
-export function EngagementFiles({
+const hidesPayroll = (role: Role | null, w: WorkspaceDetail) =>
+  role === 'bookkeeper' && w.bookkeepersSeeStaffPayroll === false
+
+/** One engagement's folders, each closed until opened. With no `onAdd` and `onChange` its files are only read. */
+function FolderTree({
   c,
   w,
   role,
   onAdd,
   onChange,
+  inside = false,
 }: {
   c: EngagementDetail
   w: WorkspaceDetail
   role: Role | null
-  onAdd: (what: DocumentKind | 'other', title: string) => void
+  onAdd?: (what: DocumentKind | 'other', title: string) => void
   /** Replace or remove one of the award's own records. */
-  onChange: (d: DocumentDto) => void
+  onChange?: (d: DocumentDto) => void
+  /** The tree is inside its engagement's own folder. */
+  inside?: boolean
 }) {
   const [open, setOpen] = useState<Set<string>>(new Set())
-  const hidePayroll = role === 'bookkeeper' && w.bookkeepersSeeStaffPayroll === false
-  const folders = engagementFolders(c, hidePayroll)
+  const folders = engagementFolders(c, hidesPayroll(role, w))
   const mayOpen = (d: DocumentDto) =>
     d.sensitivity !== 'personal' || (!!role && personalRolesFor(d.kind).has(role))
   const toggle = (key: string) =>
@@ -114,80 +121,91 @@ export function EngagementFiles({
       return next
     })
   return (
+    <ul className={inside ? 'wpc-leaves' : 'wpc-files wpc-tree'} aria-label={`${c.name} files`}>
+      {folders.map((f) => {
+        const n = f.docs.length
+        const shown = open.has(f.key) && n > 0
+        return (
+          <li key={f.key} className="wpc-folder">
+            <div className="wpc-folder-row">
+              <button
+                type="button"
+                className="wpc-folder-name"
+                aria-expanded={shown}
+                disabled={!n}
+                onClick={() => toggle(f.key)}
+              >
+                <span className="wpc-caret" aria-hidden>
+                  {n ? (shown ? '▾' : '▸') : ''}
+                </span>
+                <span className="wpc-folder-icon" aria-hidden />
+                {f.name}
+                <span className="wpc-count">
+                  {n ? `${n} ${n === 1 ? 'file' : 'files'}` : 'empty'}
+                </span>
+              </button>
+              {f.add && c.canManage && onAdd && (
+                <button
+                  type="button"
+                  className="wpc-add"
+                  aria-label={`Add files to ${f.name}`}
+                  onClick={() => onAdd(f.add!, f.name)}
+                >
+                  + Add
+                </button>
+              )}
+              {f.period && (
+                <Link to={monthPath(c, f.period)} className="wpc-add">
+                  Open the month
+                </Link>
+              )}
+            </div>
+            {shown && (
+              <ul className="wpc-leaves">
+                {f.docs.map((d) => (
+                  <li key={d.id} className="wpc-leaf">
+                    {mayOpen(d) ? (
+                      <DocumentLink doc={d} className="wpc-leaf-name">
+                        {d.fileName}
+                      </DocumentLink>
+                    ) : (
+                      <span className="wpc-leaf-name" title="Owners and auditors open this record">
+                        {d.fileName}
+                      </span>
+                    )}
+                    <span className="wpc-leaf-kind">{DOCUMENT_KIND_LABELS[d.kind]}</span>
+                    <span className="wpc-leaf-date">{shortDate(d.uploadedAt)}</span>
+                    {f.add && c.canManage && onChange && (
+                      <FileMenu
+                        label={`More for ${d.fileName}`}
+                        items={[{ label: 'Replace or remove…', onClick: () => onChange(d) }]}
+                      />
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </li>
+        )
+      })}
+    </ul>
+  )
+}
+
+/** File Management for one engagement: the same tree as the workspace's Files, over every file the engagement has. */
+export function EngagementFiles(props: {
+  c: EngagementDetail
+  w: WorkspaceDetail
+  role: Role | null
+  onAdd: (what: DocumentKind | 'other', title: string) => void
+  onChange: (d: DocumentDto) => void
+}) {
+  const { c, w, role } = props
+  return (
     <Card title="File Management">
       <div className="grid gap-3">
-        <ul className="wpc-files wpc-tree" aria-label={`${c.name} files`}>
-          {folders.map((f) => {
-            const n = f.docs.length
-            const shown = open.has(f.key) && n > 0
-            return (
-              <li key={f.key} className="wpc-folder">
-                <div className="wpc-folder-row">
-                  <button
-                    type="button"
-                    className="wpc-folder-name"
-                    aria-expanded={shown}
-                    disabled={!n}
-                    onClick={() => toggle(f.key)}
-                  >
-                    <span className="wpc-caret" aria-hidden>
-                      {n ? (shown ? '▾' : '▸') : ''}
-                    </span>
-                    <span className="wpc-folder-icon" aria-hidden />
-                    {f.name}
-                    <span className="wpc-count">
-                      {n ? `${n} ${n === 1 ? 'file' : 'files'}` : 'empty'}
-                    </span>
-                  </button>
-                  {f.add && c.canManage && (
-                    <button
-                      type="button"
-                      className="wpc-add"
-                      aria-label={`Add files to ${f.name}`}
-                      onClick={() => onAdd(f.add!, f.name)}
-                    >
-                      + Add
-                    </button>
-                  )}
-                  {f.period && (
-                    <Link to={monthPath(c, f.period)} className="wpc-add">
-                      Open the month
-                    </Link>
-                  )}
-                </div>
-                {shown && (
-                  <ul className="wpc-leaves">
-                    {f.docs.map((d) => (
-                      <li key={d.id} className="wpc-leaf">
-                        {mayOpen(d) ? (
-                          <DocumentLink doc={d} className="wpc-leaf-name">
-                            {d.fileName}
-                          </DocumentLink>
-                        ) : (
-                          <span
-                            className="wpc-leaf-name"
-                            title="Owners and auditors open this record"
-                          >
-                            {d.fileName}
-                          </span>
-                        )}
-                        <span className="wpc-leaf-kind">{DOCUMENT_KIND_LABELS[d.kind]}</span>
-                        <span className="wpc-leaf-date">{shortDate(d.uploadedAt)}</span>
-                        {f.add && c.canManage && (
-                          <FileMenu
-                            label={`More for ${d.fileName}`}
-                            items={[{ label: 'Replace or remove…', onClick: () => onChange(d) }]}
-                          />
-                        )}
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </li>
-            )
-          })}
-        </ul>
-        {!hidePayroll && (
+        <FolderTree {...props} />
+        {!hidesPayroll(role, w) && (
           <p className="text-sm text-soft">
             Payroll files matched for the whole workspace are not repeated here.{' '}
             {role === 'owner' ? (
@@ -201,5 +219,78 @@ export function EngagementFiles({
         )}
       </div>
     </Card>
+  )
+}
+
+/**
+ * File Management for the workspace: a folder for each engagement, over the same folders as the engagement's own Files.
+ * An engagement's files are read when its folder is opened; adding and replacing them stays on its Files.
+ */
+export function WorkspaceEngagementFiles({
+  w,
+  engagements,
+  retention,
+}: {
+  w: WorkspaceDetail
+  engagements: EngagementSummary[]
+  /** How long documents are kept (#238): owners only. */
+  retention?: ReactNode
+}) {
+  return (
+    <Card title="Files by engagement">
+      <div className="grid gap-4">
+        {retention}
+        {engagements.length ? (
+          <ul className="wpc-files wpc-tree is-open" aria-label="Files by engagement">
+            {[...engagements]
+              .sort((a, b) => a.name.localeCompare(b.name, 'en', { numeric: true }))
+              .map((c) => (
+                <EngagementFolder key={c.id} c={c} w={w} />
+              ))}
+          </ul>
+        ) : (
+          <Empty>No engagement yet.</Empty>
+        )}
+      </div>
+    </Card>
+  )
+}
+
+function EngagementFolder({ c, w }: { c: EngagementSummary; w: WorkspaceDetail }) {
+  const [open, setOpen] = useState(false)
+  // Kept once read: closing and opening the folder does not read it again.
+  const [asked, setAsked] = useState(false)
+  const { data, error } = useLoad<EngagementDetail>(asked ? `/engagements/${c.id}` : null)
+  return (
+    <li className="wpc-folder">
+      <div className="wpc-folder-row">
+        <button
+          type="button"
+          className="wpc-folder-name"
+          aria-expanded={open}
+          onClick={() => {
+            setAsked(true)
+            setOpen(!open)
+          }}
+        >
+          <span className="wpc-caret" aria-hidden>
+            {open ? '▾' : '▸'}
+          </span>
+          <span className="wpc-folder-icon" aria-hidden />
+          <span className="ad-name2">{c.name}</span>
+        </button>
+        <Link to={engagementPath(c.id, 'files')} className="wpc-add">
+          Open its Files
+        </Link>
+      </div>
+      {open &&
+        (error ? (
+          <ErrorNote message={error} />
+        ) : data ? (
+          <FolderTree c={data} w={w} role={w.myRole} inside />
+        ) : (
+          <Empty>Loading the files…</Empty>
+        ))}
+    </li>
   )
 }

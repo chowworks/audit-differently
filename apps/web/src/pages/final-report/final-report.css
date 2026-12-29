@@ -494,22 +494,6 @@
     grid-template-columns: 1fr;
   }
 }
-/*
- * Both trees use File Management's own classes (wpc-*, Month End Close). A folder inside a folder sits on the same
- * guide line its files do.
- */
-.wpc-leaves > .wpc-folder {
-  position: relative;
-  padding-left: 14px;
-}
-.wpc-leaves > .wpc-folder::before {
-  content: '';
-  position: absolute;
-  left: 0;
-  top: 19px;
-  width: 12px;
-  border-top: 1px solid var(--line);
-}
 .fr-dl-files .wpc-tree {
   border: 0;
   padding: 2px 0;

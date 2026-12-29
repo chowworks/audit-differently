@@ -420,3 +420,21 @@
 button.wpc-leaf-name {
   text-align: left;
 }
+/* A folder inside a folder (an engagement's on the workspace's Files, the final report's) sits on the same guide line its
+   files do. */
+.wpc-leaves > .wpc-folder {
+  position: relative;
+  padding-left: 14px;
+}
+.wpc-leaves > .wpc-folder::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 19px;
+  width: 12px;
+  border-top: 1px solid var(--line);
+}
+/* The workspace's engagement folders start closed, so the page scrolls, not a small box inside it. */
+.wpc-tree.is-open {
+  max-height: none;
+}

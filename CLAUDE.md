@@ -125,12 +125,12 @@ Decided 2026-10-11 with the owner: one mental model, named from the bookkeeper's
 - **Month End Close** (`/workspaces/:id/close`, owners only): Actions first (clicking one filters the grids below, the
   filter shown in the filter box), Approve each closing (opens the month in a popup), then the reconciliation: Expenses &
   Proof and Payroll & Proof, each grouped by engagement, every group open, what is on no engagement yet folded and last.
-  Budgets (Engagement Budget Tracking) and Files (emailed documents to file, then File Management: one tree, the payroll
-  folders and a Receipts folder, whose receipts an owner removes for good; Download zip gives every file in the payroll
-  zip's own folders; Add files lists the same folders) are their own tabs. An engagement's Files has its
-  own File Management over every file on it (`pages/EngagementFiles.tsx`): the award's folders, participants, then a
-  folder a month. Re-match with same files and Re-match with new
-  files are the only way to replace the set; Save returns to the page.
+  Budgets (Engagement Budget Tracking) and Files (emailed documents to file, a folder for each engagement over its own
+  files, then the month's: one tree, the payroll folders and a Receipts folder, whose receipts an owner removes for
+  good; Download zip gives every file in the payroll zip's own folders; Add files lists the same folders) are their own
+  tabs. An engagement's Files has its own File Management over every file on it (`pages/EngagementFiles.tsx`): the
+  award's folders, participants, then a folder a month. Re-match with same files and Re-match with new files are the
+  only way to replace the set; Save returns to the page.
 - **The payroll zip's folders** are one list, `ZIP_FOLDER_LIST` in `packages/types` (owner's decision, 2026-11-14):
   each folder's name, older names, whether it is required, the file types it takes and whether its files are kept.
   The upload's check, the upload screens' words, File Management's tree, Add files and Download zip, and the sample

@@ -100,6 +100,7 @@ import {
   type MonthReceipts,
   type PayrollUpload,
 } from '@/pages/WorkspacePayrollFiles'
+import { WorkspaceEngagementFiles } from '@/pages/EngagementFiles'
 import { PlanWords } from '@/pages/WorkspacePayrollReview'
 import {
   LineCapNotes,
@@ -189,7 +190,8 @@ const PART_LINE: Record<MonthEndPart, string> = {
     'One set of files for the month: payroll and expenses, matched to every engagement and proved.',
   budgets:
     "Every engagement's approved budget, line by line: this month, what is left and how much is used.",
-  files: "Emailed documents to file, then the month's payroll files and receipts.",
+  files:
+    "Emailed documents to file, every engagement's files, then the month's payroll files and receipts.",
 }
 
 /**
@@ -533,8 +535,14 @@ export function WorkspacePayrollPage({ part }: { part: MonthEndPart }) {
       />
     </>
   )
-  // How long documents are kept (#238): the owners' setting, at the top of File Management.
-  const retention = w.canManage ? <WorkspaceRetention workspace={w} onSaved={setW} /> : null
+  // Every engagement's files, over the month's own; how long documents are kept (#238) is the owners' setting on top.
+  const byEngagement = part === 'files' && !view && (
+    <WorkspaceEngagementFiles
+      w={w}
+      engagements={engagements}
+      retention={w.canManage && <WorkspaceRetention workspace={w} onSaved={setW} />}
+    />
+  )
   return (
     <>
       <div className="ad-head">
@@ -732,6 +740,7 @@ export function WorkspacePayrollPage({ part }: { part: MonthEndPart }) {
             </Notice>
           )}
           {emailed}
+          {byEngagement}
           {!focus && part === 'close' && (
             <>
               <PayrollActions
@@ -848,16 +857,15 @@ export function WorkspacePayrollPage({ part }: { part: MonthEndPart }) {
             </>
           )}
           {part === 'files' && !focus && (!saved || shownFiles?.files.length === 0) && (
-            // With no payroll files yet the match shows no File Management card: its folders show all the same, empty,
-            // with the month's receipts and how long documents are kept (#238).
+            // With no payroll files yet the match shows no files card: its folders show all the same, empty, with the
+            // month's receipts.
             <PayrollFilesCard
               period={period}
               files={shownFiles}
               error={filesError}
               receipts={monthReceipts}
               manage={manage}
-              retention={retention}
-              title="File Management"
+              title={`${periodLabel(period)} payroll files and receipts`}
               note={
                 <p className="text-sm text-soft">
                   {periodLabel(period)}&apos;s payroll files arrive with its payroll match.{' '}
@@ -872,7 +880,6 @@ export function WorkspacePayrollPage({ part }: { part: MonthEndPart }) {
           <div hidden={!focus && (part !== 'files' || !saved)}>
             <WorkspaceMatch
               key={`${period}-${matchKey}`}
-              retention={retention}
               compact={saved && !focus}
               alone={focus}
               again={again}
@@ -948,10 +955,7 @@ function WorkspaceMatch({
   manage,
   resumeReview = false,
   onCancel,
-  retention,
 }: {
-  /** How long documents are kept (#238), at the top of File Management: owners only. */
-  retention?: ReactNode
   /** Move and rename in File Management: owners only. */
   manage?: FileChanges
   /** Cancel dropped the upload: the page closes the wizard. */
@@ -1591,8 +1595,7 @@ function WorkspaceMatch({
         error={filesError}
         receipts={receipts}
         manage={manage}
-        retention={retention}
-        title="File Management"
+        title={`${periodLabel(period)} payroll files and receipts`}
         note={
           <>
             <ErrorNote message={runError} />
@@ -1779,7 +1782,6 @@ function WorkspaceMatch({
           error={filesError}
           receipts={receipts}
           manage={manage}
-          retention={retention}
           actions={{
             busy,
             error: fileError,
