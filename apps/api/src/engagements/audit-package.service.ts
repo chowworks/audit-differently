@@ -539,7 +539,8 @@ export class AuditPackageService {
           for (const wd of w.documents) {
             const d = wd.document
             if (!mayOpen(d)) continue
-            const own = `${folder}/WEX Documentation/${safe(who)}/Payroll Verification/${purposeLabel(wd.purpose)} - ${safe(d.fileName)}`
+            const at = `${folder}/WEX Documentation/${safe(who)}/Payroll Verification/${purposeLabel(wd.purpose)} - `
+            const own = `${at}${safe(d.fileName)}`
             const meta = {
               step: '06 Payroll verification',
               month,
@@ -552,7 +553,15 @@ export class AuditPackageService {
             const mine = marksOf(wd)
             if (mine.length && PAYROLL_KINDS.has(d.kind)) {
               if (MONTH_SHARED[d.kind]) await file(d, own, meta)
-              paths.push(await add(own, d, { ...meta, copyOf: { target: 'wex', id: w.id } }, mine))
+              // Its own copy is named as it is served: a CSV's copy is a workbook (`ownCopyFile`).
+              paths.push(
+                await add(
+                  `${at}${safe(ownCopyFile(d).fileName)}`,
+                  d,
+                  { ...meta, copyOf: { target: 'wex', id: w.id } },
+                  mine
+                )
+              )
             } else paths.push(await file(d, own, meta))
           }
           payroll.push([

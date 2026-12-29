@@ -90,12 +90,23 @@ function wrap(font: PDFFont, size: number, text: string, width: number): string[
 export async function addNotePage(pdf: PDFDocument, note: NoteText): Promise<void> {
   const regular = await pdf.embedFont(StandardFonts.Helvetica)
   const bold = await pdf.embedFont(StandardFonts.HelveticaBold)
-  const first = pdf.getPages()[0]
-  const size = first ? first.getSize() : { width: 612, height: 792 }
-  const page = pdf.insertPage(0, [size.width, size.height])
+  const first = pdf.getPages()[0]?.getSize()
+  // The document's own page size, never smaller than Letter: a small receipt's page would leave the note no room.
+  const size = {
+    width: Math.max(first?.width ?? 0, 612),
+    height: Math.max(first?.height ?? 0, 792),
+  }
   const margin = 48
+  // The note goes before the document's pages, on as many pages as it takes (a cost shared by many programs).
+  let at = 0
+  let page = pdf.insertPage(at, [size.width, size.height])
   const width = size.width - margin * 2
   let y = size.height - margin
+  const room = (h: number) => {
+    if (y - h >= margin) return
+    page = pdf.insertPage(++at, [size.width, size.height])
+    y = size.height - margin
+  }
   const ink = rgb(0.1, 0.12, 0.16)
   const soft = rgb(0.38, 0.42, 0.48)
   const text = (t: string, x: number, at: number, font: PDFFont, s: number, color = ink) =>
@@ -104,6 +115,7 @@ export async function addNotePage(pdf: PDFDocument, note: NoteText): Promise<voi
     text(t, x - font.widthOfTextAtSize(drawable(font, t), s), at, font, s, color)
   const para = (t: string, font: PDFFont, s: number, gap: number, color = ink) => {
     for (const l of wrap(font, s, drawable(font, t), width)) {
+      room(s + gap)
       y -= s + gap
       text(l, margin, y, font, s, color)
     }
@@ -127,6 +139,7 @@ export async function addNotePage(pdf: PDFDocument, note: NoteText): Promise<voi
   const row = (label: string, amount: string | undefined, font: PDFFont, mark: boolean) => {
     const lines = wrap(font, s, drawable(font, label), labelWidth)
     const h = lines.length * (s + 3) + 8
+    room(h)
     if (mark)
       page.drawRectangle({
         x: margin - 4,
@@ -147,6 +160,7 @@ export async function addNotePage(pdf: PDFDocument, note: NoteText): Promise<voi
     if (amount) right(amount, amountX, y - s - 2, font, s)
     y -= h
   }
+  room(s + 6 + 2 * (s + 11))
   if (note.head[0]) text(note.head[0], margin, y - s, bold, 9, soft)
   right(note.head[1], amountX, y - s, bold, 9, soft)
   y -= s + 6

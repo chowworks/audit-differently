@@ -218,3 +218,25 @@ export function booksTransactions(lines: StatementLine[]): BooksTransaction[] {
   }
   return [...byId.values()].filter((t) => t.lines.length > 0)
 }
+
+/**
+ * The class of each row payroll takes (`chargesOf`), which `booksTransactions` leaves out: Import transactions keeps
+ * another program's payroll off this engagement by it (2026-12-29), as it keeps another program's expenses off.
+ */
+export function payrollRowClasses(
+  lines: StatementLine[]
+): { page: number; row: number; className: string }[] {
+  const all = Array.isArray(lines) ? lines : []
+  const payroll = new Set(chargesOf(all).map((c) => c.line))
+  const out: { page: number; row: number; className: string }[] = []
+  for (const page of [...new Set(all.map((l) => l.page))]) {
+    const onPage = all.filter((l) => l.page === page)
+    const header = headerOf(onPage)
+    const col = header?.cols.class
+    if (col === undefined) continue
+    for (const line of onPage)
+      if (payroll.has(line))
+        out.push({ page, row: line.y, className: (line.text.split(CELL)[col] ?? '').trim() })
+  }
+  return out
+}

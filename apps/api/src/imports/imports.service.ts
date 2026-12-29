@@ -535,7 +535,13 @@ export class ImportsService {
       // A books export: the row as Month End Close reads it. A cost of another program, or one held for sharing out,
       // is not this program's; a line on no expense account (the bank's side of a bill, say) is read as before.
       const booked = books?.get(t.line)
-      if (booked && booked.line.engagementId !== c.id && t.amount != null && t.amount > 0) {
+      if (booked?.elsewhere && t.amount != null && t.amount > 0) {
+        out(
+          `Another program's class in the books ("${booked.elsewhere}"): its payroll is that program's`
+        )
+        continue
+      }
+      if (booked?.line && booked.line.engagementId !== c.id && t.amount != null && t.amount > 0) {
         const why = {
           'allocation-pool': `Held for sharing out ("${booked.line.className}"): the books' allocation entry charges each program its share`,
           'no-class': 'No class in the books: they charge it to no program',
@@ -549,7 +555,7 @@ export class ImportsService {
         }
       }
       const share = booked?.share ?? null
-      if (share && !t.vendor) t.vendor = booked!.line.vendor.slice(0, 200)
+      if (share && !t.vendor && booked?.line) t.vendor = booked.line.vendor.slice(0, 200)
       // "Payroll transactions confirmation": a payroll row (by its account or category, or the person's answer) goes to
       // the budget line ticked for its kind, marked payroll; the rest are matched to budget lines by category.
       const found = isPayrollRow(t)

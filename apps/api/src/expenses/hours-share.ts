@@ -36,6 +36,8 @@ export function hoursShare(input: {
   engagement: { id: string; name: string }
   programs: ProgramNames[]
   files: { fileName: string; hours: ProgramHours[] }[]
+  /** Saved time reports that could not be read: no share is proposed without them, as theirs may be most of the hours. */
+  unread?: string[]
   /**
    * The staff list's reserved time (owner's decision, 2026-12-29): a person's program hours count less that percent,
    * their time kept for work no program pays for. Their hours on all programs (the whole) stay as the report shows.
@@ -58,7 +60,9 @@ export function hoursShare(input: {
       ? programIn(program, groups) === own
       : programKey(program) === programKey(engagement.name)
   const read = input.files.filter((f) => f.hours.length)
-  const rows = read.flatMap((f) => f.hours)
+  // A row of another month's pay period (its file prints one) is that month's work, as the payroll match files it.
+  const all = read.flatMap((f) => f.hours)
+  const rows = all.filter((r) => !r.end || r.end.slice(0, 7) === period)
   const none = (why: string): PayrollHoursShareDto => ({
     period,
     hours: null,
@@ -70,6 +74,14 @@ export function hoursShare(input: {
     note: null,
     why,
   })
+  if (input.unread?.length)
+    return none(
+      `${input.unread.join(', ')} could not be read, so no share is proposed: its hours would be missing. Replace it in File Management.`
+    )
+  if (all.length && !rows.length)
+    return none(
+      `${monthWords(period)}'s time reports are of another month's pay period, so their hours are not this month's.`
+    )
   if (!rows.length)
     return none(
       input.files.length
@@ -77,11 +89,31 @@ export function hoursShare(input: {
         : `${monthWords(period)} has no time report saved yet. Match the month's payroll first.`
     )
   const allHours = cents(rows.reduce((t, r) => t + r.hours, 0))
-  const reserving = (input.staff ?? []).filter((p) => p.reservedPercent > 0)
+  const mine = rows.filter((x) => ours(x.program))
+  if (!mine.length) {
+    const names = own >= 0 ? input.programs[own]!.names : [engagement.name]
+    return none(
+      `None of the time report's hours are on this engagement's program (${names.join(', ')}). Check the project names on the time report against the program names in Workspace Settings.`
+    )
+  }
+  const staff = input.staff ?? []
+  // Whose reserved time a row is: the staff member of exactly that name, else the one person its name can be. Two who
+  // could be the row's person (Morgan Lee, Morgan J Lee) propose nothing, as either reserve could be the wrong one.
+  const personOf = (name: string) => {
+    const exact = staff.filter((x) => programKey(x.name) === programKey(name))
+    if (exact.length) return exact.length === 1 ? exact[0]! : 'unclear'
+    const like = staff.filter((x) => personIn(name, x.name))
+    return like.length > 1 ? 'unclear' : (like[0] ?? null)
+  }
   const reservedBy = new Map<string, { name: string; percent: number; hours: number }>()
   let hours = 0
-  for (const r of rows.filter((x) => ours(x.program))) {
-    const p = reserving.find((x) => personIn(r.name, x.name))
+  for (const r of mine) {
+    const who = personOf(r.name)
+    if (who === 'unclear')
+      return none(
+        `${r.name} on the time report could be more than one person on the staff list, so no share is proposed. Make their names on the staff list tell them apart.`
+      )
+    const p = who && who.reservedPercent > 0 ? who : null
     const off = p ? (r.hours * p.reservedPercent) / 100 : 0
     hours += r.hours - off
     if (p) {

@@ -97,6 +97,24 @@ describe("a shared cost's own copy", () => {
     expect(pages[1]).toContain('INVOICE 1208')
   })
 
+  it('runs a long note onto more pages before a small receipt, losing no program', async () => {
+    const doc = await PDFDocument.create()
+    doc.addPage([200, 300]).drawText('RECEIPT 77', { size: 8 })
+    const many: BooksSplitDto = {
+      ...split,
+      rows: Array.from({ length: 60 }, (_, i) => ({
+        className: `Program ${i + 1}`,
+        amount: 50,
+        mine: i === 0,
+      })),
+    }
+    const copy = await itemCopy(await doc.save(), [], null, booksNote(many, 'invoice'))
+    const pages = await pdfText(copy.bytes)
+    expect(pages.length).toBeGreaterThan(2)
+    expect(pages.join(' ')).toContain('Program 60')
+    expect(pages.at(-1)).toContain('RECEIPT 77')
+  })
+
   it('makes a photo of a receipt a PDF: the note, then the picture', async () => {
     const copy = await itemCopy(PNG, [], null, shareNote(typed, 'receipt'))
     const pdf = await PDFDocument.load(copy.bytes)

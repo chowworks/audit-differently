@@ -310,12 +310,49 @@ describe('MonthBundleService', () => {
       totalCost: 1110,
       allocationNote: 'Half the seats are this program',
     })
-    const { entries } = await download('owner', r)
+    const { entries, text } = await download('owner', r)
     const pdf = Object.entries(entries).find(([p]) => p.endsWith('Bundle.pdf'))![1]
     const lines = (await readStatement(Buffer.from(pdf))).lines.map((l) => l.text)
     // One note before the invoice, one before RYS-11's copy of the statement; none for RYS-16.
     expect(lines.filter((l) => l === 'Why this line is $555.00 of $1,110.00')).toHaveLength(2)
     expect(lines).toContain('How the share was worked out: Half the seats are this program')
+    // The index sends each line to its own copy of the statement: RYS-11's with the note, RYS-16's without.
+    const rows = text('Index.csv')
+      .split('\n')
+      .filter((l) => l.includes('2026-09 Bank Statement.pdf'))
+    const placed = (item: string) =>
+      /Bundle\.pdf, pages? [\d-]+|Supporting files\/[^,"]+/.exec(
+        rows.find((l) => l.includes(item))!
+      )?.[0]
+    expect(placed('RYS-11')).toBeTruthy()
+    expect(placed('RYS-11')).not.toBe(placed('RYS-16'))
+  })
+
+  it("files a shared line's spreadsheet invoice as its own copy, a Note sheet first", async () => {
+    const ExcelJS = await import('exceljs')
+    const wb = new ExcelJS.Workbook()
+    wb.addWorksheet('Invoice').addRow(['Seat licences', 1110])
+    const xlsx = Buffer.from(await wb.xlsx.writeBuffer())
+    const r = report()
+    Object.assign(r.expenses[0]!, {
+      allocationType: 'usage',
+      totalCost: 1110,
+      allocationNote: 'Half the seats are this program',
+    })
+    r.expenses[0]!.documents[0]!.purpose = 'invoice'
+    const s = await setup(r)
+    const read = s.storage.read.getMockImplementation()!
+    s.storage.read.mockImplementation(async (key: string) =>
+      key === alloc.storageKey ? xlsx : read(key)
+    )
+    const bundle = await s.service.make(caller('owner'), 'r-1')
+    const chunks: Uint8Array[] = []
+    for await (const c of s.service.stream(bundle)) chunks.push(c)
+    const entries = unzipSync(Buffer.concat(chunks))
+    const [, copy] = Object.entries(entries).find(([p]) => p.includes('alloc 11'))!
+    const got = new ExcelJS.Workbook()
+    await got.xlsx.load(Buffer.from(copy) as never)
+    expect(got.worksheets.map((w) => w.name)).toEqual(['Note', 'Invoice'])
   })
 
   it('never says a line is highlighted on an encrypted statement, and says where the mark is', async () => {

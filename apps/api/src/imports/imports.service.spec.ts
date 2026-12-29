@@ -406,6 +406,35 @@ describe('ImportsService', () => {
     expect(data[0]!.booksSplit).toMatchObject({ how: 'split', total: 3000, billed: 1800 })
   })
 
+  it("keeps another program's payroll off this engagement by its class, as its expenses are", async () => {
+    const { s } = booksService([
+      { names: ['Youth Coding Program'], engagementId: 'e-1' },
+      { names: ['Adult IT'], engagementId: null },
+    ])
+    const withPay = {
+      originalname: 'books-split-export.csv',
+      buffer: Buffer.concat([
+        BOOKS_FILE.buffer,
+        Buffer.from(
+          [
+            ',12/15/2026,Paycheck,,Yes,Casey Demo,,DEC PAY,10000 Lakeside Checking 1234,-3500,7107',
+            ',12/15/2026,Paycheck,,Yes,Casey Demo,Adult IT,December pay,Salaries & Wages,2000,7107',
+            ',12/15/2026,Paycheck,,Yes,Casey Demo,Youth Coding Program,December pay,Salaries & Wages,1500,7107',
+            '',
+          ].join('\n')
+        ),
+      ]),
+    }
+    const p = await s.preview(member('bookkeeper'), 'e-1', withPay, booksRequest())
+    const why = Object.fromEntries(p.notImported.map((r) => [r.line, r.reason]))
+    expect(why[20]).toBe(
+      'Another program\'s class in the books ("Adult IT"): its payroll is that program\'s'
+    )
+    // This program's pay goes on to the payroll step, as before (here no budget line holds staff pay yet).
+    expect(why[21]).toBe('Payroll: no budget line has "Staff pay" ticked')
+    expect(p.payroll.map((r) => [r.line, r.amount])).toEqual([[21, 1500]])
+  })
+
   it('imports a books export as before when the program names do not say which program this is', async () => {
     const { s } = booksService([{ names: ['Adult IT'], engagementId: null }])
     const p = await s.preview(member('bookkeeper'), 'e-1', BOOKS_FILE, booksRequest())

@@ -1,8 +1,8 @@
 import { programKey, type BooksLineDto, type BooksSplitDto, type ProgramNames } from '@ad/types'
 import type { AliasRow } from '../aliases/resolve'
-import { booksTransactions } from '../expenses/books'
+import { booksTransactions, payrollRowClasses } from '../expenses/books'
 import { allocationNote, planBooks } from '../expenses/books-plan'
-import { csvLines, sheetLines } from '../payroll/payroll-details'
+import { csvLines, programIn, sheetLines } from '../payroll/payroll-details'
 
 /**
  * Import transactions reads a books export the way Month End Close does (owner's decision, 2026-12-29): a QuickBooks
@@ -14,7 +14,10 @@ import { csvLines, sheetLines } from '../payroll/payroll-details'
 
 /** What the books say of one row of the file: by its row, as the import's table numbers it (from 1). */
 export interface BooksRow {
-  line: BooksLineDto
+  /** The books' line, for a row the books plan reads (a payroll row of another program has none). */
+  line?: BooksLineDto
+  /** A payroll row whose class is another program's: not charged here, as another program's expense is not. */
+  elsewhere?: string
   /** This engagement's share of a shared cost: the whole, the split, and the words kept on the line. */
   share: { total: number; split: BooksSplitDto; note: string } | null
 }
@@ -36,13 +39,32 @@ export async function booksRowsOf(
   )
   if (!known) return null
   let transactions
+  let payrollRows
   try {
     const lines = /\.xlsx$/i.test(fileName) ? await sheetLines(buffer) : csvLines(buffer)
     transactions = booksTransactions(lines)
+    payrollRows = payrollRowClasses(lines)
   } catch {
     return null
   }
-  if (!transactions.some((t) => t.lines.some((l) => l.className.trim()))) return null
+  if (
+    !transactions.some((t) => t.lines.some((l) => l.className.trim())) &&
+    !payrollRows.some((r) => r.className)
+  )
+    return null
+  // This engagement's program, and whether a class is another's: a class naming no program of this one's is another's,
+  // as the books plan reads an expense; no class, or a pool held for sharing out, says nothing and is read as before.
+  const groups = programs.map((g, id) => ({ id, names: g.names }))
+  const linked = programs.findIndex((g) => g.engagementId === engagement.id)
+  const own =
+    linked >= 0
+      ? linked
+      : programs.findIndex(
+          (g) =>
+            !g.engagementId && g.names.some((n) => programKey(n) === programKey(engagement.name))
+        )
+  const another = (className: string) =>
+    !!className && !/\ballocat/i.test(className) && programIn(className, groups) !== own
   const planned = planBooks({
     period: '0000-00',
     transactions,
@@ -71,7 +93,13 @@ export async function booksRowsOf(
       line.engagementId === engagement.id && line.allocation && line.split
         ? { total: line.allocation.total, split: line.split, note: allocationNote(line)! }
         : null
-    out.set(l.row, { line, share })
+    // A row on a payroll account is payroll's to read, by its class like any other.
+    const elsewhere =
+      line.status === 'payroll-account' && another(l.className) ? l.className : undefined
+    out.set(l.row, { line, share, ...(elsewhere ? { elsewhere } : {}) })
   })
+  for (const r of payrollRows)
+    if (r.page === 1 && another(r.className))
+      out.set(r.row, { share: null, elsewhere: r.className })
   return out
 }

@@ -577,14 +577,17 @@ export class ExpensesService {
     ).filter((d) => keyInWorkspace(d))
     const seen = new Set<string>()
     const files: { fileName: string; hours: ReturnType<typeof hoursOf> }[] = []
+    const unread: string[] = []
     for (const d of docs) {
       if (seen.has(d.sha256)) continue
       seen.add(d.sha256)
       try {
         const bytes = Buffer.from(await this.storage.read(d.storageKey))
         const lines = d.contentType === CSV ? csvLines(bytes) : await sheetLines(bytes)
-        files.push({ fileName: d.fileName, hours: hoursOf({ lines }, () => null) })
+        // Each row by its file's pay period, so another month's work is left out as the payroll match leaves it.
+        files.push({ fileName: d.fileName, hours: hoursOf({ lines }) })
       } catch (e) {
+        unread.push(d.fileName)
         this.logger.warn(
           `Could not read time report ${d.id} for the hours share (${(e as Error)?.name ?? 'error'})`
         )
@@ -602,6 +605,7 @@ export class ExpensesService {
       engagement: r.engagement,
       programs: programNamesIn(r.engagement.workspace.programNames),
       files,
+      unread,
       // The staff list's reserved time: read through its own function, as a bookkeeper reads no other part of the list.
       staff: (
         await this.prisma.$queryRaw<{ name: string; reservedPercent: unknown }[]>(
