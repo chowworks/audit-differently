@@ -1,7 +1,12 @@
 import { RULE_SETS, type RuleSet } from '@ad/types'
 import { join } from 'node:path'
 import { ecfrReader } from './source-watch-ecfr'
-import { ECFR_SOURCES, MANUAL_REVIEW_DAYS, manualReviewSources } from './source-watch-sources'
+import {
+  ECFR_SOURCES,
+  isEcfrUrl,
+  MANUAL_REVIEW_DAYS,
+  manualReviewSources,
+} from './source-watch-sources'
 import { loadBaselines } from './source-watch-store'
 
 // Every response here is FIXTURE: made up for tests, never real regulation text.
@@ -77,8 +82,16 @@ describe('ECFR_SOURCES', () => {
 
   it('covers every page a rule links to', () => {
     const urls = new Set(ECFR_SOURCES.map((s) => s.url))
-    const linked = rules.flatMap((r) => (r.url?.includes('ecfr.gov') ? [r.url] : []))
+    const linked = rules.flatMap((r) => (r.url && isEcfrUrl(r.url) ? [r.url] : []))
     expect(linked.filter((u) => !urls.has(u))).toEqual([])
+  })
+
+  it('matches only real ecfr.gov hosts', () => {
+    expect(isEcfrUrl('https://www.ecfr.gov/current/title-2/section-200.475')).toBe(true)
+    expect(isEcfrUrl('https://ecfr.gov/current/title-2/section-200.475')).toBe(true)
+    expect(isEcfrUrl('https://example.invalid/ecfr.gov')).toBe(false)
+    expect(isEcfrUrl('https://ecfr.gov.example.invalid/')).toBe(false)
+    expect(isEcfrUrl(null)).toBe(false)
   })
 
   it('covers every CFR section a rule cites, linked or not', () => {

@@ -68,6 +68,16 @@ function daysSince(from: string, to: string): number {
   return Math.floor((Date.UTC(ty, tm - 1, td) - Date.UTC(fy, fm - 1, fd)) / 86_400_000)
 }
 
+export function isEcfrUrl(url: string | null): boolean {
+  if (!url) return false
+  try {
+    const host = new URL(url).hostname
+    return host === 'www.ecfr.gov' || host === 'ecfr.gov'
+  } catch {
+    return false
+  }
+}
+
 export function manualReviewSources(ruleSets: readonly RuleSet[], today: string): ManualSource[] {
   const byKey = new Map<
     string,
@@ -85,7 +95,7 @@ export function manualReviewSources(ruleSets: readonly RuleSet[], today: string)
     const latest = set.versions[set.versions.length - 1]
     if (!latest) continue
     for (const rule of latest.rules) {
-      if (rule.url?.includes('ecfr.gov')) continue
+      if (isEcfrUrl(rule.url)) continue
       const key = rule.url ?? `citation:${rule.citation}`
       let entry = byKey.get(key)
       if (!entry) {
