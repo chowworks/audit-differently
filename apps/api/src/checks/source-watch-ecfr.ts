@@ -10,22 +10,73 @@ interface Titles {
   titles: { number: number; up_to_date_as_of: string }[]
 }
 
-// One reader per run: the list of dates is read once and kept.
-export function ecfrReader(get: typeof fetch = fetch): WatchDeps['fetchText'] {
+export interface EcfrReaderOptions {
+  retries?: number
+  retryDelayMs?: number
+}
+
+class HttpStatusError extends Error {
+  constructor(readonly status: number) {
+    super(`HTTP ${status}`)
+  }
+}
+
+function isRetryable(err: unknown): boolean {
+  if (err instanceof HttpStatusError) {
+    return err.status === 429 || err.status >= 500
+  }
+  return true
+}
+
+function sleep(ms: number): Promise<void> {
+  return ms <= 0 ? Promise.resolve() : new Promise((resolve) => setTimeout(resolve, ms))
+}
+
+// One reader per run: the list of dates is read once and kept once it succeeds. A failed fetch is not
+// cached, so one transient error cannot poison every remaining section.
+export function ecfrReader(
+  get: typeof fetch = fetch,
+  opts: EcfrReaderOptions = {}
+): WatchDeps['fetchText'] {
+  const retries = opts.retries ?? 2
+  const retryDelayMs = opts.retryDelayMs ?? 1_000
   let titles: Promise<Titles> | undefined
 
   async function download(url: string): Promise<string> {
-    const res = await get(url, { signal: AbortSignal.timeout(30_000) })
-    if (!res.ok) throw new Error(`HTTP ${res.status}`)
-    return res.text()
+    let lastError: unknown
+    for (let attempt = 0; attempt <= retries; attempt++) {
+      try {
+        const res = await get(url, { signal: AbortSignal.timeout(30_000) })
+        if (!res.ok) throw new HttpStatusError(res.status)
+        return await res.text()
+      } catch (err) {
+        lastError = err
+        if (attempt === retries || !isRetryable(err)) throw err
+        await sleep(retryDelayMs * (attempt + 1))
+      }
+    }
+    throw lastError
+  }
+
+  function loadTitles(): Promise<Titles> {
+    if (!titles) {
+      titles = download(`${API}/titles.json`)
+        .then((body) => JSON.parse(body) as Titles)
+        .catch((err) => {
+          titles = undefined
+          throw err
+        })
+    }
+    return titles
   }
 
   return async (url) => {
     const [, title, section] = PAGE.exec(url) ?? []
     if (!title) return { text: null, reason: 'not an eCFR section address' }
     try {
-      titles ??= download(`${API}/titles.json`).then((body) => JSON.parse(body) as Titles)
-      const date = (await titles).titles.find((t) => t.number === Number(title))?.up_to_date_as_of
+      const date = (await loadTitles()).titles.find(
+        (t) => t.number === Number(title)
+      )?.up_to_date_as_of
       if (!date) return { text: null, reason: `no date for title ${title}` }
       const part = section.split('.')[0]
       const text = await download(

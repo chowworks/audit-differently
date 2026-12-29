@@ -1,6 +1,8 @@
 import { RULE_SETS, type RuleSet } from '@ad/types'
+import { join } from 'node:path'
 import { ecfrReader } from './source-watch-ecfr'
 import { ECFR_SOURCES, MANUAL_REVIEW_DAYS, manualReviewSources } from './source-watch-sources'
+import { loadBaselines } from './source-watch-store'
 
 // Every response here is FIXTURE: made up for tests, never real regulation text.
 const PAGE = 'https://www.ecfr.gov/current/title-2/section-200.475'
@@ -16,7 +18,7 @@ function service(section: () => Response) {
 describe('ecfrReader', () => {
   it('asks the web service for the section as of its latest date, not the web page', async () => {
     const get = service(() => new Response(SECTION))
-    const read = ecfrReader(get)
+    const read = ecfrReader(get, { retryDelayMs: 0 })
     expect(await read(PAGE)).toEqual({ text: SECTION, reason: '' })
     await read(PAGE)
     expect(get.mock.calls.map(([url]) => url)).toEqual([
@@ -26,19 +28,45 @@ describe('ecfrReader', () => {
     ])
   })
 
+  it('retries a transient 503 and does not cache a failed titles.json fetch', async () => {
+    let titlesCalls = 0
+    const get = jest.fn(async (url: string | URL | Request) => {
+      if (String(url).endsWith('/titles.json')) {
+        titlesCalls++
+        // First 2 attempts fail (exhausting retries: 1), next call succeeds.
+        if (titlesCalls <= 2) return new Response('busy', { status: 503 })
+        return new Response(TITLES)
+      }
+      return new Response(SECTION)
+    })
+    const read = ecfrReader(get, { retries: 1, retryDelayMs: 0 })
+    expect(await read(PAGE)).toEqual({ text: null, reason: 'HTTP 503' })
+    expect(await read(PAGE)).toEqual({ text: SECTION, reason: '' })
+    expect(titlesCalls).toBe(3)
+  })
+
+  it('does not retry a 404', async () => {
+    const get = service(() => new Response('{}', { status: 404 }))
+    const read = ecfrReader(get, { retries: 2, retryDelayMs: 0 })
+    expect(await read(PAGE)).toEqual({ text: null, reason: 'HTTP 404' })
+    // 1 call for titles.json + 1 call for the 404 section (no retries).
+    expect(get).toHaveBeenCalledTimes(2)
+  })
+
   it('refuses a block page that answers 200', async () => {
     const page = '<html><title>FIXTURE Request Access</title><body>FIXTURE</body></html>'
-    const read = ecfrReader(service(() => new Response(page)))
+    const read = ecfrReader(
+      service(() => new Response(page)),
+      { retryDelayMs: 0 }
+    )
     expect(await read(PAGE)).toEqual({ text: null, reason: 'not the section asked for' })
   })
 
-  it('reports a section that is not there', async () => {
-    const read = ecfrReader(service(() => new Response('{}', { status: 404 })))
-    expect(await read(PAGE)).toEqual({ text: null, reason: 'HTTP 404' })
-  })
-
   it('reports a network failure instead of throwing', async () => {
-    const read = ecfrReader(jest.fn().mockRejectedValue(new Error('FIXTURE timeout')))
+    const read = ecfrReader(jest.fn().mockRejectedValue(new Error('FIXTURE timeout')), {
+      retries: 1,
+      retryDelayMs: 0,
+    })
     expect(await read(PAGE)).toEqual({ text: null, reason: 'FIXTURE timeout' })
   })
 })
@@ -62,6 +90,16 @@ describe('ECFR_SOURCES', () => {
     })
     expect(cited.length).toBeGreaterThan(0)
     expect(cited.filter((c) => !watched.has(c))).toEqual([])
+  })
+
+  it('has a saved baseline hash and matching URL in ops/source-watch-baselines.json for every source', () => {
+    const baselinesPath = join(__dirname, '../../../../ops/source-watch-baselines.json')
+    const baselines = loadBaselines(baselinesPath)
+    const missing = ECFR_SOURCES.filter((s) => {
+      const saved = baselines.sources[s.citation]
+      return !saved || saved.url !== s.url || !saved.hash || !/^[a-f0-9]{64}$/.test(saved.hash)
+    })
+    expect(missing).toEqual([])
   })
 })
 

@@ -1,13 +1,14 @@
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { runWatch } from './source-watch'
+import { fingerprint, runWatch } from './source-watch'
 import type { ManualSource, WatchedSource } from './source-watch-sources'
 import {
   acceptSource,
   fileWatchDeps,
   formatRunSummary,
   loadBaselines,
+  loadFailureState,
   watchesFromBaselines,
 } from './source-watch-store'
 
@@ -15,6 +16,7 @@ import {
 const FIXTURE_V1 =
   '<DIV8 N="1.1"><HEAD>FIXTURE</HEAD><P>FIXTURE: Mileage in a personal car is limited to a set rate per mile.</P></DIV8>'
 const FIXTURE_V2 = FIXTURE_V1.replace('set rate', 'other rate')
+const FIXTURE_V3 = FIXTURE_V1.replace('set rate', 'third rate')
 
 const SOURCES: WatchedSource[] = [
   { citation: 'FIXTURE 1 CFR 1.1', url: 'https://example.invalid/fixture-1' },
@@ -23,17 +25,19 @@ const SOURCES: WatchedSource[] = [
 describe('source-watch file store', () => {
   let dir: string
   let filePath: string
+  let failuresPath: string
 
   beforeEach(() => {
     dir = mkdtempSync(join(tmpdir(), 'source-watch-test-'))
     filePath = join(dir, 'baselines.json')
+    failuresPath = join(dir, 'failures.json')
   })
 
   afterEach(() => {
     rmSync(dir, { recursive: true, force: true })
   })
 
-  it('saves a starting copy on disk, detects a change without overwriting it, and updates on accept', async () => {
+  it('saves a starting copy on disk, requires --hash on accept, honors dry-run, and updates on accept', async () => {
     // 1. First run saves the starting copy.
     const b1 = loadBaselines(filePath)
     const r1 = await runWatch(
@@ -52,7 +56,8 @@ describe('source-watch file store', () => {
     expect(savedV1.hash).toMatch(/^[a-f0-9]{64}$/)
     expect(savedV1.savedOn).toBe('2026-12-29')
 
-    // 2. Changed text drafts a ticket and keeps the old saved copy on disk.
+    // 2. Changed text drafts a ticket with the new fingerprint and keeps the old saved copy on disk.
+    const v2Hash = fingerprint(FIXTURE_V2)
     const b2 = loadBaselines(filePath)
     const r2 = await runWatch(
       watchesFromBaselines(SOURCES, b2),
@@ -66,24 +71,63 @@ describe('source-watch file store', () => {
       { dryRun: false }
     )
     expect(r2[0].kind).toBe('changed')
-    expect(r2[0].ticket).not.toBeNull()
+    expect(r2[0].ticket?.body).toContain(v2Hash)
     expect(loadBaselines(filePath).sources['FIXTURE 1 CFR 1.1'].hash).toBe(savedV1.hash)
 
-    // 3. After a person reviews the rule, acceptSource saves the new copy.
-    const b3 = loadBaselines(filePath)
+    // 3. acceptSource refuses to overwrite an existing baseline without --hash, or when text changed again.
+    await expect(
+      acceptSource(
+        'FIXTURE 1 CFR 1.1',
+        SOURCES,
+        loadBaselines(filePath),
+        filePath,
+        async () => ({ text: FIXTURE_V2, reason: '' }),
+        '2026-12-31'
+      )
+    ).rejects.toThrow('--hash')
+
+    await expect(
+      acceptSource(
+        'FIXTURE 1 CFR 1.1',
+        SOURCES,
+        loadBaselines(filePath),
+        filePath,
+        async () => ({ text: FIXTURE_V3, reason: '' }),
+        '2026-12-31',
+        { expectedHash: v2Hash }
+      )
+    ).rejects.toThrow('does not match --hash')
+
+    // 4. --dry-run --accept previews without writing the file.
+    const dryRes = await acceptSource(
+      'FIXTURE 1 CFR 1.1',
+      SOURCES,
+      loadBaselines(filePath),
+      filePath,
+      async () => ({ text: FIXTURE_V2, reason: '' }),
+      '2026-12-31',
+      { expectedHash: v2Hash, dryRun: true }
+    )
+    expect(dryRes.changed).toBe(true)
+    expect(dryRes.saved).toBe(false)
+    expect(loadBaselines(filePath).sources['FIXTURE 1 CFR 1.1'].hash).toBe(savedV1.hash)
+
+    // 5. Real accept with matching --hash updates the baseline.
     const accepted = await acceptSource(
       'FIXTURE 1 CFR 1.1',
       SOURCES,
-      b3,
+      loadBaselines(filePath),
       filePath,
       async () => ({ text: FIXTURE_V2, reason: '' }),
-      '2026-12-31'
+      '2026-12-31',
+      { expectedHash: v2Hash }
     )
     expect(accepted.changed).toBe(true)
+    expect(accepted.saved).toBe(true)
     expect(accepted.previousHash).toBe(savedV1.hash)
     expect(loadBaselines(filePath).sources['FIXTURE 1 CFR 1.1'].savedOn).toBe('2026-12-31')
 
-    // 4. Next run sees unchanged.
+    // 6. Next run sees unchanged.
     const b4 = loadBaselines(filePath)
     const r4 = await runWatch(
       watchesFromBaselines(SOURCES, b4),
@@ -100,52 +144,73 @@ describe('source-watch file store', () => {
     expect(r4[0].ticket).toBeNull()
   })
 
-  it('persists a download failure across runs so the same broken source drafts one ticket, then resets on recovery', async () => {
-    const b1 = loadBaselines(filePath)
-    const r1 = await runWatch(
-      watchesFromBaselines(SOURCES, b1),
+  it('persists weekly failures in a separate file without modifying baselines, and clears them on recovery', async () => {
+    // Seed a saved baseline first.
+    const b0 = loadBaselines(filePath)
+    await runWatch(
+      watchesFromBaselines(SOURCES, b0),
       fileWatchDeps(
         filePath,
         SOURCES,
-        b1,
-        async () => ({ text: null, reason: 'HTTP 503' }),
+        b0,
+        async () => ({ text: FIXTURE_V1, reason: '' }),
         '2026-12-29'
       ),
       { dryRun: false }
     )
-    expect(r1[0].ticket?.title).toContain('Could not check')
-    expect(loadBaselines(filePath).sources['FIXTURE 1 CFR 1.1'].lastFailure).toBe('HTTP 503')
+    const before = loadBaselines(filePath)
 
-    const b2 = loadBaselines(filePath)
-    const r2 = await runWatch(
-      watchesFromBaselines(SOURCES, b2),
+    // Weekly run 1: failure recorded only in failuresPath, baselines untouched.
+    const f1 = { path: failuresPath, state: loadFailureState(failuresPath) }
+    const r1 = await runWatch(
+      watchesFromBaselines(SOURCES, loadBaselines(filePath), f1.state),
       fileWatchDeps(
         filePath,
         SOURCES,
-        b2,
+        loadBaselines(filePath),
         async () => ({ text: null, reason: 'HTTP 503' }),
-        '2027-01-05'
+        '2027-01-04',
+        f1
       ),
-      { dryRun: false }
+      { dryRun: false, saveStart: false }
     )
-    expect(r2[0].kind).toBe('could-not-check')
+    expect(r1[0].ticket?.title).toContain('Could not check')
+    expect(loadBaselines(filePath)).toEqual(before)
+    expect(loadFailureState(failuresPath)['FIXTURE 1 CFR 1.1']).toBe('HTTP 503')
+
+    // Weekly run 2: still failing -> no duplicate ticket.
+    const f2 = { path: failuresPath, state: loadFailureState(failuresPath) }
+    const r2 = await runWatch(
+      watchesFromBaselines(SOURCES, loadBaselines(filePath), f2.state),
+      fileWatchDeps(
+        filePath,
+        SOURCES,
+        loadBaselines(filePath),
+        async () => ({ text: null, reason: 'timeout' }),
+        '2027-01-11',
+        f2
+      ),
+      { dryRun: false, saveStart: false }
+    )
     expect(r2[0].action).toBe('still-failing')
     expect(r2[0].ticket).toBeNull()
 
-    const b3 = loadBaselines(filePath)
+    // Weekly run 3: recovers -> failure cleared from failuresPath.
+    const f3 = { path: failuresPath, state: loadFailureState(failuresPath) }
     const r3 = await runWatch(
-      watchesFromBaselines(SOURCES, b3),
+      watchesFromBaselines(SOURCES, loadBaselines(filePath), f3.state),
       fileWatchDeps(
         filePath,
         SOURCES,
-        b3,
+        loadBaselines(filePath),
         async () => ({ text: FIXTURE_V1, reason: '' }),
-        '2027-01-12'
+        '2027-01-18',
+        f3
       ),
-      { dryRun: false }
+      { dryRun: false, saveStart: false }
     )
-    expect(r3[0].kind).toBe('first-run')
-    expect(loadBaselines(filePath).sources['FIXTURE 1 CFR 1.1'].lastFailure).toBeUndefined()
+    expect(r3[0].kind).toBe('unchanged')
+    expect(loadFailureState(failuresPath)).toEqual({})
   })
 
   it('refuses to accept an unknown citation or a broken download', async () => {
@@ -172,7 +237,7 @@ describe('source-watch file store', () => {
     ).rejects.toThrow('HTTP 500')
   })
 
-  it('formats a readable summary with tickets, suppressed failures and due manual sources', () => {
+  it('puts due manual reviews ahead of tickets and lists missing saved copies', () => {
     const manual: ManualSource[] = [
       {
         url: 'https://example.invalid/manual',
@@ -198,15 +263,23 @@ describe('source-watch file store', () => {
           action: 'still-failing',
           ticket: null,
         },
+        {
+          citation: 'FIXTURE 1 CFR 1.3',
+          kind: 'first-run',
+          action: 'would-save-start',
+          ticket: null,
+        },
       ],
       manual
     )
     expect(out).toContain(
-      'eCFR: 2 checked (0 unchanged, 1 changed, 0 first-run, 1 could not check)'
+      'eCFR: 3 checked (0 unchanged, 1 changed, 1 first-run, 1 could not check)'
     )
+    expect(out.indexOf('Manual review:')).toBeLessThan(out.indexOf('Tickets to file by hand:'))
+    expect(out).toContain('Missing saved copy')
+    expect(out).toContain('FIXTURE 1 CFR 1.3')
     expect(out).toContain('[Checks] Source text changed: FIXTURE 1 CFR 1.1')
     expect(out).toContain('Still failing (no new ticket drafted): FIXTURE 1 CFR 1.2')
-    expect(out).toContain('Manual review: 1 of 1 due (oldest check: 2026-01-01)')
     expect(out).toContain('FIXTURE State Law 1 — scheduled update due 2027-01-01')
   })
 })

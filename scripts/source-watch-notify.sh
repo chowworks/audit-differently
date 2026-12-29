@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
 # Runs the regulation source watcher (#228) and posts to the team's Google Chat space (GOOGLE_CHAT_WEBHOOK) only
-# when a source changed, a download failed, or a manual-review source is due. Never opens GitHub issues.
+# when a source changed, a download failed, a baseline is missing, or a manual-review source is due. Never opens
+# GitHub issues.
 # Modes:
-#   run   run `npm run source-watch -w @ad/api -- --dry-run --exit-code` and notify Chat on findings or crash
-#   test  post one test message to Chat, nothing else
+#   run    run source-watch against main's baselines (with FAILURES_FILE for repeat-failure suppression)
+#   error  post a single "couldn't run" alert (called by the workflow's if: failure() step)
+#   test   post one test message to Chat, nothing else
 set -euo pipefail
 
 # Chat reads <...> as markup (<users/all> pings the whole space), so drop the brackets from anything we didn't write.
@@ -58,10 +60,20 @@ case "${1:-run}" in
   test)
     chat "Source watch test message. ${RUN_URL:-}" "${REPO#*/}-source-watch-test"
     ;;
+  error)
+    chat "⚠️ The weekly regulation source watch couldn't run. ${RUN_URL:-}" "${REPO#*/}-source-watch-error"
+    ;;
   run)
+    watch_args=(--exit-code)
+    if [ -n "${FAILURES_FILE:-}" ]; then
+      watch_args+=(--failures-file "$FAILURES_FILE")
+    else
+      watch_args+=(--dry-run)
+    fi
+
     out=$(mktemp)
     set +e
-    npm run --silent source-watch -w @ad/api -- --dry-run --exit-code >"$out" 2>&1
+    npm run --silent source-watch -w @ad/api -- "${watch_args[@]}" >"$out" 2>&1
     rc=$?
     set -e
     report=$(cat "$out")
@@ -74,7 +86,13 @@ case "${1:-run}" in
       exit 0
     elif [ "$rc" -eq 2 ]; then
       # Keep well below Google Chat's 4096-character limit; the full output is in the Actions run summary.
-      excerpt=$(clean "$report" | head -c 3000)
+      cleaned=$(clean "$report")
+      if [ "${#cleaned}" -gt 3000 ]; then
+        excerpt="${cleaned:0:2900}
+… (shortened; see the Actions run summary for the full list)"
+      else
+        excerpt="$cleaned"
+      fi
       msg="📋 Weekly regulation source watch found items to review (file tickets by hand):
 
 ${excerpt}"
@@ -86,13 +104,13 @@ Run: ${RUN_URL}"
       chat "$msg" "${REPO#*/}-source-watch"
       exit 0
     else
-      chat "⚠️ The weekly regulation source watch couldn't run. ${RUN_URL:-}" "${REPO#*/}-source-watch-error" || true
+      # Let the workflow's if: failure() step send the single "couldn't run" Chat alert.
       echo "::error::source-watch exited with $rc."
       exit 1
     fi
     ;;
   *)
-    echo "Usage: $0 [run|test]" >&2
+    echo "Usage: $0 [run|error|test]" >&2
     exit 1
     ;;
 esac
