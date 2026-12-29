@@ -1,5 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
-import { useLocation } from 'react-router-dom'
+import { useMemo, useState } from 'react'
 import {
   aliasKey,
   lineKey,
@@ -192,13 +191,6 @@ export function QuickBooksNamesCard({
     setDone(`${parts.join(', ')}${out.engagementName ? `, for ${out.engagementName}` : ''}.`)
     setProblem(null)
   }
-
-  // Opened from Review expenses (#financial-categories): brought into view once the list is read.
-  const { hash } = useLocation()
-  useEffect(() => {
-    if (data && hash === '#financial-categories')
-      document.getElementById('financial-categories')?.scrollIntoView({ block: 'start' })
-  }, [data, hash])
 
   return (
     <Card

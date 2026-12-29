@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
-import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import {
   ENGAGEMENT_KINDS,
   ENGAGEMENT_KIND_LABELS,
@@ -23,6 +23,7 @@ import {
   type EngagementInUse,
   graceWords,
 } from '@ad/types'
+import { useNav } from '@/nav/NavData'
 import { useApi, useLoad } from '@/hooks/useApi'
 import { ApiError } from '@/services/api'
 import { money, shortDate } from '@/lib/format'
@@ -265,6 +266,7 @@ const numberKey = (workspaceId: string, number: string) => `${workspaceId}\n${nu
 export function NewEngagementPage() {
   const api = useApi()
   const navigate = useNavigate()
+  const { refresh } = useNav()
   const [params] = useSearchParams()
   const { data: allWorkspaces } = useLoad<WorkspaceDto[]>('/workspaces')
   // Only the workspaces the person works in: an auditor adds nothing (#186).
@@ -699,6 +701,8 @@ export function NewEngagementPage() {
             narrative: l.narrative,
           })),
         })
+      // The new engagement's name is in the header before its page opens.
+      await refresh().catch(() => undefined)
       navigate(`/engagements/${c.id}`)
     } catch (e) {
       const message = (e as Error).message
@@ -780,14 +784,6 @@ export function NewEngagementPage() {
 
   return (
     <>
-      <nav className="ad-crumbs" aria-label="Breadcrumb">
-        {workspace ? (
-          <Link to={`/workspaces/${workspace.id}`}>{workspace.name}</Link>
-        ) : (
-          <Link to="/workspaces">Workspace Manager</Link>
-        )}{' '}
-        / Set up an award
-      </nav>
       <div className="ad-head">
         <div>
           <p className="ad-eyebrow">New engagement</p>

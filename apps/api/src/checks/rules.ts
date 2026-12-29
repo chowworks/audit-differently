@@ -204,6 +204,11 @@ export interface RuleMonth {
   here?: { engagementId: string; engagementName: string; reportId: string }
   /** The workspace's expenses on its other months and engagements (#204), for charged twice and a bill's shares. */
   others?: RuleOther[]
+  /**
+   * The budget lines with no confirmed explanation, when this is the engagement's latest closed month and not submitted
+   * yet (#115): a warning, never a blocker.
+   */
+  unexplained?: string[]
 }
 
 export interface Finding {
@@ -334,7 +339,7 @@ export function payrollUnclearMessage(u: {
         : `maps to ${q.slice(0, -1).join(', ')} and ${q[q.length - 1]}`
   return (
     `Workspace configuration issue: ${u.label} ${maps} on ${u.engagement}. Fix it in ` +
-    `Workspace Manager > ${u.workspace} > Configuration Data > Map Payroll Budget Line Items: ` +
+    `Workspace Settings > Configuration Data > Map Payroll Budget Line Items: ` +
     `press Choose beside ${u.engagement} and pick one.`
   )
 }
@@ -644,6 +649,13 @@ export function runRules(month: RuleMonth): Finding[] {
         message: `Submitted ${month.submittedAt.slice(0, 10)}, after the due date of ${isoDate(due)}.`,
       })
   }
+
+  if (month.unexplained?.length)
+    findings.push({
+      code: 'line-not-explained',
+      severity: 'attention',
+      message: `Not explained yet on the burn rate page: ${month.unexplained.join(', ')}. Only confirmed explanations print in Section III of the form.`,
+    })
 
   return findings
 }

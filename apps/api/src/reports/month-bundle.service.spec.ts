@@ -308,7 +308,7 @@ describe('MonthBundleService', () => {
     )
     expect(lines.join('\n')).not.toContain('highlighted')
     expect(lines).toContain(
-      'The marked lines could not be drawn on this copy (encrypted or damaged):'
+      'The marked lines could not be drawn on this copy (encrypted, damaged or too large to open):'
     )
     expect(lines).toContain('page 2, at 48, 677')
     const readme = strFromU8(entries[`${root}/README.txt`]!)

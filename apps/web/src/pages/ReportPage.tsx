@@ -1,9 +1,21 @@
 import { useEffect, useState } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
-import { type ClosingInput, type ReportDetail } from '@ad/types'
+import { Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import {
+  ENGAGEMENT_KIND_LABELS,
+  type ClosingInput,
+  type EngagementSummary,
+  type ReportDetail,
+} from '@ad/types'
+import { useMemberships } from '@/auth/memberships'
+import { auditsIn, roleIn } from '@/lib/auditor'
+import { useNav } from '@/nav/NavData'
+import { CustomFieldPills } from '@/components/CustomFields'
+import { Placeholder } from '@/components/Placeholder'
 import { useApi, useLoad } from '@/hooks/useApi'
+import { useChangedOver } from '@/hooks/useChanged'
 import { ApiError } from '@/services/api'
 import { periodLabel, shortDate } from '@/lib/format'
+import { Icon } from '@/components/icons'
 import {
   Button,
   Card,
@@ -17,19 +29,62 @@ import {
 } from '@/components/ui'
 import { DocumentLink } from '@/components/DocumentLink'
 import { AttachModal } from '@/components/AttachModal'
+import { DocumentMenuModal } from '@/components/DocumentMenuModal'
 import { ImportTransactionsModal } from '@/components/ImportTransactionsModal'
 import { MatchReceipts } from '@/components/MatchReceipts'
 import { PayrollProof } from '@/components/PayrollProof'
-import { LayoutC } from './report-layouts/LayoutC'
 import { CostCheckModal, CostCheckOpen } from './report-layouts/CostCheck'
 import { CrossCheckModal, isCrossCheck } from './report-layouts/CrossCheck'
+import { FundersFormModal } from './ReportFormPage'
+import { MonthFrame } from './report-layouts/MonthFrame'
+import { MonthView } from './report-layouts/MonthView'
+import { unexplainedCheck } from './report-layouts/shared'
 import { useRowEditing } from './report-layouts/row-editing'
 
+/** An engagement's month on its own page. */
 export function ReportPage() {
   const { id } = useParams()
+  const memberships = useMemberships()
+  const { engagements, error, refresh } = useNav()
+  const c = engagements?.find((e) => e.reports.some((r) => r.id === id))
+  const known = !!c
+  // A month made a moment ago is not in the list yet: fetch it once more.
+  useEffect(() => {
+    if (engagements && !known) void refresh().catch(() => undefined)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id, !engagements])
+  // An auditor's one page of an engagement is its final report (#214), whichever month a link names.
+  if (c && auditsIn(memberships, c.workspaceId))
+    return <Navigate to={`/engagements/${c.id}/report`} replace />
+  if (error && !engagements) return <ErrorNote message={error} />
+  if (!engagements) return <Placeholder cards={2} />
+  return id ? <Month key={id} id={id} engagement={c ?? null} /> : null
+}
+
+/**
+ * One month, loaded and worked on: the same on its page, under the engagement tabs, and in the dialog that Home and
+ * Month End Close open over their lists.
+ */
+export function Month({
+  id,
+  engagement,
+  onGone,
+}: {
+  id: string
+  engagement: EngagementSummary | null
+  /** In a dialog: closes it when the month is deleted. */
+  onGone?: () => void
+}) {
   const api = useApi()
   // The open is the one logged read; each change answers with the page as it now stands, so nothing re-fetches.
-  const { data: r, error, setData } = useLoad<ReportDetail>(id ? `/reports/${id}` : null)
+  const { data: r, error, setData } = useLoad<ReportDetail>(`/reports/${id}`)
+  // Workspace Settings opens over the month, and a mapping changed there can send the month back to a draft.
+  useChangedOver(useSearchParams()[0].has('settings'), () => {
+    void api
+      .get<ReportDetail>(`/reports/${id}?again=1`)
+      .then(setData)
+      .catch(() => undefined)
+  })
   const [importing, setImporting] = useState(false)
   const [closing, setClosing] = useState<
     'approve' | 'send-back' | 'request-edits' | 'reopen' | null
@@ -40,7 +95,13 @@ export function ReportPage() {
   const [busy, setBusy] = useState(false)
   // The check whose dialog is open: a cost rule check (#116), or one that compares records (#204).
   const [costCheck, setCostCheck] = useState<string | null>(null)
+  const [earlier, setEarlier] = useState(false)
+  const [form, setForm] = useState(false)
+  const { refresh } = useNav()
+  // The signed copy on file: open it, replace it or remove it.
+  const [signedMenu, setSignedMenu] = useState(false)
   const navigate = useNavigate()
+  const memberships = useMemberships()
 
   const run = async (fn: () => Promise<ReportDetail>, ok?: string) => {
     setBusy(true)
@@ -79,11 +140,21 @@ export function ReportPage() {
   }, [highlight])
 
   if (error) return <ErrorNote message={error} />
-  if (!r) return <Empty>Loading…</Empty>
+  if (!r) return onGone ? <Empty>Loading…</Empty> : <Placeholder cards={2} />
+  // An auditor whose engagements have not loaded, or on a month still being worked: their page is the final report.
+  const role = roleIn(memberships, r.engagement.workspace.id)
+  if (role === 'auditor') return <Navigate to={`/engagements/${r.engagement.id}/report`} replace />
 
   const act = rows.forMonth(r)
-  const submit = () =>
-    run(
+  const submit = () => {
+    // Not blocking (owner's decision, 2026-12-21): the person is told which lines print with no explanation (#115).
+    const unexplained = unexplainedCheck(r)
+    if (
+      unexplained &&
+      !confirm(`${unexplained.message}\n\nSubmit ${periodLabel(r.period)} without them?`)
+    )
+      return
+    return run(
       async () => {
         try {
           return await api.post<ReportDetail>(`/reports/${r.id}/submit`)
@@ -94,6 +165,7 @@ export function ReportPage() {
       },
       `${periodLabel(r.period)} submitted to ${r.engagement.funder ?? 'the funder'}.`
     )
+  }
   const downloadBundle = async () => {
     setBusy(true)
     setNotice(null)
@@ -123,7 +195,11 @@ export function ReportPage() {
     setBusy(true)
     try {
       const { engagementId } = await api.del<{ engagementId: string }>(`/reports/${r.id}`)
-      navigate(`/engagements/${engagementId}`)
+      // The list still names the month: without this its address would lead back to the report just deleted.
+      await refresh().catch(() => undefined)
+      // Over a list, closing it is back on the list.
+      if (onGone) return onGone()
+      navigate(`/engagements/${engagementId}/months?period=${r.period}`)
     } catch (e) {
       setNotice({ tone: 'danger', text: (e as Error).message })
       setBusy(false)
@@ -144,7 +220,6 @@ export function ReportPage() {
       onNotice={(text) => setNotice({ tone: 'ok', text })}
     />
   )
-  const earlier = r.reopenings.length > 0 && <EarlierSubmissions report={r} />
   const modals = (
     <>
       {importing && (
@@ -156,6 +231,43 @@ export function ReportPage() {
         />
       )}
       {rows.modals}
+      {form && <FundersFormModal report={r} onClose={() => setForm(false)} />}
+      {earlier && (
+        <Modal title="Earlier submissions" onClose={() => setEarlier(false)} wide>
+          <div className="rl-c-dialog">
+            <EarlierSubmissions report={r} />
+          </div>
+        </Modal>
+      )}
+      {signedMenu && r.signedCopy && (
+        <DocumentMenuModal
+          doc={r.signedCopy}
+          canManage={r.status !== 'submitted'}
+          replaceWith={{
+            workspaceId: r.engagement.workspace.id,
+            engagementId: r.engagement.id,
+            kind: 'signed-report',
+            period: r.period,
+          }}
+          onClose={() => setSignedMenu(false)}
+          onChanged={({ added, removedId }) => {
+            setSignedMenu(false)
+            setData({
+              ...r,
+              documents: [
+                ...(added ? [added] : []),
+                ...r.documents.filter((x) => x.id !== removedId),
+              ],
+              signedCopy: added ?? null,
+              can: { ...r.can, attachSigned: !added },
+            })
+            setNotice({
+              tone: 'ok',
+              text: added ? 'Signed copy replaced.' : 'Signed copy removed.',
+            })
+          }}
+        />
+      )}
       {signing && (
         <AttachModal
           title={`Signed report for ${periodLabel(r.period)}`}
@@ -233,7 +345,7 @@ export function ReportPage() {
             setClosing(null)
             setNotice({
               tone: 'ok',
-              text: `${periodLabel(r.period)} reopened. It is a draft again: correct it, then approve its closing and submit it again.`,
+              text: `${periodLabel(r.period)} reopened. It is a draft again: correct it, then it can be submitted once an owner approves its closing again.`,
             })
           }}
         />
@@ -241,31 +353,88 @@ export function ReportPage() {
     </>
   )
 
+  const pill = pillOf(r)
   return (
     <CostCheckOpen.Provider value={setCostCheck}>
-      <LayoutC
-        r={r}
-        busy={busy}
-        notice={notice && <Notice tone={notice.tone}>{notice.text}</Notice>}
-        highlight={highlight}
-        sections={{ receipts: receiptsCard, payrollProof: payrollProofCard, earlier }}
-        act={{
-          ...act,
-          addExpense: () => act.add('expense'),
-          addPayroll: () => act.add('payroll'),
-          importTransactions: () => setImporting(true),
-          approve: () => setClosing('approve'),
-          sendBack: () => setClosing('send-back'),
-          requestEdits: () => setClosing('request-edits'),
-          reopen: () => setClosing('reopen'),
-          attachSigned: () => setSigning(true),
-          submit: () => void submit(),
-          downloadBundle: () => void downloadBundle(),
-          recheck: () =>
-            void run(() => api.post<ReportDetail>(`/reports/${r.id}/recheck`), 'Checks run again.'),
-          deleteMonth: () => void deleteMonth(),
-        }}
-      />
+      <MonthFrame
+        engagement={engagement}
+        name={r.engagement.name}
+        about={[ENGAGEMENT_KIND_LABELS[r.engagement.kind], r.engagement.number]}
+        period={r.period}
+        alone={!!onGone}
+        pill={<Chip tone={pill.tone}>{pill.words}</Chip>}
+        links={
+          <>
+            {r.reopenings.length > 0 && (
+              <button type="button" className="ad-linkbtn mf-tool" onClick={() => setEarlier(true)}>
+                <Icon name="folder" size={17} /> Earlier submissions ({r.reopenings.length})
+              </button>
+            )}
+            <button type="button" className="ad-linkbtn mf-tool" onClick={() => setForm(true)}>
+              <Icon name="clipboard" size={17} /> Funder&apos;s form
+            </button>
+            {r.signedCopy && (
+              <button
+                type="button"
+                className="ad-linkbtn mf-tool"
+                onClick={() => setSignedMenu(true)}
+              >
+                <Icon name="file" size={17} /> Signed copy
+              </button>
+            )}
+            <button
+              type="button"
+              className="ad-linkbtn mf-tool"
+              disabled={busy}
+              onClick={() => void downloadBundle()}
+              aria-label="Download the month's bundle"
+              title="Download the month's bundle: the signed report, the ledger summary and the supporting records in one zip, to send with the invoice. Personal records are never in it."
+            >
+              <Icon name="download" size={17} /> Download
+            </button>
+          </>
+        }
+        facts={
+          <CustomFieldPills
+            fields={r.engagement.customFields}
+            kind={r.engagement.kind}
+            values={r.engagement.customValues}
+          />
+        }
+      >
+        <MonthView
+          r={r}
+          role={role}
+          busy={busy}
+          notice={notice && <Notice tone={notice.tone}>{notice.text}</Notice>}
+          highlight={highlight}
+          receipts={receiptsCard}
+          payrollProof={payrollProofCard}
+          act={{
+            ...act,
+            addExpense: () => act.add('expense'),
+            addPayroll: () => act.add('payroll'),
+            importTransactions: () => setImporting(true),
+            approve: () => setClosing('approve'),
+            sendBack: () => setClosing('send-back'),
+            requestEdits: () => setClosing('request-edits'),
+            reopen: () => setClosing('reopen'),
+            attachSigned: () => setSigning(true),
+            submit: () => void submit(),
+            // Opens this month's explanations, whichever month the burn rate page would show first.
+            explain: () => {
+              onGone?.()
+              navigate(`/engagements/${r.engagement.id}/budget?month=${r.id}`)
+            },
+            recheck: () =>
+              void run(
+                () => api.post<ReportDetail>(`/reports/${r.id}/recheck`),
+                'Checks run again.'
+              ),
+            deleteMonth: () => void deleteMonth(),
+          }}
+        />
+      </MonthFrame>
       {modals}
       {costCheck && r.checks.find((k) => k.id === costCheck && isCrossCheck(k)) ? (
         <CrossCheckModal
@@ -298,6 +467,15 @@ export function ReportPage() {
       )}
     </CostCheckOpen.Provider>
   )
+}
+
+/** Where a month stands, in a word, beside its name. */
+function pillOf(r: ReportDetail): { words: string; tone: 'ok' | 'danger' | 'muted' } {
+  if (r.status === 'submitted') return { words: 'Submitted', tone: 'ok' }
+  if (r.dueDate.slice(0, 10) < today()) return { words: 'Overdue', tone: 'danger' }
+  return r.status === 'closed'
+    ? { words: 'Approved', tone: 'ok' }
+    : { words: 'Draft', tone: 'muted' }
 }
 
 const today = () => {
@@ -345,6 +523,12 @@ function ClosingModal({
           {report.engagement.funder ?? 'the funder'}. Once approved, the ledger is locked until the
           closing is sent back.
         </p>
+        {report.payrollMatched === false && (
+          <Notice tone="warn">
+            Payroll for this month was never matched. If it is matched later, this closing is sent
+            back and needs approving again.
+          </Notice>
+        )}
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Approved by" required>
             <input
@@ -380,7 +564,7 @@ function ClosingModal({
           <Button type="button" onClick={onClose}>
             Cancel
           </Button>
-          <Button type="submit" kind="primary" disabled={busy} data-testid="closing-approve">
+          <Button type="submit" kind="navy" disabled={busy} data-testid="closing-approve">
             Record as approved
           </Button>
         </div>

@@ -292,11 +292,11 @@ describe('runRules', () => {
         code: 'payroll-line-unclear',
         severity: 'blocker',
         message:
-          'Workspace configuration issue: Staff pay maps to both "Staff Salaries" and "Personnel" on Youth Jobs. Fix it in Workspace Manager > Riverbend > Configuration Data > Map Payroll Budget Line Items: press Choose beside Youth Jobs and pick one.',
+          'Workspace configuration issue: Staff pay maps to both "Staff Salaries" and "Personnel" on Youth Jobs. Fix it in Workspace Settings > Configuration Data > Map Payroll Budget Line Items: press Choose beside Youth Jobs and pick one.',
       }),
       expect.objectContaining({
         message:
-          'Workspace configuration issue: Participant taxes maps to no budget line on Youth Jobs. Fix it in Workspace Manager > Riverbend > Configuration Data > Map Payroll Budget Line Items: press Choose beside Youth Jobs and pick one.',
+          'Workspace configuration issue: Participant taxes maps to no budget line on Youth Jobs. Fix it in Workspace Settings > Configuration Data > Map Payroll Budget Line Items: press Choose beside Youth Jobs and pick one.',
       }),
     ])
   })
@@ -832,5 +832,17 @@ describe('runRules', () => {
     expect(dueDate('2026-07', 12).toISOString()).toBe('2026-08-12T23:59:59.000Z')
     expect(codes(month({ submittedAt: '2026-08-13T09:00:00Z' }))).toEqual(['late-submission'])
     expect(codes(month({ submittedAt: '2026-08-12T09:00:00Z' }))).toEqual([])
+  })
+
+  it('warns, never blocks, while a budget line has no confirmed explanation (#115)', () => {
+    const f = runRules(month({ unexplained: ['Supplies', 'Staff wages'] }))
+    expect(f).toEqual([
+      expect.objectContaining({
+        code: 'line-not-explained',
+        severity: 'attention',
+        message: expect.stringContaining('Supplies, Staff wages'),
+      }),
+    ])
+    expect(codes(month({ unexplained: [] }))).toEqual([])
   })
 })

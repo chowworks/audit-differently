@@ -24,7 +24,7 @@ export function NotFoundPage() {
       <div className="ad-notfound-actions">
         {signedIn ? (
           <Link to="/overview" className="ad-btn">
-            Back to the overview
+            Back to your work
           </Link>
         ) : (
           <Link to="/" className="ad-btn">

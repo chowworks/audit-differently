@@ -43,7 +43,8 @@ jobs:
          contains(fromJSON('["main","develop"]'), github.event.pull_request.base.ref) &&
          (github.event.comment.user.type != 'Bot' || github.event.comment.user.login == 'Copilot'))
       }}
-    runs-on: ubuntu-latest
+    # Seconds of work, billed as a whole minute: the 1-core runner costs a third (it has bash, curl, jq, gh and node).
+    runs-on: ubuntu-slim
     timeout-minutes: 5
     steps:
       # PR text is untrusted, so it reaches the shell only through env and jq, never inline ${{ }} in run.

@@ -4542,6 +4542,119 @@ suite('tenant isolation', () => {
     })
   })
 
+  describe('budget line explanations (migration 20261221000100)', () => {
+    const explain = (id: string, month: string, line: string) =>
+      `INSERT INTO "BudgetLineExplanation" ("id","monthlyReportId","budgetLineId","text")
+       VALUES ('${id}','${month}','${line}','Ahead of pace: the summer crew started early.')`
+
+    it("writes a closed month's explanations only, in its own workspace, for its own lines", async () => {
+      await as({ workspaces: ['W1'], user: 'book-W1' }, async () => {
+        // A draft is not counted yet.
+        expect((await attempt(explain('BLE-1', 'R-W1', 'BL-W1'))).error).toMatch(/closed month/)
+        await db.exec(`UPDATE "MonthlyReport" SET status = 'closed' WHERE id = 'R-W1'`)
+        expect((await attempt(explain('BLE-1', 'R-W1', 'BL-W1'))).rows).toBe(1)
+        expect(
+          await one(`SELECT "workspaceId" FROM "BudgetLineExplanation" WHERE id = 'BLE-1'`)
+        ).toEqual({ workspaceId: 'W1' })
+        // Another engagement's line, or another workspace's month: refused.
+        expect((await attempt(explain('BLE-2', 'R-W1', 'BL-W2'))).error).toMatch(
+          /not one of the month's engagement|row-level security/
+        )
+        expect((await attempt(explain('BLE-3', 'R-W2', 'BL-W2'))).error).toMatch(
+          /refers to no MonthlyReport|row-level security|closed month/
+        )
+        // Confirmed means by someone.
+        expect(
+          (
+            await attempt(
+              `UPDATE "BudgetLineExplanation" SET "confirmedAt" = now() WHERE id = 'BLE-1'`
+            )
+          ).error
+        ).toMatch(/BudgetLineExplanation_confirmed_check/)
+        // Once submitted, the month's explanations stay as printed.
+        await db.exec(`UPDATE "MonthlyReport" SET status = 'submitted' WHERE id = 'R-W1'`)
+        expect(
+          (await attempt(`UPDATE "BudgetLineExplanation" SET "text" = 'x' WHERE id = 'BLE-1'`))
+            .error
+        ).toMatch(/closed month/)
+      })
+      await as({ workspaces: ['W2'], user: 'owner-W2' }, async () => {
+        expect(await count('BudgetLineExplanation')).toBe(0)
+      })
+    })
+
+    it('never moves to another month or line of the same workspace (#115 review)', async () => {
+      await as({ workspaces: ['W1'], user: 'book-W1' }, async () => {
+        await insert(db, 'MonthlyReport', { id: 'R-W1b', engagementId: 'E-W1', period: '2026-08' })
+        await insert(db, 'BudgetLine', { id: 'BL-W1c', engagementId: 'E-W1', name: 'Rent' })
+        await db.exec(`UPDATE "MonthlyReport" SET status = 'closed' WHERE id IN ('R-W1','R-W1b')`)
+        expect((await attempt(explain('BLE-1', 'R-W1', 'BL-W1'))).rows).toBe(1)
+        for (const [col, to] of [
+          ['monthlyReportId', 'R-W1b'],
+          ['budgetLineId', 'BL-W1c'],
+        ])
+          expect(
+            (
+              await attempt(
+                `UPDATE "BudgetLineExplanation" SET "${col}" = '${to}' WHERE id = 'BLE-1'`
+              )
+            ).error
+          ).toMatch(/cannot be changed/)
+      })
+    })
+
+    it('takes back confirmations once the month is a draft again, and only then (migration 20261230000100)', async () => {
+      await as({ workspaces: ['W1'], user: 'book-W1' }, async () => {
+        await db.exec(`UPDATE "MonthlyReport" SET status = 'closed' WHERE id = 'R-W1'`)
+        await db.exec(
+          `INSERT INTO "BudgetLineExplanation" ("id","monthlyReportId","budgetLineId","text","confirmedAt","confirmedByEmail")
+           VALUES ('BLE-1','R-W1','BL-W1','On plan.',now(),'book@w1.test')`
+        )
+        const unconfirm = `UPDATE "BudgetLineExplanation" SET "confirmedAt" = NULL, "confirmedByEmail" = NULL WHERE id = 'BLE-1'`
+        // A submitted month keeps what printed.
+        await db.exec(`UPDATE "MonthlyReport" SET status = 'submitted' WHERE id = 'R-W1'`)
+        expect((await attempt(unconfirm)).error).toMatch(/closed month/)
+        // Reopened (a draft again): the confirmation goes, the text stays, and nothing else changes.
+        await db.exec(`UPDATE "MonthlyReport" SET status = 'draft' WHERE id = 'R-W1'`)
+        expect(
+          (await attempt(`UPDATE "BudgetLineExplanation" SET "text" = 'x' WHERE id = 'BLE-1'`))
+            .error
+        ).toMatch(/closed month/)
+        expect((await attempt(unconfirm)).rows).toBe(1)
+        expect(
+          await one(`SELECT "text","confirmedAt" FROM "BudgetLineExplanation" WHERE id = 'BLE-1'`)
+        ).toEqual({ text: 'On plan.', confirmedAt: null })
+      })
+    })
+
+    it("keeps a submitted month's explanations from being deleted (migration 20261230000100)", async () => {
+      await as({ workspaces: ['W1'], user: 'owner-W1' }, async () => {
+        await db.exec(`UPDATE "MonthlyReport" SET status = 'closed' WHERE id = 'R-W1'`)
+        await db.exec(explain('BLE-1', 'R-W1', 'BL-W1'))
+        await db.exec(`UPDATE "MonthlyReport" SET status = 'submitted' WHERE id = 'R-W1'`)
+        expect(
+          (await attempt(`DELETE FROM "BudgetLineExplanation" WHERE id = 'BLE-1'`)).error
+        ).toMatch(/stay as printed/)
+        // A closed month's may go (its line removed before it was printed).
+        await db.exec(`UPDATE "MonthlyReport" SET status = 'closed' WHERE id = 'R-W1'`)
+        expect((await attempt(`DELETE FROM "BudgetLineExplanation" WHERE id = 'BLE-1'`)).rows).toBe(
+          1
+        )
+      })
+    })
+
+    it('has the shared link policies, on a database of either migration order (migration 20261230000100)', async () => {
+      for (const op of ['shared_link_no_insert', 'shared_link_no_update', 'shared_link_no_delete'])
+        expect(
+          (
+            await db.query(
+              `SELECT 1 FROM pg_policies WHERE tablename = 'BudgetLineExplanation' AND policyname = '${op}'`
+            )
+          ).rows
+        ).toHaveLength(1)
+    })
+  })
+
   describe("the books' split of a shared cost (migration 20261112000300)", () => {
     it('keeps a split on a books line only, as an object', async () => {
       const split = `'{"how":"entry","rows":[],"at":[]}'`

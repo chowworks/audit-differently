@@ -1435,12 +1435,14 @@ describe('payroll lines Save writes from payroll details', () => {
     payrollLinesPlan: (...a: unknown[]) => Promise<{
       create: PayrollLineWrite[]
       change: { id: string; write: PayrollLineWrite }[]
+      remove: { id: string }[]
+      hasDetails: boolean
       touched: string[]
     }>
-    payrollLineData: (w: PayrollLineWrite) => { memo: string }
+    payrollLineData: (w: PayrollLineWrite) => { memo: string; allocatedAmount: string }
   }
   /** Adult IT Training's September, already submitted, against the sample's payroll details. */
-  async function plan(existing: Record<string, unknown>[]) {
+  async function plan(existing: Record<string, unknown>[], detailsUnread = false) {
     const s = setup()
     const service = s.service as unknown as LinesPlan
     ;(s.prisma as unknown as { budgetLine: unknown }).budgetLine = {
@@ -1470,7 +1472,10 @@ describe('payroll lines Save writes from payroll details', () => {
       [{ id: 's-sam', name: 'Sam Ortiz', engagementIds: ['e-ait'] }],
       [],
       months,
-      new Set()
+      new Set(),
+      undefined,
+      [],
+      detailsUnread
     )
   }
   /** A line as an earlier save wrote it, read back as the database returns it. */
@@ -1497,6 +1502,21 @@ describe('payroll lines Save writes from payroll details', () => {
     expect(again.create).toEqual([])
     expect(again.change).toEqual([])
     expect(again.touched).toEqual([])
+  })
+
+  it('changes no line while another payroll details file of the set could not be read', async () => {
+    const first = await plan([])
+    const service = setup().service as unknown as LinesPlan
+    const rows = first.create.map((w, i) => asWritten(service, w, i))
+    // A saved amount the readable file alone would now change.
+    rows[0]!.allocatedAmount = '1000.00'
+    const again = await plan(rows, true)
+    expect(again.create).toEqual([])
+    expect(again.change).toEqual([])
+    expect(again.remove).toEqual([])
+    expect(again.touched).toEqual([])
+    // Counted as a set with no payroll details: what was left off and a pending re-match stay.
+    expect(again.hasDetails).toBe(false)
   })
 
   it('changes a line whose description differs, and touches its month so Save reopens it first', async () => {

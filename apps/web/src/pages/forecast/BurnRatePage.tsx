@@ -1,5 +1,6 @@
+import { Placeholder } from '@/components/Placeholder'
 import { useState } from 'react'
-import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { cents, type AwardFunds } from '@ad/types'
 import { useLoad } from '@/hooks/useApi'
 import { Empty, ErrorNote, Tile } from '@/components/ui'
@@ -7,16 +8,8 @@ import { ProgressBars } from '@/components/ProgressBars'
 import { SpendingLine } from '@/components/SpendingLine'
 import { money } from '@/lib/format'
 import { chipMoney } from '@/lib/forecast'
-import {
-  awardRows,
-  awardTotals,
-  burnRateTo,
-  byAccountant,
-  lineSeries,
-  watchCounts,
-  type AwardRow,
-} from '@/lib/funds'
-import { BURN_RATE_TITLE, BurnRateHead } from './BurnRateHead'
+import { awardRows, awardTotals, lineSeries, watchCounts, type AwardRow } from '@/lib/funds'
+import { BurnRateHead } from './BurnRateHead'
 import './forecast.css'
 
 /** How many awards over budget show as chips before the rest fold behind Show N more. */
@@ -27,6 +20,7 @@ const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`
 /** The words for where an award stands, as its bar says them. */
 function paceWords(r: AwardRow): string {
   if (r.watch === 'over') return `${money(-r.left)} over budget`
+  if (!r.f.counted.length) return 'No closed month yet'
   if (r.watch === 'on') return 'On pace'
   return `${money(r.paceAmount)} ${r.watch === 'ahead' ? 'ahead of' : 'behind'} pace`
 }
@@ -38,13 +32,12 @@ function paceWords(r: AwardRow): string {
  */
 export function BurnRatePage() {
   const navigate = useNavigate()
-  const accountant = useSearchParams()[0].get('accountant') ?? ''
-  const burnRateOf = (id: string) => burnRateTo(id, accountant)
+  const burnRateOf = (id: string) => `/engagements/${id}/budget`
   const funds = useLoad<AwardFunds[]>('/forecasts/funds')
   const [view, setView] = useState<'progress' | 'line'>('progress')
   // Awards over budget past the first few are folded until asked for.
   const [allOver, setAllOver] = useState(false)
-  const rows = awardRows(byAccountant(funds.data ?? [], accountant))
+  const rows = awardRows(funds.data ?? [])
   const watch = watchCounts(rows)
   const totals = awardTotals(rows)
   const { series, undated } = lineSeries(rows)
@@ -61,25 +54,15 @@ export function BurnRatePage() {
   return (
     <div>
       <BurnRateHead
-        crumbs={
-          <>
-            <Link to="/overview">Overview</Link> / {BURN_RATE_TITLE}
-          </>
-        }
-        sub={`Every award · ${plural(rows.length, 'award')} with an approved budget · closed and submitted months only`}
-        award=""
+        sub={`Every award · ${plural(rows.length, 'award')} with an approved budget`}
         awards={funds.data ?? []}
         onRefresh={funds.reload}
       />
       <ErrorNote message={funds.error} />
       {!funds.data ? (
-        !funds.error && <p className="text-soft">Loading…</p>
+        !funds.error && <Placeholder title={false} />
       ) : rows.length === 0 ? (
-        <Empty>
-          {accountant
-            ? 'No award with an approved budget for this Accountant.'
-            : 'No award with an approved budget yet.'}
-        </Empty>
+        <Empty>No award with an approved budget yet.</Empty>
       ) : (
         <>
           <div className="fc-tiles three">
@@ -98,7 +81,9 @@ export function BurnRatePage() {
               value={watch.total}
               note={
                 watchNote ||
-                (totals.overRows.length ? 'The rest are on pace' : 'Every award is on pace')
+                (totals.overRows.length
+                  ? 'None of the rest ahead or behind'
+                  : 'None ahead of or behind pace')
               }
             />
             {/* Only while an award is over its budget: across the row, each such award a chip opening its burn rate. */}
@@ -172,6 +157,7 @@ export function BurnRatePage() {
                       sub: `${r.f.number ?? 'No ID yet'} · ${money(r.f.budget)} approved`,
                       budget: r.f.budget,
                       spent: r.spent,
+                      open: r.open,
                       pace: r.pace,
                       right: (
                         <b className={r.left < 0 ? 'fc-left over' : 'fc-left'}>
@@ -218,7 +204,7 @@ export function BurnRatePage() {
                 />
               )}
               <p className="text-soft mt-3">
-                Closed and submitted months only, as each award&apos;s burn rate counts them.
+                Open months count as spent. Pace is measured at each award&apos;s last closed month.
                 {undated > 0 &&
                   view === 'line' &&
                   ` ${plural(undated, 'award')} with no start or end date left out of the line chart.`}

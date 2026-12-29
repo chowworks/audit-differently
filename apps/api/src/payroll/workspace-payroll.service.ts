@@ -97,7 +97,7 @@ import {
 } from '../reports/report-lines'
 import { PayrollAiService } from './payroll-ai.service'
 import { PayrollReadingService } from './payroll-reading.service'
-import { COPIED_TYPES, itemCopy } from './mark-pdf'
+import { COPIED_TYPES, itemCopy, servedAs } from './mark-pdf'
 import { candidateFor, matchSlot, personIn, slotsOf } from './match-proof'
 import { isPayKind, linkCovers, overPayLineCap, PAY_SLOT, payLinesOf, sameLine } from './pay-lines'
 import {
@@ -811,7 +811,9 @@ export class WorkspacePayrollService {
       matchMonths,
       paidMonths,
       run.period,
-      programs.map((g) => g.names)
+      programs.map((g) => g.names),
+      // A payroll details file the reader gave up on charges nothing: its lines are not "no longer charged".
+      change.matching.some((f) => f.kind === 'payroll-details' && f.status === 'failed')
     )
     // The files proving the payroll lines reach those lines' months, as a link to any other item does.
     const asFile = new Map(files.map((f) => [f.id, f.id] as const))
@@ -1642,15 +1644,14 @@ export class WorkspacePayrollService {
     ).candidates[0]
     const marks = c?.marks.length ? c.marks : c?.mark ? [c.mark] : []
     const original = new Uint8Array(await this.storage.read(f.storageKey))
-    const bytes = COPIED_TYPES.includes(f.contentType)
-      ? (await itemCopy(original, marks)).bytes
-      : original
+    const copy = COPIED_TYPES.includes(f.contentType) ? await itemCopy(original, marks) : null
+    const bytes = copy?.bytes ?? original
     await this.log.log(caller, {
       workspaceId: run.workspaceId,
       resource: 'document',
       subjectId: f.documentId,
       action: 'read',
-      description: `Opened ${describe({ ...f, period: run.period })} highlighted for ${item.subject} of ${item.month.engagementName} while matching the workspace's payroll`,
+      description: `Opened ${describe({ ...f, period: run.period })} ${servedAs(copy)} for ${item.subject} of ${item.month.engagementName} while matching the workspace's payroll`,
     })
     return { bytes, contentType: f.contentType, fileName: f.fileName }
   }
@@ -1678,6 +1679,15 @@ export class WorkspacePayrollService {
     const mode = modeOf(run)
     if (run.files.some((f) => f.status === 'waiting' || f.status === 'reading'))
       throw new BadRequestException('The files are still being read. Save once they are done.')
+    // A payroll details file that could not be read leaves its charges out: saving the rest could change, unlink or
+    // replace what that file alone proves, or mark a month matched without them. Nothing is saved until it reads.
+    const unreadDetails = run.files.filter(
+      (f) => f.kind === 'payroll-details' && f.status === 'failed'
+    )
+    if (unreadDetails.length)
+      throw new ConflictException(
+        `${unreadDetails.map((f) => f.fileName).join(', ')} could not be read. Start the upload again without it, or with a copy that opens, then save`
+      )
     // Where payroll goes as this save plans it: checked again under the lock, so a change meanwhile is never saved over.
     const ticks = await payrollTicksOf(this.prisma, run.workspaceId)
     const found = await workspaceItems(this.prisma, caller, run.workspaceId, run.period)
@@ -2401,12 +2411,16 @@ export class WorkspacePayrollService {
     /** The month matched: a charge of another month's run is not this month's line. */
     period: string,
     /** The workspace's programs by every name each goes by: a line's split shows each program once. */
-    programs: string[][] = []
+    programs: string[][] = [],
+    /** A payroll details file of the set could not be read: the set counts as having none (see `charges`). */
+    detailsUnread = false
   ) {
     const runs = payRunsOf(files)
-    const charges = files
-      .filter((f) => f.kind === 'payroll-details')
-      .flatMap((f) => chargesOf(f.lines))
+    // A payroll details file of the set that could not be read makes the set incomplete: it counts as none, so the
+    // saved lines, what was left off and a pending re-match all stay as they are until every file can be read.
+    const charges = detailsUnread
+      ? []
+      : files.filter((f) => f.kind === 'payroll-details').flatMap((f) => chargesOf(f.lines))
     const reportIds = months.map((m) => m.reportId)
     const [lines, onMonths] = await Promise.all([
       // No payroll details in the set: no payroll line is written, so no budget line is needed.

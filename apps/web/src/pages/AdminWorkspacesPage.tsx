@@ -9,6 +9,7 @@ import {
 import { useApi, useLoad } from '@/hooks/useApi'
 import { ME_CHANGED_EVENT } from '@/services/api'
 import { shortDate } from '@/lib/format'
+import { Placeholder } from '@/components/Placeholder'
 import {
   FullDemoChip,
   Button,
@@ -52,7 +53,7 @@ function Workspaces() {
           }
         >
           <ErrorNote message={error} />
-          {loading && !data && <Empty>Loading…</Empty>}
+          {loading && !data && <Placeholder />}
           {data?.length === 0 && <Empty>No workspace yet. Create the first one.</Empty>}
           {!!data?.length && (
             <div className="ad-tablewrap">

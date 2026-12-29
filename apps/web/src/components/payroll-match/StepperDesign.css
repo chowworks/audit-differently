@@ -12,7 +12,7 @@
 }
 .sd-rail {
   position: sticky;
-  top: 16px;
+  top: calc(var(--nv-h, 0px) + 16px);
   margin: 0;
   padding: 16px 12px;
   list-style: none;
@@ -251,6 +251,10 @@
 .sd-stage-words > span:not(.sd-bar) {
   font-size: 13px;
   color: var(--muted);
+}
+.sd-stage-words > span.sd-stage-why {
+  color: var(--danger, #b42318);
+  font-weight: 600;
 }
 .sd-bar {
   position: relative;

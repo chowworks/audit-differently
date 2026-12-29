@@ -13,19 +13,12 @@ import { daysUntil, nextDue, workflow } from '@/lib/workflow'
  * with the same function, so the list's row count always equals the tile's.
  */
 
-/** The Overview's filters: one award ('' every one) and an Accountant ('' every one, 'none' unassigned). */
-export interface PortfolioFilter {
-  award: string
-  accountant: string
-}
-
 export const TILES = [
   'application',
   'active',
   'expired',
   'lost',
   'budgets',
-  'managed',
   'due',
   'missing',
 ] as const
@@ -37,7 +30,6 @@ export const TILE_LABELS: Record<TileKey, string> = {
   expired: 'Expired',
   lost: 'Lost',
   budgets: 'Budgets in process',
-  managed: 'Active awards managed',
   due: 'Award reports due',
   missing: 'Award documents missing',
 }
@@ -57,25 +49,9 @@ export function missingOf(c: EngagementSummary, today: Date): number {
   return Math.max(0, r.need - r.have)
 }
 
-export function filterPortfolio(list: EngagementSummary[], f: PortfolioFilter) {
-  return list.filter(
-    (c) =>
-      (!f.award || c.id === f.award) &&
-      (!f.accountant ||
-        (f.accountant === 'none' ? c.accountant == null : c.accountant?.id === f.accountant))
-  )
-}
-
-/**
- * Whether an award counts on a tile. "Active awards managed" counts the chosen Accountant's active awards; with none
- * chosen, the signed-in person's and the unassigned ones, so a one-person team sees everything (D-01).
- */
-export function onTile(
-  key: TileKey,
-  c: EngagementSummary,
-  ctx: { today: Date; me: string; accountant: string }
-): boolean {
-  const s = stateOf(c, ctx.today)
+/** Whether an award counts on a tile. */
+export function onTile(key: TileKey, c: EngagementSummary, today: Date): boolean {
+  const s = stateOf(c, today)
   switch (key) {
     case 'application':
     case 'active':
@@ -84,36 +60,17 @@ export function onTile(
       return s === key
     case 'budgets':
       return (s === 'awarded' || s === 'active') && c.budgetLineCount === 0
-    case 'managed':
-      return (
-        s === 'active' &&
-        (ctx.accountant
-          ? ctx.accountant === 'none'
-            ? c.accountant == null
-            : c.accountant?.id === ctx.accountant
-          : c.accountant == null || c.accountant.email.toLowerCase() === ctx.me.toLowerCase())
-      )
     case 'due': {
-      const d = nextDue(c, ctx.today)
-      return !!d && daysUntil(d.dueDate, ctx.today) <= DUE_DAYS
+      const d = nextDue(c, today)
+      return !!d && daysUntil(d.dueDate, today) <= DUE_DAYS
     }
     case 'missing':
-      return missingOf(c, ctx.today) > 0
+      return missingOf(c, today) > 0
   }
 }
 
 /** The award list's columns, each with the text it sorts, filters and searches by. */
-export const COLUMNS = [
-  'id',
-  'state',
-  'name',
-  'kind',
-  'funder',
-  'accountant',
-  'start',
-  'end',
-  'amount',
-] as const
+export const COLUMNS = ['id', 'state', 'name', 'kind', 'funder', 'start', 'end', 'amount'] as const
 export type ColumnKey = (typeof COLUMNS)[number]
 
 export const COLUMN_LABELS: Record<ColumnKey, string> = {
@@ -122,7 +79,6 @@ export const COLUMN_LABELS: Record<ColumnKey, string> = {
   name: 'Title',
   kind: 'Class',
   funder: 'Funder',
-  accountant: 'Accountant',
   start: 'Start',
   end: 'End',
   amount: 'Amount',
@@ -144,8 +100,6 @@ export function cellText(c: EngagementSummary, key: ColumnKey, today: Date): str
       return ENGAGEMENT_KIND_LABELS[c.kind]
     case 'funder':
       return c.funder ?? ''
-    case 'accountant':
-      return c.accountant?.email ?? 'Unassigned'
     case 'start':
       return c.periodStart?.slice(0, 10) ?? ''
     case 'end':
@@ -164,15 +118,15 @@ export function applyList(
   today: Date
 ): EngagementSummary[] {
   const q = (s.search ?? '').trim().toLowerCase()
-  const filters = Object.entries(s.filters ?? {}).filter(([, v]) => v.length) as [
-    ColumnKey,
-    string[],
-  ][]
+  const filters = Object.entries(s.filters ?? {}).filter(
+    // A view saved with a column the list no longer has keeps its other filters.
+    ([k, v]) => v.length && (COLUMNS as readonly string[]).includes(k)
+  ) as [ColumnKey, string[]][]
   const rows = list.filter(
     (c) =>
       filters.every(([k, v]) => v.includes(cellText(c, k, today))) &&
       (!q ||
-        (['id', 'name', 'funder', 'accountant'] as const).some((k) =>
+        (['id', 'name', 'funder'] as const).some((k) =>
           cellText(c, k, today).toLowerCase().includes(q)
         ))
   )
