@@ -856,6 +856,9 @@ button.nv-seg:hover,
 }
 
 @media (max-width: 760px) {
+  .nv-mg {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
   :root {
     --nv-pad: 16px;
   }
