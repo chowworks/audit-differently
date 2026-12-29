@@ -13,6 +13,7 @@ import {
   inUseWords,
   MAX_GRACE_DAYS,
   awardWindow,
+  cents,
   cleanAwardTerms,
   retentionError,
   retentionOf,
@@ -294,8 +295,15 @@ export class EngagementsService {
     workspace: true,
     monthlyReports: {
       include: {
-        expenses: { select: { allocatedAmount: true } },
-        _count: { select: { wexPayments: true } },
+        expenses: {
+          select: {
+            allocatedAmount: true,
+            monthlyReportId: true,
+            payrollKey: true,
+            payrollKind: true,
+          },
+        },
+        wexPayments: { select: { grossAmount: true } },
         checks: {
           where: { status: 'open' },
           select: {
@@ -331,6 +339,8 @@ export class EngagementsService {
         },
       },
     },
+    // Which line holds the participants' pay, for each month's total.
+    budgetLines: { select: { id: true, reportLine: true, payroll: true } },
     // The lines with an amount entered: a line a new engagement ticked starts at $0.
     _count: { select: { budgetLines: { where: { amount: { gt: 0 } } } } },
   }
@@ -1167,12 +1177,15 @@ export class EngagementsService {
     )
     // A new month has no expenses; its checks are the findings this first run opens.
     const findings = await this.checks.refresh(report.id)
-    return this.reportSummary({
-      ...report,
-      expenses: [],
-      _count: { wexPayments: 0 },
-      checks: findings,
-    })
+    return this.reportSummary(
+      {
+        ...report,
+        expenses: [],
+        wexPayments: [],
+        checks: findings,
+      },
+      []
+    )
   }
 
   async createParticipant(
@@ -1244,13 +1257,15 @@ export class EngagementsService {
         budgetModifications?: { status: string }[]
       })[]
       participants: { documents: { purpose: string }[]; wexPayments: unknown[] }[]
+      budgetLines: { id: string; reportLine: string; payroll: string[] }[]
+      reportDueDay: number
       _count: { budgetLines: number }
     }
   ): EngagementSummary {
     const auditor = isAuditor(caller, c.workspaceId)
     const months = c.monthlyReports.filter((r) => seesMonth(caller, c.workspaceId, r.status))
     const periods = new Set(months.map((r) => r.period))
-    const reports = months.map((r) => this.reportSummary(r, !auditor))
+    const reports = months.map((r) => this.reportSummary(r, c.budgetLines, !auditor))
     const required = eligibilityItemsOf(c).filter((i) => i.required)
     // An auditor's: the participants a submitted month pays, as their page lists them.
     const participants = auditor
@@ -1278,7 +1293,8 @@ export class EngagementsService {
       graceAfter: c.graceAfter,
       requestedAmount: c.requestedAmount == null ? null : Number(c.requestedAmount),
       awardAmount: c.awardAmount == null ? null : Number(c.awardAmount),
-      cumulativeBilled: reports.reduce((t, r) => t + r.billedThisPeriod, 0),
+      cumulativeBilled: cents(reports.reduce((t, r) => t + r.billedThisPeriod, 0)),
+      reportDueDay: c.reportDueDay,
       budgetLineCount: c._count.budgetLines,
       reports,
       // An auditor's: the engagement's records and the submitted months' signed copies and payroll files (#185).
@@ -1303,15 +1319,32 @@ export class EngagementsService {
       status: string
       dueDate: Date
       submittedAt: Date | null
-      expenses: { allocatedAmount: unknown }[]
-      _count: { wexPayments: number }
+      expenses: {
+        allocatedAmount: unknown
+        monthlyReportId: string
+        payrollKey: string | null
+        payrollKind: string | null
+      }[]
+      wexPayments: { grossAmount: unknown }[]
       checks: OpenCheck[]
       /** The latest reopening first, if any. */
       reopenings?: { reopenedAt: Date }[]
     },
+    /** The engagement's budget lines: which one holds the participants' pay. */
+    lines: { id: string; reportLine: string; payroll: string[] }[],
     /** Its open checks counted: not for an auditor, who sees none of the work (#185). */
     checks = true
   ): ReportSummary {
+    // What the month counts, as its page adds it up: the books' payroll rows the match covers left out, the
+    // participants' payments in.
+    const cover = payrollCovers(r.expenses, new Map([[r.id, r.wexPayments.length]])).get(r.id)
+    const counted = [
+      ...r.expenses.filter((e) => countsOnBudget(e, cover)),
+      ...participantPaySpend(
+        lines,
+        r.wexPayments.reduce((t, w) => t + Number(w.grossAmount), 0)
+      ),
+    ]
     return {
       id: r.id,
       period: r.period,
@@ -1319,9 +1352,9 @@ export class EngagementsService {
       dueDate: iso(r.dueDate),
       submittedAt: r.submittedAt ? iso(r.submittedAt) : null,
       lastReopenedAt: r.reopenings?.[0] ? iso(r.reopenings[0].reopenedAt) : null,
-      billedThisPeriod: r.expenses.reduce((t, e) => t + Number(e.allocatedAmount), 0),
+      billedThisPeriod: cents(counted.reduce((t, e) => t + Number(e.allocatedAmount), 0)),
       expenseCount: r.expenses.length,
-      paymentCount: r._count.wexPayments,
+      paymentCount: r.wexPayments.length,
       ...(checks ? toFix(r.checks) : { openBlockers: 0, openAttention: 0 }),
     }
   }

@@ -31,19 +31,19 @@ const base: Confirmation = {
 }
 
 describe('confirmationEmail', () => {
-  it("names the folder and month, in the East Coast's time, and links an owner to Month End Close", () => {
+  it("names the folder and month, in the East Coast's time, and links an owner to Files", () => {
     const { subject, text } = confirmationEmail(base, APP)
     expect(subject).toBe('Filed: 2 timesheets for October 2026')
     expect(text).toContain('your email of November 16, 2026 at 8:40 PM')
-    expect(text).toContain("Where: Timesheets, October 2026, in Month End Close's File Management.")
-    expect(text).toContain(`${APP}/workspaces/ws-1/payroll?period=2026-10`)
+    expect(text).toContain("Where: Timesheets, October 2026, in the workspace's Files.")
+    expect(text).toContain(`${APP}/workspaces/ws-1/files?period=2026-10`)
     expect(text).toContain('timesheets, registers, paystubs, statements, quickbooks')
   })
 
   it('links anyone else to the inbox they can read', () => {
     const { text } = confirmationEmail({ ...base, owner: false }, APP)
-    expect(text).toContain(`${APP}/workspaces/ws-1#receipts`)
-    expect(text).not.toContain('/payroll')
+    expect(text).toContain(`${APP}/workspaces/ws-1/emailed`)
+    expect(text).not.toContain('/files')
   })
 
   it("links a receipt to its month's page, with the engagement", () => {
@@ -64,7 +64,7 @@ describe('confirmationEmail', () => {
     expect(text).toContain(`${APP}/reports/r-1`)
   })
 
-  it("puts a receipt filed to no engagement in Month End Close's Receipts, and links an owner there", () => {
+  it("puts a receipt filed to no engagement in the workspace's Receipts, and links an owner to Month End Close", () => {
     const receipt = {
       ...base,
       kind: 'receipt' as const,
@@ -78,17 +78,17 @@ describe('confirmationEmail', () => {
     expect(subject).toBe('Filed: 1 receipt for October 2026')
     expect(isOwnConfirmation(subject)).toBe(true)
     expect(text).toContain(
-      "Where: Receipts, October 2026, in Month End Close. An owner matches it to the books' bills."
+      "Where: Receipts, October 2026, in the workspace's Files. An owner matches it to the books' bills in Month End Close."
     )
-    expect(text).toContain(`${APP}/workspaces/ws-1/payroll?period=2026-10`)
+    expect(text).toContain(`${APP}/workspaces/ws-1/close?period=2026-10`)
     expect(text).not.toContain('/reports/')
     // Anyone else: the inbox they can read.
     const other = confirmationEmail({ ...receipt, owner: false }, APP).text
-    expect(other).toContain(`${APP}/workspaces/ws-1#receipts`)
-    expect(other).not.toContain('/payroll')
+    expect(other).toContain(`${APP}/workspaces/ws-1/emailed`)
+    expect(other).not.toContain('/close')
     // Two receipts, one on file already; then every one on file.
     expect(confirmationEmail({ ...receipt, filed: 1, alreadyOnFile: 1 }, APP).text).toContain(
-      "An owner matches them to the books' bills.\n1 receipt was already on file in Receipts."
+      "An owner matches them to the books' bills in Month End Close.\n1 receipt was already on file in Receipts."
     )
     const none = confirmationEmail({ ...receipt, filed: 0, alreadyOnFile: 2 }, APP)
     expect(none.subject).toBe('Already on file: 2 receipts for October 2026')

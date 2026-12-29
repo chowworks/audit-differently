@@ -492,7 +492,7 @@ export function nextDue(
   for (const p of periods) {
     const r = c.reports.find((x) => x.period === p)
     if (!r || !submitted(r)) {
-      const due = r ? r.dueDate : dueDateFor(p, 12)
+      const due = r ? r.dueDate : dueDateFor(p, c.reportDueDay ?? 12)
       return { period: p, dueDate: due, report: r ?? null }
     }
   }
@@ -500,7 +500,11 @@ export function nextDue(
   const current = today.toISOString().slice(0, 7)
   if (current <= monthOf(c.periodEnd) && current >= monthOf(c.periodStart)) {
     const r = c.reports.find((x) => x.period === current)
-    return { period: current, dueDate: r ? r.dueDate : dueDateFor(current, 12), report: r ?? null }
+    return {
+      period: current,
+      dueDate: r ? r.dueDate : dueDateFor(current, c.reportDueDay ?? 12),
+      report: r ?? null,
+    }
   }
   return null
 }

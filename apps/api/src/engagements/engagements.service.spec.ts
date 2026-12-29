@@ -156,8 +156,10 @@ describe('EngagementsService', () => {
       status,
       dueDate: new Date(`${period}-12T00:00:00Z`),
       submittedAt: status === 'submitted' ? new Date(`${period}-10T00:00:00Z`) : null,
-      expenses: [{ allocatedAmount: billed }],
-      _count: { wexPayments: 0 },
+      expenses: [
+        { allocatedAmount: billed, monthlyReportId: id, payrollKey: null, payrollKind: null },
+      ],
+      wexPayments: [] as { grossAmount: number }[],
       checks: [
         { severity: 'blocker', code: 'a', expenseId: 'x' },
         { severity: 'blocker', code: 'b', expenseId: 'x' },
@@ -225,6 +227,28 @@ describe('EngagementsService', () => {
     expect(owner.reports.map((r) => r.status)).toEqual(['submitted', 'closed', 'draft'])
     expect(owner.cumulativeBilled).toBe(700)
     expect(owner.reports[2]).toMatchObject({ openBlockers: 1, openAttention: 1 })
+
+    // September with a participant's payment: it counts, and the books' own row of that pay stops counting.
+    const wages = { reportLine: 'wages', amount: 900, payroll: ['participant-pay'] }
+    const paid = {
+      ...month('r-9', '2026-09', 'draft', 400),
+      expenses: [
+        { allocatedAmount: 400, monthlyReportId: 'r-9', payrollKey: null, payrollKind: null },
+        {
+          allocatedAmount: 75,
+          monthlyReportId: 'r-9',
+          payrollKey: null,
+          payrollKind: 'participant-pay',
+        },
+      ],
+      wexPayments: [{ grossAmount: 80.5 }],
+    }
+    prisma.engagement.findMany.mockResolvedValue([
+      { ...withMonths, budgetLines: [{ id: 'b-1', ...wages }], monthlyReports: [paid] },
+    ] as never)
+    const [counted] = await s.list(member('owner'))
+    expect(counted!.reports[0]!.billedThisPeriod).toBe(480.5)
+    prisma.engagement.findMany.mockResolvedValue([withMonths] as never)
     expect(owner.documents).toHaveLength(6)
     expect(owner.participantCount).toBe(2)
     expect(prisma.expense.findMany).toHaveBeenLastCalledWith(

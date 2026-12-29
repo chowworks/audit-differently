@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
   customValueText,
@@ -74,6 +74,9 @@ export function StepBars({ at, done }: { at: number; done: boolean[] }) {
   )
 }
 
+/** Each workspace's search, kept until the tab closes: zooming into an engagement and back out finds it as it was. */
+const kept = new Map<string, { filter: string; tokens: FilterToken[] }>()
+
 /**
  * A workspace's engagements as one table: searched and filtered by award type or any custom field, with the columns
  * this viewer keeps. An owner's Home, the Engagements tab and an auditor's Final reports all show this one.
@@ -94,9 +97,10 @@ export function EngagementsTable({
   watch: ForecastWatch[] | null
 }) {
   const zoom = useZoom()
-  const [filter, setFilter] = useState('')
+  const [filter, setFilter] = useState(() => kept.get(workspaceId)?.filter ?? '')
   // The filters, as the month grids' search makes them ("award type: Grant", a custom field's value).
-  const [tokens, setTokens] = useState<FilterToken[]>([])
+  const [tokens, setTokens] = useState<FilterToken[]>(() => kept.get(workspaceId)?.tokens ?? [])
+  useEffect(() => void kept.set(workspaceId, { filter, tokens }), [workspaceId, filter, tokens])
   // The custom fields this viewer hid (Columns), kept in this browser only.
   const [hidden, setHidden] = useState<string[]>(() => readHidden(workspaceId))
   const [columnsOpen, setColumnsOpen] = useState(false)

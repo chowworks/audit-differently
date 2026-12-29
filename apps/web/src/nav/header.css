@@ -1002,6 +1002,10 @@ button.nv-seg:hover,
   .nv-compact .nv-right {
     display: none;
   }
+  /* Find anything opened from the keyboard while the header is small. */
+  .nv-compact .nv-right:has(.nv-finder) {
+    display: flex;
+  }
   .nv-compact .nv-path {
     order: 0;
     flex: 1 1 0;

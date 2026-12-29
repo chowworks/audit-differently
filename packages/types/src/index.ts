@@ -1851,6 +1851,7 @@ export interface ReportSummary {
   submittedAt: string | null
   /** When the month was last reopened to correct it; a signed copy counts only if uploaded after this. */
   lastReopenedAt: string | null
+  /** What the month counts on the budget, participants' pay included. */
   billedThisPeriod: number
   expenseCount: number
   /** Its participants' payments, which a month may hold with no expense. */
@@ -1885,6 +1886,8 @@ export interface EngagementSummary {
   requestedAmount: number | null
   awardAmount: number | null
   cumulativeBilled: number
+  /** The day of the next month its monthly reports are due. */
+  reportDueDay: number
   budgetLineCount: number
   reports: ReportSummary[]
   /** The engagement's own records (proposal, award letter, narrative, contract, signed monthly reports). */
@@ -1913,7 +1916,6 @@ export interface EngagementDetail extends EngagementSummary {
   awardedOn: string | null
   /** The engagement's tags (`<type key>:<value key>`), of the types that apply to engagements: its sources of funds. */
   tags: string[]
-  reportDueDay: number
   indirectTerms: string | null
   /** Reporting, as the funder's form names it. */
   reportTo: string | null

@@ -41,7 +41,6 @@ const WORKSPACE_TABS: Record<string, WorkspaceTab> = {
   budgets: 'budgets',
   files: 'files',
   people: 'people',
-  staff: 'people',
   emailed: 'emailed',
 }
 const ENGAGEMENT_TABS: Record<string, EngagementTab> = {
@@ -168,9 +167,10 @@ export const runsIn = (c: EngagementSummary, period: string) => {
   return !!span && c.status !== 'lost' && period >= span.from && period <= span.to
 }
 
-/** When a month's report is due: its own date once started, else the 12th of the next month, as the workflow counts it. */
+/** When a month's report is due: its own date once started, else the engagement's day of the next month. */
 export const dueOf = (c: EngagementSummary, period: string): string =>
-  c.reports.find((r) => r.period === period)?.dueDate.slice(0, 10) ?? `${nextPeriod(period)}-12`
+  c.reports.find((r) => r.period === period)?.dueDate.slice(0, 10) ??
+  `${nextPeriod(period)}-${String(c.reportDueDay ?? 12).padStart(2, '0')}`
 
 /**
  * The month a workspace is closing: it stays on a month until every report for it is submitted or its due date has

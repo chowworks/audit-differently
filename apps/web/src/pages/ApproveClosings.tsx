@@ -107,7 +107,7 @@ export function ApproveClosings({
                     grid: 'expenses',
                     only: {
                       label: `${x.c.name} · to fix`,
-                      has: (r) => r.group === x.c.id && r.tone !== 'green',
+                      has: (r) => r.group === x.c.id && r.tone === 'red',
                     },
                   })
               : undefined
