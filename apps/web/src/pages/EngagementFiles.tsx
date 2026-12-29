@@ -14,7 +14,8 @@ import {
 } from '@ad/types'
 import { DocumentLink } from '@/components/DocumentLink'
 import { Card, Empty, ErrorNote } from '@/components/ui'
-import { useLoad } from '@/hooks/useApi'
+import { useApi, useLoad } from '@/hooks/useApi'
+import { useDataChanged } from '@/hooks/useChanged'
 import { engagementPath, monthPath, workspacePath } from '@/nav/places'
 import { periodLabel, shortDate } from '@/lib/format'
 import { FileMenu } from '@/pages/WorkspacePayrollFiles'
@@ -258,9 +259,18 @@ export function WorkspaceEngagementFiles({
 
 function EngagementFolder({ c, w }: { c: EngagementSummary; w: WorkspaceDetail }) {
   const [open, setOpen] = useState(false)
-  // Kept once read: closing and opening the folder does not read it again.
+  // Kept once read: closing and opening the folder is not another read.
   const [asked, setAsked] = useState(false)
-  const { data, error } = useLoad<EngagementDetail>(asked ? `/engagements/${c.id}` : null)
+  const { data, error, setData } = useLoad<EngagementDetail>(asked ? `/engagements/${c.id}` : null)
+  const api = useApi()
+  // Filing, renaming or removing a document on this page can change what is in here: not another read for the log.
+  useDataChanged(() => {
+    if (data)
+      void api
+        .get<EngagementDetail>(`/engagements/${c.id}?again=1`)
+        .then(setData)
+        .catch(() => undefined)
+  })
   return (
     <li className="wpc-folder">
       <div className="wpc-folder-row">

@@ -95,12 +95,12 @@ export function EngagementPage() {
   // returned (setData) and does not fetch the engagement again.
   const { data: c, error, setData } = useLoad<EngagementDetail>(id ? `/engagements/${id}` : null)
   // Workspace Settings opens over the page, and a tag or a custom field changed there is offered here.
-  useChangedOver(query.has('settings'), () => {
+  const again = () =>
     void api
       .get<EngagementDetail>(`/engagements/${id}?again=1`)
       .then((d) => setData((was) => (was?.id === d.id ? d : was)))
       .catch(() => undefined)
-  })
+  useChangedOver(query.has('settings'), again)
   const memberships = useMemberships()
   const [busy, setBusy] = useState<string | null>(null)
   const [notice, setNotice] = useState<{
@@ -289,6 +289,7 @@ export function EngagementPage() {
   const files = (
     <FilesTab
       c={c}
+      onFiled={again}
       role={role}
       onAdd={(what, title) =>
         what === 'other' ? setAddingOther(true) : setRecord({ kind: what, title })
@@ -916,8 +917,13 @@ function FilesTab({
   role,
   onAdd,
   onChange,
+  onFiled,
   children,
-}: Omit<Parameters<typeof EngagementFiles>[0], 'w'> & { children: ReactNode }) {
+}: Omit<Parameters<typeof EngagementFiles>[0], 'w'> & {
+  /** An emailed document was filed here: the engagement's files are read again. */
+  onFiled: () => void
+  children: ReactNode
+}) {
   const { data: w, error: failed } = useLoad<WorkspaceDetail>(`/workspaces/${c.workspaceId}`)
   const { error: listFailed } = useNav()
   const engagements = useEngagementsOf(c.workspaceId)
@@ -944,6 +950,7 @@ function FilesTab({
         address={w.receiptsEmail}
         engagements={engagements}
         engagementId={c.id}
+        onChange={onFiled}
       />
       <EngagementFiles c={c} w={w} role={role} onAdd={onAdd} onChange={onChange} />
       {children}
