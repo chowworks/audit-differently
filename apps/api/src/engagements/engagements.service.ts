@@ -19,6 +19,7 @@ import {
   funderNames,
   funderProblemWords,
   fundersOf,
+  sameFunders,
   storedFunders,
   retentionError,
   retentionOf,
@@ -161,6 +162,28 @@ const fieldsFor = (w: { tagTypes?: unknown; customFields?: unknown }): Fields =>
   tags: { label: 'Tags', show: 'list', labels: tagWords(w) },
   ...Object.fromEntries(customFieldsOf(w).map((f) => [`custom:${f.key}`, { label: f.label }])),
 })
+
+/**
+ * An update's data with what its funders mean for the award's own text (#96). Contacts that say the same keep the text
+ * as it was written; and one funder left alone gives the award its number and indirect rate where the award has none.
+ */
+function withFunderText(
+  before: FundedAward,
+  data: Prisma.EngagementUncheckedUpdateInput,
+  input: Partial<EngagementInput>
+): Prisma.EngagementUncheckedUpdateInput {
+  if (data.funders === undefined) return data
+  const out = { ...data }
+  const funders = cleanFunders(data.funders)
+  if (funderContacts(funders) === funderContacts(cleanFunders(storedFunders(before))))
+    delete out.funderContact
+  const only = funders.length === 1 ? input.funders?.[0] : undefined
+  if (only?.awardNumber?.trim() && !before.number && !out.number)
+    out.number = only.awardNumber.trim()
+  if (only?.indirectRate?.trim() && !before.indirectTerms && !out.indirectTerms)
+    out.indirectTerms = only.indirectRate.trim()
+  return out
+}
 
 /** Which unique field a duplicate broke: the engagement code, or the contract number. */
 function duplicateWords(
@@ -1077,8 +1100,8 @@ export class EngagementsService {
     )
       delete data.awardTerms
     if (data.funders !== undefined) {
-      // The same funders: their text stays as it was written.
-      if (JSON.stringify(data.funders) === JSON.stringify(cleanFunders(storedFunders(c)))) {
+      // The same funders: their text stays as it was written, and is not checked again.
+      if (sameFunders(data.funders, storedFunders(c))) {
         delete data.funders
         delete data.funder
         delete data.funderContact
@@ -1090,7 +1113,10 @@ export class EngagementsService {
       throw new BadRequestException(
         'This award keeps a list of funders. Change them under Edit details, Award and funders'
       )
-    if (this.changeOf(c, data, fields).changes.length === 0) return this.detail(caller, id)
+    if (this.changeOf(c, withFunderText(c, data, input), fields).changes.length === 0)
+      return this.detail(caller, id)
+    // The contract number written, which may be the last funder's own: a duplicate's message names it.
+    let number = input.number
     try {
       await this.log.change(
         caller,
@@ -1102,19 +1128,23 @@ export class EngagementsService {
             data.customValues !== undefined ? await lockedCustomFields(tx, c.workspaceId) : null
           // The fields changed while this waited: the values and the line would read two different lists.
           if (now && !sameFields(now, customFieldsOf(c.workspace))) throw staleFields()
-          // Read again inside the transaction, so the line describes the row this update changed.
+          // Read again inside the transaction, so the line describes the row this update changed; locked first, so a
+          // save at the same moment can't change the award's amount under the shares checked against it (#96).
+          await tx.$queryRaw`SELECT "id" FROM "Engagement" WHERE "id" = ${id} FOR UPDATE`
           const before = await tx.engagement.findFirst({ where: { id, ...tenantWhere(caller) } })
           if (!before) throw new NotFoundException()
+          const facts = withFunderText(before, data, input)
+          number = (facts.number as string | null | undefined) ?? input.number
           const next = now
             ? {
-                ...data,
+                ...facts,
                 customValues: cleanCustomValues(
                   'customValues' in input ? input.customValues : customValuesOf(before),
                   now,
                   (data.kind as EngagementKind | undefined) ?? (before.kind as EngagementKind)
                 ) as unknown as Prisma.InputJsonValue,
               }
-            : data
+            : facts
           // Against the row as it stands: the funders' amounts total the award's, whichever of the two changed (#96).
           if (next.funders !== undefined || next.awardAmount !== undefined)
             this.checkFunders({ ...before, ...next })
@@ -1138,7 +1168,7 @@ export class EngagementsService {
       )
     } catch (e) {
       if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002')
-        throw new BadRequestException(duplicateWords(e, input))
+        throw new BadRequestException(duplicateWords(e, { ...input, number }))
       throw e
     }
     // The award's dates decide what is outside them (#92): a change checks every month again, closed and submitted ones
@@ -1173,11 +1203,14 @@ export class EngagementsService {
     const customKeys = Object.keys(fields)
       .filter((k) => k.startsWith('custom:'))
       .map((k) => k.slice('custom:'.length))
+    // The funders' lines say whose contact changed, so the engagement's own contact field does not say it again.
+    const shown = { ...fields }
+    if (data.funders !== undefined) delete shown.funderContact
     const changes = [
       ...changesOf(
         loggable(before, true, customKeys),
         loggable(values as Record<string, unknown>, true, customKeys),
-        fields
+        shown
       ),
       ...(data.funders === undefined
         ? []

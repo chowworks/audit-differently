@@ -260,16 +260,16 @@ describe('engagement request bodies', () => {
     ).not.toThrow()
   })
 
-  it('refuses funders of the wrong type and an unknown payment method, in one answer (#96)', async () => {
+  it('refuses funders of the wrong type, in one answer (#96)', async () => {
     const { controller: c, engagements } = controller()
     expect(
       await refusal(() =>
         c.update('u', 'e-1', {
-          funders: [{ name: 5, percent: 'half', paymentMethod: 'cash' }, 'City Fund'],
+          funders: [{ name: 5, percent: 'half' }, 'City Fund'],
         })
       )
     ).toBe(
-      'funders[0].name must be text. funders[0].percent must be a number. Choose a payment method from the list. funders[1] must be an object'
+      'funders[0].name must be text. funders[0].percent must be a number. funders[1] must be an object'
     )
     expect(
       await refusal(() => c.update('u', 'e-1', { funders: Array.from({ length: 11 }, () => ({})) }))

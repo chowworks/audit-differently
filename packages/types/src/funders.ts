@@ -1,17 +1,8 @@
 /**
  * The funders of an award (GitHub issue #96; owner's decisions, 2026-12-23): a short list on the engagement, each with
  * its share. A record only: one monthly form, spending is not split by funder, no funder is primary, and no amount paid
- * is kept.
+ * is kept. How it is paid is one per award (owner's decision, 2026-12-24): the ready-made custom field.
  */
-
-/** How a funder pays the award. Recorded only: nothing is billed or drawn down. */
-export const PAYMENT_METHODS = ['reimbursement', 'drawdown', 'invoiced'] as const
-export type PaymentMethod = (typeof PAYMENT_METHODS)[number]
-export const PAYMENT_METHOD_LABELS: Record<PaymentMethod, string> = {
-  reimbursement: 'Reimbursement',
-  drawdown: 'Drawdown',
-  invoiced: 'Invoiced',
-}
 
 export const MAX_FUNDERS = 10
 
@@ -30,7 +21,6 @@ export interface AwardFunder {
   percent: number | null
   /** Its indirect rate, in words as the award states it: "10% de minimis", "none". */
   indirectRate: string | null
-  paymentMethod: PaymentMethod | null
   city: string | null
   state: string | null
   country: string | null
@@ -45,7 +35,6 @@ export const FUNDER_FIELD_LABELS: Record<Exclude<keyof AwardFunder, 'id'>, strin
   amount: 'Amount committed',
   percent: 'Percentage of the award',
   indirectRate: 'Indirect rate',
-  paymentMethod: 'Payment method',
   city: 'City',
   state: 'State',
   country: 'Country',
@@ -88,7 +77,6 @@ export const blankFunder = (id: string): AwardFunder => ({
   amount: null,
   percent: null,
   indirectRate: null,
-  paymentMethod: null,
   city: null,
   state: null,
   country: null,
@@ -119,15 +107,16 @@ export function cleanFunders(value: unknown): AwardFunder[] {
       for (const k of FUNDER_TEXT) f[k] = textOf(v[k])
       f.amount = numberOf(v.amount)
       f.percent = numberOf(v.percent)
-      f.paymentMethod = PAYMENT_METHODS.includes(v.paymentMethod as PaymentMethod)
-        ? (v.paymentMethod as PaymentMethod)
-        : null
       return f
     })
   if (list.length !== 1) return list
   const only = { ...list[0]!, awardNumber: null, amount: null, percent: null, indirectRate: null }
   return isBlank(only) ? [] : [only]
 }
+
+/** Whether two lists say the same once stored: an unchanged list is neither checked nor written. */
+export const sameFunders = (a: unknown, b: unknown) =>
+  JSON.stringify(cleanFunders(a)) === JSON.stringify(cleanFunders(b))
 
 // No two parts of these can match the same characters, so a long or odd contact cannot stall them.
 const EMAIL = /^[^\s@<>(),;]+@[^\s@<>(),;.]+(?:\.[^\s@<>(),;.]+)+$/
@@ -142,6 +131,16 @@ function trimmed(text: string): string {
   return text.slice(start, end)
 }
 
+/** A contact without its email and the brackets around it: "Dana Reyes (dana@…), Officer" is "Dana Reyes, Officer". */
+function withoutEmail(contact: string, word: string): string {
+  const bracketed = [`(${word})`, `<${word}>`].find((w) => contact.includes(w))
+  const parts = contact
+    .replace(bracketed ?? word, () => '')
+    .split(',')
+    .map((part) => part.split(/\s/).filter(Boolean).join(' '))
+  return trimmed(parts.filter(Boolean).join(', '))
+}
+
 /** The one funder an engagement names in its own text (every award before #96, and a new one), or none. */
 function namedFunder(e: FundedAward): AwardFunder[] {
   const contact = e.funderContact?.trim() ?? ''
@@ -150,7 +149,7 @@ function namedFunder(e: FundedAward): AwardFunder[] {
   const bare = (word: string) => (word.endsWith('.') ? word.slice(0, -1) : word)
   const word = contact.split(BETWEEN_WORDS).find((w) => EMAIL.test(bare(w)))
   const email = word ? bare(word) : null
-  const name = word ? trimmed(contact.replace(word, '')) : contact
+  const name = word ? withoutEmail(contact, word) : contact
   return [
     {
       ...blankFunder('funder-1'),
@@ -217,6 +216,29 @@ export const funderTotals = (list: AwardFunder[]) => ({
 /** How far a funder's percentage may be from its amount, in points: room for rounding ten shares to 100.00%. */
 const PERCENT_SLACK = 0.05
 
+/** Whether an amount is its percentage of the award, give or take that rounding or the list's, to the cent. */
+const agrees = (f: AwardFunder, award: number, count: number) =>
+  Math.abs(f.amount! - (award * f.percent!) / 100) <=
+  Math.max((award * PERCENT_SLACK) / 100, count * 0.005) + 1e-9
+
+/**
+ * Amounts that make up the award exactly, whose percentages miss 100% by rounding alone (three equal thirds are 33.33%
+ * each): the last funder takes the leftover hundredths. Anything else is left as it is.
+ */
+export function settlePercents(list: AwardFunder[], awardAmount: number | null): AwardFunder[] {
+  const { percent, amount } = funderTotals(list)
+  if (
+    list.length < 2 ||
+    list.some((f) => f.percent == null || f.amount == null) ||
+    amount !== awardAmount ||
+    percent === 100 ||
+    Math.abs(100 - percent) > list.length * 0.005 + 1e-9
+  )
+    return list
+  const last = list[list.length - 1]!
+  return [...list.slice(0, -1), { ...last, percent: round2(last.percent! + 100 - percent) }]
+}
+
 /**
  * Everything wrong with an award's funders, for the form and the API alike. The percentages total 100% and the amounts
  * the award's; until the award amount is known, no funder has an amount.
@@ -231,7 +253,9 @@ export function funderProblems(given: AwardFunder[], awardAmount: unknown): Fund
       if (several || !isBlank(f)) p.name = 'Name the funding organization'
     } else if (names.indexOf(names[i]!) !== i) p.name = 'This funder is already on the list'
     for (const k of ['name', ...FUNDER_TEXT] as const)
-      if ((f[k] ?? '').length > 200) p[k] = 'At most 200 characters'
+      // One funder's number and rate are the award's own, not entered here.
+      if (!several && (k === 'awardNumber' || k === 'indirectRate')) continue
+      else if ((f[k] ?? '').length > 200) p[k] = 'At most 200 characters'
     if (f.contactEmail && !EMAIL.test(f.contactEmail.trim()))
       p.contactEmail = 'Enter an email address, like name@example.org'
     if (!several) return p
@@ -241,11 +265,8 @@ export function funderProblems(given: AwardFunder[], awardAmount: unknown): Fund
       if (f.amount != null) p.amount = 'Enter the award amount first, or clear this'
     } else if (f.amount == null) p.amount = 'Enter the amount it committed'
     else if (f.amount <= 0) p.amount = 'Enter an amount above $0'
-    else if (
-      !p.percent &&
-      Math.abs((f.amount / award) * 100 - f.percent!) > PERCENT_SLACK + Number.EPSILON
-    )
-      p.percent = `${dollars(f.amount)} is ${round2((f.amount / award) * 100)}% of the award`
+    else if (!p.percent && !agrees(f, award, given.length))
+      p.percent = `${dollars(f.amount)} is ${round2((f.amount / award) * 100)}% of the award, not ${f.percent}%`
     return p
   })
   const total = funderTotals(given)

@@ -787,7 +787,7 @@ describe('EngagementsService', () => {
       expect(log.entries[0]!.changes).toEqual(
         expect.arrayContaining([
           { field: 'Funder removed', before: 'Demo City Fund: 40%, $50,000.00 committed' },
-          { field: 'Funding organization contact' },
+          { field: 'Demo Workforce Board: Contact email' },
         ])
       )
       expectNoneOf(log.entries, ['Dana Reyes', 'dana@example.org'])
@@ -816,6 +816,82 @@ describe('EngagementsService', () => {
       expect(prisma.engagement.update).not.toHaveBeenCalled()
       expect(prisma.engagement.create).not.toHaveBeenCalled()
       expect(log.entries).toEqual([])
+    })
+
+    /** The service over an award with these facts, and what its one update wrote. */
+    const over = (facts: object) => {
+      const made = service()
+      made.prisma.engagement.findFirst.mockResolvedValue({ ...engagement(), ...facts } as never)
+      const written = () =>
+        (made.prisma.engagement.update.mock.calls[0] as unknown as [{ data: object }])[0].data
+      return { ...made, written }
+    }
+
+    it('saves a contact moved from one funder to another, logged by field name alone', async () => {
+      const dana = { contactName: 'Dana Reyes', contactEmail: 'dana@example.org' }
+      const {
+        service: s,
+        log,
+        written,
+      } = over({
+        funder: 'Demo Workforce Board and Demo City Fund',
+        funderContact: 'Dana Reyes, dana@example.org',
+        funders: [{ ...board, ...dana }, city],
+      })
+      await s.update(member('owner'), 'e-1', { funders: [board, { ...city, ...dana }] })
+      expect(written()).toMatchObject({ funders: [board, { ...city, ...dana }] })
+      expect(log.entries[0]!.changes).toEqual([
+        { field: 'Demo Workforce Board: Contact name' },
+        { field: 'Demo Workforce Board: Contact email' },
+        { field: 'Demo City Fund: Contact name' },
+        { field: 'Demo City Fund: Contact email' },
+      ])
+    })
+
+    it('keeps an old contact as it was written until its name or email changes', async () => {
+      const funderContact = 'Dana Reyes (dana@example.org), Program Officer'
+      const old = over({ funderContact })
+      const [one] = (await old.service.detail(member('owner'), 'e-1')).funders
+      await old.service.update(member('owner'), 'e-1', { funders: [{ ...one!, city: 'Dover' }] })
+      expect(old.written()).not.toHaveProperty('funderContact')
+      expect(old.log.entries[0]!.changes).toEqual([
+        { field: 'Demo Workforce Board: City', before: null, after: 'Dover' },
+      ])
+      const edited = over({ funderContact })
+      await edited.service.update(member('owner'), 'e-1', {
+        funders: [{ ...one!, contactName: 'Lee Park' }],
+      })
+      expect(edited.written()).toMatchObject({ funderContact: 'Lee Park, dana@example.org' })
+    })
+
+    it("gives the award the last funder's own number and rate where it has none", async () => {
+      const own = { ...city, awardNumber: 'CF-1', indirectRate: '5%' }
+      const both = { funder: 'Demo Workforce Board and Demo City Fund', funders: [board, own] }
+      const bare = over({ ...both, number: null, indirectTerms: null })
+      await bare.service.update(member('owner'), 'e-1', { funders: [own] })
+      expect(bare.written()).toMatchObject({ number: 'CF-1', indirectTerms: '5%' })
+      const has = over({ ...both, number: 'DEMO-1', indirectTerms: 'none' })
+      await has.service.update(member('owner'), 'e-1', { funders: [own] })
+      expect(has.written()).not.toHaveProperty('number')
+      expect(has.written()).not.toHaveProperty('indirectTerms')
+    })
+
+    it('saves an unrelated change to an old award whose contact is long or has no funder', async () => {
+      const old = over({ funder: null, funderContact: 'c'.repeat(300) })
+      const { funders } = await old.service.detail(member('owner'), 'e-1')
+      await old.service.update(member('owner'), 'e-1', { funders, awardAmount: 130000 })
+      expect(old.written()).toMatchObject({ awardAmount: '130000.00' })
+    })
+
+    it('locks the award before reading what it checks the shares against', async () => {
+      const { service: s, prisma } = shared()
+      await s.update(member('owner'), 'e-1', { funders: [board, { ...city, city: 'Dover' }] })
+      const sql = prisma.$queryRaw.mock.calls.map((c) => (c as unknown as [string[]])[0].join('?'))
+      expect(sql).toContainEqual(
+        expect.stringMatching(/FROM "Engagement" WHERE "id" = \? FOR UPDATE/)
+      )
+      const lockedAt = prisma.$queryRaw.mock.invocationCallOrder.at(-1)!
+      expect(prisma.engagement.findFirst.mock.invocationCallOrder[1]).toBeGreaterThan(lockedAt)
     })
 
     it('writes nothing for the same funders saved again', async () => {

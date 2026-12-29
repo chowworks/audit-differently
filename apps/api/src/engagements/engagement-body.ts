@@ -1,10 +1,4 @@
-import {
-  awardTermsProblems,
-  MAX_FUNDERS,
-  PAYMENT_METHODS,
-  RULE_SET_IDS,
-  type EngagementInput,
-} from '@ad/types'
+import { awardTermsProblems, MAX_FUNDERS, RULE_SET_IDS, type EngagementInput } from '@ad/types'
 import { BodyReader } from '../core/body'
 
 const TEXT_FIELDS = [
@@ -69,8 +63,7 @@ export function parseEngagementBody(body: unknown, partial: boolean): Partial<En
 }
 
 /**
- * The award's funders (#96): a list of objects, with the type of each field checked, and the payment methods
- * cleanFunders would drop. Their values (a name missing, the totals) are checked with the award's amount by the service.
+ * The award's funders (#96): a list of objects, with the type of each field checked. Their values (a name missing, the totals) are checked with the award's amount by the service.
  */
 function fundersBody(r: BodyReader): unknown {
   const list = r.any('funders')
@@ -105,11 +98,6 @@ function fundersBody(r: BodyReader): unknown {
         !((typeof f[k] === 'number' || typeof f[k] === 'string') && Number.isFinite(Number(f[k])))
       )
         r.problem(`${at}.${k}`, `${at}.${k} must be a number`)
-    if (
-      f.paymentMethod != null &&
-      !(PAYMENT_METHODS as readonly unknown[]).includes(f.paymentMethod)
-    )
-      r.problem(`${at}.paymentMethod`, 'Choose a payment method from the list')
   })
   return list
 }

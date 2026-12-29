@@ -6,10 +6,8 @@ import {
   funderProblems,
   funderTotals,
   MAX_FUNDERS,
-  PAYMENT_METHOD_LABELS,
-  PAYMENT_METHODS,
+  settlePercents,
   type AwardFunder,
-  type PaymentMethod,
 } from '@ad/types'
 import { Button, Field, MoneyInput, inputClass } from '@/components/ui'
 import { money } from '@/lib/format'
@@ -44,7 +42,7 @@ export function withShare(
   const filled = auto === next.id ? null : auto
   const other = list.length === 2 ? list[1 - i]! : null
   if (!other || (other.id !== filled && (other.percent != null || other.amount != null)))
-    return { funders: list, auto: filled }
+    return { funders: settlePercents(list, award), auto: filled }
   const left = next.percent != null && next.percent > 0 && next.percent < 100
   list[1 - i] = {
     ...other,
@@ -65,18 +63,61 @@ export function funderFieldNames(funders: AwardFunder[], award: number | null): 
           : FUNDER_FIELD_LABELS[k]
       )
     ),
-    ...(p.percentTotal ? ["the funders' total percentage"] : []),
-    ...(p.amountTotal ? ["the funders' total amount"] : []),
+    ...(p.percentTotal || p.amountTotal ? ["the funders' total"] : []),
   ]
 }
+
+/** The one line at the top of a form that names what is left to fix; what is wrong is said beside each. */
+export const fixLine = (names: string[]) =>
+  `Fill in or fix ${names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`} before saving`
+
+/** The shares added up, and what they miss: the one place that says so. */
+export function totalsLine(funders: AwardFunder[], award: number | null): string {
+  const total = funderTotals(funders)
+  const percent = round2(100 - total.percent)
+  const amount = award == null ? 0 : round2(award - total.amount)
+  return [
+    `Total ${total.percent}%`,
+    award != null && `${money(total.amount)} of ${money(award)}`,
+    percent > 0 && `${percent}% still to assign`,
+    percent < 0 && `${-percent}% over`,
+    percent === 0 && amount > 0 && `${money(amount)} still to assign`,
+    percent === 0 && amount < 0 && `${money(-amount)} over`,
+  ]
+    .filter(Boolean)
+    .join(' · ')
+    .concat(percent === 0 && amount === 0 ? ' ✓' : '')
+}
+
+/**
+ * What becomes of the number and rate of a funder left alone (#96): the award's own count then, so its own are kept
+ * only where the award has none.
+ */
+export const loneFunderNotes = (
+  f: AwardFunder,
+  award: { number: string; indirectTerms: string }
+): string[] =>
+  (
+    [
+      ['award number', f.awardNumber, 'contract number is', award.number],
+      ['indirect rate', f.indirectRate, 'indirect terms are', award.indirectTerms],
+    ] as const
+  ).flatMap(([what, own, theirs, kept]) => {
+    if (!own?.trim() || own.trim() === kept.trim()) return []
+    return kept.trim()
+      ? `${f.name.trim() || 'This funder'}'s ${what}, ${own.trim()}, will not be kept: the award's ${theirs} ${kept.trim()}.`
+      : `${own.trim()} will become the award's ${theirs.split(' ').slice(0, 2).join(' ')}.`
+  })
 
 /** A percentage typed as people write it ("33.34"), kept to two decimals. */
 function PercentInput({
   value,
   onChange,
+  onLeave,
 }: {
   value: number | null
   onChange: (v: number | null) => void
+  onLeave: () => void
 }) {
   const [text, setText] = useState(value == null ? '' : String(value))
   const [focused, setFocused] = useState(false)
@@ -90,7 +131,10 @@ function PercentInput({
       placeholder="%"
       value={text}
       onFocus={() => setFocused(true)}
-      onBlur={() => setFocused(false)}
+      onBlur={() => {
+        setFocused(false)
+        onLeave()
+      }}
       onChange={(e) => {
         const typed = e.target.value.replace(/[^0-9.]/g, '')
         setText(typed)
@@ -105,7 +149,6 @@ function PercentInput({
 const DETAIL_FIELDS = [
   'awardNumber',
   'indirectRate',
-  'paymentMethod',
   'city',
   'state',
   'country',
@@ -118,7 +161,6 @@ function detailSummary(f: AwardFunder, several: boolean): string {
   return [
     several && f.awardNumber,
     several && f.indirectRate,
-    f.paymentMethod && PAYMENT_METHOD_LABELS[f.paymentMethod],
     [f.city, f.state, f.country].filter(Boolean).join(', '),
     f.contactName || f.contactEmail,
     f.name.trim() && !f.contactEmail?.trim() && 'No contact email',
@@ -150,10 +192,20 @@ export function FundersField({
   const several = funders.length > 1
   const problems = funderProblems(funders, awardAmount)
   const total = funderTotals(funders)
-  const left = round2(100 - total.percent)
   const [opened, setOpened] = useState<Record<string, boolean>>({})
   // The funder whose share was filled in from the other's: it keeps following until someone types it.
   const auto = useRef<string | null>(null)
+  // One funder left after a removal: the award's own number and terms count again.
+  const [leftAlone, setLeftAlone] = useState(false)
+  // A field's problem shows once the person leaves it, and every one once Save was pressed.
+  const [left, setLeft] = useState<Record<string, boolean>>({})
+  const leave = (i: number, k: keyof AwardFunder) => {
+    const key = `${funders[i]!.id}:${k}`
+    // After the click that left the field: a message appearing under it would move the button from under the pointer.
+    setTimeout(() => setLeft((l) => (l[key] ? l : { ...l, [key]: true })), 200)
+  }
+  const wrong = (i: number, k: keyof AwardFunder) =>
+    showErrors || left[`${funders[i]!.id}:${k}`] ? problems.rows[i]?.[k] : undefined
   const change = (i: number, next: Partial<AwardFunder>) =>
     onChange(funders.map((f, j) => (j === i ? { ...f, ...next } : f)))
   const share = (i: number, next: AwardFunder) => {
@@ -166,30 +218,28 @@ export function FundersField({
       ? funders
       : funders.map((f) => ({
           ...f,
-          awardNumber: awardNumber.trim() || null,
-          indirectRate: indirectTerms.trim() || null,
+          // One just left alone still has its own.
+          awardNumber: (leftAlone && f.awardNumber) || awardNumber.trim() || null,
+          indirectRate: (leftAlone && f.indirectRate) || indirectTerms.trim() || null,
           // One funder's share is the whole award: with a second, both are entered.
           amount: null,
           percent: null,
         }))
+    setLeftAlone(false)
     onChange([...now, blankFunder(crypto.randomUUID())])
   }
   const text = (
     i: number,
-    k: Exclude<keyof AwardFunder, 'id' | 'amount' | 'percent' | 'paymentMethod'>,
+    k: Exclude<keyof AwardFunder, 'id' | 'amount' | 'percent'>,
     hint?: string,
     className?: string
   ) => (
-    <Field
-      label={FUNDER_FIELD_LABELS[k]}
-      hint={hint}
-      error={showErrors ? problems.rows[i]?.[k] : undefined}
-      className={className}
-    >
+    <Field label={FUNDER_FIELD_LABELS[k]} hint={hint} error={wrong(i, k)} className={className}>
       <input
         className={inputClass}
         value={funders[i]![k] ?? ''}
         onChange={(e) => change(i, { [k]: e.target.value })}
+        onBlur={() => leave(i, k)}
       />
     </Field>
   )
@@ -222,22 +272,21 @@ export function FundersField({
               )}
               {several && (
                 <>
-                  <Field
-                    label={FUNDER_FIELD_LABELS.percent}
-                    error={showErrors ? problems.rows[i]?.percent : undefined}
-                  >
+                  <Field label={FUNDER_FIELD_LABELS.percent} error={wrong(i, 'percent')}>
                     <PercentInput
                       value={f.percent}
                       onChange={(v) => share(i, withPercent(f, v, awardAmount))}
+                      onLeave={() => leave(i, 'percent')}
                     />
                   </Field>
                   <Field
                     label={FUNDER_FIELD_LABELS.amount}
                     hint={awardAmount == null ? 'Once the award amount is entered' : undefined}
-                    error={showErrors ? problems.rows[i]?.amount : undefined}
+                    error={wrong(i, 'amount')}
                   >
                     <MoneyInput
                       value={f.amount}
+                      onBlurCapture={() => leave(i, 'amount')}
                       onChange={(v) => {
                         // Leaving the field reports the amount again: only a new one moves the percentage.
                         if (v !== f.amount) share(i, withAmount(f, v, awardAmount))
@@ -264,7 +313,10 @@ export function FundersField({
                   type="button"
                   aria-label={`Remove ${label}`}
                   className="cursor-pointer border-0 bg-transparent p-0 font-semibold text-danger hover:underline"
-                  onClick={() => onChange(funders.filter((_, j) => j !== i))}
+                  onClick={() => {
+                    setLeftAlone(funders.length === 2)
+                    onChange(funders.filter((_, j) => j !== i))
+                  }}
                 >
                   Remove
                 </button>
@@ -278,28 +330,6 @@ export function FundersField({
                     {text(i, 'indirectRate', 'e.g. 10% de minimis, or none', 'sm:col-span-3')}
                   </>
                 )}
-                <Field
-                  label={FUNDER_FIELD_LABELS.paymentMethod}
-                  hint="Recorded only: nothing is billed or drawn down"
-                  className="sm:col-span-6"
-                >
-                  <select
-                    className={inputClass}
-                    value={f.paymentMethod ?? ''}
-                    onChange={(e) =>
-                      change(i, {
-                        paymentMethod: (e.target.value || null) as PaymentMethod | null,
-                      })
-                    }
-                  >
-                    <option value="">Not chosen</option>
-                    {PAYMENT_METHODS.map((m) => (
-                      <option key={m} value={m}>
-                        {PAYMENT_METHOD_LABELS[m]}
-                      </option>
-                    ))}
-                  </select>
-                </Field>
                 {text(i, 'city', undefined, 'sm:col-span-2')}
                 {text(i, 'state', undefined, 'sm:col-span-2')}
                 {text(i, 'country', undefined, 'sm:col-span-2')}
@@ -310,15 +340,13 @@ export function FundersField({
           </div>
         )
       })}
-      {several && showErrors && (problems.percentTotal || problems.amountTotal) && (
-        <div className="ad-field">
-          {[problems.percentTotal, problems.amountTotal].filter(Boolean).map((m) => (
-            <small key={m} className="ad-field-error" role="alert">
-              {m}
-            </small>
-          ))}
-        </div>
-      )}
+      {leftAlone &&
+        funders.length === 1 &&
+        loneFunderNotes(funders[0]!, { number: awardNumber, indirectTerms }).map((note) => (
+          <p key={note} className="text-sm font-semibold" role="status">
+            <span aria-hidden="true">⚠️</span> {note}
+          </p>
+        ))}
       <div className="flex flex-wrap items-center justify-between gap-3">
         {funders.length < MAX_FUNDERS && (
           <Button kind="navy" size="sm" onClick={add}>
@@ -326,12 +354,14 @@ export function FundersField({
           </Button>
         )}
         {several ? (
-          <span className="text-sm font-semibold">
-            Total {total.percent}%
-            {awardAmount != null && ` · ${money(total.amount)} of ${money(awardAmount)}`}
-            {left > 0 && ` · ${left}% still to assign`}
-            {left < 0 && ` · ${round2(-left)}% over`}
-            {left === 0 && (awardAmount == null || total.amount === awardAmount) && ' ✓'}
+          // Red once every share is in and they still miss the award.
+          <span
+            className={`text-sm font-semibold ${
+              problems.percentTotal || problems.amountTotal ? 'text-danger' : ''
+            }`}
+            aria-live="polite"
+          >
+            {totalsLine(funders, awardAmount)}
           </span>
         ) : (
           <small className="text-soft">
@@ -350,7 +380,7 @@ export function FundersField({
   )
 }
 
-/** An award's funders on its page (#96): who committed how much, and how each pays. */
+/** An award's funders on its page (#96): who committed how much. */
 export function FundersSummary({
   funders,
   onEdit,
@@ -379,7 +409,6 @@ export function FundersSummary({
               <th className="ad-num">Share</th>
               <th className="ad-num">Committed</th>
               <th>Indirect rate</th>
-              <th>Paid by</th>
             </tr>
           </thead>
           <tbody>
@@ -402,7 +431,6 @@ export function FundersSummary({
                 <td className="ad-num">{f.percent == null ? '—' : `${f.percent}%`}</td>
                 <td className="ad-num">{f.amount == null ? '—' : money(f.amount)}</td>
                 <td>{f.indirectRate ?? '—'}</td>
-                <td>{f.paymentMethod ? PAYMENT_METHOD_LABELS[f.paymentMethod] : '—'}</td>
               </tr>
             ))}
           </tbody>
@@ -414,7 +442,7 @@ export function FundersSummary({
                 <td className="ad-num">
                   {funders.some((f) => f.amount != null) ? money(total.amount) : '—'}
                 </td>
-                <td colSpan={2} />
+                <td />
               </tr>
             </tfoot>
           )}

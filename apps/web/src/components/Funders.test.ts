@@ -8,9 +8,19 @@ import {
   funderProblems,
   funderProblemWords,
   fundersOf,
+  sameFunders,
+  settlePercents,
   type AwardFunder,
 } from '@ad/types'
-import { funderFieldNames, withAmount, withPercent, withShare } from './Funders'
+import {
+  fixLine,
+  funderFieldNames,
+  loneFunderNotes,
+  totalsLine,
+  withAmount,
+  withPercent,
+  withShare,
+} from './Funders'
 
 const funder = (id: string, f: Partial<AwardFunder> = {}): AwardFunder => ({
   ...blankFunder(id),
@@ -62,6 +72,47 @@ describe('an award of one funder', () => {
     expect(read('Dana Reyes Jr.')).toEqual(['Dana Reyes Jr.', null])
   })
 
+  it('takes the email out of the middle of a contact without leaving its brackets behind', () => {
+    const read = (funderContact: string) => {
+      const f = fundersOf({ funder: 'Harbor Board', funderContact })[0]!
+      return [f.contactName, f.contactEmail]
+    }
+    expect(read('Dana Reyes (dana@example.org), Program Officer')).toEqual([
+      'Dana Reyes, Program Officer',
+      'dana@example.org',
+    ])
+    expect(read('Dana Reyes <dana@example.org> or the front desk')).toEqual([
+      'Dana Reyes or the front desk',
+      'dana@example.org',
+    ])
+  })
+
+  it("is not refused for the length of the award's own number and terms", () => {
+    const long = { funder: 'Harbor Board', number: 'n'.repeat(250), indirectTerms: 'x'.repeat(250) }
+    expect(funderProblemWords(fundersOf(long), 100)).toEqual([])
+    expect(
+      funderProblems([{ ...two[0]!, indirectRate: 'x'.repeat(250) }, two[1]!], 100000).rows[0]
+    ).toEqual({ indirectRate: 'At most 200 characters' })
+  })
+
+  it('is unchanged until one of its own facts is', () => {
+    const old = fundersOf({ funder: 'Harbor Board', funderContact: 'c'.repeat(300), number: 'N-1' })
+    expect(sameFunders(old, [{ ...old[0]! }])).toBe(true)
+    expect(sameFunders(old, [{ ...old[0]!, city: 'Dover' }])).toBe(false)
+  })
+
+  it('says what becomes of its own award number and rate once it is the only one', () => {
+    const left = { ...two[1]!, awardNumber: 'CF-1', indirectRate: '5%' }
+    expect(loneFunderNotes(left, { number: '', indirectTerms: '5%' })).toEqual([
+      "CF-1 will become the award's contract number.",
+    ])
+    expect(loneFunderNotes(left, { number: 'EX-9', indirectTerms: 'none' })).toEqual([
+      "City Fund's award number, CF-1, will not be kept: the award's contract number is EX-9.",
+      "City Fund's indirect rate, 5%, will not be kept: the award's indirect terms are none.",
+    ])
+    expect(loneFunderNotes(two[1]!, { number: 'EX-9', indirectTerms: '' })).toEqual([])
+  })
+
   it('stays quick on a very long contact built to stall a pattern', () => {
     const started = performance.now()
     for (const text of [
@@ -104,7 +155,9 @@ describe('an award of several funders', () => {
       { ...two[0]!, amount: 40000 },
       { ...two[1]!, amount: 60000 },
     ]
-    expect(funderProblems(swapped, 100000).rows[0]!.percent).toBe('$40,000.00 is 40% of the award')
+    expect(funderProblems(swapped, 100000).rows[0]!.percent).toBe(
+      '$40,000.00 is 40% of the award, not 60%'
+    )
   })
 
   it('takes percentages alone until the award amount is known', () => {
@@ -177,5 +230,43 @@ describe('an award of several funders', () => {
       funder(`s${i}`, { percent: i < 6 ? 14.29 : 14.26 })
     )
     expect(funderProblemWords(amountsFromPercents(ten, 100000), 100000)).toEqual([])
+  })
+
+  it('accepts equal thirds entered as amounts, the last taking the leftover hundredth', () => {
+    let list = [funder('a'), funder('b'), funder('c')]
+    ;[33333.33, 33333.33, 33333.34].forEach((amount, i) => {
+      list = withShare(list, i, withAmount(list[i]!, amount, 100000), 100000, null).funders
+    })
+    expect(list.map((f) => f.percent)).toEqual([33.33, 33.33, 33.34])
+    expect(list.map((f) => f.amount)).toEqual([33333.33, 33333.33, 33333.34])
+    expect(funderProblemWords(list, 100000)).toEqual([])
+    // A share that is really missing is never filled in.
+    const short = [
+      funder('a', { percent: 60, amount: 60 }),
+      funder('b', { percent: 30, amount: 40 }),
+    ]
+    expect(settlePercents(short, 100)).toEqual(short)
+  })
+
+  it('accepts what "Work out the amounts" gives on a small award', () => {
+    const ten = Array.from({ length: 10 }, (_, i) => funder(`t${i}`, { percent: 10 }))
+    expect(funderProblemWords(amountsFromPercents(ten, 10.01), 10.01)).toEqual([])
+  })
+
+  it('says what the totals miss once, and names the fields to fix in one line', () => {
+    const off = [two[0]!, { ...two[1]!, percent: 30, amount: 30000 }]
+    expect(totalsLine(off, 100000)).toBe(
+      'Total 90% · $90,000.00 of $100,000.00 · 10% still to assign'
+    )
+    expect(totalsLine([two[0]!, { ...two[1]!, amount: 39990 }], 100000)).toBe(
+      'Total 100% · $99,990.00 of $100,000.00 · $10.00 still to assign'
+    )
+    expect(totalsLine(two, 100000)).toBe('Total 100% · $100,000.00 of $100,000.00 ✓')
+    expect(fixLine(funderFieldNames(off, 100000))).toBe(
+      "Fill in or fix the funders' total before saving"
+    )
+    expect(fixLine(['Name', 'Ends', 'City'])).toBe(
+      'Fill in or fix Name, Ends and City before saving'
+    )
   })
 })

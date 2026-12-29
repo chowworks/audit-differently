@@ -1,8 +1,8 @@
 import { useState } from 'react'
-import { blankFunder, type AwardFunder, type EngagementDetail } from '@ad/types'
+import { blankFunder, sameFunders, type AwardFunder, type EngagementDetail } from '@ad/types'
 import { useApi } from '@/hooks/useApi'
 import { Button, ErrorNote, Modal } from '@/components/ui'
-import { FundersField, funderFieldNames } from '@/components/Funders'
+import { FundersField, fixLine, funderFieldNames } from '@/components/Funders'
 import { money } from '@/lib/format'
 
 /** Edit funders (#96): the award's funders alone, without the rest of the engagement's details. */
@@ -24,12 +24,13 @@ export function FundersModal({
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const award = c.awardAmount || null
+  // Funders left as they were are not checked: an old award's may break a rule made since.
+  const toFix = sameFunders(funders, c.funders) ? [] : funderFieldNames(funders, award)
   const save = async (ev: React.FormEvent) => {
     ev.preventDefault()
-    const missing = funderFieldNames(funders, award)
-    if (missing.length) {
+    if (toFix.length) {
       setShowErrors(true)
-      setError(`Fill in or fix ${missing.join(', ')} before saving`)
+      setError(null)
       return
     }
     setBusy(true)
@@ -44,7 +45,7 @@ export function FundersModal({
   return (
     <Modal title={`Funders of ${c.name}`} onClose={onClose} wide>
       <form onSubmit={save} className="grid gap-3">
-        <ErrorNote message={error} />
+        <ErrorNote message={showErrors && toFix.length ? fixLine(toFix) : error} />
         <p className="text-sm text-soft">
           {award == null
             ? 'Add the award amount under Edit details to enter amounts.'
@@ -58,7 +59,7 @@ export function FundersModal({
             awardAmount={award}
             awardNumber={c.number ?? ''}
             indirectTerms={c.indirectTerms ?? ''}
-            showErrors={showErrors}
+            showErrors={showErrors && toFix.length > 0}
           />
         </div>
         <div className="mt-2 flex justify-end gap-2">

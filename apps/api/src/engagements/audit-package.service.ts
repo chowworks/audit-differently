@@ -47,7 +47,7 @@ import { howMany } from '../core/changes'
 import { splitMarks } from '../expenses/books-note'
 import { itemCopy, markPlace, NOT_DRAWN } from '../payroll/mark-pdf'
 import { PrismaService } from '../prisma/prisma.service'
-import { fundersOf, graceWords } from '@ad/types'
+import { FUNDER_FIELD_LABELS, fundersOf, graceWords } from '@ad/types'
 import { funderLine } from './funders'
 import { windowOf, type AwardRow } from './award-window'
 import {
@@ -656,6 +656,19 @@ export class AuditPackageService {
           }),
         ])
       )
+      // Every fact of every funder (#96): the README names their shares alone.
+      const funders = fundersOf(c)
+      if (funders.length)
+        files[`${root}/Funders.csv`] = strToU8(
+          csv([
+            Object.values(FUNDER_FIELD_LABELS),
+            ...funders.map((f) =>
+              (Object.keys(FUNDER_FIELD_LABELS) as (keyof typeof FUNDER_FIELD_LABELS)[]).map((k) =>
+                k === 'amount' ? (f.amount?.toFixed(2) ?? '') : String(f[k] ?? '')
+              )
+            ),
+          ])
+        )
       files[`${root}/Months.csv`] = strToU8(
         csv([
           [
@@ -798,6 +811,7 @@ export class AuditPackageService {
             '  Unfiled records/         records kept with this engagement that no step above reaches',
             "  Budget.csv, Months.csv, Checks.csv  the approved budget, each month's status and month-end closing,",
             '                           and every check finding with how it was resolved',
+            '  Funders.csv              each funder of the award: its share, award number, indirect rate, place and contact',
             "  Rule sets and award terms.csv  the rule sets chosen and the award's own terms, when any were set",
             '',
             'This is the full copy taken before the engagement was deleted.',
