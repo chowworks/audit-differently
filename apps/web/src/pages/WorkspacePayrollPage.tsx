@@ -260,7 +260,8 @@ export function WorkspacePayrollPage({ part }: { part: MonthEndPart }) {
   // there (a payroll proof in the payroll folders, an invoice in Receipts).
   const [rowNotice, setRowNotice] = useState<{ tone: 'ok' | 'danger'; text: string } | null>(null)
   const rowChanged = (m: ReportDetail) => {
-    months.setData((months.data ?? []).map((x) => (x.id === m.id ? m : x)))
+    // Into the rows as they are now: a save can finish after the person left this month and came back.
+    months.setData((now) => now && now.map((x) => (x.id === m.id ? m : x)))
     setCardsVersion((n) => n + 1)
     void files.reload()
     void expenses.reload()
