@@ -918,10 +918,13 @@ function FilesTab({
   onChange,
   children,
 }: Omit<Parameters<typeof EngagementFiles>[0], 'w'> & { children: ReactNode }) {
-  const { data: w, error } = useLoad<WorkspaceDetail>(`/workspaces/${c.workspaceId}`)
+  const { data: w, error: failed } = useLoad<WorkspaceDetail>(`/workspaces/${c.workspaceId}`)
+  const { error: listFailed } = useNav()
   const engagements = useEngagementsOf(c.workspaceId)
   const { hash } = useLocation()
   const ready = !!w && !!engagements
+  // The award's own files still show when what goes around them can't be read.
+  const error = failed ?? (engagements ? null : listFailed)
   // A link to one step's files, once the cards above it are there.
   useEffect(() => {
     if (ready && hash.length > 1) document.getElementById(hash.slice(1))?.scrollIntoView()

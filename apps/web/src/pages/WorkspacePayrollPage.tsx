@@ -426,14 +426,15 @@ export function WorkspacePayrollPage({ part }: { part: MonthEndPart }) {
         }
       : undefined
   const monthReceipts: MonthReceipts | undefined =
-    period && shownExpenses && shownExpenses.file
+    period && shownExpenses
       ? {
           workspaceId: w.id,
           period,
           // A receipt filed on another month for its grace-period date (#92) is that month's file.
           list: shownExpenses.receipts.filter((r) => !r.filedOn),
           busy: receiptBusy,
-          onAdd: owner ? (list: File[]) => void addReceipts(list) : undefined,
+          // Adding opens the expense match, which needs the month's transactions.
+          onAdd: owner && shownExpenses.file ? (list: File[]) => void addReceipts(list) : undefined,
           onRemove: owner ? removeReceipt : undefined,
         }
       : undefined
