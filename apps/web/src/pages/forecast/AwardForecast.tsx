@@ -27,6 +27,7 @@ type Row = ForecastResult & {
   name: string
   byMonth: number[]
   openByMonth?: number[]
+  openExpected?: number[]
 }
 
 /**
@@ -229,6 +230,10 @@ export function AwardForecast({ id, month }: { id: string; month: string | null 
                       openByMonth: (d.open ?? []).map((_, i) =>
                         rows.reduce((t, r) => t + (r.openByMonth?.[i] ?? 0), 0)
                       ),
+                      // As its forecast counts it: each line's own charge or usual month, whichever is higher.
+                      openExpected: (d.open ?? []).map((_, i) =>
+                        rows.reduce((t, r) => t + Math.max(r.rate ?? 0, r.openByMonth?.[i] ?? 0), 0)
+                      ),
                     },
                     ...rows,
                   ].map((r) => ({
@@ -242,6 +247,7 @@ export function AwardForecast({ id, month }: { id: string; month: string | null 
                     byMonth: r.byMonth,
                     open: d.open,
                     openByMonth: r.openByMonth,
+                    openExpected: r.openExpected,
                     forecast: r,
                   }))}
                   openLabel="View transactions"

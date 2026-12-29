@@ -2,7 +2,7 @@ import { useId, useState, type ReactNode } from 'react'
 import { addMonths, monthsBetween, type ForecastResult } from '@ad/types'
 import { ForecastChip } from '@/components/ForecastChip'
 import { money, periodLabel, shortDate } from '@/lib/format'
-import { monthTicks, niceTop, shortMonth } from '@/lib/forecast'
+import { monthTicks, niceTop, projectedSteps, shortMonth } from '@/lib/forecast'
 import '@/pages/forecast/forecast.css'
 
 /**
@@ -43,6 +43,8 @@ export interface LineSeries {
   /** The months still open and what each has charged so far. */
   open?: string[]
   openByMonth?: number[]
+  /** What each open month is expected to come to, where that is more than its own charges: a whole award's, its lines' added up. */
+  openExpected?: number[]
   /** Its forecast, where the page shows one. */
   forecast?: ForecastResult
   /** Beside its name in the list when there is no forecast. */
@@ -100,7 +102,10 @@ export function SpendingLine({
   const start = l.start
   const endP = l.end
   const last = l.counted[l.counted.length - 1] ?? start
-  const openMonths = (l.open ?? []).map((m, i) => ({ m, amount: l.openByMonth?.[i] ?? 0 }))
+  const openMonths = (l.open ?? []).map((m, i) => {
+    const amount = l.openByMonth?.[i] ?? 0
+    return { m, amount, expected: l.openExpected?.[i] ?? amount }
+  })
   // With a forecast, an open month after the last closed one is part of the projection; without, every month is spent.
   const points = [
     ...l.counted.map((m, i) => ({ m, amount: l.byMonth[i] ?? 0 })),
@@ -121,22 +126,17 @@ export function SpendingLine({
   const lastX = act[act.length - 1][0]
   const over = f?.status === 'over'
   const tone = over ? '#9b1c1c' : '#4a5d6c'
-  // The forecast's own months: each at the burn rate, an open one at what it has charged when that is more.
-  const steps: [number, number][] = [[lastX, cum]]
-  if (f?.projected != null) {
-    let at = cum
-    for (let k = lastX + 1; k <= months; k++) {
-      const m = addMonths(start, k - 1)
-      at += Math.max(rate ?? 0, openMonths.find((o) => o.m === m)?.amount ?? 0)
-      steps.push([k, at])
-    }
-    // An award's open months are its lines' own added up, which can pass its own burn rate: the end is the forecast's.
-    const short = f.projected - at
-    if (Math.abs(short) > 0.005) {
-      const from = steps.findIndex(([k]) => openMonths.some((o) => monthsBetween(start, o.m) === k))
-      for (let i = Math.max(1, from); i < steps.length; i++) steps[i][1] += short
-    }
-  }
+  // The forecast's own months, from the last counted one on.
+  const steps: [number, number][] =
+    f?.projected == null
+      ? [[lastX, cum]]
+      : projectedSteps(
+          cum,
+          lastX,
+          months,
+          rate ?? 0,
+          new Map(openMonths.map((o) => [monthsBetween(start, o.m), o.expected]))
+        )
   const projAt = (k: number) => steps.find(([at]) => at === k)?.[1] ?? cum
   const proj: [number, number][] = f?.projected == null ? [] : steps
   // Sized to the highest point drawn: after a refund an earlier total can be higher than the latest.

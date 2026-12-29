@@ -8,6 +8,7 @@ import {
   monthTicks,
   niceTop,
   paceOf,
+  projectedSteps,
   safeFileName,
   shortMonth,
 } from './forecast'
@@ -117,5 +118,21 @@ describe('percentText', () => {
     expect(percentText(1000, 1000)).toBe('100%')
     expect(percentText(1100, 1000)).toBe('110%')
     expect(percentText(0, 1000)).toBe('0%')
+  })
+})
+
+describe('projectedSteps', () => {
+  it("adds each open month's own expected amount in its month, then the usual month", () => {
+    // Two lines at $100 a month: $300 and $0 charged in the first open month, $0 and $500 in the next.
+    const open = new Map([
+      [3, 400],
+      [4, 600],
+    ])
+    expect(projectedSteps(400, 2, 5, 200, open)).toEqual([
+      [2, 400],
+      [3, 800],
+      [4, 1400],
+      [5, 1600],
+    ])
   })
 })
