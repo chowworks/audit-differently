@@ -651,3 +651,202 @@
 .fc-explain-row p {
   margin: 0;
 }
+
+/* Set a plan (#233): the plan chart with its draggable points, the month bars and the two outcomes. */
+.pl-shapes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.pl-shape {
+  min-height: 44px;
+  padding: 0 16px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  font: inherit;
+  font-weight: 700;
+  color: var(--navy);
+  cursor: pointer;
+}
+.pl-shape[aria-pressed='true'] {
+  background: var(--navy);
+  border-color: var(--navy);
+  color: var(--on-dark);
+}
+.pl-chart {
+  display: block;
+  width: 100%;
+  height: auto;
+  touch-action: none;
+  user-select: none;
+}
+.pl-chart text {
+  font-size: 12px;
+}
+.pl-axis {
+  fill: var(--muted);
+}
+.pl-grid {
+  stroke: var(--line);
+  stroke-width: 1;
+}
+.pl-cap {
+  stroke: var(--danger);
+  stroke-width: 2;
+}
+.pl-cap-label {
+  fill: var(--danger);
+  font-weight: 700;
+}
+.pl-last {
+  stroke: var(--navy);
+  stroke-width: 1;
+  stroke-dasharray: 3 4;
+}
+.pl-even,
+.pl-proj,
+.pl-spent,
+.pl-plan {
+  fill: none;
+}
+.pl-even {
+  stroke: var(--muted);
+  stroke-width: 2;
+  stroke-dasharray: 6 6;
+}
+.pl-proj {
+  stroke: var(--navy);
+  stroke-width: 3;
+  stroke-dasharray: 8 6;
+}
+.pl-spent {
+  stroke: var(--navy);
+  stroke-width: 3;
+}
+.pl-plan {
+  stroke: var(--accent);
+  stroke-width: 3;
+}
+.pl-pt {
+  fill: var(--surface);
+  stroke: var(--accent);
+  stroke-width: 3;
+  cursor: ns-resize;
+  outline: none;
+}
+.pl-pt:focus-visible {
+  stroke: var(--navy);
+  stroke-width: 4;
+}
+.pl-bar-plan,
+.pl-sq-plan {
+  fill: var(--accent);
+  background: var(--accent);
+}
+.pl-bar-spent,
+.pl-sq-spent {
+  fill: var(--navy);
+  background: var(--navy);
+}
+.fc-legend i.pl-sq-plan,
+.fc-legend i.pl-sq-spent {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+  vertical-align: middle;
+  margin-right: 6px;
+}
+.fc-legend i.pl-key-plan,
+.fc-legend i.pl-key-spent,
+.fc-legend i.pl-key-proj,
+.fc-legend i.pl-key-even,
+.fc-legend i.pl-key-cap {
+  display: inline-block;
+  width: 18px;
+  vertical-align: middle;
+  margin-right: 6px;
+}
+.fc-legend i.pl-key-plan {
+  border-top: 3px solid var(--accent);
+}
+.fc-legend i.pl-key-spent {
+  border-top: 3px solid var(--navy);
+}
+.fc-legend i.pl-key-proj {
+  border-top: 3px dashed var(--navy);
+}
+.fc-legend i.pl-key-even {
+  border-top: 2px dashed var(--muted);
+}
+.fc-legend i.pl-key-cap {
+  border-top: 2px solid var(--danger);
+}
+.pl-help {
+  margin: 4px 0 14px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.pl-compare {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  margin-top: 16px;
+}
+@media (max-width: 640px) {
+  .pl-compare {
+    grid-template-columns: 1fr;
+  }
+}
+.pl-big {
+  margin: 6px 0;
+  font-size: 22px;
+  font-weight: 800;
+  color: var(--warn);
+}
+.pl-big.on {
+  color: var(--ok);
+}
+.ad-input.pl-num {
+  width: 110px;
+  text-align: right;
+}
+.pl-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin-top: 20px;
+}
+.pl-full {
+  flex-basis: 100%;
+}
+.pl-gap {
+  flex: 1;
+}
+.pl-cancel {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 14px;
+}
+.pl-remove {
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-weight: 700;
+  color: var(--danger);
+  text-decoration: underline;
+  cursor: pointer;
+}
+/* On a budget line of the burn rate: its plan's chip and link. */
+.pl-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 2px;
+}

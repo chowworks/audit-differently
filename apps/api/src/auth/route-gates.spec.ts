@@ -180,6 +180,8 @@ const GATED = [
   'GET /api/engagements/:id/budget-lines/files/:fileId',
   'GET /api/engagements/:id/forecast',
   'PUT /api/engagements/:id/explanations/:lineId',
+  'PUT /api/engagements/:id/spend-plans/:lineId',
+  'DELETE /api/engagements/:id/spend-plans/:lineId',
   'GET /api/forecasts',
   'GET /api/workspaces/:id/funds',
   'POST /api/engagements/:id/lost',

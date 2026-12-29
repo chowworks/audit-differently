@@ -5,7 +5,15 @@ import {
   NotFoundException,
 } from '@nestjs/common'
 import { Prisma } from '@prisma/client'
-import { addMonths, awardForecast, draftExplanation, forecastOf } from '@ad/types'
+import {
+  addMonths,
+  awardForecast,
+  draftExplanation,
+  forecastOf,
+  planToDate,
+  scalePlan,
+  spendPlanProblem,
+} from '@ad/types'
 import { member, scoped, stranger, W } from '../core/testing/callers'
 import { fakeLog } from '../core/testing/log'
 import { ForecastService } from './forecast.service'
@@ -272,6 +280,12 @@ describe('ForecastService', () => {
         ]),
       },
       budgetModificationLine: { groupBy: jest.fn().mockResolvedValue([]) },
+      spendPlan: {
+        findMany: jest.fn().mockResolvedValue([] as object[]),
+        findUnique: jest.fn().mockResolvedValue(null),
+        upsert: jest.fn().mockResolvedValue({}),
+        deleteMany: jest.fn().mockResolvedValue({ count: 1 }),
+      },
     }
     const log = fakeLog(prisma)
     const checks = { refresh: jest.fn().mockResolvedValue([]) }
@@ -371,6 +385,7 @@ describe('ForecastService', () => {
         open: [],
         openSpent: [],
         lines: expect.any(Array),
+        planned: null,
       },
     ])
     // Its lines over every month add up to the same money.
@@ -581,6 +596,154 @@ describe('ForecastService', () => {
       ).rejects.toBeInstanceOf(NotFoundException)
     })
   })
+
+  describe('spend plans (#233)', () => {
+    // Supplies, $8,000 over the award's 12 months: $2,000 a quarter, in its last month.
+    const months = Object.fromEntries(
+      Array.from({ length: 12 }, (_, i) => [addMonths('2026-07', i), i % 3 === 2 ? 2000 : 0])
+    )
+
+    it('saves a plan that reaches the approved amount, in the saver’s name, and logs it', async () => {
+      const { svc, prisma, log } = setup()
+      await svc.savePlan(member('bookkeeper'), 'e-1', 'b-1', months)
+      const arg = prisma.spendPlan.upsert.mock.calls[0][0]
+      expect(arg.where).toEqual({ budgetLineId: 'b-1' })
+      expect(arg.create).toMatchObject({ months, total: 8000, savedByEmail: expect.any(String) })
+      expect(log.entries).toHaveLength(1)
+      expect(log.entries[0]).toMatchObject({
+        subjectId: 'e-1',
+        action: 'create',
+        description: 'Set the spend plan for Supplies on the burn rate page',
+        changes: [{ field: 'Spend plan' }],
+      })
+    })
+
+    it('refuses a plan short of the approved amount, a negative month or a month outside the award', async () => {
+      const { svc, prisma } = setup()
+      await expect(
+        svc.savePlan(member('owner'), 'e-1', 'b-1', { ...months, '2027-06': 1900 })
+      ).rejects.toThrow(/leaves \$100\.00 unscheduled/)
+      await expect(
+        svc.savePlan(member('owner'), 'e-1', 'b-1', { ...months, '2026-07': -100, '2026-09': 2100 })
+      ).rejects.toBeInstanceOf(BadRequestException)
+      await expect(
+        svc.savePlan(member('owner'), 'e-1', 'b-1', { ...months, '2027-07': 0 })
+      ).rejects.toThrow(/not a month of the award/)
+      await expect(svc.savePlan(member('owner'), 'e-1', 'b-9', months)).rejects.toBeInstanceOf(
+        NotFoundException
+      )
+      await expect(svc.savePlan(member('auditor'), 'e-1', 'b-1', months)).rejects.toBeInstanceOf(
+        NotFoundException
+      )
+      expect(prisma.spendPlan.upsert).not.toHaveBeenCalled()
+    })
+
+    it('reads a saved plan into its line, and the award is measured against it', async () => {
+      const { svc, prisma } = setup()
+      prisma.spendPlan.findMany.mockResolvedValue([
+        {
+          budgetLineId: 'b-1',
+          months,
+          total: new Prisma.Decimal(8000),
+          savedAt: new Date('2026-09-02'),
+          savedByEmail: 'book@example.org',
+        },
+      ])
+      const d = await svc.get(member('owner'), 'e-1')
+      const plan = d.lines.find((l) => l.id === 'b-1')!.plan!
+      expect(plan).toMatchObject({ scaled: false, savedBy: 'book@example.org' })
+      expect(planToDate(plan, '2026-08')).toBe(0)
+      // The award by August: Supplies' plan ($0) and the other line's even pace (2 of 12 months of $72,000).
+      const [funds] = await svc.funds(member('owner'), W)
+      expect(funds.planned).toBe(12000)
+    })
+
+    it('removes a plan, logged, and answers 404 when there was none', async () => {
+      const { svc, prisma, log } = setup()
+      await svc.removePlan(member('owner'), 'e-1', 'b-1')
+      expect(log.entries[0]).toMatchObject({
+        action: 'delete',
+        description: 'Removed the spend plan for Supplies on the burn rate page',
+      })
+      prisma.spendPlan.deleteMany.mockResolvedValueOnce({ count: 0 })
+      await expect(svc.removePlan(member('owner'), 'e-1', 'b-1')).rejects.toBeInstanceOf(
+        NotFoundException
+      )
+    })
+  })
+})
+
+describe('spend plan math (#233)', () => {
+  it('keeps each month’s share when the approved amount changes, to the cent', () => {
+    const s = scalePlan({ '2026-07': 100, '2026-08': 200 }, 300, '2026-07-01', '2026-09-30', 1000)!
+    expect(s.months).toEqual(['2026-07', '2026-08', '2026-09'])
+    expect(s.amounts).toEqual([333.33, 666.67, 0])
+    expect(s.scaled).toBe(true)
+    expect(scalePlan({ '2026-07': 100 }, 100, '2026-07-01', '2026-07-31', 100)!.scaled).toBe(false)
+    // Nothing planned inside the award: no plan.
+    expect(scalePlan({ '2025-01': 100 }, 100, '2026-07-01', '2026-07-31', 100)).toBeNull()
+  })
+
+  it('takes a plan only when it reaches the approved amount to the cent', () => {
+    const p = (m: Record<string, number>) => spendPlanProblem(m, '2026-07-01', '2026-08-31', 1000)
+    expect(p({ '2026-07': 400, '2026-08': 600 })).toBeNull()
+    expect(p({ '2026-07': 400, '2026-08': 599.99 })).toMatch(/leaves \$0\.01 unscheduled/)
+    expect(p({ '2026-07': 400, '2026-08': 700 })).toMatch(/past the approved amount/)
+    expect(p({ '2026-07': 1000.001 })).toMatch(/two decimals/)
+  })
+
+  it('projects spent plus what the plan still expects', () => {
+    const plan = new Map([
+      ['2026-10', 0],
+      ['2026-11', 0],
+      ['2026-12', 6000],
+    ])
+    // $3,000 spent in three months, a plan that puts the rest in December: on plan, not under.
+    const f = forecastOf(9000, 3000, 3, 3, '2026-09', [], (m) => plan.get(m) ?? 0)
+    expect(f).toMatchObject({ projected: 9000, left: 0, status: 'ok' })
+    // Without it, the pace of $1,000 a month lands on $6,000.
+    expect(forecastOf(9000, 3000, 3, 3, '2026-09').status).toBe('under')
+  })
+
+  it("keeps the award's forecast the sum of its lines' when one has a plan", () => {
+    const f = awardForecast({
+      engagement: {
+        id: 'e',
+        name: 'E',
+        workspaceId: W,
+        workspaceName: 'R',
+        periodStart: '2026-07-01',
+        periodEnd: '2026-12-31',
+      },
+      counted: ['2026-07', '2026-08', '2026-09'],
+      lines: [
+        {
+          id: 'a',
+          name: 'A',
+          reportLine: 'program-costs',
+          budget: 600,
+          byMonth: [100, 100, 100],
+        },
+        {
+          id: 'b',
+          name: 'B',
+          reportLine: 'program-costs',
+          budget: 1200,
+          byMonth: [0, 0, 0],
+          plan: {
+            months: ['2026-07', '2026-08', '2026-09', '2026-10', '2026-11', '2026-12'],
+            amounts: [0, 0, 0, 0, 0, 1200],
+            scaled: false,
+            savedAt: '2026-09-30',
+            savedBy: 'x@example.org',
+          },
+        },
+      ],
+    })
+    expect(f.lines.map((l) => l.projected)).toEqual([600, 1200])
+    expect(f.total.projected).toBe(1800)
+    expect(f.total.status).toBe('ok')
+  })
 })
 
 /** The app's draft of a line's explanation (#115): how far from the plan, and what caused it, in one sentence. */
@@ -733,10 +896,41 @@ describe('draftExplanation', () => {
         },
         { id: 'b-1', name: 'Stamps', budget: 12, byMonth: [1.4] }
       )
-    ).toBe('On plan to date.')
+    ).toMatch(/^\$0\.40 over the plan/)
   })
 
-  it('says a line is on plan when it is within a small share of it', () => {
-    expect(draft([1000, 1100, 900, 1050])).toBe('On plan to date.')
+  it('says a line is on plan only to the cent (no band, #233)', () => {
+    expect(draft([1000, 1000, 1000, 1000])).toBe('On plan to date.')
+    expect(draft([1000, 1100, 900, 1050])).toMatch(/^\$50 over the plan/)
+  })
+
+  it('measures against the spend plan when the line has one (#233)', () => {
+    const plan = {
+      months: Array.from({ length: 12 }, (_, i) => addMonths('2026-01', i)),
+      amounts: [500, 500, 500, 500, 1250, 1250, 1250, 1250, 1250, 1250, 1250, 1250],
+    }
+    const with4 = (byMonth: number[]) =>
+      draftExplanation(
+        {
+          engagement: {
+            id: 'e-1',
+            name: 'Youth Jobs Pathways',
+            workspaceId: W,
+            workspaceName: 'Riverbend',
+            periodStart: '2026-01-01',
+            periodEnd: '2026-12-31',
+          },
+          counted: ['2026-01', '2026-02', '2026-03', '2026-04'],
+          transactions: ['2026-01', '2026-02', '2026-03', '2026-04'].map((p) =>
+            tx(p, byMonth[0], 'Gloves')
+          ),
+        },
+        { id: 'b-1', name: 'Supplies', budget: 12000, byMonth, plan }
+      )
+    // $2,000 spent by April is what the plan expected, though an even pace wanted $4,000.
+    expect(with4([500, 500, 500, 500])).toBe('On plan to date.')
+    expect(with4([400, 400, 400, 400])).toBe(
+      '$400 under the plan because $1,600 was spent by April 2026, and the plan expected $2,000.'
+    )
   })
 })

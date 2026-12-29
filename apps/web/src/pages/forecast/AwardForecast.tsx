@@ -1,4 +1,4 @@
-import { workspacePath } from '@/nav/places'
+import { spendPlanPath, workspacePath } from '@/nav/places'
 import { useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import {
@@ -7,9 +7,11 @@ import {
   cents,
   draftExplanation,
   monthsBetween,
+  planToDate,
   type ExplanationMonth,
   type ForecastData,
   type ForecastResult,
+  type SpendPlanData,
 } from '@ad/types'
 import { useApi, useLoad } from '@/hooks/useApi'
 import { useDataChanged } from '@/hooks/useChanged'
@@ -29,6 +31,7 @@ type Row = ForecastResult & {
   byMonth: number[]
   openByMonth?: number[]
   openExpected?: number[]
+  plan?: SpendPlanData | null
 }
 
 /**
@@ -95,7 +98,36 @@ export function AwardForecast({ id, month }: { id: string; month: string | null 
       (t) => d.counted.includes(t.period) && (!explain || t.period <= explain.period)
     ),
   }
-  const whyOf = (row: { id: string; name: string; budget: number; byMonth: number[] }) => {
+  // A line's spend plan (#233): what each month to come expects, where it should be by now, and its chip and link.
+  const expectOf = (r: Row) => {
+    if (!r.plan) return undefined
+    const byMonth = new Map(r.plan.months.map((m, i) => [m, r.plan!.amounts[i]]))
+    return (month: string) => byMonth.get(month) ?? 0
+  }
+  const anyPlan = rows.some((r) => r.plan)
+  const usual = (r: Row) =>
+    d.counted.length ? r.byMonth.reduce((t, v) => t + v, 0) / d.counted.length : 0
+  const planOf = (l: Row) => (
+    <span className="pl-line">
+      {l.plan && <Chip tone="ok">Plan</Chip>}
+      {l.plan?.scaled && <span className="fc-sub">Plan scaled to the new amount</span>}
+      <Link
+        className="fc-more fc-btn"
+        to={spendPlanPath(e.id, l.id)}
+        onClick={(ev) => ev.stopPropagation()}
+        aria-label={`${l.name}: ${l.plan ? 'edit the plan' : 'set a plan'}`}
+      >
+        {l.plan ? 'Edit the plan' : 'Set a plan'} ›
+      </Link>
+    </span>
+  )
+  const whyOf = (row: {
+    id: string
+    name: string
+    budget: number
+    byMonth: number[]
+    plan?: SpendPlanData | null
+  }) => {
     const line = explain?.lines.find((l) => l.budgetLineId === row.id)
     // A submitted month shows only what printed: a line it never explained gets no box.
     return explain && line && (explain.editable || line.confirmedAt) ? (
@@ -212,6 +244,8 @@ export function AwardForecast({ id, month }: { id: string; month: string | null 
                     spent: l.spent,
                     open: cents((l.openByMonth ?? []).reduce((t, v) => t + v, 0)),
                     pace,
+                    planned: l.plan && last ? planToDate(l.plan, last) : null,
+                    plan: planOf(l),
                     forecast: { ...l, end },
                     below: whyOf(l),
                   }))}
@@ -231,10 +265,19 @@ export function AwardForecast({ id, month }: { id: string; month: string | null 
                       openByMonth: (d.open ?? []).map((_, i) =>
                         rows.reduce((t, r) => t + (r.openByMonth?.[i] ?? 0), 0)
                       ),
-                      // As its forecast counts it: each line's own charge or usual month, whichever is higher.
-                      openExpected: (d.open ?? []).map((_, i) =>
-                        rows.reduce((t, r) => t + Math.max(r.rate ?? 0, r.openByMonth?.[i] ?? 0), 0)
+                      // As its forecast counts it: each line's own charge or usual month (or plan), whichever is higher.
+                      openExpected: (d.open ?? []).map((m, i) =>
+                        rows.reduce(
+                          (t, r) =>
+                            t + Math.max(expectOf(r)?.(m) ?? r.rate ?? 0, r.openByMonth?.[i] ?? 0),
+                          0
+                        )
                       ),
+                      // With a plan on any line, each month to come is its lines' own months added up.
+                      expectAll: anyPlan
+                        ? (m: string) =>
+                            rows.reduce((t, r) => t + (expectOf(r)?.(m) ?? usual(r)), 0)
+                        : undefined,
                     },
                     ...rows,
                   ].map((r) => ({
@@ -249,6 +292,7 @@ export function AwardForecast({ id, month }: { id: string; month: string | null 
                     open: d.open,
                     openByMonth: r.openByMonth,
                     openExpected: r.openExpected,
+                    expected: 'expectAll' in r ? r.expectAll : expectOf(r),
                     forecast: r,
                   }))}
                   openLabel="View transactions"

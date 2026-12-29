@@ -1,4 +1,4 @@
-import { addMonths, type ForecastTransaction } from '@ad/types'
+import { addMonths, cents, type ForecastTransaction } from '@ad/types'
 import { money } from '@/lib/format'
 
 /** 'YYYY-MM' as "Nov 2026". */
@@ -51,20 +51,19 @@ export function niceTop(v: number): number {
   return Math.ceil(v / step) * step
 }
 
-/** How close to an even pace still reads "On pace": this share of the line's approved amount. */
-export const ON_PACE_BAND = 0.03
-
 /**
- * Where a line stands against an even pace: `share` of the award period is behind us, so an even pace has spent that
- * share of the approved amount. Within ON_PACE_BAND of the amount is on pace.
+ * Where a line stands against where it should be by now: `share` of the award period is behind us, so an even pace has
+ * spent that share of the approved amount; a spend plan (#233) says it instead with `planned`, its plan to date. On pace
+ * only to the cent (owner's decision, 2026-12-29: no band).
  */
 export function paceOf(
   spent: number,
   budget: number,
-  share: number
+  share: number,
+  planned?: number | null
 ): { kind: 'ahead' | 'behind' | 'on'; amount: number } {
-  const diff = spent - budget * share
-  if (Math.abs(diff) < budget * ON_PACE_BAND) return { kind: 'on', amount: 0 }
+  const diff = cents(spent - (planned ?? budget * share))
+  if (diff === 0) return { kind: 'on', amount: 0 }
   return { kind: diff > 0 ? 'ahead' : 'behind', amount: Math.abs(diff) }
 }
 
@@ -134,13 +133,13 @@ export function projectedSteps(
   spent: number,
   from: number,
   to: number,
-  rate: number,
+  rate: number | ((k: number) => number),
   open: Map<number, number>
 ): [number, number][] {
   const steps: [number, number][] = [[from, spent]]
   let at = spent
   for (let k = from + 1; k <= to; k++) {
-    at += Math.max(rate, open.get(k) ?? 0)
+    at += Math.max(typeof rate === 'number' ? rate : rate(k), open.get(k) ?? 0)
     steps.push([k, at])
   }
   return steps

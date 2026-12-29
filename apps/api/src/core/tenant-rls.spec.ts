@@ -4622,6 +4622,53 @@ suite('tenant isolation', () => {
     })
   })
 
+  describe('spend plans (migration 20261231000100, #233)', () => {
+    const plan = (id: string, line: string) =>
+      `INSERT INTO "SpendPlan" ("id","budgetLineId","months","total","savedByEmail")
+       VALUES ('${id}','${line}','{"2026-07": 500}',500,'book@example.org')`
+
+    it("keeps a line's plan in its own workspace, one a line, never moved to another line", async () => {
+      await as({ workspaces: ['W1'], user: 'book-W1' }, async () => {
+        expect((await attempt(plan('SP-1', 'BL-W1'))).rows).toBe(1)
+        expect(await one(`SELECT "workspaceId" FROM "SpendPlan" WHERE id = 'SP-1'`)).toEqual({
+          workspaceId: 'W1',
+        })
+        // Another workspace's line: refused, and the second plan of a line too.
+        expect((await attempt(plan('SP-2', 'BL-W2'))).error).toMatch(
+          /row-level security|refers to no/
+        )
+        expect((await attempt(plan('SP-3', 'BL-W1'))).error).toMatch(/SpendPlan_budgetLineId_key/)
+        expect(
+          (await attempt(`UPDATE "SpendPlan" SET "budgetLineId" = 'BL-W2' WHERE id = 'SP-1'`)).error
+        ).toBeTruthy()
+        expect(
+          (await attempt(`UPDATE "SpendPlan" SET "months" = '[]' WHERE id = 'SP-1'`)).error
+        ).toMatch(/SpendPlan_months_check/)
+      })
+      // Another workspace neither sees a plan nor removes it; its own workspace does.
+      await db.exec(plan('SP-9', 'BL-W1'))
+      await as({ workspaces: ['W2'], user: 'owner-W2' }, async () => {
+        expect(await count('SpendPlan')).toBe(0)
+        expect((await attempt(`DELETE FROM "SpendPlan" WHERE id = 'SP-9'`)).rows).toBe(0)
+      })
+      await as({ workspaces: ['W1'], user: 'book-W1' }, async () => {
+        expect((await attempt(`DELETE FROM "SpendPlan" WHERE id = 'SP-9'`)).rows).toBe(1)
+      })
+      await db.exec(`DELETE FROM "SpendPlan"`)
+    })
+
+    it('is read only while a shared link is open', async () => {
+      for (const op of ['shared_link_no_insert', 'shared_link_no_update', 'shared_link_no_delete'])
+        expect(
+          (
+            await db.query(
+              `SELECT 1 FROM pg_policies WHERE tablename = 'SpendPlan' AND policyname = '${op}'`
+            )
+          ).rows
+        ).toHaveLength(1)
+    })
+  })
+
   describe("the books' split of a shared cost (migration 20261112000300)", () => {
     it('keeps a split on a books line only, as an object', async () => {
       const split = `'{"how":"entry","rows":[],"at":[]}'`

@@ -77,7 +77,12 @@ describe('forecast helpers', () => {
   it('says how far a line is ahead of or behind an even pace', () => {
     expect(paceOf(45000, 96000, 5 / 12)).toEqual({ kind: 'ahead', amount: 5000 })
     expect(paceOf(22000, 72000, 5 / 12)).toEqual({ kind: 'behind', amount: 8000 })
-    expect(paceOf(12000, 30000, 5 / 12)).toEqual({ kind: 'on', amount: 0 })
+    // Exact, no band (#233): $500 short of an even pace is behind, and only to the cent is on pace.
+    expect(paceOf(12000, 30000, 5 / 12)).toEqual({ kind: 'behind', amount: 500 })
+    expect(paceOf(12500, 30000, 5 / 12)).toEqual({ kind: 'on', amount: 0 })
+    // A spend plan says where it should be instead.
+    expect(paceOf(12000, 30000, 5 / 12, 12000)).toEqual({ kind: 'on', amount: 0 })
+    expect(paceOf(10000, 30000, 5 / 12, 12000)).toEqual({ kind: 'behind', amount: 2000 })
   })
 })
 

@@ -51,6 +51,7 @@ import { useEngagementsOf, useNav } from '@/nav/NavData'
 import { currentMonth, monthPath } from '@/nav/places'
 import { EngagementFiles } from '@/pages/EngagementFiles'
 import { AwardForecast } from '@/pages/forecast/AwardForecast'
+import { SpendPlanPage } from '@/pages/forecast/SpendPlanPage'
 import { MonthToStart } from '@/pages/report-layouts/MonthFrame'
 import { awardTermsSummary, ruleSetLabel, ruleSetShortLabel } from '@/components/RuleSetsField'
 import './engagement-page.css'
@@ -351,6 +352,10 @@ export function EngagementPage() {
       )}
     </>
   )
+
+  // A budget line's spend plan (#233): its own page over the Budget tab.
+  const planLine = tab === 'budget' ? query.get('plan') : null
+  if (planLine) return <SpendPlanPage engagementId={c.id} lineId={planLine} />
 
   return (
     <>

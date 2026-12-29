@@ -10,6 +10,10 @@ import {
   WRITE_ROLES,
   awardForecast,
   cents,
+  evenPaceShare,
+  planToDate,
+  scalePlan,
+  spendPlanProblem,
   type AwardFunds,
   type EngagementStatus,
   type ExplanationMonth,
@@ -17,6 +21,7 @@ import {
   type ForecastTransaction,
   type ForecastWatch,
   type ReportLine,
+  type SpendPlanData,
 } from '@ad/types'
 import { Prisma } from '@prisma/client'
 import { ChecksService } from '../checks/checks.service'
@@ -148,6 +153,7 @@ export class ForecastService {
         budget: l.budget,
         spent: cents([...l.byMonth, ...(l.openByMonth ?? [])].reduce((t, n) => t + n, 0)),
       })),
+      planned: plannedOf(d),
     }))
   }
 
@@ -197,7 +203,7 @@ export class ForecastService {
       orderBy: { period: 'asc' },
     })
     const ids = months.map((m) => m.id)
-    const [expenses, wex] = await Promise.all([
+    const [expenses, wex, plans] = await Promise.all([
       this.prisma.expense.findMany({
         where: { monthlyReportId: { in: ids } },
         select: {
@@ -229,7 +235,9 @@ export class ForecastService {
           _count: { select: { documents: true } },
         },
       }),
+      this.prisma.spendPlan.findMany({ where: { budgetLineId: { in: lines.map((l) => l.id) } } }),
     ])
+    const planOf = new Map(plans.map((p) => [p.budgetLineId, p]))
     const group = <T extends { monthlyReportId: string }>(list: T[]) => {
       const out = new Map<string, T[]>()
       for (const x of list) {
@@ -328,6 +336,7 @@ export class ForecastService {
             .get(l.id)!
             .filter((_, i) => isOpen[i])
             .map(cents),
+          plan: planData(planOf.get(l.id), c, cents(Number(l.amount))),
         })),
         transactions: list,
         explain: null,
@@ -394,6 +403,90 @@ export class ForecastService {
         }
       }),
     }
+  }
+
+  /**
+   * A person sets a budget line's spend plan on the burn rate (#233): what they expect to spend in each month of the
+   * award, adding up to its approved amount (saved modifications included) to the cent. One row a line, changed in
+   * place. Returns the page as it now stands.
+   */
+  async savePlan(
+    caller: Caller,
+    engagementId: string,
+    budgetLineId: string,
+    months: Record<string, number>
+  ): Promise<ForecastData> {
+    const c = await this.engagement(caller, engagementId)
+    const found = c.budgetLines.find((l) => l.id === budgetLineId)
+    if (!found) throw new NotFoundException()
+    if (!c.periodStart || !c.periodEnd)
+      throw new BadRequestException(
+        "Add the award's start and end dates to the engagement before setting a plan."
+      )
+    const [line] = await withCurrentAmounts(this.prisma, [found])
+    const budget = cents(Number(line.amount))
+    const problem = spendPlanProblem(months, ym(c.periodStart), ym(c.periodEnd), budget)
+    if (problem) throw new BadRequestException(problem)
+    // Staff are named by their email, never a display name.
+    const by = caller.email
+    if (!by) throw new ForbiddenException('Your account has no email address to save this in.')
+    const had = await this.prisma.spendPlan.findUnique({ where: { budgetLineId: line.id } })
+    await this.log.change(
+      caller,
+      async (tx) => {
+        const data = { months, total: budget, savedAt: new Date(), savedByEmail: by }
+        await tx.spendPlan.upsert({
+          where: { budgetLineId: line.id },
+          create: { budgetLineId: line.id, ...data },
+          update: data,
+        })
+        return { workspaceId: c.workspaceId! }
+      },
+      {
+        workspaceId: c.workspaceId!,
+        resource: 'engagement',
+        subjectId: c.id,
+        action: had ? 'update' : 'create',
+        description: `Set the spend plan for ${line.name} on the burn rate page`,
+        changes: [{ field: 'Spend plan' }],
+      }
+    )
+    return this.page(c)
+  }
+
+  /** A person removes a line's spend plan (#233): the line goes back to an even pace. Returns the page as it now stands. */
+  async removePlan(
+    caller: Caller,
+    engagementId: string,
+    budgetLineId: string
+  ): Promise<ForecastData> {
+    const c = await this.engagement(caller, engagementId)
+    const line = c.budgetLines.find((l) => l.id === budgetLineId)
+    if (!line) throw new NotFoundException()
+    await this.log.change(
+      caller,
+      async (tx) => {
+        const { count } = await tx.spendPlan.deleteMany({ where: { budgetLineId: line.id } })
+        if (!count) throw new NotFoundException()
+        return { workspaceId: c.workspaceId! }
+      },
+      {
+        workspaceId: c.workspaceId!,
+        resource: 'engagement',
+        subjectId: c.id,
+        action: 'delete',
+        description: `Removed the spend plan for ${line.name} on the burn rate page`,
+        changes: [{ field: 'Spend plan' }],
+      }
+    )
+    return this.page(c)
+  }
+
+  /** The forecast page after the person's own change: no second read line (actions return the updated data). */
+  private async page(c: EngagementRow): Promise<ForecastData> {
+    const [data] = await this.data([c], true)
+    data.explain = await this.explainOf(c)
+    return data
   }
 
   /** The month the person was explaining, when its explanations can still change: closed, not submitted. */
@@ -480,6 +573,44 @@ const isCheckViolation = (e: unknown) =>
   ((e instanceof Prisma.PrismaClientKnownRequestError ||
     e instanceof Prisma.PrismaClientUnknownRequestError) &&
     /\b23514\b/.test(e.message))
+
+/** A saved spend plan over the award as it is today (#233); null without one, or without the award's dates. */
+function planData(
+  row:
+    | { months: Prisma.JsonValue; total: Prisma.Decimal; savedAt: Date; savedByEmail: string }
+    | undefined,
+  c: { periodStart: Date | null; periodEnd: Date | null },
+  budget: number
+): SpendPlanData | null {
+  if (!row || !c.periodStart || !c.periodEnd) return null
+  const saved = row.months && typeof row.months === 'object' && !Array.isArray(row.months)
+  const scaled = scalePlan(
+    saved ? (row.months as Record<string, number>) : {},
+    Number(row.total),
+    ym(c.periodStart),
+    ym(c.periodEnd),
+    budget
+  )
+  return scaled && { ...scaled, savedAt: row.savedAt.toISOString(), savedBy: row.savedByEmail }
+}
+
+/**
+ * Where an award should be by its last counted month when a line has a spend plan (#233): each planned line's plan to
+ * date, the others at an even pace. Null when no line has a plan or no month is counted.
+ */
+function plannedOf(d: ForecastData): number | null {
+  const start = d.engagement.periodStart
+  const end = d.engagement.periodEnd
+  const last = d.counted[d.counted.length - 1]
+  if (!start || !end || !last || !d.lines.some((l) => l.plan)) return null
+  return cents(
+    d.lines.reduce(
+      (t, l) =>
+        t + (l.plan ? planToDate(l.plan, last) : l.budget * evenPaceShare(start, end, last)),
+      0
+    )
+  )
+}
 
 /** A date's month, 'YYYY-MM'. */
 const ym = (d: Date) => d.toISOString().slice(0, 7)
