@@ -87,6 +87,7 @@ export function OwnerHome({
   const due = of.length ? of.map((x) => dueOf(x.c, period)).sort()[0]! : null
 
   const projected = (watch ?? []).filter((f) => !f.notReady)
+  const early = (watch?.length ?? 0) - projected.length
   const out = projected
     .filter((f) => f.total.status === 'over')
     .sort((a, b) => (a.total.left ?? 0) - (b.total.left ?? 0))
@@ -119,7 +120,7 @@ export function OwnerHome({
       note: fixes
         ? `${fixes} to fix in ${few(working.filter((x) => x.s.report?.openBlockers).length, 'engagement')}`
         : working.length
-          ? `${few(working.length, 'month')} not finished`
+          ? `${few(working.length, 'engagement')} not finished`
           : 'Nothing left to fix',
       done: of.length > 0 && !working.length,
     },
@@ -367,9 +368,17 @@ export function OwnerHome({
         <div className="oh-side">
           <WorkspaceSetup w={w} />
           <Card title="Budgets to look at">
-            {watch && look.length === 0 && (
-              <p className="text-sm font-semibold text-ok">✓ Every budget is on track.</p>
-            )}
+            {watch &&
+              look.length === 0 &&
+              (early ? (
+                <p className="text-sm text-soft">
+                  {few(early, 'budget')} can&apos;t be projected yet: too few closed months, or no
+                  award dates.
+                  {early < watch.length && ' The others are on track.'}
+                </p>
+              ) : (
+                <p className="text-sm font-semibold text-ok">✓ Every budget is on track.</p>
+              ))}
             <ul className="oh-budgets">
               {look.map((f) => (
                 <li key={f.engagementId} data-zoom={`eng:${f.engagementId}`}>
