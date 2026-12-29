@@ -30,6 +30,7 @@ import { money, periodLabel, shortDate } from '@/lib/format'
 import { Button, Card, Chip, Empty, ErrorNote } from '@/components/ui'
 import type { ExpenseAction } from '@/pages/workspace-expenses'
 import { SLOT_LABEL } from '@/components/payroll-match/why'
+import { Placeholder, PlaceholderRows } from '@/components/Placeholder'
 import { kindWord } from '@/pages/workspace-payroll-plan'
 import {
   FilterBar,
@@ -473,7 +474,7 @@ export function AllMonthsTracking({
         {pick}
       </div>
       <ErrorNote message={error} />
-      {!data && !error && <Empty>Loading the engagements…</Empty>}
+      {!data && !error && <Placeholder title={false} />}
       {data?.length === 0 && <Empty>No engagement with an approved budget yet.</Empty>}
       <div className="wpd-cards">
         {(data ?? []).map((f) => {
@@ -583,7 +584,7 @@ export function BudgetTracking({
         </span>
       </p>
       {error && <p className="text-danger">{error}</p>}
-      {!cards && !error && <Empty>Loading the engagements…</Empty>}
+      {!cards && !error && <Placeholder title={false} />}
       <div className="wpd-cards">
         {(cards ?? []).map((c) => {
           const color = colorOf(colors, c.engagementId)
@@ -1247,7 +1248,7 @@ export function ExpensesGrid({
           expense.
         </p>
         {!months ? (
-          <Empty>Loading the month&apos;s expenses…</Empty>
+          <PlaceholderRows />
         ) : (
           <>
             <FilterBar

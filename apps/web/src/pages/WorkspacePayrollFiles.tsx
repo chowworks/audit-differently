@@ -15,9 +15,10 @@ import {
 import { periodLabel, shortDate } from '@/lib/format'
 import { PAYROLL_FOLDERS, RECEIPTS_FOLDER, type PayrollFolderKind } from '@/lib/zip-files'
 import { FILE_MAX_BYTES, RECEIPT_MAX_BYTES } from '@/components/PayrollProof'
-import { Button, Card, Empty, ErrorNote, Field, Modal, Notice, inputClass } from '@/components/ui'
+import { Button, Card, ErrorNote, Field, Modal, Notice, inputClass } from '@/components/ui'
 import { useApi } from '@/hooks/useApi'
 import { DocumentViewer, canView } from '@/components/DocumentViewer'
+import { PlaceholderRows } from '@/components/Placeholder'
 
 export type PayrollUpload = { file: File; kind: PayrollFolderKind }[]
 
@@ -741,7 +742,7 @@ export function PayrollFilesCard({
           />
         )}
         {!files && !error ? (
-          <Empty>Loading the files…</Empty>
+          <PlaceholderRows />
         ) : (
           <ul className="wpc-files wpc-tree" aria-label={`${periodLabel(period)} files`}>
             {payrollFolders(list).map((g) => {

@@ -104,8 +104,9 @@ times. Look at it in the browser at the width it will be used before showing it 
 - **3.1 Placeholder shapes, not "Loading…"** (shared S27; owner's decision, 2026-12-26). While a main page waits for
   its data (Home, Your workspaces, a workspace, an engagement, a month), it shows soft grey blocks in the shape of
   the cards that will fill it (the header card, the workflow bar, the steps), so the page looks ready sooner and does
-  not jump when the data arrives. A small wait inside a dialog or a card keeps its one-line `Empty` "Loading…". Each
-  page's shape is kept in step with its layout. With reduced motion on, the blocks do not shimmer.
+  not jump when the data arrives. So do the large cards a month fills on Month End Close, Files and Budgets, when the
+  month is changed (owner's decision, 2026-12-29). A small wait inside a dialog or a card keeps its one-line `Empty`
+  "Loading…". Each page's shape is kept in step with its layout. With reduced motion on, the blocks do not shimmer.
 
 ## 4. Motion
 
