@@ -3,14 +3,14 @@ import { renderToString } from 'react-dom/server'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import type { AwardFunds, ForecastData } from '@ad/types'
 import { AwardForecast } from './AwardForecast'
-import { BurnRatePage } from './BurnRatePage'
+import { WorkspaceBurnRate } from './WorkspaceBurnRate'
 
 // What each page loads, by the address it asks for.
 const loaded: { one?: ForecastData; funds?: AwardFunds[] } = {}
 vi.mock('@/hooks/useApi', () => ({
   useApi: () => ({}),
   useLoad: (path: string | null) => ({
-    data: !path ? null : path.startsWith('/forecasts') ? loaded.funds : loaded.one,
+    data: !path ? null : path.startsWith('/workspaces') ? loaded.funds : loaded.one,
     error: null,
     status: 200,
     loading: false,
@@ -45,13 +45,14 @@ function render(at: string, counted: string[], byMonth: number[]) {
       budget: 1000,
       counted,
       spent: byMonth,
+      lines: [],
     },
   ]
   return renderToString(
     <MemoryRouter initialEntries={[at]}>
       <Routes>
         <Route path="/engagements/:id/budget" element={<AwardForecast id="e1" month={null} />} />
-        <Route path="/burn-rate" element={<BurnRatePage />} />
+        <Route path="/budgets" element={<WorkspaceBurnRate workspaceId="w1" />} />
       </Routes>
     </MemoryRouter>
   )
@@ -61,7 +62,7 @@ function render(at: string, counted: string[], byMonth: number[]) {
 describe('the burn rate with no spending', () => {
   for (const [at, words] of [
     ['/engagements/e1/budget', 'months closed'],
-    ['/burn-rate', 'Burn rate and forecast'],
+    ['/budgets', 'Burn rate by engagement'],
   ] as const) {
     it(`${at}: no month counted yet`, () => {
       expect(render(at, [], [])).toContain(words)

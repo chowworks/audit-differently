@@ -114,18 +114,19 @@ Decided 2026-10-11 with the owner: one mental model, named from the bookkeeper's
   books are off, not the report);
   re-importing the file is how a row's choice is changed. Which tax types count is issue #29.
 - **Navigation** (owner's decisions, 2026-12-28, #216; `apps/web/src/nav/`): one header says where you are (workspace,
-  engagement, month, each switchable) over a row of tabs; clicking something zooms into it, and Zoom out (Esc) goes back up.
+  engagement, month, always in that order, the month only where the page is one month's; each switchable) over a row of tabs; clicking something zooms into it, and Zoom out (Esc) goes back up.
   Levels and addresses are worked out in `places.ts`, never typed into a screen. A level with one thing to pick is
   skipped. Each role lands on its own page: an owner on the workspace's Home, a bookkeeper on the month they are working
   on, an auditor on the final reports. A red circle counts only what waits on the person looking. Owner's workspace tabs:
-  Home, Engagements, Month End Close, Budgets, Files, People. Engagement tabs follow the eight steps: Audit readiness,
+  Home, Engagements, Month End Close, Budgets, Files, People. A bookkeeper's: Engagements,
+  Budgets (the burn rate alone), Emailed documents. Engagement tabs follow the eight steps: Audit readiness,
   Files, Budget, Participants, Monthly Monitoring, Final report. The month is one view (`report-layouts/MonthView.tsx`),
   its page and the popup over a list the same. Workspace Settings opens over the page (`?settings=<part>`) and saves as
   you go.
 - **Month End Close** (`/workspaces/:id/close`, owners only): Actions first (clicking one filters the grids below, the
   filter shown in the filter box), Approve each closing (opens the month in a popup), then the reconciliation: Expenses &
   Proof and Payroll & Proof, each grouped by engagement, every group open, what is on no engagement yet folded and last.
-  Budgets (Engagement Budget Tracking) and Files (emailed documents to file, a folder for each engagement over its own
+  Budgets (the burn rate by engagement, then Engagement Budget Tracking, over all months until one is chosen on it) and Files (emailed documents to file, a folder for each engagement over its own
   files, then the month's: one tree, the payroll folders and a Receipts folder, whose receipts an owner removes for
   good; Download zip gives every file in the payroll zip's own folders; Add files lists the same folders) are their own
   tabs. An engagement's Files has its own File Management over every file on it (`pages/EngagementFiles.tsx`): the
@@ -359,6 +360,9 @@ a person sees the rows of the workspaces they belong to and nothing else, and th
 what a person may do inside that line. Same two-layer model as Interview Differently, with one line instead
 of two.
 
+- **Features stay inside one workspace** (owner's hard rule, 2026-12-29): the workspace is a security boundary, so a
+  list, total, search or export covers the current workspace only, even for a person in several. What works across
+  them is a short list the owner agrees to: Your workspaces, the header's workspace switch, Admin tools.
 - Every table that holds engagement, report, expense, document, participant or check data carries
   `workspaceId`, set by a database trigger from the parent row and NOT NULL; application code never
   chooses it (an engagement and a document name their workspace themselves). New such table: the column

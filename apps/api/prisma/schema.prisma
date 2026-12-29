@@ -1078,7 +1078,7 @@ model ExpenseMatchingSetting {
   @@index([changedAt])
 }
 
-/// A person's own saved view of the award list (#89): its name and the list's settings. Never shared; no workspace.
+/// No longer read or written: the award list (#89) was removed (2026-12-29); the saved views stay undropped.
 model SavedAwardView {
   id        String   @id @default(uuid())
   userId    String

@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
+import { AllMonths } from '@/nav/Header'
+import { WorkspaceBurnRate } from '@/pages/forecast/WorkspaceBurnRate'
 import {
   MAX_WORKSPACE_PAYROLL_FILES,
   PAYROLL_SLOT_KIND,
@@ -75,6 +77,7 @@ import {
 } from '@/components/PayrollProof'
 import { ACCOUNT_MAPPING_FOLDER, RECEIPTS_FOLDER, ZIP_FOLDERS } from '@/lib/zip-files'
 import {
+  AllMonthsTracking,
   BudgetTracking,
   ExpensesGrid,
   PayrollActions,
@@ -188,8 +191,7 @@ const PART_TITLE: Record<MonthEndPart, string> = {
 const PART_LINE: Record<MonthEndPart, string> = {
   close:
     'One set of files for the month: payroll and expenses, matched to every engagement and proved.',
-  budgets:
-    "Every engagement's approved budget, line by line: this month, what is left and how much is used.",
+  budgets: "Every engagement's spending against its approved budget, then line by line.",
   files:
     "Emailed documents to file, every engagement's files, then the month's files they all share.",
 }
@@ -523,6 +525,16 @@ export function WorkspacePayrollPage({ part }: { part: MonthEndPart }) {
     setAgain((n) => n + 1)
     window.scrollTo({ top: 0 })
   }
+  // Budgets is about the whole of each award: its tracking opens on every month, and one is chosen there, not in the
+  // header (owner's decision, 2026-12-29).
+  const allMonths = part === 'budgets' && !params.get('period')
+  const pickMonth = (
+    <AllMonths
+      list={engagements}
+      month={params.get('period')}
+      onPick={(p) => setParams(p ? { period: p } : {})}
+    />
+  )
   const emailed = part === 'files' && !view && (
     <>
       <ReceiptsInbox
@@ -549,7 +561,8 @@ export function WorkspacePayrollPage({ part }: { part: MonthEndPart }) {
       <div className="ad-head">
         <div>
           <h1 className="ad-h1">
-            {PART_TITLE[part]} · {periodLabel(asked)}
+            {PART_TITLE[part]}
+            {part !== 'budgets' && ` · ${periodLabel(asked)}`}
           </h1>
           <p className="ad-sub">
             {part === 'close' && due && !allIn && (
@@ -729,7 +742,20 @@ export function WorkspacePayrollPage({ part }: { part: MonthEndPart }) {
               />
             </>
           ) : (
-            <BudgetTracking period={asked} cards={[]} error={null} watch={watch} colors={colors} />
+            <>
+              <WorkspaceBurnRate workspaceId={id} />
+              {allMonths ? (
+                <AllMonthsTracking workspaceId={id} pick={pickMonth} colors={colors} />
+              ) : (
+                <BudgetTracking
+                  pick={pickMonth}
+                  cards={[]}
+                  error={null}
+                  watch={watch}
+                  colors={colors}
+                />
+              )}
+            </>
           )}
         </div>
       ) : (
@@ -809,9 +835,13 @@ export function WorkspacePayrollPage({ part }: { part: MonthEndPart }) {
               />
             </>
           )}
-          {!focus && part === 'budgets' && (
+          {!focus && part === 'budgets' && <WorkspaceBurnRate workspaceId={id} />}
+          {!focus && allMonths && (
+            <AllMonthsTracking workspaceId={id} pick={pickMonth} colors={colors} />
+          )}
+          {!focus && part === 'budgets' && !allMonths && (
             <BudgetTracking
-              period={period}
+              pick={pickMonth}
               cards={d.cards}
               error={d.error}
               watch={watch}

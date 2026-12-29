@@ -54,8 +54,6 @@ const ENGAGEMENT_TABS: Record<string, EngagementTab> = {
 const OTHERS: [string, string][] = [
   ['/rule-sets', 'Rule sets'],
   ['/admin', 'Admin tools'],
-  ['/awards', 'Award list'],
-  ['/burn-rate', 'Burn rate, every award'],
   ['/contact', 'Contact'],
 ]
 

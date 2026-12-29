@@ -5,6 +5,8 @@ import { Fragment, useEffect, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import {
   BOOKS_LINE_STATUS_LABELS,
+  cents,
+  type AwardFunds,
   DOCUMENT_PURPOSE_LABELS,
   type DocumentPurpose,
   type ReportDetail,
@@ -20,6 +22,7 @@ import {
   type WorkspacePayrollOutputDto,
 } from '@ad/types'
 import { useLoad } from '@/hooks/useApi'
+import { useDataChanged } from '@/hooks/useChanged'
 import { SettingsLink } from '@/nav/SettingsLink'
 import { engagementPath } from '@/nav/places'
 import { ENGAGEMENT_COLORS } from '@/lib/engagement-colors'
@@ -454,16 +457,110 @@ function UsedBar({
   )
 }
 
+/** The tracking over every month so far: one card per engagement, each budget line's whole spending (open months too). */
+export function AllMonthsTracking({
+  workspaceId,
+  pick,
+  colors,
+}: {
+  workspaceId: string
+  pick: ReactNode
+  colors: Map<string, string>
+}) {
+  const { data, error, reload } = useLoad<AwardFunds[]>(`/workspaces/${workspaceId}/funds`)
+  useDataChanged(() => void reload())
+  return (
+    <section className="grid gap-3" aria-label="Engagement Budget Tracking">
+      <div className="wpd-month">
+        <h2 className="ad-card-title">Engagement Budget Tracking</h2>
+        {pick}
+      </div>
+      <ErrorNote message={error} />
+      {!data && !error && <Empty>Loading the engagements…</Empty>}
+      {data?.length === 0 && <Empty>No engagement with an approved budget yet.</Empty>}
+      <div className="wpd-cards">
+        {(data ?? []).map((f) => {
+          const color = colorOf(colors, f.engagementId)
+          const used = f.lines.filter((l) => l.budget > 0 || l.spent !== 0)
+          const lines = used.length ? used : f.lines
+          const spent = cents(lines.reduce((t, l) => t + l.spent, 0))
+          const row = (l: { budget: number; spent: number }) => (
+            <>
+              <td className="ad-num">{money(l.budget)}</td>
+              <td className="ad-num">{money(l.spent)}</td>
+              <td className={`ad-num ${l.spent > l.budget ? 'wps-over' : ''}`}>
+                {money(cents(l.budget - l.spent))}
+              </td>
+              <td>
+                <UsedBar before={0} now={l.spent} budget={l.budget} color={color} />
+              </td>
+            </>
+          )
+          return (
+            <section
+              key={f.engagementId}
+              className="ad-card wps-card"
+              style={{ borderTopColor: color }}
+            >
+              <header className="wps-card-head">
+                <span className="wps-name">
+                  <EngagementMark color={color} />
+                  {f.name}
+                </span>
+              </header>
+              <div className="ad-tablewrap">
+                <table className="ad-table wpd-table">
+                  <thead>
+                    <tr>
+                      <th>Budget line</th>
+                      <th className="ad-num">Approved</th>
+                      <th className="ad-num">Spent</th>
+                      <th className="ad-num">Left</th>
+                      <th>Used to date</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {lines.map((l) => (
+                      <tr key={l.id}>
+                        <td>
+                          <span className="font-semibold">{l.name}</span>
+                        </td>
+                        {row(l)}
+                      </tr>
+                    ))}
+                  </tbody>
+                  {lines.length > 1 && (
+                    <tfoot>
+                      <tr className="font-bold">
+                        <td>Total</td>
+                        {row({ budget: f.budget, spent })}
+                      </tr>
+                    </tfoot>
+                  )}
+                </table>
+              </div>
+              <Link to={engagementPath(f.engagementId, 'budget')} className="wpd-more">
+                See its budget →
+              </Link>
+            </section>
+          )
+        })}
+      </div>
+    </section>
+  )
+}
+
 /** One card per engagement: the month page's budget table, each line with its bar, and the way to the month. */
 export function BudgetTracking({
-  period,
+  pick,
   cards,
   error,
   watch,
   colors,
   onMatchAgain,
 }: {
-  period: string
+  /** The control that chooses the month, beside its name. */
+  pick: ReactNode
   cards: EngagementPayrollCardDto[] | null
   error: string | null
   /** Every open engagement's whole budget: the ones that have not started the month show by it. */
@@ -474,7 +571,10 @@ export function BudgetTracking({
 }) {
   return (
     <section className="grid gap-3" aria-label="Engagement Budget Tracking">
-      <h2 className="ad-card-title">Engagement Budget Tracking: {periodLabel(period)}</h2>
+      <div className="wpd-month">
+        <h2 className="ad-card-title">Engagement Budget Tracking</h2>
+        {pick}
+      </div>
       {/* The key to Used to date's two shades (owner's decision, 2026-10-20). */}
       <p className="wpd-key">
         <span>

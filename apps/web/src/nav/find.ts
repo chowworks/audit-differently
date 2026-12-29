@@ -102,7 +102,7 @@ export function findable(
     `${toFile} emailed ${toFile === 1 ? 'document' : 'documents'} to file`,
     workspacePath(workspace.id, owner ? 'files' : 'emailed')
   )
-  if (owner) add(go, '💰', 'Budgets', workspace.name, workspacePath(workspace.id, 'budgets'))
+  add(go, '💰', 'Budgets', workspace.name, workspacePath(workspace.id, 'budgets'))
   if (owner) add(go, '👥', 'People', workspace.name, workspacePath(workspace.id, 'people'))
   if (owner)
     add(
@@ -120,8 +120,6 @@ export function findable(
       'Who opened or changed what',
       `${workspacePath(workspace.id, 'people')}#access-log`
     )
-  add(go, '📁', 'Award list', 'Saved views and the Excel export', '/awards')
-  add(go, '📈', 'Burn rate, every award', 'Spending against each budget', '/burn-rate')
   add(go, '📖', 'Rule sets', 'The regulations the checks read', '/rule-sets')
   for (const s of SETTINGS)
     if (owner || !s.owner)

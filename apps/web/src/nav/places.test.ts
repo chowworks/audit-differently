@@ -159,7 +159,8 @@ describe('Find anything', () => {
   it('offers a person only the pages of their role', () => {
     expect(titles('owner')).toContain('Workspace Settings')
     expect(titles('bookkeeper')).toContain('Emailed documents')
-    for (const t of ['Workspace Settings', 'Budgets', 'People', 'Month End Close · November 2026'])
+    expect(titles('bookkeeper')).toContain('Budgets')
+    for (const t of ['Workspace Settings', 'People', 'Month End Close · November 2026'])
       expect(titles('bookkeeper')).not.toContain(t)
   })
 })

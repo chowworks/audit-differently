@@ -17,6 +17,7 @@ const award = (
   budget,
   counted: ['2026-07', '2026-08', '2026-09'].slice(0, spent.length),
   spent,
+  lines: [],
   ...over,
 })
 

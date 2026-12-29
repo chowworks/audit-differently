@@ -8,6 +8,8 @@ import { ErrorNote } from '@/components/ui'
 import { auditorOnly, roleIn } from '@/lib/auditor'
 import { NotFoundPage } from '@/pages/NotFoundPage'
 import { OwnersOnly } from '@/pages/OwnersOnly'
+import { WorkspaceBurnRate } from '@/pages/forecast/WorkspaceBurnRate'
+import { WorkspacePayrollPage } from '@/pages/WorkspacePayrollPage'
 import { WorkspacePage } from '@/pages/WorkspacePage'
 import { lastWorkspace, useNav } from './NavData'
 import { engagementPath, landing, workspacePath } from './places'
@@ -66,6 +68,24 @@ export function Emailed() {
     <Navigate to={workspacePath(id, 'files')} replace />
   ) : (
     <WorkspacePage view="emailed" />
+  )
+}
+
+/** Budgets: an owner's month tracking under the burn rate; a bookkeeper has the burn rate. */
+export function Budgets() {
+  const { id = '' } = useParams()
+  return roleIn(useMemberships(), id) === 'owner' ? (
+    <WorkspacePayrollPage key="budgets" part="budgets" />
+  ) : (
+    <>
+      <div className="ad-head">
+        <div>
+          <h1 className="ad-h1">Budgets</h1>
+          <p className="ad-sub">Every engagement&apos;s spending against its approved budget.</p>
+        </div>
+      </div>
+      <WorkspaceBurnRate workspaceId={id} />
+    </>
   )
 }
 

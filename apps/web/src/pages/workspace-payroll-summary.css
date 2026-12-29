@@ -446,3 +446,12 @@ button.wpc-leaf-name {
   border-radius: 6px;
   background: var(--tint);
 }
+
+/* Budgets: the tracking's month, with its own way to another one. */
+.wpd-month {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
