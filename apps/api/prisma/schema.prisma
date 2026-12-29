@@ -1081,6 +1081,19 @@ model ExpenseMatchingSetting {
   @@index([changedAt])
 }
 
+// The numbers a platform admin sets for every workspace in Admin tools → System settings (migration 20261231000100).
+// Append-only: the newest row per key is in force; a key with none uses its default (DEFAULT_MAX_FUNDERS).
+model SystemSetting {
+  id             String   @id @default(uuid())
+  key            String
+  value          Int
+  changedById    String
+  changedByEmail String?
+  changedAt      DateTime @default(now())
+
+  @@index([key, changedAt])
+}
+
 /// No longer read or written: the award list (#89) was removed (2026-12-29); the saved views stay undropped.
 model SavedAwardView {
   id        String   @id @default(uuid())

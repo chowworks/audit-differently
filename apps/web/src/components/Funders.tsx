@@ -6,7 +6,6 @@ import {
   funderProblems,
   funderTotals,
   isBlankFunder,
-  MAX_FUNDERS,
   settlePercents,
   type AwardFunder,
 } from '@ad/types'
@@ -184,6 +183,7 @@ export function FundersField({
   awardAmount,
   awardNumber,
   indirectTerms,
+  maxFunders,
   showErrors,
 }: {
   funders: AwardFunder[]
@@ -192,6 +192,8 @@ export function FundersField({
   /** The award's own, which its first funder starts with once there is a second. */
   awardNumber: string
   indirectTerms: string
+  /** The most an award may have, as a platform admin set it. */
+  maxFunders: number
   showErrors: boolean
 }) {
   const several = funders.length > 1
@@ -379,10 +381,14 @@ export function FundersField({
           </p>
         ))}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        {funders.length < MAX_FUNDERS && (
+        {funders.length < maxFunders ? (
           <Button kind="navy" size="sm" onClick={add}>
             + Add another funder
           </Button>
+        ) : (
+          <small className="text-soft" role="status">
+            No more funders can be added: the limit is {maxFunders} on one award.
+          </small>
         )}
         {several ? (
           // Red once every share is in and they still miss the award.

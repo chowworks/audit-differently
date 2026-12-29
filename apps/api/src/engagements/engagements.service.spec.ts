@@ -86,6 +86,8 @@ function service() {
     wexPayment: { groupBy: jest.fn().mockResolvedValue([]) },
     // The net of saved budget modifications per line (#93); none in these tests.
     budgetModificationLine: { groupBy: jest.fn().mockResolvedValue([]) },
+    // The most funders an award may have: none set, so the default.
+    systemSetting: { findFirst: jest.fn().mockResolvedValue(null) },
     engagement: {
       ...scoped(engagement()),
       create: jest.fn().mockResolvedValue({ id: 'e-1' }),
@@ -786,6 +788,32 @@ describe('EngagementsService', () => {
       expect(data.funders).toMatchObject([
         { name: 'Demo Workforce Board', percent: null, amount: null },
       ])
+    })
+
+    it('holds an award to the limit in force, and lets one from before it was lowered keep its funders', async () => {
+      const who = member('owner')
+      const thirds = [
+        { ...board, percent: 40, amount: 50000 },
+        { ...city, percent: 40, amount: 50000 },
+        { ...blankFunder('f-3'), name: 'Demo Elm Trust', percent: 20, amount: 25000 },
+      ]
+      const lowered = shared()
+      lowered.prisma.systemSetting.findFirst.mockResolvedValue({ value: 2 } as never)
+      expect((await lowered.service.detail(who, 'e-1')).maxFunders).toBe(2)
+      await expect(lowered.service.update(who, 'e-1', { funders: thirds })).rejects.toThrow(
+        'At most 2 funders on one award'
+      )
+      expect(lowered.prisma.engagement.update).not.toHaveBeenCalled()
+      const had = shared()
+      had.prisma.systemSetting.findFirst.mockResolvedValue({ value: 2 } as never)
+      had.prisma.engagement.findFirst.mockResolvedValue({
+        ...engagement(),
+        funders: thirds,
+      } as never)
+      await had.service.update(who, 'e-1', {
+        funders: [{ ...thirds[0]!, city: 'Dover' }, ...thirds.slice(1)],
+      })
+      expect(had.prisma.engagement.update).toHaveBeenCalled()
     })
 
     it('refuses totals that miss the award, from either side, and writes nothing', async () => {

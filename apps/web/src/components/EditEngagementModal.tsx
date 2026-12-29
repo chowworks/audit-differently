@@ -279,6 +279,7 @@ export function EditEngagementModal({
               awardAmount={award}
               awardNumber={form.number ?? ''}
               indirectTerms={form.indirectTerms ?? ''}
+              maxFunders={c.maxFunders}
               showErrors={showMissing && checkFunders}
             />
           </>

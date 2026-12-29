@@ -169,7 +169,8 @@ Decided 2026-10-11 with the owner: one mental model, named from the bookkeeper's
   row writes its access-log line in the same transaction, and the database refuses it without one (`app_admin_reran`,
   migration `20261016000100`). The signed-in person's own list is "Your workspaces"; Admin tools has tiles (Manage admins,
   Manage workspaces, Email administration, File Matching: the matchers' statistics, the payroll reading words and day
-  windows, proof highlighting and every change to them, on one page). Workspace level
+  windows, proof highlighting and every change to them, on one page; System settings: the numbers that hold for every
+  workspace, `SystemSetting`, append-only, migration `20261231000100`). Workspace level
   only: an admin reads no engagement, record, access log or deletion summary and deletes no workspace, and where they
   are also a member they have exactly that membership's rights. An admin **may seat themself** in any workspace, in
   any role (owner's decision, 2026-10-14), and then reads its records as that member; the log line says so ("…
@@ -177,7 +178,8 @@ Decided 2026-10-11 with the owner: one mental model, named from the bookkeeper's
   seats the admin's account, never a placeholder, and every other admin line ends "(by a platform admin)". An owner
   renames their own workspace on its page.
 - **Funder** = text on the engagement (`funder`, `funderContact`). **An award may have several** (#96, owner's
-  decisions, 2026-12-23): `Engagement.funders` (`AwardFunder`, `packages/types/src/funders.ts`; at most 10), each with
+  decisions, 2026-12-23): `Engagement.funders` (`AwardFunder`, `packages/types/src/funders.ts`; at most the number set in Admin tools → System
+  settings, `maxFunders`, 10 until changed; lowering it removes none), each with
   its award number, amount, percentage, indirect rate, place and contact email (how it pays is one per award, the
   ready-made "Payment method" custom field; owner's decision, 2026-12-24). The percentages total
   100% and the amounts the award's; one funder alone has the award's own (`fundersOf`), an empty list included. The API

@@ -1872,6 +1872,8 @@ export interface EngagementDetail extends EngagementSummary {
   retention: EngagementRetention
   /** Its funders, each with its share (#96); `funder` is their names in words. */
   funders: AwardFunder[]
+  /** The most it may have, as a platform admin set it for every workspace. */
+  maxFunders: number
   funderContact: string | null
   solicitation: string | null
   proposalSubmittedOn: string | null

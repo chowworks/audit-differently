@@ -4,7 +4,16 @@
  * is kept. How it is paid is one per award (owner's decision, 2026-12-24): the ready-made custom field.
  */
 
-export const MAX_FUNDERS = 10
+/** The most funders an award may have until a platform admin sets another number (Admin tools → System settings). */
+export const DEFAULT_MAX_FUNDERS = 10
+/** What that number may be. The database refuses a list above `max` too (migration 20261231000100). */
+export const MAX_FUNDERS_RANGE = { min: 2, max: 50 }
+
+/** Admin tools → System settings: the numbers that hold for every workspace, and each change, newest first. */
+export interface SystemSettingsDto {
+  maxFunders: number
+  history: { changedAt: string; changedByEmail: string | null; before: number; after: number }[]
+}
 
 export interface AwardFunder {
   /** Never changes, so a renamed funder is still the same one in the access log. */

@@ -61,6 +61,7 @@ import {
   type Caller,
 } from '../core/caller'
 import { changesOf, howMany, monthName, type Fields } from '../core/changes'
+import { maxFunders } from '../core/system-settings.service'
 import { documentDto } from '../documents/document.dto'
 import { PrismaService } from '../prisma/prisma.service'
 import { countsOnBudget, participantPaySpend, payrollCovers } from '../reports/report-lines'
@@ -617,6 +618,7 @@ export class EngagementsService {
     return {
       ...this.summary(caller, c),
       funders: fundersOf(c),
+      maxFunders: await maxFunders(this.prisma),
       funderContact: c.funderContact,
       solicitation: c.solicitation,
       proposalSubmittedOn: c.proposalSubmittedOn ? iso(c.proposalSubmittedOn) : null,
@@ -995,6 +997,7 @@ export class EngagementsService {
       ) as unknown as Prisma.InputJsonValue
     if (data.periodStart && data.periodEnd && (data.periodEnd as Date) < (data.periodStart as Date))
       throw new BadRequestException('The end date must be on or after the start date')
+    await this.checkFunderCount(this.prisma, data.funders)
     this.checkFunders(data)
     let created: { id: string }
     const values = { ...data, status: this.statusFor(data) }
@@ -1148,6 +1151,8 @@ export class EngagementsService {
               }
             : facts
           // Against the row as it stands: the funders' amounts total the award's, whichever of the two changed (#96).
+          if (next.funders !== undefined)
+            await this.checkFunderCount(tx, next.funders, before.funders)
           if (next.funders !== undefined || next.awardAmount !== undefined)
             this.checkFunders({ ...before, ...next })
           const change = this.changeOf(before, next, fields)
@@ -1219,6 +1224,21 @@ export class EngagementsService {
         : fundersChanges(before as FundedAward, merged as FundedAward)),
     ]
     return { values, changes }
+  }
+
+  /**
+   * Refuses more funders than a platform admin allows (#96). An award that had more before the limit was lowered keeps
+   * them and may still be changed; it only gets no more.
+   */
+  private async checkFunderCount(
+    db: Pick<Prisma.TransactionClient, 'systemSetting'>,
+    next: unknown,
+    before?: unknown
+  ) {
+    const count = cleanFunders(next).length
+    if (count < 2 || count <= cleanFunders(before).length) return
+    const most = await maxFunders(db)
+    if (count > most) throw new BadRequestException(`At most ${most} funders on one award`)
   }
 
   /** Refuses an award whose funders are incomplete or do not add up to it (#96), with every problem at once. */

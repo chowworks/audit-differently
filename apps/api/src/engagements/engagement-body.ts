@@ -1,4 +1,9 @@
-import { awardTermsProblems, MAX_FUNDERS, RULE_SET_IDS, type EngagementInput } from '@ad/types'
+import {
+  awardTermsProblems,
+  MAX_FUNDERS_RANGE,
+  RULE_SET_IDS,
+  type EngagementInput,
+} from '@ad/types'
 import { BodyReader } from '../core/body'
 
 const TEXT_FIELDS = [
@@ -71,7 +76,9 @@ function fundersBody(r: BodyReader): unknown {
     r.problem('funders', 'funders must be a list')
     return list
   }
-  if (list.length > MAX_FUNDERS) r.problem('funders', `At most ${MAX_FUNDERS} funders`)
+  // The limit in force is the service's to check: an award from before it was lowered keeps its own.
+  if (list.length > MAX_FUNDERS_RANGE.max)
+    r.problem('funders', `At most ${MAX_FUNDERS_RANGE.max} funders`)
   list.forEach((item: unknown, i) => {
     const at = `funders[${i}]`
     if (typeof item !== 'object' || item === null || Array.isArray(item)) {

@@ -272,8 +272,8 @@ describe('engagement request bodies', () => {
       'funders[0].name must be text. funders[0].percent must be a number. funders[1] must be an object'
     )
     expect(
-      await refusal(() => c.update('u', 'e-1', { funders: Array.from({ length: 11 }, () => ({})) }))
-    ).toBe('At most 10 funders')
+      await refusal(() => c.update('u', 'e-1', { funders: Array.from({ length: 51 }, () => ({})) }))
+    ).toBe('At most 50 funders')
     expect(engagements.update).not.toHaveBeenCalled()
   })
 })

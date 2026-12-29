@@ -59,6 +59,7 @@ export function FundersModal({
             awardAmount={award}
             awardNumber={c.number ?? ''}
             indirectTerms={c.indirectTerms ?? ''}
+            maxFunders={c.maxFunders}
             showErrors={showErrors && toFix.length > 0}
           />
         </div>
