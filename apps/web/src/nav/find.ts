@@ -197,7 +197,7 @@ function recordPath(h: FindHit, workspaceId: string): string {
     case 'participant':
       return on('participants')
     case 'staff':
-      return `/workspaces/${workspaceId}/staff`
+      return `${workspacePath(workspaceId, 'people')}#staff`
     case 'document':
       return on('files')
     case 'budget-line':
