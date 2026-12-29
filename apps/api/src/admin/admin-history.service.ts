@@ -33,7 +33,8 @@ export class AdminHistoryService {
       this.matching.history(),
       this.settings.history(),
       this.prisma.receiptsAddress.findMany({
-        where: { releasedAt: { not: null } },
+        // Only an admin's release: the demo reseed frees its own address with no person behind it.
+        where: { releasedAt: { not: null }, releasedById: { not: null } },
         orderBy: { releasedAt: 'desc' },
         take: ADMIN_HISTORY_LIMIT,
       }),

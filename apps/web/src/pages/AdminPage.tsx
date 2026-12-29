@@ -45,10 +45,11 @@ const TOOLS: {
     how: 'Statistics count every payroll and receipt match. The configuration holds for every workspace, and every change is kept in the Admin change history.',
   },
   {
-    to: '/admin/settings',
-    icon: 'sliders',
-    text: 'Set the numbers every workspace works within: funders on an award, how long a shared link lasts, and more.',
-    sub: 'The numbers every workspace works within. Lowering a limit removes nothing that is already saved.',
+    to: '/admin/rule-sets',
+    icon: 'clipboard',
+    text: 'Read the shared regulations every workspace picks from: each rule, its outcome and its source.',
+    sub: 'Read the shared regulations every workspace picks from, and when each is due for update.',
+    how: 'The rule sets are part of the app: a new set or a new version comes with a release, never typed here. Each set keeps its earlier versions for charges dated under them, and shows "Due for update" when its review date has passed. Owners and bookkeepers ask for a new set from this page in their workspace; their requests are kept with the workspace’s suggestions.',
   },
   {
     to: '/admin/history',
@@ -57,11 +58,10 @@ const TOOLS: {
     sub: "Every change a platform admin made. What an admin changes inside a workspace stays in that workspace's access log.",
   },
   {
-    to: '/admin/rule-sets',
-    icon: 'clipboard',
-    text: 'Read the shared regulations every workspace picks from: each rule, its outcome and its source.',
-    sub: 'Read the shared regulations every workspace picks from, and when each is due for update.',
-    how: 'The rule sets are part of the app: a new set or a new version comes with a release, never typed here. Each set keeps its earlier versions for charges dated under them, and shows "Due for update" when its review date has passed. Owners and bookkeepers ask for a new set from this page in their workspace; their requests are kept with the workspace’s suggestions.',
+    to: '/admin/settings',
+    icon: 'sliders',
+    text: 'Set the numbers every workspace works within: funders on an award, how long a shared link lasts, and more.',
+    sub: 'The numbers every workspace works within. Lowering a limit removes nothing that is already saved.',
   },
 ]
 

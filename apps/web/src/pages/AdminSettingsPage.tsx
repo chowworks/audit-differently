@@ -10,9 +10,11 @@ import {
 import { useApi, useLoad } from '@/hooks/useApi'
 import { shortDate } from '@/lib/format'
 import { Placeholder } from '@/components/Placeholder'
-import { Button, Card, ErrorNote, SavedMark, inputClass } from '@/components/ui'
+import { Button, ErrorNote, SavedMark, inputClass } from '@/components/ui'
 import { AdminToolHead } from '@/pages/AdminPage'
-import './admin-highlights.css'
+import { useLocation } from 'react-router-dom'
+import { ReviewSwitch } from '@/ReviewSwitch'
+import { LayoutA, LayoutB, LayoutC, type SettingRow } from '@/pages/settings-layouts'
 
 /**
  * Admin tools → System settings (#96; Chow, 2026-12-29): the numbers that hold for every workspace, grouped, with one
@@ -24,6 +26,14 @@ export function AdminSettingsPage() {
     <>
       <AdminToolHead to="/admin/settings" />
       <SettingsForm keys={keys} />
+      <ReviewSwitch
+        param="layout"
+        options={[
+          ['a', 'A: rows'],
+          ['b', 'B: two columns'],
+          ['c', 'C: one table'],
+        ]}
+      />
     </>
   )
 }
@@ -34,6 +44,7 @@ export function AdminSettingsPage() {
  */
 export function SettingsForm({ keys }: { keys: SystemSettingKey[] }) {
   const api = useApi()
+  const layout = new URLSearchParams(useLocation().search).get('layout')
   const { data, error, setData } = useLoad<SystemSettingsDto>('/admin/settings')
   const [typed, setTyped] = useState<Partial<Record<SystemSettingKey, string>>>({})
   const [busy, setBusy] = useState(false)
@@ -68,61 +79,41 @@ export function SettingsForm({ keys }: { keys: SystemSettingKey[] }) {
     }
   }
 
-  const groups = [...new Set(keys.map((k) => SYSTEM_SETTINGS[k].group))]
+  const rows: SettingRow[] = keys.map((k) => {
+    const s = SYSTEM_SETTINGS[k]
+    const last = data.lastChange[k]
+    return {
+      key: k,
+      group: s.group,
+      label: s.label,
+      hint: s.hint,
+      range: `From ${s.min} to ${s.max}`,
+      last: last
+        ? `Changed by ${last.changedByEmail ?? 'an admin'}, ${shortDate(last.changedAt)}`
+        : `As the app ships it (${s.initial})`,
+      unit: s.unit,
+      problem: problems[k],
+      input: (
+        <input
+          id={`setting-${k}`}
+          type="number"
+          required
+          min={s.min}
+          max={s.max}
+          step={1}
+          inputMode="numeric"
+          className={inputClass}
+          value={shown(k)}
+          aria-invalid={!!problems[k]}
+          onChange={(e) => setTyped((t) => ({ ...t, [k]: e.target.value }))}
+        />
+      ),
+    }
+  })
+  const Layout = layout === 'c' ? LayoutC : layout === 'b' ? LayoutB : LayoutA
   return (
     <form className="grid gap-4" onSubmit={save}>
-      {groups.map((g) => (
-        <Card key={g} title={g}>
-          <div className="grid gap-3">
-            {keys
-              .filter((k) => SYSTEM_SETTINGS[k].group === g)
-              .map((k) => {
-                const s = SYSTEM_SETTINGS[k]
-                const last = data.lastChange[k]
-                return (
-                  <div key={k} className="ad-pr-row">
-                    <div className="ad-hl-head">
-                      <label htmlFor={`setting-${k}`}>
-                        <b>{s.label}</b>
-                      </label>
-                      <span className="text-xs text-soft">
-                        {s.hint} From {s.min} to {s.max}.
-                      </span>
-                      <span className="text-xs text-soft">
-                        {last
-                          ? `Changed by ${last.changedByEmail ?? 'an admin'}, ${shortDate(last.changedAt)}`
-                          : `As the app ships it (${s.initial})`}
-                      </span>
-                    </div>
-                    <div className="grid gap-1">
-                      <div className="flex items-center gap-2 text-sm">
-                        <span className="ad-pr-days">
-                          <input
-                            id={`setting-${k}`}
-                            type="number"
-                            required
-                            min={s.min}
-                            max={s.max}
-                            step={1}
-                            inputMode="numeric"
-                            className={inputClass}
-                            value={shown(k)}
-                            aria-invalid={!!problems[k]}
-                            onChange={(e) => setTyped((t) => ({ ...t, [k]: e.target.value }))}
-                          />
-                        </span>
-                        {s.unit}
-                      </div>
-                      {problems[k] && (
-                        <p className="text-sm font-semibold text-danger">{problems[k]}</p>
-                      )}
-                    </div>
-                  </div>
-                )
-              })}
-          </div>
-        </Card>
-      ))}
+      <Layout rows={rows} />
       <div className="flex flex-wrap items-center gap-3">
         <Button type="submit" kind="navy" disabled={busy || !changed.length || blocked}>
           {busy ? 'Saving…' : 'Save'}
