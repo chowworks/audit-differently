@@ -61,6 +61,28 @@
     outline: 2px solid var(--ink);
     outline-offset: 3px;
   }
+  /* A dialog takes the focus itself as it opens, so a screen reader reads its title; no ring round the whole box. */
+  .ad-modal:focus,
+  .ad-panel:focus,
+  main[tabindex='-1']:focus {
+    outline: none;
+  }
+  /* "Skip to the page" (#118): the first thing Tab reaches, shown only while it has the focus. */
+  .ad-skip {
+    position: absolute;
+    left: 12px;
+    top: -60px;
+    z-index: 1000;
+    padding: 10px 16px;
+    border-radius: 8px;
+    background: var(--surface);
+    color: var(--ink);
+    font-weight: 700;
+    box-shadow: 0 4px 16px rgb(11 31 46 / 0.25);
+  }
+  .ad-skip:focus {
+    top: 12px;
+  }
 }
 
 @layer components {

@@ -3,6 +3,7 @@ import {
   createContext,
   useContext,
   useEffect,
+  useId,
   useLayoutEffect,
   useRef,
   useState,
@@ -252,6 +253,29 @@ export function Tile({
  */
 export const DialogPanel = createContext<HTMLElement | null>(null)
 
+/** What Tab can reach inside a dialog, in order. */
+const TABBABLE =
+  'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex]:not([tabindex="-1"])'
+
+/** Tab and Shift+Tab go round inside an open dialog instead of leaving it for the page behind (#118). */
+function trapTab(e: React.KeyboardEvent, box: HTMLElement | null) {
+  if (e.key !== 'Tab' || !box) return
+  const all = [...box.querySelectorAll<HTMLElement>(TABBABLE)].filter(
+    (el) => el.getClientRects().length > 0 && !el.closest('[inert]')
+  )
+  if (!all.length) return e.preventDefault()
+  const first = all[0]
+  const last = all[all.length - 1]
+  const at = document.activeElement
+  if (e.shiftKey && (at === first || at === box)) {
+    e.preventDefault()
+    last.focus()
+  } else if (!e.shiftKey && at === last) {
+    e.preventDefault()
+    first.focus()
+  }
+}
+
 /** The dialogs open now, the last on top: the one Escape closes. */
 const openDialogs: object[] = []
 
@@ -277,6 +301,8 @@ export function Modal({
   const close = useRef(onClose)
   close.current = onClose
   const panel = useContext(DialogPanel)
+  const box = useRef<HTMLElement>(null)
+  const titleId = useId()
   useEffect(() => {
     const me = {}
     openDialogs.push(me)
@@ -286,6 +312,16 @@ export function Modal({
     return () => {
       window.removeEventListener('keydown', onKey)
       openDialogs.splice(openDialogs.indexOf(me), 1)
+    }
+  }, [])
+  // The keyboard goes with it (#118): focus moves into the dialog as it opens (to a field it puts the cursor in, else
+  // the dialog itself, so a screen reader reads its title), and back to what opened it as it closes.
+  useEffect(() => {
+    const opener = document.activeElement as HTMLElement | null
+    const el = box.current
+    if (el && !el.contains(document.activeElement)) el.focus({ preventScroll: true })
+    return () => {
+      if (opener?.isConnected && !opener.closest('[inert]')) opener.focus({ preventScroll: true })
     }
   }, [])
   // It starts at its top, and closing it goes back to where the person was.
@@ -299,28 +335,41 @@ export function Modal({
   if (panel)
     return createPortal(
       <section
+        ref={box}
+        tabIndex={-1}
         className={`ad-panel ${wide || full ? '' : 'ad-panel-form'} ${className}`}
-        aria-label={title}
+        aria-labelledby={titleId}
       >
         <button type="button" className="ad-linkbtn" onClick={onClose}>
           ← Back
         </button>
-        <h3 className="ad-modal-title">{title}</h3>
+        <h3 id={titleId} className="ad-modal-title">
+          {title}
+        </h3>
         {children}
       </section>,
       panel
     )
   return (
+    // A click on the dimmed page closes it, as Escape and the ✕ do for the keyboard.
+    // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions
     <div className="ad-backdrop" onClick={onClose}>
+      {/* A click inside stays inside; Tab goes round inside (trapTab). */}
+      {/* eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions */}
       <div
+        ref={box as React.RefObject<HTMLDivElement>}
+        tabIndex={-1}
         className={`ad-modal ${wide ? 'ad-modal-wide' : ''} ${full ? 'ad-modal-full' : ''} ${className}`}
         onClick={(e) => e.stopPropagation()}
+        onKeyDown={(e) => trapTab(e, box.current)}
         role="dialog"
         aria-modal="true"
-        aria-label={title}
+        aria-labelledby={titleId}
       >
         <header className="ad-modal-head">
-          <h2 className="ad-modal-title">{title}</h2>
+          <h2 id={titleId} className="ad-modal-title">
+            {title}
+          </h2>
           <button type="button" className="ad-modal-close" onClick={onClose} aria-label="Close">
             ✕
           </button>
@@ -489,5 +538,27 @@ export function FullDemoChip() {
     <span className="ad-demo" title="Full demo: fictional data that shows every feature">
       <span aria-hidden="true">⭐ </span>Full demo
     </span>
+  )
+}
+
+/**
+ * "Skip to main content" (#118): the first stop for Tab on every page, so a keyboard or screen reader user can pass
+ * the header's links in one key. Hidden until it has the focus; it moves the focus to the page's `<main id="main">`.
+ */
+export function SkipLink({ to = 'main' }: { to?: string }) {
+  return (
+    <a
+      href={`#${to}`}
+      className="ad-skip"
+      onClick={(e) => {
+        const main = document.getElementById(to)
+        if (!main) return
+        e.preventDefault()
+        main.focus()
+        main.scrollIntoView()
+      }}
+    >
+      Skip to main content
+    </a>
   )
 }

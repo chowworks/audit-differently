@@ -381,6 +381,8 @@ export function Evidence({
             </div>
             <div className="fr-split-view">
               {/* The documents as tabs over the viewer, with Previous and Next (#214, option D of the mock). */}
+              {/* The tabs take the focus, not the list (WAI-ARIA tabs pattern). */}
+              {/* eslint-disable-next-line jsx-a11y/interactive-supports-focus */}
               <div
                 className="fr-tabs"
                 role="tablist"
