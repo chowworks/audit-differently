@@ -357,7 +357,10 @@ export class EngagementsService {
       byWorkspace.set(c.workspaceId, [...(byWorkspace.get(c.workspaceId) ?? []), c])
     // `again` comes from the browser, so it never skips a line by itself: only where this person's own line is on file.
     const logged = again
-      ? await this.log.recentLists(caller, [...byWorkspace.keys()], 'engagement')
+      ? await this.log.recentReads(caller, [...byWorkspace.keys()], {
+          resource: 'engagement',
+          action: 'list',
+        })
       : new Set<string>()
     for (const [workspaceId, list] of byWorkspace) {
       if (logged.has(workspaceId)) continue

@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react'
-import { Navigate, useNavigate, useParams } from 'react-router-dom'
+import { useEffect, useRef, useState } from 'react'
+import { Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import {
   ENGAGEMENT_KIND_LABELS,
   type ClosingInput,
@@ -12,6 +12,7 @@ import { useNav } from '@/nav/NavData'
 import { CustomFieldPills } from '@/components/CustomFields'
 import { Placeholder } from '@/components/Placeholder'
 import { useApi, useLoad } from '@/hooks/useApi'
+import { useDataChanged } from '@/hooks/useChanged'
 import { ApiError } from '@/services/api'
 import { periodLabel, shortDate } from '@/lib/format'
 import {
@@ -74,6 +75,18 @@ export function Month({
   const api = useApi()
   // The open is the one logged read; each change answers with the page as it now stands, so nothing re-fetches.
   const { data: r, error, setData } = useLoad<ReportDetail>(`/reports/${id}`)
+  // Workspace Settings opens over the month, and a mapping changed there can send the month back to a draft.
+  const settings = useSearchParams()[0].has('settings')
+  const inSettings = useRef(settings)
+  if (settings) inSettings.current = true
+  useDataChanged(() => {
+    if (!inSettings.current) return
+    inSettings.current = settings
+    void api
+      .get<ReportDetail>(`/reports/${id}?again=1`)
+      .then(setData)
+      .catch(() => undefined)
+  })
   const [importing, setImporting] = useState(false)
   const [closing, setClosing] = useState<
     'approve' | 'send-back' | 'request-edits' | 'reopen' | null

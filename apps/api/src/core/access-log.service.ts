@@ -44,20 +44,19 @@ export class AccessLogService {
   }
 
   /**
-   * Of these workspaces, the ones whose log already has this person's own line for opening the list in the last 12
-   * hours: a page fetching it again after their own change needs no second one.
+   * Of these workspaces, the ones whose log already has this person's own line for this read in the last 12 hours: a
+   * page fetching it again after their own change needs no second one.
    */
-  async recentLists(
+  async recentReads(
     caller: Caller,
     workspaceIds: string[],
-    resource: LogEntry['resource']
+    read: Pick<LogEntry, 'resource' | 'action' | 'subjectId'>
   ): Promise<Set<string>> {
     const lines = await this.prisma.dataAccessLog.findMany({
       where: {
         actorId: caller.userId,
         workspaceId: { in: workspaceIds },
-        resource,
-        action: 'list',
+        ...read,
         createdAt: { gte: new Date(Date.now() - 12 * 60 * 60 * 1000) },
       },
       select: { workspaceId: true },

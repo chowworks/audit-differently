@@ -364,7 +364,14 @@ export function PayrollActions({
           <button
             type="button"
             className="wpd-linkbtn"
-            onClick={() => onShow({ grid: 'payroll', tone: k === 'missing' ? 'red' : 'yellow' })}
+            onClick={() =>
+              onShow({
+                grid: 'payroll',
+                ...(k === 'missing'
+                  ? { tone: 'red' }
+                  : { only: { label: RESOLVE[k].label, has: (r) => rowOf(k, r) } }),
+              })
+            }
           >
             Show the rows ↓
           </button>
@@ -673,6 +680,13 @@ const RESOLVE: Record<ResolveKind, { label: string; sign: string; action: string
 const missingOf = (i: PayrollReconciliationDto['items'][number]) =>
   i.needed.filter((s) => !i.item.proved.includes(s))
 
+/** Whether a payroll row is one an action counts, so pressing it shows those rows and no others. */
+export function rowOf(k: ResolveKind, r: ExpenseRow | PayRow): boolean {
+  if (r.kind === 'pay') return k === r.p.state
+  if (r.kind === 'staff') return k === 'staff' && r.tone === 'yellow'
+  return (k === 'differ' && r.kind === 'run') || k === r.kind
+}
+
 export function resolveCounts(d: PayrollReconciliationDto | null): Record<ResolveKind, number> {
   const staff = d?.staffOnNoEngagement.filter((s) => s.inFiles) ?? []
   const items = d?.items ?? []
@@ -701,7 +715,7 @@ function onLines(r: Extract<ExpenseRow | PayRow, { kind: 'month' }>, ids: Set<st
   if (e) return ids.has(e.budgetLineId ?? '')
   return r.r.budgetLines.some((l) => {
     const charged = r.r.expenses
-      .filter((x) => x.budgetLineId === l.id)
+      .filter((x) => x.counts && x.budgetLineId === l.id)
       .reduce((n, x) => n + x.allocatedAmount, 0)
     return ids.has(l.id) && l.billedThisPeriod - charged > 0.005
   })

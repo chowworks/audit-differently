@@ -1,3 +1,4 @@
+import { useRef } from 'react'
 import type { ReportDetail } from '@ad/types'
 import { useApi, useLoad } from '@/hooks/useApi'
 import { useDataChanged } from '@/hooks/useChanged'
@@ -11,11 +12,14 @@ export function useMonths(workspaceId: string, period: string | null) {
   const path = period && `/workspaces/${workspaceId}/payroll/${period}/months`
   const months = useLoad<ReportDetail[]>(path)
   const { setData } = months
+  // An answer for the workspace or month left meanwhile is dropped.
+  const now = useRef(path)
+  now.current = path
   useDataChanged(() => {
     if (path)
       void api
         .get<ReportDetail[]>(`${path}?again=1`)
-        .then((m) => setData((was) => (was && was[0]?.period !== m[0]?.period && m[0] ? was : m)))
+        .then((m) => now.current === path && setData(m))
         .catch(() => undefined)
   })
   return months

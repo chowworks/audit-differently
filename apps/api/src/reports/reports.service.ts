@@ -205,17 +205,20 @@ export class ReportsService {
     return r
   }
 
-  /** The month's page, as the person opens it: one line names what it lists. */
-  async get(caller: Caller, id: string): Promise<ReportDetail> {
+  /**
+   * The month's page, as the person opens it: one line names what it lists. `again` is the page fetching it after the
+   * person's own change to the settings, no second read where their own line is on file.
+   */
+  async get(caller: Caller, id: string, again = false): Promise<ReportDetail> {
     const r = await this.load(caller, id)
     // An auditor sees a month only once it is submitted (#185): before that it is work in progress, and not there for them.
     if (!seesMonth(caller, r.workspaceId!, r.status)) throw new NotFoundException()
     const detail = await this.detail(caller, r)
+    const read = { resource: 'report', subjectId: r.id, action: 'read' } as const
+    if (again && (await this.log.recentReads(caller, [r.workspaceId!], read)).size) return detail
     await this.log.log(caller, {
       workspaceId: r.workspaceId!,
-      resource: 'report',
-      subjectId: r.id,
-      action: 'read',
+      ...read,
       description: `Viewed ${monthName(r.period)} of ${r.engagement.name}: ${howMany(detail.documents.length, 'document')}, ${howMany(detail.participants.length, 'participant')}`,
     })
     return detail

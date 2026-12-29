@@ -344,6 +344,16 @@ describe('ReportsService', () => {
     expectNoneOf(log.entries, ['Jordan', '900001'])
   })
 
+  it('logs opening the month once, and its own refresh only for someone who never opened it', async () => {
+    const { service: s, log } = service()
+    const owner = member('owner')
+    await s.get(owner, 'r-1')
+    await s.get(owner, 'r-1', true)
+    expect(log.entries).toHaveLength(1)
+    await s.get({ ...owner, userId: 'u-other' }, 'r-1', true)
+    expect(log.entries).toHaveLength(2)
+  })
+
   it('compares the month’s spending with the current budget: approved plus saved modifications (#93)', async () => {
     const base = report()
     const { service: s, prisma } = service('draft', {

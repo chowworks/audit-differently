@@ -33,6 +33,7 @@ import {
 } from '@ad/types'
 import { useApi, useLoad } from '@/hooks/useApi'
 import { WorkspaceRetention } from '@/components/Retention'
+import { useDataChanged } from '@/hooks/useChanged'
 import { ApiError } from '@/services/api'
 import {
   StaffReview,
@@ -306,6 +307,18 @@ export function WorkspacePayrollPage({ part }: { part: MonthEndPart }) {
     document.getElementById('wpd-tabs')?.scrollIntoView({ behavior: 'smooth' })
   }
   const { openMonth, monthModal } = useMonthModal()
+  // A change made in the month's popup moves the actions, the cards and the files here, as one made in the grids does.
+  const popup = !!params.get('open')
+  const inPopup = useRef(popup)
+  if (popup) inPopup.current = true
+  useDataChanged(() => {
+    if (!inPopup.current) return
+    inPopup.current = popup
+    setCardsVersion((n) => n + 1)
+    void files.reload()
+    void expenses.reload()
+    void recon.reload()
+  })
   // Another month starts afresh: no note, filter or "saved just now" carried over from the last one.
   const [shownPeriod, setShownPeriod] = useState(period)
   if (shownPeriod !== period) {

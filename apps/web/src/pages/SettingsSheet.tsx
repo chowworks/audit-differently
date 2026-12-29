@@ -17,7 +17,9 @@ import {
   SavedMark,
   inputClass,
 } from '@/components/ui'
+import { DeleteModal } from '@/components/DeleteModal'
 import { useApi, useLoad } from '@/hooks/useApi'
+import { ME_CHANGED_EVENT } from '@/services/api'
 import { shortDate } from '@/lib/format'
 import { useNav } from '@/nav/NavData'
 import { CustomFieldsCard } from '@/pages/CustomFieldsCard'
@@ -69,6 +71,7 @@ function Sheet({
   const { data: w, error, reload, setData } = useLoad<WorkspaceDetail>(`/workspaces/${workspaceId}`)
   const { engagements } = useNav()
   const [log, setLog] = useState(false)
+  const [deleting, setDeleting] = useState(false)
   const body = useRef<HTMLDivElement>(null)
   const loaded = !!w
   // The part an address names is opened and brought into view once the sheet has it.
@@ -77,6 +80,7 @@ function Sheet({
       body.current?.querySelector(`#set-${CSS.escape(at)}`)?.scrollIntoView({ block: 'start' })
   }, [at, loaded])
   const owner = w?.myRole === 'owner'
+  const mine = engagements?.filter((c) => c.workspaceId === workspaceId) ?? null
   const part = (key: SettingsKey, title: string, note: string, children: React.ReactNode) => (
     <Fold
       key={`${key}-${at === key}`}
@@ -106,6 +110,18 @@ function Sheet({
               </div>
               {owner && <BookkeeperPayroll w={w} onChange={reload} />}
               {owner && <WorkspaceRetention workspace={w} onSaved={setData} />}
+              {/* Here too, since a person's only workspace has no list of workspaces to delete it from. */}
+              {owner && mine && (
+                <div>
+                  <button
+                    type="button"
+                    className="ad-quiet-delete"
+                    onClick={() => setDeleting(true)}
+                  >
+                    Delete workspace…
+                  </button>
+                </div>
+              )}
             </div>
           )}
           <h3 className="ad-eyebrow mt-6">Configuration Data</h3>
@@ -122,7 +138,7 @@ function Sheet({
             <CustomFieldsCard
               workspaceId={w.id}
               fields={w.customFields ?? []}
-              engagements={engagements?.filter((c) => c.workspaceId === w.id) ?? null}
+              engagements={mine}
               canManage={owner}
               onChange={reload}
             />
@@ -162,6 +178,15 @@ function Sheet({
               Close
             </Button>
           </div>
+          {deleting && mine && (
+            <DeleteModal
+              target={{ kind: 'workspace', id: w.id, name: w.name }}
+              engagementsLeft={mine.length}
+              onClose={() => setDeleting(false)}
+              // Nothing on screen is left to show: start again from what the person still has.
+              onDeleted={() => window.location.assign('/overview')}
+            />
+          )}
           {log && (
             <ActivityModal
               workspaceId={w.id}
@@ -192,6 +217,8 @@ function NameField({ w, onChange }: { w: WorkspaceDetail; onChange: () => Promis
     setError(null)
     try {
       await api.patch(`/workspaces/${w.id}`, { name: clean })
+      // The header and the workspace list name it from the person's memberships.
+      window.dispatchEvent(new Event(ME_CHANGED_EVENT))
       await onChange()
       setSaved(Date.now())
     } catch (e) {
