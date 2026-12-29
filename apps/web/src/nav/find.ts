@@ -39,7 +39,7 @@ export const SETTINGS: { key: string; title: string; sub: string; owner?: boolea
   },
   { key: 'payroll-rollup', title: 'Map Payroll Budget Line Items', sub: 'Configuration Data' },
   { key: 'financial-categories', title: 'Map Financial Categories', sub: 'Configuration Data' },
-  { key: 'rule-sets', title: 'Rule Sets for Every Engagement', sub: 'Configuration Data' },
+  { key: 'rule-sets', title: 'Define Default Rule Sets', sub: 'Configuration Data' },
   {
     key: 'program-names',
     title: 'Map Payroll Project Names',

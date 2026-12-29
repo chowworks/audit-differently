@@ -2,42 +2,73 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import type { WorkspaceRuleSetsDto, WorkspaceRuleSetsPreview } from '@ad/types'
 import { useApi, useLoad } from '@/hooks/useApi'
-import { MultiSelect } from '@/components/MultiSelect'
+import { RuleSetChips } from '@/components/RuleSetChips'
 import { ruleSetOptions } from '@/components/RuleSetsField'
-import { Button, Card, Chip, ErrorNote, Modal, Notice } from '@/components/ui'
+import { Button, Card, ErrorNote, Notice } from '@/components/ui'
 import { recheckProblem } from './SpendingKinds'
 
 /** A rule set by its full name, as the pickers show it ("1. Federal cost principles"). */
 const nameOf = (id: string) => ruleSetOptions([id]).find((o) => o.value === id)?.label ?? id
 
 /**
- * Configuration Data's Rule sets card (#116; owner's decision, 2026-12-24): the rule sets every engagement follows,
- * and which engagements keep their own list instead. Owners change them, after seeing what a change checks again;
- * bookkeepers read them.
+ * Configuration Data's Define Default Rule Sets (#116; owner's feedback on #245): the rule sets every engagement
+ * follows unless it keeps its own, as chips like a tag's values. Owners add or remove one in place, after seeing what
+ * the change checks again (a change to many months: one confirm, from the same code that saves); bookkeepers read them.
  */
 export function WorkspaceRuleSetsCard({ workspaceId }: { workspaceId: string }) {
   const path = `/workspaces/${workspaceId}/rule-sets`
+  const api = useApi()
   const { data, error, setData } = useLoad<WorkspaceRuleSetsDto>(path)
-  const [editing, setEditing] = useState(false)
+  const [preview, setPreview] = useState<WorkspaceRuleSetsPreview | null>(null)
+  // The change waiting for its confirm: the new list, and what it does in words ("Add 3. WIOA").
+  const [pending, setPending] = useState<{ next: string[]; what: string; done: string } | null>(
+    null
+  )
+  const [busy, setBusy] = useState(false)
   const [done, setDone] = useState<string | null>(null)
   const [problem, setProblem] = useState<string | null>(null)
+  const canEdit = !!data?.canEdit
+
+  // What a change checks again: the engagements that follow the defaults, worked out by the code that saves.
+  useEffect(() => {
+    if (!canEdit) return
+    let live = true
+    api
+      .post<WorkspaceRuleSetsPreview>(`${path}/preview`, { ruleSets: data?.ruleSets ?? [] })
+      .then((p) => live && setPreview(p))
+      .catch((e: Error) => live && setProblem(e.message))
+    return () => {
+      live = false
+    }
+  }, [api, path, canEdit, data?.ruleSets])
+
+  const save = async () => {
+    if (!pending) return
+    setBusy(true)
+    setProblem(null)
+    try {
+      const out = await api.put<WorkspaceRuleSetsDto>(path, { ruleSets: pending.next })
+      setData(out)
+      setDone(pending.done)
+      setPending(null)
+      setProblem(recheckProblem(out.rechecked))
+    } catch (e) {
+      setProblem((e as Error).message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const months = preview?.engagements.reduce((n, e) => n + e.months, 0) ?? 0
+  const own = data?.engagements.filter((e) => e.own) ?? []
 
   return (
-    <Card
-      id="rule-sets"
-      title="Rule sets"
-      aside={
-        data?.canEdit && (
-          <Button kind="navy" size="sm" onClick={() => setEditing(true)}>
-            Edit
-          </Button>
-        )
-      }
-    >
+    <Card id="rule-sets" title="Define Default Rule Sets">
       <p className="mb-3 text-sm text-soft">
-        The regulations every engagement follows. An engagement can keep its own list instead. Its
-        award&apos;s own terms (admin cap, waived approvals, daily caps) are set on the engagement
-        and win over these.
+        The regulations every engagement follows by default. An engagement whose award names other
+        regulations can keep its own rule sets instead (Edit rule sets, on its Engagement details).
+        Its award&apos;s own terms (admin cap, waived approvals, daily caps) are set on the
+        engagement and win over these.
       </p>
       <ErrorNote message={error} />
       {done && (
@@ -48,187 +79,99 @@ export function WorkspaceRuleSetsCard({ workspaceId }: { workspaceId: string }) 
       {problem && <Notice tone="warn">{problem}</Notice>}
       {data && (
         <>
-          <div className="mb-3 flex flex-wrap gap-1.5">
-            {data.ruleSets.length ? (
-              data.ruleSets.map((id) => (
-                <Chip key={id} tone="info">
-                  {nameOf(id)}
-                </Chip>
-              ))
-            ) : (
-              <span className="text-sm text-soft">
-                None yet.{' '}
-                {data.canEdit
-                  ? 'Choose the regulations your engagements follow.'
-                  : 'An owner chooses them.'}
-              </span>
-            )}
+          <div className="ad-field">
+            <span>Default rule sets</span>
+            <RuleSetChips
+              label="Default rule sets"
+              value={pending?.next ?? data.ruleSets}
+              disabled={busy || !!pending || (canEdit && !preview)}
+              onAdd={
+                canEdit
+                  ? (id) =>
+                      setPending({
+                        next: [...data.ruleSets, id],
+                        what: `Add ${nameOf(id)}?`,
+                        done: `Added ${nameOf(id)}.`,
+                      })
+                  : undefined
+              }
+              onRemove={
+                canEdit
+                  ? (id) =>
+                      setPending({
+                        next: data.ruleSets.filter((x) => x !== id),
+                        what: `Remove ${nameOf(id)}?`,
+                        done: `Removed ${nameOf(id)}.`,
+                      })
+                  : undefined
+              }
+            />
+            {!canEdit && <small>An owner chooses them.</small>}
+            <Link to="/rule-sets" target="_blank" className="text-xs font-semibold underline">
+              Browse or request rule sets
+            </Link>
           </div>
-          {data.engagements.length > 0 && (
-            <div className="ad-tablewrap">
-              <table className="ad-table">
-                <thead>
-                  <tr>
-                    <th>Engagement</th>
-                    <th>Rule sets it follows</th>
-                    <th aria-label="Open the engagement" />
-                  </tr>
-                </thead>
-                <tbody>
-                  {data.engagements.map((e) => (
-                    <tr key={e.id}>
-                      <td>{e.name}</td>
-                      <td>
-                        {e.own ? (
-                          <>
-                            <b>Its own:</b>{' '}
-                            {e.ruleSets.length ? e.ruleSets.map(nameOf).join(', ') : 'none'}
-                            <span className="ad-table-sub">
-                              Set on the engagement. A change here doesn&apos;t reach it.
-                            </span>
-                          </>
-                        ) : (
-                          "The workspace's"
-                        )}
-                      </td>
-                      <td className="ad-num">
-                        {e.own && <Link to={`/engagements/${e.id}`}>Open engagement</Link>}
-                      </td>
+          {pending && preview && (
+            <div className="mt-3 rounded-lg border border-line bg-surface-alt p-3.5 text-sm">
+              <b>{pending.what}</b>{' '}
+              {preview.engagements.length
+                ? `This checks ${months === 1 ? '1 month' : `${months} months`} again: ${preview.engagements
+                    .map((e) => `${e.name} (${e.months === 1 ? '1 month' : `${e.months} months`})`)
+                    .join(', ')}.`
+                : 'No engagement follows the defaults yet, so no month is checked again.'}{' '}
+              {preview.own.length
+                ? `${preview.own.map((e) => e.name).join(', ')} ${
+                    preview.own.length === 1 ? 'keeps its' : 'keep their'
+                  } own rule sets and ${preview.own.length === 1 ? "doesn't" : "don't"} change. `
+                : ''}
+              <span className="text-soft">
+                No month is sent back: cost checks only need attention, and decisions already made
+                stay.
+              </span>
+              <div className="mt-3 flex gap-2">
+                <Button size="sm" kind="navy" onClick={save} disabled={busy}>
+                  {pending.next.length > data.ruleSets.length ? 'Add it' : 'Remove it'}
+                </Button>
+                <Button size="sm" kind="ghost" onClick={() => setPending(null)} disabled={busy}>
+                  Cancel
+                </Button>
+              </div>
+            </div>
+          )}
+          {own.length > 0 && (
+            <div className="mt-5">
+              <p className="text-sm font-bold text-navy">Engagements with their own rule sets</p>
+              <div className="ad-tablewrap mt-2">
+                <table className="ad-table">
+                  <thead>
+                    <tr>
+                      <th>Engagement</th>
+                      <th>Its own rule sets</th>
+                      <th aria-label="Open the engagement" />
                     </tr>
-                  ))}
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody>
+                    {own.map((e) => (
+                      <tr key={e.id}>
+                        <td>{e.name}</td>
+                        <td>
+                          {e.ruleSets.length ? e.ruleSets.map(nameOf).join(', ') : 'None'}
+                          <span className="ad-table-sub">
+                            A change to the defaults doesn&apos;t reach it.
+                          </span>
+                        </td>
+                        <td className="ad-num">
+                          <Link to={`/engagements/${e.id}`}>Open engagement</Link>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             </div>
           )}
         </>
       )}
-      {editing && data && (
-        <RuleSetsModal
-          path={path}
-          now={data.ruleSets}
-          onClose={() => setEditing(false)}
-          onSaved={(out, said) => {
-            setData(out)
-            setEditing(false)
-            setDone(said)
-            setProblem(recheckProblem(out.rechecked))
-          }}
-        />
-      )}
     </Card>
-  )
-}
-
-/** Edit: the picker, and what saving checks again, from the same code that saves. */
-function RuleSetsModal({
-  path,
-  now,
-  onClose,
-  onSaved,
-}: {
-  path: string
-  now: string[]
-  onClose: () => void
-  onSaved: (out: WorkspaceRuleSetsDto, said: string) => void
-}) {
-  const api = useApi()
-  const [pick, setPick] = useState<string[]>(now)
-  const [preview, setPreview] = useState<WorkspaceRuleSetsPreview | null>(null)
-  const [error, setError] = useState<string | null>(null)
-  const [busy, setBusy] = useState(false)
-  // Each "Try again" asks for the preview once more.
-  const [tries, setTries] = useState(0)
-
-  useEffect(() => {
-    let live = true
-    api
-      .post<WorkspaceRuleSetsPreview>(`${path}/preview`, { ruleSets: now })
-      .then((p) => live && setPreview(p))
-      .catch((e: Error) => live && setError(e.message))
-    return () => {
-      live = false
-    }
-  }, [api, path, now, tries])
-
-  const unchanged = [...pick].sort().join() === [...now].sort().join()
-  const months = preview?.engagements.reduce((n, e) => n + e.months, 0) ?? 0
-  const save = async () => {
-    if (unchanged) return onClose()
-    setBusy(true)
-    setError(null)
-    try {
-      const out = await api.put<WorkspaceRuleSetsDto>(path, { ruleSets: pick })
-      onSaved(
-        out,
-        months ? 'Rule sets saved. Their months were checked again.' : 'Rule sets saved.'
-      )
-    } catch (e) {
-      setError((e as Error).message)
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  return (
-    <Modal title="Rule sets for every engagement" onClose={onClose}>
-      <ErrorNote message={error} />
-      {!preview && error && (
-        <Button
-          kind="navy"
-          size="sm"
-          onClick={() => {
-            setError(null)
-            setTries((n) => n + 1)
-          }}
-        >
-          Try again
-        </Button>
-      )}
-      <div className="ad-field">
-        <span>Applicable rule sets</span>
-        <MultiSelect
-          label="Applicable rule sets"
-          options={ruleSetOptions(pick)}
-          value={pick}
-          onChange={setPick}
-          placeholder="Choose the rule sets your engagements follow"
-        />
-      </div>
-      {preview && !unchanged && (
-        <div className="mt-4 rounded-lg bg-surface-alt p-3.5 text-sm">
-          {preview.engagements.length ? (
-            <>
-              <b>Saving checks these again</b>
-              <ul className="mt-1.5 list-disc pl-5">
-                {preview.engagements.map((e) => (
-                  <li key={e.id}>
-                    {e.name}: {e.months === 1 ? '1 month' : `${e.months} months`}
-                  </li>
-                ))}
-              </ul>
-            </>
-          ) : (
-            <b>No engagement follows the workspace&apos;s rule sets yet.</b>
-          )}
-          <p className="mt-1.5 text-soft">
-            {preview.own.length
-              ? `${preview.own.map((e) => e.name).join(', ')} ${
-                  preview.own.length === 1 ? 'keeps its' : 'keep their'
-                } own list and ${preview.own.length === 1 ? "doesn't" : "don't"} change. `
-              : ''}
-            No month is sent back: cost checks only need attention, and decisions already made stay.
-          </p>
-        </div>
-      )}
-      <div className="mt-5 flex justify-end gap-2">
-        <Button kind="ghost" onClick={onClose}>
-          Cancel
-        </Button>
-        {/* What saving checks again shows before anything is saved: Save waits for it (a change to many months). */}
-        <Button kind="navy" onClick={save} disabled={busy || (!preview && !unchanged)}>
-          Save
-        </Button>
-      </div>
-    </Modal>
   )
 }

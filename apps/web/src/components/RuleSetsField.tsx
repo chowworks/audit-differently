@@ -16,6 +16,7 @@ import {
 } from '@ad/types'
 import { MultiSelect, type MultiOption } from '@/components/MultiSelect'
 import { Button, Field, inputClass } from '@/components/ui'
+import { RuleSetChips } from '@/components/RuleSetChips'
 
 export { awardTermsSummary } from '@ad/types'
 
@@ -159,10 +160,11 @@ export function RuleSetsField({
 }: {
   /** Its own list: what applies when it keeps one (#116). */
   ruleSets: string[]
-  onRuleSets: (next: string[]) => void
+  /** Leave out to show only the award's own terms (the Details dialog: rule sets have their own dialog). */
+  onRuleSets?: (next: string[]) => void
   /** It keeps its own list, which replaces the workspace's; otherwise it follows the workspace's. */
   ownRuleSets: boolean
-  onOwnRuleSets: (own: boolean) => void
+  onOwnRuleSets?: (own: boolean) => void
   /** The workspace's rule sets, which it follows unless it keeps its own. */
   workspaceRuleSets: string[]
   awardTerms: AwardTerms
@@ -186,10 +188,6 @@ export function RuleSetsField({
 
   // What applies: its own list, or the workspace's. The waivers below are picked from these.
   const applies = ownRuleSets ? ruleSets : workspaceRuleSets
-  const names = (ids: string[]) =>
-    ids.map((id) => RULE_SET_OPTIONS.find((o) => o.value === id)?.label ?? id).join(' · ')
-  const added = ruleSets.filter((id) => !workspaceRuleSets.includes(id))
-  const left = workspaceRuleSets.filter((id) => !ruleSets.includes(id))
   const selectedSharedRules = RULE_SETS.filter((s) => applies.includes(s.id)).flatMap((s) => {
     const latest = s.versions[s.versions.length - 1]
     return latest ? latest.rules : []
@@ -272,74 +270,16 @@ export function RuleSetsField({
           suggested from your documents. No page is cited for these: check each against the award.
         </p>
       )}
-      <div className="ad-field">
-        <span className="flex flex-wrap items-center justify-between gap-2">
-          <span>Applicable rule sets (regulations & RFP conditions)</span>
-          <Link to="/rule-sets" target="_blank" className="text-xs font-semibold underline">
-            Browse or request rule sets
-          </Link>
-        </span>
-        <div className="ad-kinds">
-          <label className="ad-kind">
-            <input
-              type="radio"
-              name="rule-sets-source"
-              checked={!ownRuleSets}
-              onChange={() => onOwnRuleSets(false)}
-              disabled={disabled}
-            />
-            <b>Use the workspace&apos;s rule sets</b>
-            <span>
-              {workspaceRuleSets.length
-                ? `${names(workspaceRuleSets)}.`
-                : 'The workspace has none yet. An owner sets them in Workspace Settings.'}{' '}
-              A change in Workspace Settings (Rule Sets for Every Engagement) reaches this
-              engagement.
-            </span>
-          </label>
-          <label className="ad-kind">
-            <input
-              type="radio"
-              name="rule-sets-source"
-              checked={ownRuleSets}
-              onChange={() => {
-                // Starts from the workspace's list, so a small difference is a small change.
-                if (!ruleSets.length) onRuleSets(workspaceRuleSets)
-                onOwnRuleSets(true)
-              }}
-              disabled={disabled}
-            />
-            <b>Its own list for this engagement</b>
-            <span>
-              Use this when the award names other regulations. This list replaces the
-              workspace&apos;s, for this engagement only.
-            </span>
-          </label>
-        </div>
-        {ownRuleSets && (
-          <>
-            <MultiSelect
-              label="Applicable rule sets"
-              options={ruleSetOptions(ruleSets)}
-              value={ruleSets}
-              onChange={onRuleSets}
-              placeholder="Choose the rule sets that apply to this award"
-              disabled={disabled}
-            />
-            <small>
-              {added.length || left.length
-                ? `Differs from the workspace's: ${[
-                    added.length ? `adds ${names(added)}` : '',
-                    left.length ? `leaves out ${names(left)}` : '',
-                  ]
-                    .filter(Boolean)
-                    .join(', ')}.`
-                : "The same as the workspace's today; a later change there won't reach it."}{' '}
-              Leave it blank if only the award’s own terms apply.
-            </small>
-          </>
-        )}
-      </div>
+      {onRuleSets && onOwnRuleSets && (
+        <RuleSetSource
+          ruleSets={ruleSets}
+          onRuleSets={onRuleSets}
+          ownRuleSets={ownRuleSets}
+          onOwnRuleSets={onOwnRuleSets}
+          workspaceRuleSets={workspaceRuleSets}
+          disabled={disabled}
+        />
+      )}
 
       <div className="rounded-lg border border-line bg-surface-alt p-3.5">
         <p className="text-sm font-bold text-navy">The award’s own terms</p>
@@ -652,6 +592,100 @@ export function RuleSetsField({
           </div>
         </details>
       </div>
+    </div>
+  )
+}
+
+/**
+ * Which rule sets apply to an engagement: the workspace's defaults, or its own list, which replaces them. In the
+ * engagement's own Edit rule sets dialog, and where an engagement is made (#116; owner's feedback on #245).
+ */
+export function RuleSetSource({
+  ruleSets,
+  onRuleSets,
+  ownRuleSets,
+  onOwnRuleSets,
+  workspaceRuleSets,
+  disabled,
+}: {
+  ruleSets: string[]
+  onRuleSets: (next: string[]) => void
+  ownRuleSets: boolean
+  onOwnRuleSets: (own: boolean) => void
+  workspaceRuleSets: string[]
+  disabled?: boolean
+}) {
+  const names = (ids: string[]) =>
+    ids.map((id) => RULE_SET_OPTIONS.find((o) => o.value === id)?.label ?? id).join(' · ')
+  const added = ruleSets.filter((id) => !workspaceRuleSets.includes(id))
+  const left = workspaceRuleSets.filter((id) => !ruleSets.includes(id))
+  return (
+    <div className="ad-field">
+      <span className="flex flex-wrap items-center justify-between gap-2">
+        <span>Applicable rule sets (regulations & RFP conditions)</span>
+        <Link to="/rule-sets" target="_blank" className="text-xs font-semibold underline">
+          Browse or request rule sets
+        </Link>
+      </span>
+      <div className="ad-kinds">
+        <label className="ad-kind">
+          <input
+            type="radio"
+            name="rule-sets-source"
+            checked={!ownRuleSets}
+            onChange={() => onOwnRuleSets(false)}
+            disabled={disabled}
+          />
+          <b>Use the workspace&apos;s defaults</b>
+          <span>
+            {workspaceRuleSets.length
+              ? `${names(workspaceRuleSets)}.`
+              : 'The workspace has none yet. An owner sets them in Workspace Settings.'}{' '}
+            A change to the defaults (Workspace Settings, Define Default Rule Sets) reaches this
+            engagement.
+          </span>
+        </label>
+        <label className="ad-kind">
+          <input
+            type="radio"
+            name="rule-sets-source"
+            checked={ownRuleSets}
+            onChange={() => {
+              // Starts from the workspace's list, so a small difference is a small change.
+              if (!ruleSets.length) onRuleSets(workspaceRuleSets)
+              onOwnRuleSets(true)
+            }}
+            disabled={disabled}
+          />
+          <b>Its own rule sets</b>
+          <span>
+            Use this when the award names other regulations. This list replaces the
+            workspace&apos;s, for this engagement only.
+          </span>
+        </label>
+      </div>
+      {ownRuleSets && (
+        <>
+          <RuleSetChips
+            label="Applicable rule sets"
+            value={ruleSets}
+            onAdd={(id) => onRuleSets([...ruleSets, id])}
+            onRemove={(id) => onRuleSets(ruleSets.filter((x) => x !== id))}
+            disabled={disabled}
+          />
+          <small>
+            {added.length || left.length
+              ? `Differs from the workspace's: ${[
+                  added.length ? `adds ${names(added)}` : '',
+                  left.length ? `leaves out ${names(left)}` : '',
+                ]
+                  .filter(Boolean)
+                  .join(', ')}.`
+              : "The same as the workspace's today; a later change there won't reach it."}{' '}
+            Leave it blank if only the award’s own terms apply.
+          </small>
+        </>
+      )}
     </div>
   )
 }

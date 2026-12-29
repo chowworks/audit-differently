@@ -83,7 +83,7 @@ const LISTS: { key: SettingsKey; name: string; owner?: boolean }[] = [
   { key: 'payroll-rollup', name: 'Map Payroll Budget Line Items' },
   { key: 'financial-categories', name: 'Map Financial Categories' },
   // The rule sets every engagement follows (#116): owners change them, bookkeepers read them.
-  { key: 'rule-sets', name: 'Rule Sets for Every Engagement' },
+  { key: 'rule-sets', name: 'Define Default Rule Sets' },
 ]
 
 function Sheet({
