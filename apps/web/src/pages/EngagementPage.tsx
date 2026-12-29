@@ -98,7 +98,7 @@ export function EngagementPage() {
   const again = () =>
     void api
       .get<EngagementDetail>(`/engagements/${id}?again=1`)
-      .then((d) => setData((was) => (was?.id === d.id ? d : was)))
+      .then(setData)
       .catch(() => undefined)
   useChangedOver(query.has('settings'), again)
   const memberships = useMemberships()

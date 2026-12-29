@@ -17,6 +17,7 @@ import {
   OldClose,
   OldForecast,
   OrLanding,
+  PerId,
   ToEngagement,
   WorkspaceHome,
   WorkspaceTabPage,
@@ -103,12 +104,40 @@ const APP_ROUTES: { path: string; element: ReactNode }[] = [
   },
   { path: '/workspaces/:id/payroll', element: <OldClose /> },
   { path: '/engagements/new', element: <NotForAuditors page={<NewEngagementPage />} /> },
-  { path: '/engagements/:id/months', element: <EngagementMonthsPage /> },
-  { path: '/engagements/:id/report', element: <FinalReportPage /> },
+  {
+    path: '/engagements/:id/months',
+    element: (
+      <PerId>
+        <EngagementMonthsPage />
+      </PerId>
+    ),
+  },
+  {
+    path: '/engagements/:id/report',
+    element: (
+      <PerId>
+        <FinalReportPage />
+      </PerId>
+    ),
+  },
   { path: '/engagements/:id/forecast', element: <OldForecast /> },
-  { path: '/engagements/:id/:tab?', element: <EngagementPage /> },
+  {
+    path: '/engagements/:id/:tab?',
+    element: (
+      <PerId>
+        <EngagementPage />
+      </PerId>
+    ),
+  },
   { path: '/reports/:id', element: <ReportPage /> },
-  { path: '/reports/:id/form', element: <ReportFormPage /> },
+  {
+    path: '/reports/:id/form',
+    element: (
+      <PerId>
+        <ReportFormPage />
+      </PerId>
+    ),
+  },
   // The platform admin's (Admin tools); anyone else is shown "not found" there.
   { path: '/admin', element: <AdminOnly page={<AdminPage />} /> },
   { path: '/admin/admins', element: <AdminOnly page={<AdminAdminsPage />} /> },
