@@ -170,7 +170,9 @@ export function AdminEmailPage() {
                 <th>From</th>
                 <th>Subject</th>
                 <th>Status</th>
-                <th></th>
+                <th>
+                  <span className="sr-only">Actions</span>
+                </th>
               </tr>
             </thead>
             <tbody>
@@ -365,7 +367,9 @@ function ReceiptsAddresses() {
                     <th>Removed</th>
                     <th className="text-right">Emails since removal</th>
                     <th>Last received</th>
-                    <th></th>
+                    <th>
+                      <span className="sr-only">Actions</span>
+                    </th>
                   </tr>
                 </thead>
                 {previous.map((g) => (

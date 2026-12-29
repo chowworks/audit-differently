@@ -940,9 +940,9 @@ export function GroupedRows<R extends { key: string; tone: Tone; group: string }
         const report = reports.get(g.id)
         return (
           <Fragment key={g.id || 'none'}>
+            {/* The row folds on a click; the keyboard and a screen reader use the name's button (#118). */}
             <tr
               className={`wpd-group${g.id === NO_ENGAGEMENT ? ' wpd-group-none' : ''}`}
-              aria-expanded={!isClosed}
               onClick={(e) => {
                 // A click on the row folds the group; its link still opens the month.
                 if ((e.target as HTMLElement).closest('a')) return
@@ -961,7 +961,15 @@ export function GroupedRows<R extends { key: string; tone: Tone; group: string }
                     ) : null}
                   </span>
                 )}
-                <span className="wpd-group-name">
+                <button
+                  type="button"
+                  className="wpd-group-name"
+                  aria-expanded={!isClosed}
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    setFlipped(flip(flipped, g.id))
+                  }}
+                >
                   <span className="wpd-group-caret" aria-hidden>
                     {isClosed ? '▸' : '▾'}
                   </span>
@@ -974,7 +982,7 @@ export function GroupedRows<R extends { key: string; tone: Tone; group: string }
                       ? `${done.length} of ${mine.length} complete`
                       : `${mine.length} ${mine.length === 1 ? 'row' : 'rows'}`}
                   </span>
-                </span>
+                </button>
               </td>
             </tr>
             {!isClosed &&

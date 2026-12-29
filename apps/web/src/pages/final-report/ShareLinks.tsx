@@ -377,7 +377,9 @@ export function SharedLinksCard({
             <th>Sent</th>
             <th>Last opened</th>
             <th>Expiration</th>
-            <th />
+            <th>
+              <span className="sr-only">Actions</span>
+            </th>
           </tr>
         </thead>
         <tbody>

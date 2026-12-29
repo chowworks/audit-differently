@@ -366,14 +366,15 @@ export function Modal({
         aria-modal="true"
         aria-labelledby={titleId}
       >
-        <header className="ad-modal-head">
+        {/* Not a <header>: inside a dialog that would be a second banner for the page. */}
+        <div className="ad-modal-head">
           <h2 id={titleId} className="ad-modal-title">
             {title}
           </h2>
           <button type="button" className="ad-modal-close" onClick={onClose} aria-label="Close">
             ✕
           </button>
-        </header>
+        </div>
         <div className="ad-modal-body">{children}</div>
       </div>
     </div>

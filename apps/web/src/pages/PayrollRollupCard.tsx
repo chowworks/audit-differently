@@ -227,7 +227,9 @@ export function PayrollRollupCard({
                 <th>Payroll Category</th>
                 <th>Maps to Budget Line Item</th>
                 <th>Applies to</th>
-                <th aria-label="Edit or remove" />
+                <th>
+                  <span className="sr-only">Edit or remove</span>
+                </th>
               </tr>
             </thead>
             <tbody>

@@ -513,7 +513,11 @@ export function ReceiptsInbox({
             <th>Subject</th>
             <th>Status</th>
             <th>What happened</th>
-            {data.canManage && <th></th>}
+            {data.canManage && (
+              <th>
+                <span className="sr-only">Actions</span>
+              </th>
+            )}
           </tr>
         </thead>
         <tbody>

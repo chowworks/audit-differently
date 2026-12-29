@@ -282,7 +282,11 @@ export function ExpenseHead({ actions }: { actions: boolean }) {
       <th className="ad-num">Total</th>
       <th className="ad-num">Charged</th>
       <th className="rl-c-proofcol">Proof</th>
-      {actions && <th></th>}
+      {actions && (
+        <th>
+          <span className="sr-only">Actions</span>
+        </th>
+      )}
     </tr>
   )
 }
@@ -388,7 +392,11 @@ export function PayrollHead({ actions }: { actions: boolean }) {
       <th>Date</th>
       <th className="ad-num">Amount</th>
       <th className="rl-c-proofcol">Proof</th>
-      {actions && <th></th>}
+      {actions && (
+        <th>
+          <span className="sr-only">Actions</span>
+        </th>
+      )}
     </tr>
   )
 }

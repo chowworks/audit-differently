@@ -57,6 +57,12 @@
   a:hover {
     color: var(--brand-text);
   }
+  /* A link in a sentence is underlined, so it doesn't stand out by its colour alone (#118, WCAG 1.4.1). Links styled
+     as buttons, tabs or tiles carry a class and keep their own look. */
+  :is(main, .ad-modal) a:not([class]) {
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
   :focus-visible {
     outline: 2px solid var(--ink);
     outline-offset: 3px;

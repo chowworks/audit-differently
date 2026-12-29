@@ -275,7 +275,9 @@ export function AwardForecast({ id, month }: { id: string; month: string | null 
                       <th className="ad-num">Projected at end</th>
                       <th className="ad-num">Left at end</th>
                       <th>Forecast</th>
-                      <th></th>
+                      <th>
+                        <span className="sr-only">Actions</span>
+                      </th>
                     </tr>
                   </thead>
                   <tbody>

@@ -298,6 +298,9 @@
   margin-left: 12px;
 }
 .wpd-group-name {
+  /* A button (#118) that looks like the row's heading. */
+  all: unset;
+  cursor: pointer;
   display: inline-flex;
   align-items: baseline;
   flex-wrap: wrap;
@@ -414,4 +417,9 @@
 .rl-more li > button.wpc-menu-danger {
   color: var(--danger);
   font-weight: 600;
+}
+.wpd-group-name:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 3px;
+  border-radius: 4px;
 }
