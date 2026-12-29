@@ -12,6 +12,7 @@ import { NavProvider } from '@/nav/NavData'
 import {
   Emailed,
   Landing,
+  Budgets,
   NotForAuditors,
   OldClose,
   OldForecast,
@@ -24,10 +25,8 @@ import { SiteFooter } from '@/components/SiteFooter'
 import { WorkspacesPage } from '@/pages/WorkspacesPage'
 import { WorkspacePage } from '@/pages/WorkspacePage'
 import { EngagementMonthsPage, EngagementPage } from '@/pages/EngagementPage'
-import { BurnRatePage } from '@/pages/forecast/BurnRatePage'
 import { FinalReportPage } from '@/pages/final-report/FinalReportPage'
 import { NewEngagementPage } from '@/pages/NewEngagementPage'
-import { AwardsPage } from '@/pages/AwardsPage'
 import { ReportPage } from '@/pages/ReportPage'
 import { ReportFormPage } from '@/pages/ReportFormPage'
 import { HomePage } from '@/home/HomePage'
@@ -73,8 +72,8 @@ const APP_ROUTES: { path: string; element: ReactNode }[] = [
   {
     path: '/workspaces/:id/budgets',
     element: (
-      <WorkspaceTabPage owners="Budgets">
-        <WorkspacePayrollPage key="budgets" part="budgets" />
+      <WorkspaceTabPage>
+        <Budgets />
       </WorkspaceTabPage>
     ),
   },
@@ -104,9 +103,6 @@ const APP_ROUTES: { path: string; element: ReactNode }[] = [
   },
   { path: '/workspaces/:id/payroll', element: <OldClose /> },
   { path: '/engagements/new', element: <NotForAuditors page={<NewEngagementPage />} /> },
-  { path: '/awards', element: <NotForAuditors page={<AwardsPage />} /> },
-  // The burn rate across every award (#90), owners and bookkeepers only, as the burn rate is.
-  { path: '/burn-rate', element: <NotForAuditors page={<BurnRatePage />} /> },
   { path: '/engagements/:id/months', element: <EngagementMonthsPage /> },
   { path: '/engagements/:id/report', element: <FinalReportPage /> },
   { path: '/engagements/:id/forecast', element: <OldForecast /> },

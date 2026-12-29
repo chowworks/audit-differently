@@ -51,6 +51,7 @@ import { roleIn } from '@/lib/auditor'
 import { useChangedOver } from '@/hooks/useChanged'
 import { useEngagementsOf, useNav } from '@/nav/NavData'
 import { currentMonth, monthPath } from '@/nav/places'
+import { EngagementFiles } from '@/pages/EngagementFiles'
 import { AwardForecast } from '@/pages/forecast/AwardForecast'
 import { MonthToStart } from '@/pages/report-layouts/MonthFrame'
 import { awardTermsSummary, ruleSetLabel, ruleSetShortLabel } from '@/components/RuleSetsField'
@@ -96,12 +97,12 @@ export function EngagementPage() {
   // returned (setData) and does not fetch the engagement again.
   const { data: c, error, setData } = useLoad<EngagementDetail>(id ? `/engagements/${id}` : null)
   // Workspace Settings opens over the page, and a tag or a custom field changed there is offered here.
-  useChangedOver(query.has('settings'), () => {
+  const again = () =>
     void api
       .get<EngagementDetail>(`/engagements/${id}?again=1`)
       .then((d) => setData((was) => (was?.id === d.id ? d : was)))
       .catch(() => undefined)
-  })
+  useChangedOver(query.has('settings'), again)
   const memberships = useMemberships()
   const [busy, setBusy] = useState<string | null>(null)
   const [notice, setNotice] = useState<{
@@ -289,9 +290,17 @@ export function EngagementPage() {
   )
 
   const files = (
-    <div className="grid gap-4">
+    <FilesTab
+      c={c}
+      onFiled={again}
+      role={role}
+      onAdd={(what, title) =>
+        what === 'other' ? setAddingOther(true) : setRecord({ kind: what, title })
+      }
+      onChange={(d) => setMenu({ doc: d, kind: d.kind, period: null })}
+    >
       <Card title="Award files">
-        <ol className="ad-steps">
+        <ol className="ad-steps eg-award">
           {w.steps.slice(0, 4).map((s) => (
             <StepRow
               key={s.key}
@@ -333,8 +342,7 @@ export function EngagementPage() {
           />
         </ol>
       </Card>
-      <Emailed c={c} />
-    </div>
+    </FilesTab>
   )
 
   const budget = (
@@ -925,20 +933,50 @@ function Details({
 }
 
 /** How to email documents in, and the emailed ones that name this engagement. */
-function Emailed({ c }: { c: EngagementDetail }) {
-  const { data: w } = useLoad<WorkspaceDetail>(`/workspaces/${c.workspaceId}`)
+function FilesTab({
+  c,
+  role,
+  onAdd,
+  onChange,
+  onFiled,
+  children,
+}: Omit<Parameters<typeof EngagementFiles>[0], 'w'> & {
+  /** An emailed document was filed here: the engagement's files are read again. */
+  onFiled: () => void
+  children: ReactNode
+}) {
+  const { data: w, error: failed } = useLoad<WorkspaceDetail>(`/workspaces/${c.workspaceId}`)
+  const { error: listFailed } = useNav()
   const engagements = useEngagementsOf(c.workspaceId)
-  if (!w || !engagements) return null
+  const { hash } = useLocation()
+  const ready = !!w && !!engagements
+  // The award's own files still show when what goes around them can't be read.
+  const error = failed ?? (engagements ? null : listFailed)
+  // A link to one step's files, once the cards above it are there.
+  useEffect(() => {
+    if (ready && hash.length > 1) document.getElementById(hash.slice(1))?.scrollIntoView()
+  }, [ready, hash])
+  if (error)
+    return (
+      <>
+        <ErrorNote message={error} />
+        {children}
+      </>
+    )
+  if (!w || !engagements) return <Placeholder cards={2} />
   return (
-    <>
-      <EmailInBox address={w.receiptsEmail} steps />
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
       <ReceiptsInbox
         workspaceId={c.workspaceId}
         address={w.receiptsEmail}
         engagements={engagements}
         engagementId={c.id}
+        onChange={onFiled}
       />
-    </>
+      <EngagementFiles c={c} w={w} role={role} onAdd={onAdd} onChange={onChange} />
+      {children}
+      <EmailInBox address={w.receiptsEmail} steps />
+    </div>
   )
 }
 

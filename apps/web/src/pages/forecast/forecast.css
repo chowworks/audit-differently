@@ -517,11 +517,9 @@
 .fc-left.over {
   color: var(--danger);
 }
-.fc-switch {
-  margin-top: 14px;
-}
-.fc-switch select {
-  width: min(420px, 80vw);
+.fc-workspace {
+  display: grid;
+  gap: 12px;
 }
 .fc-table-toggle summary {
   cursor: pointer;

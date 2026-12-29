@@ -1,6 +1,6 @@
 // The addresses that lead somewhere else: signing in, a workspace's own address, a tab that is another role's, and the
 // two pages that moved with the navigation of #216, for a bookmark to them.
-import type { ReactNode } from 'react'
+import { Fragment, type ReactNode } from 'react'
 import { Navigate, useLocation, useParams, useSearchParams } from 'react-router-dom'
 import { useMemberships } from '@/auth/memberships'
 import { Placeholder } from '@/components/Placeholder'
@@ -8,6 +8,9 @@ import { ErrorNote } from '@/components/ui'
 import { auditorOnly, roleIn } from '@/lib/auditor'
 import { NotFoundPage } from '@/pages/NotFoundPage'
 import { OwnersOnly } from '@/pages/OwnersOnly'
+import { useFunds } from '@/hooks/useFunds'
+import { WorkspaceBurnRate } from '@/pages/forecast/WorkspaceBurnRate'
+import { WorkspacePayrollPage } from '@/pages/WorkspacePayrollPage'
 import { WorkspacePage } from '@/pages/WorkspacePage'
 import { lastWorkspace, useNav } from './NavData'
 import { engagementPath, landing, workspacePath } from './places'
@@ -29,11 +32,11 @@ export function WorkspaceHome() {
   const role = roleIn(useMemberships(), id)
   const { engagements, error } = useNav()
   if (!role) return <NotFoundPage />
-  if (role === 'owner') return <WorkspacePage view="home" />
+  // A page of its own for each workspace: one never shows another's records while it loads.
+  if (role !== 'bookkeeper') return <WorkspacePage key={id} view="home" />
   if (error) return <ErrorNote message={error} />
   if (!engagements) return <Placeholder />
   const to = landing(id, role, engagements)
-  if (to === workspacePath(id)) return <WorkspacePage view="home" />
   // The settings open over the page they land on.
   const settings = query.get('settings')
   const search = settings ? `?settings=${encodeURIComponent(settings)}` : ''
@@ -56,7 +59,8 @@ export function WorkspaceTabPage({
   if (!role) return <NotFoundPage />
   if (owners && role !== 'owner') return <OwnersOnly what={owners} />
   if (role === 'auditor' && !auditors) return <Navigate to={workspacePath(id)} replace />
-  return children
+  // A page of its own for each workspace, as the home above.
+  return <Fragment key={id}>{children}</Fragment>
 }
 
 /** Emailed documents are on an owner's Files tab. */
@@ -66,6 +70,26 @@ export function Emailed() {
     <Navigate to={workspacePath(id, 'files')} replace />
   ) : (
     <WorkspacePage view="emailed" />
+  )
+}
+
+/** Budgets: an owner's month tracking under the burn rate; a bookkeeper has the burn rate. */
+export function Budgets() {
+  const { id = '' } = useParams()
+  const owner = roleIn(useMemberships(), id) === 'owner'
+  const funds = useFunds(owner ? null : id)
+  return owner ? (
+    <WorkspacePayrollPage key="budgets" part="budgets" />
+  ) : (
+    <>
+      <div className="ad-head">
+        <div>
+          <h1 className="ad-h1">Budgets</h1>
+          <p className="ad-sub">Every engagement&apos;s spending against its approved budget.</p>
+        </div>
+      </div>
+      <WorkspaceBurnRate funds={funds} />
+    </>
   )
 }
 
