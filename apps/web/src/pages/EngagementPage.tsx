@@ -757,17 +757,7 @@ function Details({
       <header className="ad-card-head">
         <h2 className="ad-card-title flex flex-wrap items-center gap-3">
           Engagement details
-          <Chip
-            tone={
-              c.status === 'lost'
-                ? 'muted'
-                : c.status === 'proposed'
-                  ? 'warn'
-                  : left < 0
-                    ? 'danger'
-                    : 'ok'
-            }
-          >
+          <Chip tone={c.status === 'lost' ? 'muted' : c.status === 'proposed' ? 'warn' : 'ok'}>
             {c.status === 'lost' ? 'lost: not funded' : c.status}
           </Chip>
         </h2>
@@ -825,13 +815,20 @@ function Details({
                 <span>Award</span>
                 <b>{money(c.awardAmount)}</b>
                 <div className="ad-progress">
-                  <i style={{ width: `${spentPct}%` }} />
+                  <i
+                    style={{
+                      width: `${spentPct}%`,
+                      ...(left < 0 && { background: 'var(--danger)' }),
+                    }}
+                  />
                 </div>
                 <dl className="ad-figure-rows">
                   <dt>Spent</dt>
                   <dd>{money(spent)}</dd>
-                  <dt>Left</dt>
-                  <dd className={left < 0 ? 'text-danger' : ''}>{money(left)}</dd>
+                  <dt>{left < 0 ? 'Over' : 'Left'}</dt>
+                  <dd style={left < 0 ? { color: 'var(--danger)' } : undefined}>
+                    {money(Math.abs(left))}
+                  </dd>
                 </dl>
               </>
             ) : (
