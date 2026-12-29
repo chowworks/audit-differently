@@ -1792,7 +1792,8 @@ export function awardForecast(
     open.map((period, i) => ({
       period,
       amount: sum(d.lines.map((l) => charged(l, i))),
-      expected: sum(lines.map((l) => Math.max(l.rate ?? 0, charged(l, i)))),
+      // The unrounded pace, as each line's own forecast uses: rounded ones add up to a cent over.
+      expected: sum(lines.map((l) => Math.max(n ? sum(l.byMonth) / n : 0, charged(l, i)))),
     }))
   )
   return { notReady, monthsTotal, monthsLeft, lines, total }

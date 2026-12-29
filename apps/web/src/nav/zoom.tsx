@@ -207,7 +207,10 @@ export function ZoomProvider({
     const p = now.current.place
     const url = new URL(up, window.location.origin)
     const level = placeOf(url.pathname, url.search, now.current.engagements ?? []).level
-    const was = kept.current.get(`${level}:${level === 0 ? '' : p.workspaceId}`)
+    // A step opened over its own page (the match over Month End Close) goes back to that page, not to where the
+    // workspace was last left.
+    const over = url.pathname === window.location.pathname
+    const was = over ? undefined : kept.current.get(`${level}:${level === 0 ? '' : p.workspaceId}`)
     settle()
     keep()
     pending.current = {

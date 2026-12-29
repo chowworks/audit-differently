@@ -48,9 +48,11 @@ const listed = (parts: string[]) =>
   parts.length < 2 ? (parts[0] ?? '') : `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}`
 
 /** Every open award's budget and forecast in this workspace (#97); null while it loads. */
-export function useWatch(workspaceId: string): ForecastWatch[] | null {
-  const { data, reload } = useLoad<ForecastWatch[]>('/forecasts')
-  useDataChanged(() => void reload())
+export function useWatch(workspaceId: string | null): ForecastWatch[] | null {
+  const { data, reload } = useLoad<ForecastWatch[]>(workspaceId ? '/forecasts' : null)
+  useDataChanged(() => {
+    if (workspaceId) void reload()
+  })
   return useMemo(
     () => data?.filter((w) => w.workspaceId === workspaceId) ?? null,
     [data, workspaceId]

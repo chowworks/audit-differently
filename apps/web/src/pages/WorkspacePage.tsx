@@ -249,6 +249,7 @@ export function People({
   }
   return (
     <Card
+      icon="key"
       title="Who can sign in"
       aside={
         w.canManage && (

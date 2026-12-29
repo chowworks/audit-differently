@@ -142,6 +142,32 @@ describe('forecast math', () => {
     expect(f.total).toMatchObject({ spent: 2100, projected: 8000 })
   })
 
+  it('is not over by a cent when each line uses its budget exactly', () => {
+    const line = (id: string) => ({
+      id,
+      name: id,
+      reportLine: 'program-costs' as const,
+      budget: 8,
+      byMonth: [1, 1, 0],
+      openByMonth: [0],
+    })
+    const f = awardForecast({
+      engagement: {
+        id: 'e-1',
+        name: 'x',
+        workspaceId: W,
+        workspaceName: 'x',
+        periodStart: '2026-07-01',
+        periodEnd: '2027-06-30',
+      },
+      counted: ['2026-07', '2026-08', '2026-09'],
+      open: ['2026-10'],
+      lines: [line('a'), line('b')],
+    })
+    expect(f.lines.map((l) => l.status)).toEqual(['ok', 'ok'])
+    expect(f.total).toMatchObject({ projected: 16, left: 0, status: 'ok' })
+  })
+
   it('adds months across a year', () => {
     expect(addMonths('2026-11', 2)).toBe('2027-01')
     expect(addMonths('2027-01', -1)).toBe('2026-12')

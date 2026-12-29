@@ -8,6 +8,7 @@ import {
   useState,
 } from 'react'
 import { createPortal } from 'react-dom'
+import { Icon, type IconName } from '@/components/icons'
 import { type CheckSeverity } from '@ad/types'
 import { Link } from 'react-router-dom'
 
@@ -157,6 +158,7 @@ export function MoneyInput({
 
 export function Card({
   id,
+  icon,
   eyebrow,
   title,
   aside,
@@ -165,6 +167,8 @@ export function Card({
 }: {
   /** An anchor a link can open the page at (`#id`). */
   id?: string
+  /** A line icon before the title, on a page of cards that do different jobs (People). */
+  icon?: IconName
   /** A small line over the title, e.g. "Don't miss a date". */
   eyebrow?: string
   title?: React.ReactNode
@@ -176,9 +180,16 @@ export function Card({
     <section id={id} className={`ad-card ${className}`}>
       {(title || aside) && (
         <header className="ad-card-head">
-          <div>
-            {eyebrow && <p className="ad-eyebrow !mb-1">{eyebrow}</p>}
-            <h2 className="ad-card-title">{title}</h2>
+          <div className={icon && 'ad-card-named'}>
+            {icon && (
+              <span className="ad-card-icon">
+                <Icon name={icon} />
+              </span>
+            )}
+            <div>
+              {eyebrow && <p className="ad-eyebrow !mb-1">{eyebrow}</p>}
+              <h2 className="ad-card-title">{title}</h2>
+            </div>
           </div>
           {aside && <div className="ad-card-aside">{aside}</div>}
         </header>

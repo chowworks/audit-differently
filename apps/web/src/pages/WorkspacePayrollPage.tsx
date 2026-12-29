@@ -53,6 +53,7 @@ import {
 } from '@/components/payroll-match/AiReadBox'
 import { OwnersOnly } from '@/pages/OwnersOnly'
 import { ApproveClosings } from '@/pages/ApproveClosings'
+import { useWatch } from '@/pages/OwnerHome'
 import { useMonthModal } from '@/pages/MonthModal'
 import { EmailInBox, ReceiptsInbox } from '@/components/ReceiptsInbox'
 import { Placeholder } from '@/components/Placeholder'
@@ -216,11 +217,12 @@ export function WorkspacePayrollPage({ part }: { part: MonthEndPart }) {
   const { error: listError } = useNav()
   // The month in the header: the one asked for, else the one the workspace is closing.
   const asked = params.get('period') ?? (engagements ? closingMonth(engagements) : null)
-  /** Whether any engagement has started it: there is nothing to read before. */
+  /** Whether any engagement has started it: there is nothing but files to read before. */
   const started =
     !!periods?.some((p) => p.period === asked) ||
     !!engagements?.some((c) => c.reports.some((r) => r.period === asked))
-  const period = started ? asked : null
+  // Files are filed on a month before any engagement starts it, by email for one, so that tab opens it all the same.
+  const period = started || part === 'files' ? asked : null
   const recon = useLoad<PayrollReconciliationDto>(
     period ? `/workspaces/${id}/payroll/${period}/reconciliation` : null
   )
@@ -246,6 +248,8 @@ export function WorkspacePayrollPage({ part }: { part: MonthEndPart }) {
   const programNames = useLoad<ProgramNamesDto>(reader ? `/workspaces/${id}/program-names` : null)
   /** Changes on each save and each reconciliation change, so the engagement cards are read again. */
   const [cardsVersion, setCardsVersion] = useState(0)
+  /** A match was saved just now, before its files are read again; any other change moves only `cardsVersion`. */
+  const [savedNow, setSavedNow] = useState(false)
   // A row's edit, attach and remove, as on its month page (owner's decision, 2026-11-14). Its month comes back as it
   // now stands; File Management, the receipts and the reconciliation are read again, since an attached proof is filed
   // there (a payroll proof in the payroll folders, an invoice in Receipts).
@@ -323,10 +327,12 @@ export function WorkspacePayrollPage({ part }: { part: MonthEndPart }) {
   if (shownPeriod !== period) {
     setShownPeriod(period)
     setCardsVersion(0)
+    setSavedNow(false)
     setSavedNote(null)
     setResolve(null)
     setOnly(null)
   }
+  const watch = useWatch(part === 'budgets' && reader ? id : null)
   const d = useCards(id, period ?? '', period ? cardsVersion : 0, !!period)
   // Save and finish: its lines land first, then each is stamped saved.
   const [stamped, setStamped] = useState(false)
@@ -430,7 +436,7 @@ export function WorkspacePayrollPage({ part }: { part: MonthEndPart }) {
         }
       : undefined
   // The month has payroll files (or one was saved just now): the engagement cards show.
-  const saved = !!shownFiles?.files.length || !!shownRecon?.pays.length || cardsVersion > 0
+  const saved = !!shownFiles?.files.length || !!shownRecon?.pays.length || savedNow
   const filesError = files.loading ? null : files.error
   // The steps after payroll's Save, with the rail beside them.
   const left = shownRecon ? unmatchedPayments(shownRecon).length : 0
@@ -506,7 +512,7 @@ export function WorkspacePayrollPage({ part }: { part: MonthEndPart }) {
   )
   const colors = colorsOf(
     (staffList.data?.engagements ?? []).map((e) => e.id),
-    (d.cards ?? []).map((c) => c.engagementId)
+    [...new Set([...(d.cards ?? []), ...(watch ?? [])].map((c) => c.engagementId))]
   )
   /** Matches the month's same files again, in the match opened over this page. */
   const matchAgain = () => {
@@ -574,6 +580,7 @@ export function WorkspacePayrollPage({ part }: { part: MonthEndPart }) {
                   onFound={(text) => {
                     setSavedNote(text)
                     setCardsVersion((n) => n + 1)
+                    setSavedNow(true)
                     void recon.reload()
                   }}
                   backLabel="Back: participant pay"
@@ -629,6 +636,7 @@ export function WorkspacePayrollPage({ part }: { part: MonthEndPart }) {
                       void expenses.reload()
                       setSavedNote(note)
                       setCardsVersion((n) => n + 1)
+                      setSavedNow(true)
                       void recon.reload()
                       window.scrollTo({ top: 0 })
                     }}
@@ -713,10 +721,8 @@ export function WorkspacePayrollPage({ part }: { part: MonthEndPart }) {
               />
             </>
           ) : (
-            <Empty>No engagement has started {periodLabel(asked)} yet.</Empty>
+            <BudgetTracking period={asked} cards={[]} error={null} watch={watch} colors={colors} />
           )}
-          {/* How long documents are kept is the workspace's, not a month's (#238). */}
-          {part === 'files' && retention && <Card title="File Management">{retention}</Card>}
         </div>
       ) : (
         // minmax(0, 1fr): the column is the page's width, never the widest thing in it, so the page never scrolls sideways.
@@ -746,7 +752,7 @@ export function WorkspacePayrollPage({ part }: { part: MonthEndPart }) {
                 matched={
                   !!shownRecon?.pays.length ||
                   (shownFiles?.files ?? []).some((f) => !f.notMatchedYet) ||
-                  cardsVersion > 0
+                  savedNow
                 }
                 added={
                   owner
@@ -799,6 +805,7 @@ export function WorkspacePayrollPage({ part }: { part: MonthEndPart }) {
               period={period}
               cards={d.cards}
               error={d.error}
+              watch={watch}
               onMatchAgain={shownFiles?.files.length ? matchAgain : undefined}
               colors={colors}
             />
@@ -890,6 +897,7 @@ export function WorkspacePayrollPage({ part }: { part: MonthEndPart }) {
               onSaved={(r) => {
                 recon.setData(r)
                 setCardsVersion((n) => n + 1)
+                setSavedNow(true)
                 void files.reload()
                 // Save goes on to Unmatched payments when a staff line has no bank line, else to the expenses
                 // step; from there, back to the month's summary.

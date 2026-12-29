@@ -606,6 +606,7 @@ export function EngagementStaffing({ workspaceId: id }: { workspaceId: string })
     <Card
       id="staff"
       className="ss-staff"
+      icon="people"
       title="Engagement staffing"
       aside={
         change && (

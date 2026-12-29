@@ -13,6 +13,7 @@ import {
   PAYROLL_BUDGET_KIND_LABELS,
   REPORT_STATUS_LABELS,
   type EngagementPayrollCardDto,
+  type ForecastWatch,
   type PayLineDto,
   type PayrollReconciliationDto,
   type WorkspaceExpensesDto,
@@ -20,6 +21,7 @@ import {
 } from '@ad/types'
 import { useLoad } from '@/hooks/useApi'
 import { SettingsLink } from '@/nav/SettingsLink'
+import { engagementPath } from '@/nav/places'
 import { ENGAGEMENT_COLORS } from '@/lib/engagement-colors'
 import { EngagementMark } from '@/components/EngagementMark'
 import { money, periodLabel, shortDate } from '@/lib/format'
@@ -457,12 +459,15 @@ export function BudgetTracking({
   period,
   cards,
   error,
+  watch,
   colors,
   onMatchAgain,
 }: {
   period: string
   cards: EngagementPayrollCardDto[] | null
   error: string | null
+  /** Every open engagement's whole budget: the ones that have not started the month show by it. */
+  watch: ForecastWatch[] | null
   colors: Map<string, string>
   /** Owners, when the month has files: match them again, for a month started after the last match. */
   onMatchAgain?: () => void
@@ -591,6 +596,38 @@ export function BudgetTracking({
             </section>
           )
         })}
+        {cards &&
+          (watch ?? [])
+            .filter((f) => !cards.some((c) => c.engagementId === f.engagementId))
+            .map((f) => {
+              const color = colorOf(colors, f.engagementId)
+              return (
+                <section
+                  key={f.engagementId}
+                  className="ad-card wps-card"
+                  style={{ borderTopColor: color }}
+                >
+                  <header className="wps-card-head">
+                    <span className="wps-name">
+                      <EngagementMark color={color} />
+                      {f.name}
+                    </span>
+                    <Chip tone="muted">Not started</Chip>
+                  </header>
+                  <p className="text-sm">
+                    {f.total.budget > 0
+                      ? `${money(f.total.spent)} of ${money(f.total.budget)} used to date.`
+                      : 'No approved budget yet.'}
+                  </p>
+                  {f.total.budget > 0 && (
+                    <UsedBar before={f.total.spent} now={0} budget={f.total.budget} color={color} />
+                  )}
+                  <Link to={engagementPath(f.engagementId, 'budget')} className="wpd-more">
+                    See each line →
+                  </Link>
+                </section>
+              )
+            })}
       </div>
     </section>
   )

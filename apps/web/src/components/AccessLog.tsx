@@ -118,7 +118,12 @@ export function AccessLog({
     URL.revokeObjectURL(url)
   }
   return (
-    <Card id="access-log" className="mt-6 scroll-mt-32" title="Workspace access log">
+    <Card
+      icon="clipboard"
+      id="access-log"
+      className="mt-6 scroll-mt-32"
+      title="Workspace access log"
+    >
       <ErrorNote message={error} />
       <p className="mb-3 text-sm text-soft">
         Who opened, listed, downloaded, exported or changed what, newest first. People are named by

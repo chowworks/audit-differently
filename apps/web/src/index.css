@@ -554,6 +554,21 @@
     font-size: 18px;
     line-height: 1.2;
   }
+  .ad-card-named {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  .ad-card-icon {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    background: var(--tint);
+    color: var(--navy);
+  }
   .ad-card-aside {
     display: flex;
     flex-wrap: wrap;
