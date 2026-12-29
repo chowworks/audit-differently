@@ -639,8 +639,13 @@
     font-weight: 700;
     white-space: nowrap;
   }
-  .ad-table tbody tr:last-child td {
+  .ad-table tbody tr:last-child td,
+  .ad-table tbody tr:last-child th {
     border-bottom: 0;
+  }
+  /* A row's own header (scope="row", a chart's table): the row's name, not a column heading. */
+  .ad-table tbody th {
+    font-weight: 600;
   }
   .ad-table tbody tr.ad-row-go {
     cursor: pointer;
