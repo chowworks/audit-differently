@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import type { WorkspaceDetail } from '@ad/types'
-import { ActivityModal } from '@/components/ActivityModal'
 import { ActionRow, DangerZone } from '@/components/DangerZone'
 import { HandCard } from '@/components/HandCard'
 import { ReceiptsAddress } from '@/components/ReceiptsInbox'
@@ -10,6 +9,7 @@ import {
   Button,
   Card,
   Chip,
+  DialogPanel,
   Empty,
   ErrorNote,
   Field,
@@ -95,17 +95,24 @@ function Sheet({
 }) {
   const { data: w, error, reload, setData } = useLoad<WorkspaceDetail>(`/workspaces/${workspaceId}`)
   const { engagements } = useNav()
+  // Pressing the open part's name goes back to it from a form it opened.
+  const [visit, setVisit] = useState(0)
+  const [panel, setPanel] = useState<HTMLDivElement | null>(null)
   const owner = w?.myRole === 'owner'
   const mine = engagements?.filter((c) => c.workspaceId === workspaceId) ?? null
   const lists = LISTS.filter((l) => owner || !l.owner)
   // Anything else an address names (`open`, a list this role has not) opens on General.
-  const part = at === 'suggest' ? at : (lists.find((l) => l.key === at)?.key ?? 'workspace')
+  const part: SettingsKey =
+    at === 'suggest' ? at : (lists.find((l) => l.key === at)?.key ?? 'workspace')
   const item = (key: SettingsKey, name: string) => (
     <button
       key={key}
       type="button"
       aria-current={part === key || undefined}
-      onClick={() => onPick(key)}
+      onClick={() => {
+        setVisit(visit + 1)
+        onPick(key)
+      }}
     >
       {name}
     </button>
@@ -123,35 +130,40 @@ function Sheet({
             <h3 className="ad-eyebrow">Suggestions</h3>
             {item('suggest', 'Missing something?')}
           </nav>
-          <div className="set-part" key={part}>
-            {part === 'workspace' && (
-              <General
-                w={w}
-                engagementsLeft={mine?.length ?? null}
-                reload={reload}
-                onSaved={setData}
-              />
-            )}
-            {part === 'tags' && <Tags w={w} onChange={reload} />}
-            {part === 'custom-fields' && (
-              <CustomFieldsCard
-                workspaceId={w.id}
-                fields={w.customFields ?? []}
-                engagements={mine}
-                canManage={owner}
-                onChange={reload}
-              />
-            )}
-            {part === 'program-names' && (
-              <ProgramNamesCard workspaceId={w.id} canManage onChanged={reload} />
-            )}
-            {part === 'payroll-rollup' && (
-              <PayrollRollupCard workspaceId={w.id} onChanged={reload} />
-            )}
-            {part === 'financial-categories' && (
-              <QuickBooksNamesCard workspaceId={w.id} onChanged={reload} />
-            )}
-            {part === 'suggest' && <MoreLists w={w} onChange={reload} />}
+          <div>
+            <div ref={setPanel} className="set-panel" />
+            <DialogPanel.Provider value={panel}>
+              <div className="set-part" key={`${part} ${visit}`}>
+                {part === 'workspace' && (
+                  <General
+                    w={w}
+                    engagementsLeft={mine?.length ?? null}
+                    reload={reload}
+                    onSaved={setData}
+                  />
+                )}
+                {part === 'tags' && <Tags w={w} onChange={reload} />}
+                {part === 'custom-fields' && (
+                  <CustomFieldsCard
+                    workspaceId={w.id}
+                    fields={w.customFields ?? []}
+                    engagements={mine}
+                    canManage={owner}
+                    onChange={reload}
+                  />
+                )}
+                {part === 'program-names' && (
+                  <ProgramNamesCard workspaceId={w.id} canManage onChanged={reload} />
+                )}
+                {part === 'payroll-rollup' && (
+                  <PayrollRollupCard workspaceId={w.id} onChanged={reload} />
+                )}
+                {part === 'financial-categories' && (
+                  <QuickBooksNamesCard workspaceId={w.id} onChanged={reload} />
+                )}
+                {part === 'suggest' && <MoreLists w={w} onChange={reload} />}
+              </div>
+            </DialogPanel.Provider>
           </div>
         </div>
       )}
@@ -172,7 +184,6 @@ function General({
   reload: () => Promise<void>
   onSaved: (w: WorkspaceDetail) => void
 }) {
-  const [log, setLog] = useState(false)
   const [deleting, setDeleting] = useState(false)
   const owner = w.myRole === 'owner'
   return (
@@ -182,18 +193,6 @@ function General({
         <ReceiptsAddress w={w} onChange={onSaved} />
         {owner && <BookkeeperPayroll w={w} onChange={reload} />}
         {owner && <WorkspaceRetention workspace={w} onSaved={onSaved} />}
-        {owner && (
-          <ActionRow
-            title="Workspace access log"
-            action={
-              <Button kind="navy" size="sm" onClick={() => setLog(true)}>
-                View
-              </Button>
-            }
-          >
-            Who opened, downloaded, exported or changed what, and when.
-          </ActionRow>
-        )}
       </Card>
       {/* Here too, since a person's only workspace has no list of workspaces to delete it from. */}
       {owner && engagementsLeft !== null && (
@@ -218,9 +217,6 @@ function General({
           // Nothing on screen is left to show: start again from what the person still has.
           onDeleted={() => window.location.assign('/overview')}
         />
-      )}
-      {log && (
-        <ActivityModal workspaceId={w.id} workspaceName={w.name} onClose={() => setLog(false)} />
       )}
     </>
   )

@@ -43,7 +43,7 @@ export const SETTINGS: { key: string; title: string; sub: string; owner?: boolea
     sub: 'Configuration Data',
     owner: true,
   },
-  { key: 'custom-fields', title: 'Custom fields', sub: 'Configuration Data' },
+  { key: 'custom-fields', title: 'Define Custom Workspace Fields', sub: 'Configuration Data' },
   {
     key: 'retention',
     title: 'How long documents are kept',
@@ -109,6 +109,14 @@ export function findable(
       'Engagement staffing',
       'Who works on which engagement',
       `${workspacePath(workspace.id, 'people')}#staff`
+    )
+  if (owner)
+    add(
+      go,
+      '👥',
+      'Workspace access log',
+      'Who opened or changed what',
+      `${workspacePath(workspace.id, 'people')}#access-log`
     )
   add(go, '📁', 'Award list', 'Saved views and the Excel export', '/awards')
   add(go, '📈', 'Burn rate, every award', 'Spending against each budget', '/burn-rate')

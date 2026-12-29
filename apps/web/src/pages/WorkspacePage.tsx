@@ -36,6 +36,7 @@ import { usePeopleSearch } from '@/hooks/usePeopleSearch'
 import { useEngagementsOf, useNav } from '@/nav/NavData'
 import { EngagementsTable } from '@/pages/EngagementsTable'
 import { OwnerHome, useWatch } from '@/pages/OwnerHome'
+import { AccessLog } from '@/components/AccessLog'
 import { EngagementStaffing } from '@/pages/staffing/EngagementStaffing'
 import { TagsTable } from '@/pages/TagsTable'
 
@@ -150,14 +151,19 @@ function FinalReports({
   )
 }
 
-/** Who can sign in and in which role, then the engagement staffing: an instructor may be on one and never sign in. */
+/**
+ * Who can sign in and in which role, then the engagement staffing (an instructor may be on one and never sign in), then
+ * what they did: the access log.
+ */
 function PeoplePage({ w, onChange }: { w: WorkspaceDetail; onChange: () => Promise<void> }) {
   return (
     <>
       <div className="ad-head">
         <div>
           <h1 className="ad-h1">People</h1>
-          <p className="ad-sub">Who can sign in to {w.name}, and who works on each engagement.</p>
+          <p className="ad-sub">
+            Who can sign in to {w.name}, who works on each engagement, and what they did.
+          </p>
         </div>
       </div>
       <div className="grid gap-4 lg:grid-cols-3">
@@ -179,6 +185,7 @@ function PeoplePage({ w, onChange }: { w: WorkspaceDetail; onChange: () => Promi
         </Card>
       </div>
       <EngagementStaffing workspaceId={w.id} />
+      <AccessLog workspaceId={w.id} workspaceName={w.name} />
     </>
   )
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { ActivityEntry } from '@ad/types'
-import { csvCell, did, toCsv } from './ActivityModal'
+import { csvCell, did, toCsv } from './AccessLog'
 
 describe('the access log CSV', () => {
   it('opens a cell that looks like a formula as text', () => {

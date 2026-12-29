@@ -39,7 +39,8 @@ instruction, 2026-10-16, after several plain boxes that looked bad):
 - **AI:** the `ad-ai-optin` box with its chip (CLAUDE.md, "AI in the app"); in Workspace Settings, a row with the chip and no box.
 - **Workspace Settings** (`pages/SettingsSheet.tsx`; owner's choice, 2026-12-28): a menu on the left, one part at a time.
   Every setting is an `ActionRow`: its name and a line about it, its control at the end; what can't be undone goes last,
-  in the `DangerZone`.
+  in the `DangerZone`. **No popup over a popup there:** a form or a question opens in the panel beside the menu, in place
+  of the part, with Back (`DialogPanel` in `ui.tsx` does it for every `Modal` inside).
 - **The end of a flow** (an import done, a batch uploaded): Import transactions' step 5: a green check with what
   happened as a centred heading (`ad-done`), the numbers as the month page's tiles (`ad-done-tiles`), then a
   `HandCard` "What to do next". Never a `Notice`.

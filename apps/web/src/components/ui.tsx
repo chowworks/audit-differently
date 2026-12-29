@@ -1,4 +1,13 @@
-import { Fragment, useEffect, useRef, useState } from 'react'
+import {
+  Fragment,
+  createContext,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react'
+import { createPortal } from 'react-dom'
 import { type CheckSeverity } from '@ad/types'
 import { Link } from 'react-router-dom'
 
@@ -226,6 +235,12 @@ export function Tile({
   )
 }
 
+/**
+ * Where a dialog opened inside this one shows itself: in its panel, in place of what opened it, never as a second
+ * dialog on top (owner's rule, 2026-12-28; Workspace Settings). Null: a dialog opens over the page.
+ */
+export const DialogPanel = createContext<HTMLElement | null>(null)
+
 /** The dialogs open now, the last on top: the one Escape closes. */
 const openDialogs: object[] = []
 
@@ -250,6 +265,7 @@ export function Modal({
   // to the one below, keeping its search and filters.
   const close = useRef(onClose)
   close.current = onClose
+  const panel = useContext(DialogPanel)
   useEffect(() => {
     const me = {}
     openDialogs.push(me)
@@ -261,6 +277,28 @@ export function Modal({
       openDialogs.splice(openDialogs.indexOf(me), 1)
     }
   }, [])
+  // It starts at its top, and closing it goes back to where the person was.
+  useLayoutEffect(() => {
+    const scroller = panel?.closest('.ad-modal-body')
+    if (!scroller) return
+    const was = scroller.scrollTop
+    scroller.scrollTop = 0
+    return () => void requestAnimationFrame(() => (scroller.scrollTop = was))
+  }, [panel])
+  if (panel)
+    return createPortal(
+      <section
+        className={`ad-panel ${wide || full ? '' : 'ad-panel-form'} ${className}`}
+        aria-label={title}
+      >
+        <button type="button" className="ad-linkbtn" onClick={onClose}>
+          ← Back
+        </button>
+        <h3 className="ad-modal-title">{title}</h3>
+        {children}
+      </section>,
+      panel
+    )
   return (
     <div className="ad-backdrop" onClick={onClose}>
       <div

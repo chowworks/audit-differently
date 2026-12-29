@@ -99,3 +99,18 @@
     display: none;
   }
 }
+/* A form opened from a part shows here in its place, the last one opened only (`DialogPanel`). */
+.set-panel:not(:empty) + .set-part,
+.set-panel > :not(:last-child) {
+  display: none;
+}
+.ad-panel > .ad-linkbtn {
+  display: block;
+  margin-bottom: 10px;
+}
+.ad-panel > .ad-modal-title {
+  margin-bottom: 16px;
+}
+.ad-panel-form {
+  max-width: 640px;
+}
