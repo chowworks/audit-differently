@@ -11,7 +11,7 @@
   color: var(--muted);
   font-size: 12px;
 }
-.sl-value {
+.sl-row > .sl-value {
   flex: 0 0 auto;
 }
 .sl-input {
