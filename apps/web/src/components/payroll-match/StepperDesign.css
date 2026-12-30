@@ -22,14 +22,6 @@
   border: 1px solid var(--line);
   border-radius: var(--radius);
 }
-@media (max-width: 1100px) {
-  .sd-rail {
-    position: static;
-    grid-auto-flow: column;
-    grid-auto-columns: minmax(120px, 1fr);
-    overflow-x: auto;
-  }
-}
 .sd-step {
   display: flex;
   gap: 12px;
@@ -95,6 +87,78 @@
 .sd-words .sd-note-danger {
   color: var(--danger);
   font-weight: 600;
+}
+/*
+ * Below 1100px (a narrow window, or zoomed in) the rail is one short row: numbered circles joined by a line, only the
+ * step you're on named. The step's own heading says "Step N of M" and its name; the other names stay for screen readers.
+ */
+@media (max-width: 1100px) {
+  .sd-rail {
+    position: static;
+    display: flex;
+    align-items: center;
+    padding: 10px 14px;
+  }
+  /* Every step grows by the same amount, so the lines between them come out the same length. */
+  .sd-step {
+    flex: 1 1 auto;
+    min-width: 0;
+    align-items: center;
+    gap: 8px;
+    padding: 4px 0;
+    background: none;
+  }
+  .sd-step:first-child {
+    flex: 0 0 auto;
+  }
+  .sd-step + .sd-step::before {
+    content: '';
+    flex: 1 1 8px;
+    min-width: 6px;
+    height: 2px;
+    background: var(--line);
+  }
+  .sd-done + .sd-step::before,
+  .sd-warn + .sd-step::before {
+    background: var(--ok);
+  }
+  .sd-current .sd-words,
+  .sd-working .sd-words {
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: var(--tint);
+  }
+  .sd-current .sd-words b,
+  .sd-working .sd-words b {
+    white-space: nowrap;
+  }
+  .sd-step:not(.sd-current):not(.sd-working) .sd-words,
+  .sd-current .sd-words span,
+  .sd-working .sd-words span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+}
+/* On a phone the circles alone: the heading below names the step. */
+@media (max-width: 560px) {
+  .sd-current .sd-words,
+  .sd-working .sd-words {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+  .sd-mark {
+    width: 24px;
+    height: 24px;
+    font-size: 12px;
+  }
 }
 .sd-main {
   min-width: 0;
