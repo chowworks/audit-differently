@@ -132,7 +132,7 @@ export function hoursRows(run: WorkspacePayrollRunDto, onOpen: (p: Person) => vo
             sh.engagementId,
             sh.amount,
             sh.engagementId
-              ? `Share of ${money(p.amount)} pay that names no program, by hours`
+              ? `Share of ${money(p.amount)} pay by the allocation: payroll data identifies no engagement`
               : `Not grant-funded: ${money(sh.amount)} of the total ${money(p.amount)} pay remains unfunded by any grant. If this is wrong, change the allocation.`,
             chip,
             sh.engagementId ? undefined : 'Remaining'
@@ -142,7 +142,7 @@ export function hoursRows(run: WorkspacePayrollRunDto, onOpen: (p: Person) => vo
       row(
         null,
         p.amount,
-        `Pay that names no program · on ${names(p)}`,
+        `Payroll data identifies no engagement. Click "${needed ? 'Allocation Needed' : 'Excluded'}" for details.`,
         <>
           {chip}
           {needed && (
@@ -238,8 +238,8 @@ export function HoursModal({
     <Modal title={`Allocation: ${person.name}, ${month}`} onClose={onClose}>
       <form onSubmit={save} className="grid gap-4">
         <p className="text-sm">
-          Payroll names no program for {person.name}&apos;s {money(person.amount)} pay, and they
-          work on {names(person)}.{' '}
+          Payroll data identifies no engagement for {person.name}&apos;s {money(person.amount)} pay,
+          and they work on {names(person)}.{' '}
           {person.source === 'needed'
             ? 'Allocate it by their hours, or exclude it, before Save.'
             : person.source === 'typed'
