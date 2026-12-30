@@ -47,6 +47,16 @@ describe("the burn down on a funder link's page", () => {
     expect(page).toContain('left at end')
   })
 
+  it('gives the bars as a table, and each bar a name', () => {
+    expect(page).toContain('Show as a table')
+    const table = page.slice(page.indexOf('<table'), page.indexOf('</table>'))
+    const text = table.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ')
+    const figures = '$1,000.00 $150.00 $850.00 $50.00 a month $600.00 $400.00 —'
+    expect(text).toContain(`Supplies ${figures}`)
+    expect(text).toContain(`Total ${figures}`)
+    expect(page).toContain('aria-label="Supplies: $150.00 spent of $1,000.00 (15%)"')
+  })
+
   // The team may plan uneven spending; until a line has a spend plan (#233), an even pace could mislead a funder.
   it('holds no line against an even pace', () => {
     expect(page).not.toMatch(/\bpace\b/i)

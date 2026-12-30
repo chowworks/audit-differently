@@ -141,6 +141,8 @@ export function ProgressBars({
               <div>
                 <div
                   className="fc-track"
+                  role="img"
+                  aria-label={`${l.name}: ${money(l.spent)} spent of ${money(l.budget)} (${pct})`}
                   onMouseMove={(e) => {
                     const r = e.currentTarget.getBoundingClientRect()
                     setTip({ id: l.id, x: ((e.clientX - r.left) / r.width) * 100 })

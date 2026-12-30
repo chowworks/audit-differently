@@ -11,6 +11,7 @@ import { transactions } from '@/lib/final-report'
 import { localDate, money, periodLabel, shortDate } from '@/lib/format'
 import { Button, Card, Empty, ErrorNote, Modal, Tile } from '@/components/ui'
 import { DocumentViewer } from '@/components/DocumentViewer'
+import { ChartTable } from '@/components/ChartTable'
 import { ProgressBars } from '@/components/ProgressBars'
 import { Icon } from '@/components/icons'
 import { ReportForm } from '../ReportFormPage'
@@ -296,6 +297,36 @@ function BurnDown({ burn }: { burn: NonNullable<SharedFunderReport['burn']> }) {
           openLabel=""
           canOpen={() => false}
           onOpen={() => undefined}
+        />
+        <ChartTable
+          caption={`Spending against the budget, to ${periodLabel(last)}`}
+          head={[
+            'Budget line',
+            'Approved',
+            'Spent',
+            'Left to spend',
+            ...(f.notReady ? [] : ['Burn rate', `Projected at ${end}`, 'Left at end', 'Runs out']),
+          ]}
+          rows={[...f.lines, { ...total, name: 'Total' }].map((l) => [
+            l.name,
+            money(l.budget),
+            money(l.spent),
+            money(l.budget - l.spent),
+            ...(f.notReady
+              ? []
+              : [
+                  l.rate == null ? '—' : `${money(l.rate)} a month`,
+                  l.projected == null ? '—' : money(l.projected),
+                  l.left == null ? '—' : money(l.left),
+                  l.status !== 'over'
+                    ? '—'
+                    : l.spent >= l.budget
+                      ? 'Over budget now'
+                      : l.runsOut
+                        ? periodLabel(l.runsOut)
+                        : '—',
+                ]),
+          ])}
         />
       </Card>
     </div>
