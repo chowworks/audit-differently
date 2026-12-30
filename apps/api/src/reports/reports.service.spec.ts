@@ -426,7 +426,7 @@ describe('ReportsService', () => {
         const { service: s, check, log } = deciding(status)
         await expect(
           s.decideCheck(member('owner'), 'r-1', 'k-1', { decision: 'fix', comment: 'Changed it.' })
-        ).rejects.toThrow('Reopen the month to change the expense, then choose Fix it.')
+        ).rejects.toThrow('Reopen the month to change the expense, then choose Fixed it.')
         expect(check.updateMany).not.toHaveBeenCalled()
         expect(log.entries).toEqual([])
       }
@@ -446,7 +446,7 @@ describe('ReportsService', () => {
           decision: 'fix',
           comment: 'Changed it.',
         })
-      ).rejects.toThrow('Reopen the month to change the expense, then choose Fix it.')
+      ).rejects.toThrow('Reopen the month to change the expense, then choose Fixed it.')
       const raw = (t.prisma as unknown as { $queryRaw: jest.Mock }).$queryRaw
       expect(raw.mock.calls.some((c) => String(c[1]).startsWith('month-checks:r-1'))).toBe(true)
       expect(t.check.updateMany).not.toHaveBeenCalled()
@@ -519,7 +519,7 @@ describe('ReportsService', () => {
           decision: 'fix',
           comment: 'Changed it.',
         })
-      ).rejects.toThrow('Reopen the month to change the expense, then choose Fix it.')
+      ).rejects.toThrow('Reopen the month to change the expense, then choose Fixed it.')
       const changed = deciding('draft', { ...open, status: 'resolved', resolvedAt: new Date() }, 0)
       await expect(
         changed.service.decideCheck(member('owner'), 'r-1', 'k-1', {

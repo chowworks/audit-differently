@@ -22,7 +22,7 @@ import { money, shortDate } from '@/lib/format'
 
 /**
  * A cost rule check (#116): what we found, why it matters, how to clear it and every rule behind it, then Keep it or
- * Fix it with a comment. It opens from the expense's chip on the month's grid (yellow while open, green once
+ * Fixed it with a comment. It opens from the expense's chip on the month's grid (yellow while open, green once
  * decided); the decision stays on file, and Change decision replaces it.
  */
 
@@ -120,7 +120,7 @@ export function CostCheckModal({
   const cases = c.rules.filter(
     (x) => x.outcome === 'not-allowed' && labelOutcome(x) !== 'not-allowed'
   )
-  // A closed or submitted month's expenses can't be changed until it is reopened, so Fix it waits for that.
+  // A closed or submitted month's expenses can't be changed until it is reopened, so Fixed it waits for that.
   const locked = r.status !== 'draft'
   // While a decision saves, the dialog stays put: closing or moving on would land somewhere the person didn't pick.
   const close = () => {
@@ -130,7 +130,7 @@ export function CostCheckModal({
   const kindWords = SPENDING_KIND_LABELS[c.kind].toLowerCase()
 
   const problems = {
-    decision: tried && !decision ? 'Choose Keep it or Fix it.' : null,
+    decision: tried && !decision ? 'Choose Keep it or Fixed it.' : null,
     comment:
       tried && !comment.trim()
         ? 'Write a comment: it is kept with the decision.'
@@ -175,14 +175,21 @@ export function CostCheckModal({
       <ErrorNote message={error} />
       <div className="grid gap-1">
         <div>
-          <Chip tone={TONE[strictest]} fill>
-            {RULE_OUTCOME_LABELS[strictest]}
-          </Chip>
+          {/* Decided, it reads as the grid's green chip: the rules' label was for the open check. */}
+          {choosing ? (
+            <Chip tone={TONE[strictest]} fill>
+              {RULE_OUTCOME_LABELS[strictest]}
+            </Chip>
+          ) : (
+            <Chip tone="ok" fill>
+              ✓ Cost Rule Explained
+            </Chip>
+          )}
         </div>
         <h3 className="text-lg font-extrabold">
-          {raising.length === 1
+          {c.rules.length === 1
             ? `A cost rule for ${kindWords} applies`
-            : `${raising.length} cost rules for ${kindWords} apply`}
+            : `${c.rules.length} cost rules for ${kindWords} apply`}
         </h3>
         <p className="text-sm text-soft">
           <span className="ad-mono">{e.itemNumber}</span> · {e.vendor} · {shortDate(e.date)}
@@ -204,71 +211,8 @@ export function CostCheckModal({
         )}
       </div>
 
-      <h4 className="ad-cost-h">What we found</h4>
-      <p className="text-sm">
-        {money2(e.allocatedAmount)} of {kindWords}. {lead?.plain}
-        {cases.length > 0 &&
-          ` Also confirm it isn’t ${cases.length === 1 ? 'the case' : `one of the ${cases.length} cases`} the rules below don’t allow.`}
-        {limited.map((x) => (
-          <span key={x.id}>
-            {' '}
-            {x.from === 'award' ? 'The award' : x.citation} sets a limit of{' '}
-            <b>{limitWords(x.limit!)}</b>.
-          </span>
-        ))}
-      </p>
-      <h4 className="ad-cost-h">{WHY[strictest]}</h4>
-      <p className="text-sm">
-        {RULE_OUTCOME_DESCRIPTIONS[strictest]}
-        {limited.length > 0 &&
-          ' We record the amount, not the days, miles or hours, so we can’t check the limit ourselves.'}
-      </p>
-      <h4 className="ad-cost-h">How to clear it</h4>
-      <ol className="ml-5 list-decimal text-sm">
-        <li>Read each rule below.</li>
-        <li>{ATTACH[strictest]} Use the Proof column’s chips on the month.</li>
-        <li>
-          <b>The rules were met:</b> choose Keep it, and say in the comment what shows it.
-        </li>
-        <li>
-          <b>They weren’t:</b>{' '}
-          {locked
-            ? 'reopen the month to change the expense (its amount or budget line), then choose Fix it and say what you changed.'
-            : 'change the expense (its amount or budget line), then choose Fix it and say what you changed.'}
-        </li>
-      </ol>
-      <details className="mt-3 text-sm">
-        <summary className="cursor-pointer font-bold">
-          {c.rules.length === 1
-            ? 'The rule behind this'
-            : `The ${c.rules.length} rules behind this`}
-        </summary>
-        <ul className="mt-2 grid gap-2">
-          {c.rules.map((x) => (
-            <li key={x.id}>
-              <Chip tone={TONE[x.outcome]}>{RULE_OUTCOME_LABELS[x.outcome]}</Chip>{' '}
-              <b>{x.from === 'award' ? 'The award' : x.citation}</b>
-              {x.from === 'award' ? ` (${x.citation})` : ` · ${x.from}`}: {x.plain}
-            </li>
-          ))}
-          {/* The regulation the award replaces: shown beside the award's term, never counted. */}
-          {(c.overridden ?? []).map((x) => (
-            <li key={x.id} className="text-soft">
-              <Chip tone="muted">Replaced by the award</Chip> <b>{x.citation}</b> · {x.from}:{' '}
-              <s>{x.plain}</s>
-              {x.overriddenBy ? ` (${x.overriddenBy})` : ''}
-            </li>
-          ))}
-        </ul>
-      </details>
-      {c.waived.length > 0 && (
-        <p className="mt-2 text-sm font-bold text-ok">
-          ✓ Allowed by the award: {c.waived.map((w) => w.plain).join(' ')}
-        </p>
-      )}
-
       {decided && !changing && (
-        <div className="mt-4 border-t border-line pt-3">
+        <div className="mt-4">
           <p className="text-sm font-bold">What was decided</p>
           <div className="ad-cost-opt is-on mt-2" data-testid="cost-decision">
             <span>
@@ -292,6 +236,95 @@ export function CostCheckModal({
           </button>
         </div>
       )}
+      <section className="ad-cost-rules" aria-label="The rules that apply">
+        <h4 className="ad-cost-h">
+          {c.rules.length === 1
+            ? 'The rule that applies'
+            : `The ${c.rules.length} rules that apply`}
+        </h4>
+        <p className="ad-cost-help">
+          These are the rules set up for this engagement that apply to this expense. Some may allow
+          it, some may not, and some ask for more records.{' '}
+          {choosing
+            ? 'Review the rules and the expense, then choose Keep it or Fixed it below and explain why.'
+            : 'What was decided, and why, is above.'}
+        </p>
+        {groupsOf(c).map((g) => (
+          <section key={g.from} className="ad-cost-set">
+            <h5>
+              {g.code && <b>{g.code}</b>} {g.name}
+            </h5>
+            <ul>
+              {g.rules.map((x) => (
+                <li key={x.id} className={`ad-cost-rule is-${x.outcome}`}>
+                  <span className="ad-cost-rule-head">
+                    <Chip tone={TONE[x.outcome]}>{RULE_OUTCOME_LABELS[x.outcome]}</Chip>
+                    <b>{x.citation}</b>
+                  </span>
+                  <span>{x.plain}</span>
+                </li>
+              ))}
+              {/* The regulation the award replaces: shown beside the award's term, never counted. */}
+              {g.overridden.map((x) => (
+                <li key={x.id} className="ad-cost-rule is-replaced">
+                  <span className="ad-cost-rule-head">
+                    <Chip tone="muted">Replaced by the award</Chip>
+                    <b>{x.citation}</b>
+                  </span>
+                  <span>
+                    <s>{x.plain}</s>
+                    {x.overriddenBy ? ` (${x.overriddenBy})` : ''}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </section>
+        ))}
+      </section>
+      {c.waived.length > 0 && (
+        <p className="mt-2 text-sm font-bold text-ok">
+          ✓ Allowed by the award: {c.waived.map((w) => w.plain).join(' ')}
+        </p>
+      )}
+      {/* Changing a decision shows the whole explanation again; a decided check leads with its decision. */}
+      {choosing && (
+        <>
+          <h4 className="ad-cost-h">What we found</h4>
+          <p className="text-sm">
+            {money2(e.allocatedAmount)} of {kindWords}. {lead?.plain}
+            {cases.length > 0 &&
+              ` Also confirm it isn’t ${cases.length === 1 ? 'the case' : `one of the ${cases.length} cases`} the rules below don’t allow.`}
+            {limited.map((x) => (
+              <span key={x.id}>
+                {' '}
+                {x.from === 'award' ? 'The award' : x.citation} sets a limit of{' '}
+                <b>{limitWords(x.limit!)}</b>.
+              </span>
+            ))}
+          </p>
+          <h4 className="ad-cost-h">{WHY[strictest]}</h4>
+          <p className="text-sm">
+            {RULE_OUTCOME_DESCRIPTIONS[strictest]}
+            {limited.length > 0 &&
+              ' We record the amount, not the days, miles or hours, so we can’t check the limit ourselves.'}
+          </p>
+          <h4 className="ad-cost-h">How to clear it</h4>
+          <ol className="ml-5 list-decimal text-sm">
+            <li>Read each rule above.</li>
+            <li>{ATTACH[strictest]} Use the Proof column’s chips on the month.</li>
+            <li>
+              <b>The rules were met:</b> choose Keep it, and say in the comment what shows it.
+            </li>
+            <li>
+              <b>They weren’t:</b>{' '}
+              {locked
+                ? 'reopen the month and change the expense yourself (its amount or budget line), then choose Fixed it and say what you changed.'
+                : 'change the expense yourself (its amount or budget line), then choose Fixed it and say what you changed.'}
+            </li>
+          </ol>
+        </>
+      )}
+
       {choosing && (
         <>
           <fieldset className="mt-4 border-t border-line pt-3">
@@ -303,10 +336,10 @@ export function CostCheckModal({
                   ['keep', 'Keep it', 'The proof shows it meets the rules'],
                   [
                     'fix',
-                    'Fix it',
+                    'Fixed it',
                     locked
-                      ? 'Reopen the month to change the expense'
-                      : 'I changed the amount or the budget line',
+                      ? 'Reopen the month first, then change the expense yourself'
+                      : 'I changed the expense myself (its amount or budget line); the app doesn’t change it for you',
                   ],
                 ] as const
               ).map(([v, label, sub]) => (
@@ -402,6 +435,43 @@ export function RowAwardAllowed({ r, e }: { r: ReportDetail; e: ExpenseDto }) {
     <p className="rl-c-rowchecks text-sm font-bold text-ok">
       ✓ Allowed by the award: {mine.notes.join(' ')}
     </p>
+  )
+}
+
+/**
+ * The rules by the rule set they come from, each set named once: "2 CFR 200: federal cost principles…" reads as its
+ * code ("2 CFR 200") and its name, and the award's own terms come first.
+ */
+function groupsOf(c: CheckCostDto) {
+  const groups = new Map<
+    string,
+    { from: string; code: string | null; name: string; rules: CostRule[]; overridden: CostRule[] }
+  >()
+  const group = (from: string) => {
+    let g = groups.get(from)
+    if (!g) {
+      const at = from.indexOf(': ')
+      const [code, name] =
+        from === 'award'
+          ? [null, 'The award’s own terms']
+          : at > 0
+            ? [from.slice(0, at), from.slice(at + 2)]
+            : [null, from]
+      g = {
+        from,
+        code,
+        name: name.charAt(0).toUpperCase() + name.slice(1),
+        rules: [],
+        overridden: [],
+      }
+      groups.set(from, g)
+    }
+    return g
+  }
+  for (const x of c.rules) group(x.from).rules.push(x)
+  for (const x of c.overridden ?? []) group(x.from).overridden.push(x)
+  return [...groups.values()].sort(
+    (a, b) => Number(b.from === 'award') - Number(a.from === 'award')
   )
 }
 

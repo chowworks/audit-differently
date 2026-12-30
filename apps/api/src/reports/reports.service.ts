@@ -1430,7 +1430,7 @@ export class ReportsService {
     if (comment.length > DECISION_COMMENT_MAX)
       throw new BadRequestException(`Keep the comment to ${DECISION_COMMENT_MAX} characters.`)
     if (input.decision === 'fix' && r.status !== 'draft')
-      throw new ConflictException('Reopen the month to change the expense, then choose Fix it.')
+      throw new ConflictException('Reopen the month to change the expense, then choose Fixed it.')
     const codes = { in: [...DECIDED_CHECK_CODES] }
     const include = { expense: { select: { itemNumber: true } } }
     const k =
@@ -1469,7 +1469,7 @@ export class ReportsService {
           })
           if (now?.status !== 'draft')
             throw new ConflictException(
-              'Reopen the month to change the expense, then choose Fix it.'
+              'Reopen the month to change the expense, then choose Fixed it.'
             )
         }
         // Only while it is as the screen saw it: two people deciding at once, the second is told. An open one by the

@@ -126,8 +126,6 @@ export function ZoomProvider({
         width: `${q.width}px`,
         height: `${q.height}px`,
         zIndex: String(z),
-        // Solid, so the page underneath (still loading, waiting to be zoomed into) never shows through it.
-        backgroundColor: getComputedStyle(document.body).backgroundColor,
       })
       return copy
     },
@@ -136,9 +134,6 @@ export function ZoomProvider({
 
   const keep = useCallback(() => {
     const p = now.current.place
-    // A page outside the levels (Rule sets, Contact) is at level 0 too, but is never where a level was left: keeping it
-    // would send Zoom out from a workspace back to it.
-    if (p.other) return
     if (p.workspaceId || p.level === 0)
       kept.current.set(`${p.level}:${p.level === 0 ? '' : p.workspaceId}`, {
         to: window.location.pathname + window.location.search,
@@ -218,14 +213,11 @@ export function ZoomProvider({
     const was = over ? undefined : kept.current.get(`${level}:${level === 0 ? '' : p.workspaceId}`)
     settle()
     keep()
-    const into = doorsTo(p)
     pending.current = {
       kind: 'out',
       way: 0,
-      // With nothing above to shrink into (Rule sets, Contact), no picture: it would sit over the new page until the wait
-      // runs out, both pages' words on top of each other.
-      old: still() || !into.length ? undefined : picture(20),
-      into,
+      old: still() ? undefined : picture(20),
+      into: doorsTo(p),
       at: Date.now(),
     }
     // Back to the page it was opened from; with none (a link followed here), the level's own first page.
@@ -333,12 +325,7 @@ export function ZoomProvider({
       const until = Date.now() + WAIT
       const here = shown.current
       const find = () => {
-        // The address moved on before the page came back (/overview sends you on to your workspace): drop the old
-        // page's picture, or it stays drawn over the new page.
-        if (shown.current !== here) {
-          old?.remove()
-          return
-        }
+        if (shown.current !== here) return
         const el = z
           .into!.map((s) => main.current?.querySelector(s))
           .find((x): x is Element => !!x && x.getClientRects().length > 0)

@@ -112,8 +112,11 @@ export function WorkspaceRuleSetsCard({ workspaceId }: { workspaceId: string }) 
             </Link>
           </div>
           {pending && preview && (
-            <div className="mt-3 rounded-lg border border-line bg-surface-alt p-3.5 text-sm">
-              <b>{pending.what}</b>{' '}
+            <div
+              role="alert"
+              className="mt-3 rounded-lg border border-[var(--yellow-line)] border-l-4 bg-[var(--yellow-soft)] p-3.5 text-sm text-[var(--yellow-ink)]"
+            >
+              <p className="mb-1 font-bold">⚠ Are you sure? {pending.what}</p>
               {preview.engagements.length
                 ? `This checks ${months === 1 ? '1 month' : `${months} months`} again: ${preview.engagements
                     .map((e) => `${e.name} (${e.months === 1 ? '1 month' : `${e.months} months`})`)
@@ -124,29 +127,29 @@ export function WorkspaceRuleSetsCard({ workspaceId }: { workspaceId: string }) 
                     preview.own.length === 1 ? 'keeps its' : 'keep their'
                   } own rule sets and ${preview.own.length === 1 ? "doesn't" : "don't"} change. `
                 : ''}
-              <span className="text-soft">
+              <span>
                 No month is sent back: cost checks only need attention, and decisions already made
                 stay.
               </span>
               <div className="mt-3 flex gap-2">
                 <Button size="sm" kind="navy" onClick={save} disabled={busy}>
-                  {pending.next.length > data.ruleSets.length ? 'Add it' : 'Remove it'}
+                  {pending.next.length > data.ruleSets.length ? 'Yes, add it' : 'Yes, remove it'}
                 </Button>
                 <Button size="sm" kind="ghost" onClick={() => setPending(null)} disabled={busy}>
-                  Cancel
+                  No, keep it as is
                 </Button>
               </div>
             </div>
           )}
           {own.length > 0 && (
             <div className="mt-5">
-              <p className="text-sm font-bold text-navy">Engagements with their own rule sets</p>
+              <p className="text-sm font-bold text-navy">Engagements with a Rule Set Override</p>
               <div className="ad-tablewrap mt-2">
                 <table className="ad-table">
                   <thead>
                     <tr>
                       <th>Engagement</th>
-                      <th>Its own rule sets</th>
+                      <th>Rule Set Override</th>
                       <th aria-label="Open the engagement" />
                     </tr>
                   </thead>
@@ -155,7 +158,7 @@ export function WorkspaceRuleSetsCard({ workspaceId }: { workspaceId: string }) 
                       <tr key={e.id}>
                         <td>{e.name}</td>
                         <td>
-                          {e.ruleSets.length ? e.ruleSets.map(nameOf).join(', ') : 'None'}
+                          <RuleSetChips label={`${e.name}'s rule sets`} value={e.ruleSets} />
                           <span className="ad-table-sub">
                             A change to the defaults doesn&apos;t reach it.
                           </span>

@@ -52,7 +52,7 @@ export function RuleSetChips({
       {onAdd && rest.length > 0 && (
         <div className="mt-2 flex flex-wrap gap-2">
           <select
-            className={`${inputClass} ad-input-sm max-w-md`}
+            className={`${inputClass} ad-select max-w-md`}
             aria-label={`Choose a rule set to add to ${label}`}
             value={pick}
             onChange={(e) => setPick(e.target.value)}

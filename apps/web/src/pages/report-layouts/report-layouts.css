@@ -499,3 +499,60 @@
   opacity: 0.6;
   cursor: not-allowed;
 }
+
+/* The rules that apply, by rule set (each set named once), each rule a card with its outcome's colour at the left. */
+.ad-cost-rules {
+  margin-top: 16px;
+  font-size: 14px;
+}
+.ad-cost-help {
+  margin: 6px 0 10px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--surface-alt);
+  color: var(--muted);
+}
+.ad-cost-set + .ad-cost-set {
+  margin-top: 12px;
+}
+.ad-cost-set h5 {
+  margin: 0 0 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.ad-cost-set h5 b {
+  color: var(--ink);
+}
+.ad-cost-set ul {
+  display: grid;
+  gap: 6px;
+}
+.ad-cost-rule {
+  display: grid;
+  gap: 4px;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--muted);
+  border-radius: 8px;
+  background: var(--surface);
+}
+.ad-cost-rule.is-not-allowed {
+  border-left-color: var(--danger);
+}
+.ad-cost-rule.is-needs-approval,
+.ad-cost-rule.is-needs-proof {
+  border-left-color: var(--yellow-line);
+}
+.ad-cost-rule.is-allowed {
+  border-left-color: var(--ok);
+}
+.ad-cost-rule.is-replaced {
+  color: var(--muted);
+}
+.ad-cost-rule-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
