@@ -19,10 +19,13 @@ import { Icon } from '@/components/icons'
 import '../final-report/final-report.css'
 import './shared.css'
 
+/** A session opened before its own minutes were kept: the hour every session had then. */
+const LEGACY_SESSION_MINUTES = 60
+
 /**
  * A shared link's page (#236), for one named person with no account. It asks for a code emailed to them, then shows
  * the transactions the owner chose, today's rows, each with its documents in the app's viewer, and a zip of it all.
- * The session the code opened lives in this tab only, for the minutes the link's gate names (a system setting); then the page asks for a new code.
+ * The session the code opened lives in this tab only, for the minutes it was opened with (a system setting then); then the page asks for a new code.
  */
 export function SharedPage() {
   const { token = '' } = useParams()
@@ -52,11 +55,10 @@ export function SharedPage() {
     [key]
   )
 
-  // The time a code opens the page for, from when it was entered: then back to the code step.
-  // The minutes this session was opened with (fixed then, as the server keeps them); for one opened before they were
-  // kept, the link's own answer, never a default that could close a longer session early.
-  const kept = Number(sessionStorage.getItem(`${key}:minutes`)) || undefined
-  const minutes = session ? (kept ?? gate?.sessionMinutes) : undefined
+  // The time a code opens the page for, from when it was entered: then back to the code step. The minutes this session was opened with (fixed then, as the server keeps them); one opened before they were kept
+  // had the hour every session had then, as the server counts it too.
+  const kept = Number(sessionStorage.getItem(`${key}:minutes`)) || LEGACY_SESSION_MINUTES
+  const minutes = session ? kept : undefined
   useEffect(() => {
     if (!session || minutes === undefined) return
     const started = Number(sessionStorage.getItem(`${key}:at`) ?? Date.now())
