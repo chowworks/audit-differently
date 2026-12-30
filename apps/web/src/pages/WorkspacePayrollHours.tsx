@@ -102,7 +102,8 @@ export function hoursRows(run: WorkspacePayrollRunDto, onOpen: (p: Person) => vo
       engagementId: string | null,
       amount: number,
       sub: string,
-      note: ReactNode
+      note: ReactNode,
+      amountTag?: string
     ): ReviewRow => {
       const e = p.engagements.find((x) => x.id === engagementId)
       return {
@@ -117,6 +118,7 @@ export function hoursRows(run: WorkspacePayrollRunDto, onOpen: (p: Person) => vo
         slots: [],
         tone: needed ? 'red' : 'green',
         note,
+        amountTag,
       }
     }
     // Allocated: each engagement's share sits in that engagement's group, on the staff lines an earlier save wrote when
@@ -132,7 +134,8 @@ export function hoursRows(run: WorkspacePayrollRunDto, onOpen: (p: Person) => vo
             sh.engagementId
               ? `Share of ${money(p.amount)} pay that names no program, by hours`
               : `Not on an engagement: ${Math.round((sh.amount / p.amount) * 100)}% of ${money(p.amount)} pay, by hours`,
-            chip
+            chip,
+            sh.engagementId ? undefined : 'Remaining'
           )
         )
     return [

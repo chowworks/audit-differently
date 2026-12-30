@@ -35,6 +35,8 @@ export interface ReviewRow {
   /** A row that is not a proof check (pay split by hours): its tone, and what goes in the proof column instead. */
   tone?: Tone
   note?: ReactNode
+  /** A word under the amount saying what it is (the rest of an allocated pay). */
+  amountTag?: string
 }
 
 const toneOf = (r: ReviewRow): Tone =>
@@ -130,7 +132,10 @@ export function StaffReview({ rows }: { rows: ReviewRow[] }) {
                   <span className="ad-table-sub">{r.sub}</span>
                 </td>
                 <td className="whitespace-nowrap">{r.date}</td>
-                <td className="ad-num font-semibold">{money(r.amount)}</td>
+                <td className="ad-num font-semibold">
+                  {money(r.amount)}
+                  {r.amountTag && <div className="sr-amount-tag">{r.amountTag}</div>}
+                </td>
                 <td>
                   {r.note ?? (
                     <>
