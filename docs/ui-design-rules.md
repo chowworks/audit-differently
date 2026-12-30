@@ -12,10 +12,12 @@ Every platform-admin tool looks the same (owner's decision, 2026-10-16). A tool 
 `apps/web/src/pages/AdminPage.tsx` (its tile on `/admin`: icon, title, tile text) plus its page under `/admin/...`,
 and the page:
 
-- opens with `<AdminToolHead to="/admin/..." />`: the breadcrumb "Admin tools / <tool>", then the tile's icon, the
-  title and **one line** (`sub`) saying what to do here. No eyebrow and no paragraph of directions above the work.
+- opens with `<AdminToolHead to="/admin/..." />`: the tile's icon, the title and **one line** (`sub`) saying what to
+  do here. No breadcrumb: the app's header says "Admin tools: <tool>" and goes back to Admin tools (Chow, 2026-12-29).
+  No eyebrow and no paragraph of directions above the work. Its title is in `ADMIN_TOOLS` (`apps/web/src/nav/places.ts`).
 - puts the longer explanation (`how`) behind `<AdminHow to="/admin/..." />` ("How this works", closed until asked
-  for) at the end of its main card.
+  for) at the end of its main card, where the page needs one (System settings has none).
+- keeps no change history of its own: every admin change shows in the Admin change history (`/admin/history`).
 - uses solid controls: buttons are `kind="navy"` (the header's colour; a green `primary` only for the one creating
   action, Cancel `ghost`, never an empty outline), and status chips are solid (`<Chip … fill>`: each with a sign:
   🔄 waiting grey, ⚠️ failed amber, ⛔ refused red). The owners' own screens a tool reuses (a workspace's people and lists) keep their style.
@@ -99,20 +101,30 @@ instruction, 2026-10-16, after several plain boxes that looked bad):
 Keep the words short: one bold line that says the point, then steps as a list, never a paragraph that wraps three
 times. Look at it in the browser at the width it will be used before showing it to the owner.
 
+## 2a. A row's checks in a grid
+
+Every check on a row of a grid (the reconciliation, the match's review steps, any transaction check) shows as a
+solid chip (owner's rule, 2026-12-30): red when it must be resolved before the work can be saved or submitted;
+yellow when it might be fine with an explanation that justifies it; green when it passes. Never a
+paragraph or a box under the grid. Clicking the chip opens a modal: red or yellow, it says what is wrong and lets the
+person resolve it there or learn more; green, it shows the data that made it pass (the file, the hours typed, the
+choice made) and offers to change it. Resolving turns the chip green.
+
 ## 3. Waiting for a page
 
 - **3.1 Placeholder shapes, not "Loading…"** (shared S27; owner's decision, 2026-12-26). While a main page waits for
   its data (Home, Your workspaces, a workspace, an engagement, a month), it shows soft grey blocks in the shape of
   the cards that will fill it (the header card, the workflow bar, the steps), so the page looks ready sooner and does
-  not jump when the data arrives. A small wait inside a dialog or a card keeps its one-line `Empty` "Loading…". Each
-  page's shape is kept in step with its layout. With reduced motion on, the blocks do not shimmer.
+  not jump when the data arrives. So do the large cards a month fills on Month End Close, Files and Budgets, when the
+  month is changed (owner's decision, 2026-12-29). A small wait inside a dialog or a card keeps its one-line `Empty`
+  "Loading…". Each page's shape is kept in step with its layout. With reduced motion on, the blocks do not shimmer.
 
 ## 4. Motion
 
 Short, and none at all with reduced motion on (`prefers-reduced-motion`).
 
-- **4.1 The tab underline slides** (shared S22; owner's decision, 2026-12-26): on a row of tabs (the award list,
-  Final report), the green underline slides to the tab picked in about a fifth of a second instead of jumping.
+- **4.1 The tab underline slides** (shared S22; owner's decision, 2026-12-26): on a row of tabs (such as the
+  Final report's), the green underline slides to the tab picked in about a fifth of a second instead of jumping.
 - **4.2 "How to …?" sections glide open** (shared S24; owner's decision, 2026-12-26): a closed `<details>` help line
   (`.ss-help`) opens and closes over about a fifth of a second, and what is below slides with it instead of jumping.
 
@@ -123,3 +135,22 @@ Short, and none at all with reduced motion on (`prefers-reduced-motion`).
 - **S11, pin the main button on phones:** "don't love that for this app" (owner, 2026-12-26).
 - **S16, search forgives typos:** a financial app needs exact results more than convenience (owner, 2026-12-26).
   Payee, payroll and QuickBooks name matching stay exact as well.
+
+## 5. Accessibility
+
+What every screen keeps to (#118; the issue lists what is still open). The lint (`eslint-plugin-jsx-a11y`) and the
+web tests (`src/a11y/`: axe over the public pages and the shared parts, and the colour tokens' contrast) catch some of
+it; the rest is checked by hand with the keyboard. Neither is a screen reader test, so we don't claim WCAG 2.1 AA.
+
+- **5.1 The keyboard reaches everything.** Every action is a `<button>` or a link. A row or a card that opens on a
+  click also has a button or link inside it that does the same, and the row's own click is only a shortcut for the
+  mouse (budget-groups.tsx, ProgressBars.tsx). Never an `onClick` on a `div`, `span` or `tr` alone.
+- **5.2 Dialogs are `Modal`.** It takes the focus as it opens, keeps Tab inside, closes on Escape and gives the focus
+  back. Don't build a dialog of your own.
+- **5.3 Every control has a name.** A field goes in `Field` (its label), an icon-only button gets an `aria-label`, and
+  a picture gets `alt` (`alt=""` when it only decorates).
+- **5.4 Colour never says it alone.** A tone goes with words or a sign (a chip's text, ✓, ⚠️), and a highlight has a
+  label. New text colours come from the tokens in `index.css` (`src/a11y/contrast.test.ts` holds them to 4.5 to 1).
+- **5.5 Every chart has "Show as a table"** under it (`components/ChartTable.tsx`, or the page's own table, as the
+  burn rate's bars have) and the drawing a `role="img"` with an `aria-label`.
+- **5.6 A video has captions** (a `.vtt` `<track>` beside it).

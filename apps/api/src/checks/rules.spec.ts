@@ -423,6 +423,18 @@ describe('runRules', () => {
       expect(f!.records!.how).toBe('file')
     })
 
+    it('shows the reason a copy on another month was kept with, there and here (#204)', () => {
+      const [f] = runRules(
+        month({
+          here,
+          expenses: [expense({ vendor: 'Vendor A' })],
+          others: [other({}, { duplicateReason: 'Two printings, two invoices' })],
+        })
+      )
+      expect(f).toMatchObject({ code: 'duplicate-item', severity: 'info' })
+      expect(f!.message).toContain('kept as a separate purchase: Two printings, two invoices')
+    })
+
     it('leaves a bill shared in parts to the shares check, not charged twice', () => {
       const bill = { key: 'same:vendor a|100.00|2026-07-10', total: 100, share: 60 }
       const found = codes(
@@ -678,6 +690,60 @@ describe('runRules', () => {
         'T-1: the receipt says $47.81, the ledger $46.81. Check which is right.',
       ])
     })
+  })
+
+  it('shows a duplicate imported anyway as explained, with its reason, not asked about', () => {
+    const found = runRules(
+      month({
+        expenses: [
+          expense({ id: 'e1' }),
+          expense({ id: 'e2', itemNumber: 'T-2', duplicateReason: 'A second order' }),
+        ],
+      })
+    ).filter((f) => f.code === 'duplicate-item')
+    // Each copy says so (#204), and the reason explains the pair from either side.
+    expect(found.map((f) => [f.severity, f.expenseId])).toEqual([
+      ['info', 'e1'],
+      ['info', 'e2'],
+    ])
+    for (const f of found)
+      expect(f.message).toContain('kept as a separate purchase: A second order')
+  })
+
+  it('shows a reason kept beside a line of the same day and amount, though the payee is written another way', () => {
+    const found = runRules(
+      month({
+        expenses: [
+          expense({ id: 'e1', vendor: 'ACME SUPPLY INC' }),
+          expense({
+            id: 'e2',
+            itemNumber: 'T-2',
+            vendor: 'Acme Supply',
+            duplicateReason: 'Two orders',
+          }),
+        ],
+      })
+    ).filter((f) => f.code === 'duplicate-item')
+    expect(found.map((f) => [f.severity, f.expenseId])).toEqual([['info', 'e2']])
+    expect(found[0]!.message).toContain('ACME SUPPLY INC')
+  })
+
+  it('lets a reason explain one pair only, never a third copy alike', () => {
+    const found = runRules(
+      month({
+        expenses: [
+          expense({ id: 'e1', duplicateReason: 'A second order' }),
+          expense({ id: 'e2', itemNumber: 'T-2' }),
+          expense({ id: 'e3', itemNumber: 'T-3' }),
+        ],
+      })
+    ).filter((f) => f.code === 'duplicate-item')
+    // Only the line that carries the reason is explained; the other copies are still asked about.
+    expect(found.map((f) => [f.severity, f.expenseId])).toEqual([
+      ['info', 'e1'],
+      ['attention', 'e2'],
+      ['attention', 'e3'],
+    ])
   })
 
   describe("a participant's pay", () => {

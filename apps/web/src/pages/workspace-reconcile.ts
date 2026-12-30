@@ -168,7 +168,8 @@ const OFF_TO_LOOK_AT = new Set<BooksLineStatus>(['no-program', 'unmapped', 'no-b
  * The expenses grid's rows: each engagement month's expenses as its month page shows them (red while a proof is
  * missing or a check blocks, yellow while one needs attention), then each receipt matched to no bill (yellow), and the
  * books' lines on no engagement (green, the books' choice; yellow when the reason is a missing program name, mapping
- * or budget line). A books line not saved to its month yet is not a row: Actions lists what is to save.
+ * or budget line), and each left out as a possible duplicate (yellow, in its engagement). A books line not saved to its
+ * month yet is not a row: Actions lists what is to save.
  */
 export function expenseRows(
   d: Pick<WorkspaceExpensesDto, 'lines' | 'receipts'> | null,
@@ -198,7 +199,17 @@ export function expenseRows(
         r,
       })
   for (const l of d?.lines ?? [])
-    if (l.status !== 'billed' && l.status !== 'already-entered')
+    if (l.status === 'possible-duplicate')
+      // Left out as a possible duplicate of a line on its engagement's month (2026-12-30): yellow there until an owner
+      // keeps it with a reason or leaves it out.
+      rows.push({
+        kind: 'off',
+        key: `o-${l.key}`,
+        tone: 'yellow',
+        group: l.engagementId ?? NO_ENGAGEMENT,
+        l,
+      })
+    else if (l.status !== 'billed' && l.status !== 'already-entered')
       rows.push({
         kind: 'off',
         key: `o-${l.key}`,

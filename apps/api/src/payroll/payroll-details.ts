@@ -85,6 +85,11 @@ function cellText(v: unknown): string {
 export interface PayrollCharge {
   /** The name as the row prints it. */
   name: string
+  /**
+   * A share of pay split by hours (`splitByHours`): the staff member it was resolved to, as printed. It is theirs alone,
+   * even when the row's name could be another's too (Morgan Lee and Morgan J Lee).
+   */
+  staff?: string
   /** "Salary", "Base Pay", "Employer Medicare Tax", … */
   type: string
   /** The job it is charged to, when the row names one. */
@@ -285,10 +290,14 @@ export interface ChargedPay {
 }
 
 /** A person's pay per run in payroll details, by the name on our list; [] when it charges them no pay. */
+/** Whether a charge is this person's (as printed): the one a split resolved it to, else by the row's name. */
+export const chargeOf = (c: PayrollCharge, printed: string) =>
+  c.staff !== undefined ? c.staff === printed : personIn(c.name, printed)
+
 export function chargedPayOf(charges: PayrollCharge[], name: string): ChargedPay[] {
   const byRun = new Map<string, ChargedPay>()
   for (const c of charges) {
-    if (!personIn(c.name, name)) continue
+    if (!chargeOf(c, name)) continue
     const key = `${c.start}|${c.end}`
     const had = byRun.get(key)
     const pay = c.pay ? c.amount : 0
@@ -405,10 +414,22 @@ export function programIn<K>(
  * is the person's only engagement's; on several, no one's.
  */
 export function engagementOfCharge(
-  charge: { job: string | null; program?: string | null },
+  charge: {
+    job: string | null
+    program?: string | null
+    engagementId?: string | null
+    otherWork?: true
+  },
   ids: string[],
   names: Map<string, string[]>
 ): { id: string | null; why?: 'no-engagement' | 'other-program' } {
+  // Hours on no engagement here, or pay the owner excluded: never any engagement's, whatever a program is called.
+  if (charge.otherWork) return { id: null, why: 'other-program' }
+  // A share of hours the owner typed for an engagement: that engagement, by its id (two may share a name).
+  if (charge.engagementId)
+    return ids.includes(charge.engagementId)
+      ? { id: charge.engagementId }
+      : { id: null, why: 'other-program' }
   const texts = [charge.job, charge.program ?? null].filter(
     (t): t is string => !!programKey(t ?? '')
   )

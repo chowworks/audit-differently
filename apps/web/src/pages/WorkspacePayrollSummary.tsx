@@ -5,6 +5,7 @@ import { Fragment, useEffect, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import {
   BOOKS_LINE_STATUS_LABELS,
+  cents,
   DOCUMENT_PURPOSE_LABELS,
   type DocumentPurpose,
   type ReportDetail,
@@ -20,14 +21,17 @@ import {
   type WorkspacePayrollOutputDto,
 } from '@ad/types'
 import { useLoad } from '@/hooks/useApi'
+import type { Funds } from '@/hooks/useFunds'
 import { SettingsLink } from '@/nav/SettingsLink'
 import { engagementPath } from '@/nav/places'
 import { ENGAGEMENT_COLORS } from '@/lib/engagement-colors'
 import { EngagementMark } from '@/components/EngagementMark'
+import { BooksDuplicate } from '@/components/PossibleDuplicate'
 import { money, periodLabel, shortDate } from '@/lib/format'
 import { Button, Card, Chip, Empty, ErrorNote } from '@/components/ui'
 import type { ExpenseAction } from '@/pages/workspace-expenses'
 import { SLOT_LABEL } from '@/components/payroll-match/why'
+import { Placeholder, PlaceholderRows } from '@/components/Placeholder'
 import { kindWord } from '@/pages/workspace-payroll-plan'
 import {
   FilterBar,
@@ -107,7 +111,7 @@ export function useCards(workspaceId: string, period: string, version: number, e
   useEffect(() => {
     if (version) void reload()
   }, [version, reload])
-  return { cards: data?.period === period ? data.engagements : null, error }
+  return { cards: data?.engagements ?? null, error }
 }
 
 /** Each engagement's colour, as on the staffing page. */
@@ -454,16 +458,109 @@ function UsedBar({
   )
 }
 
+/** The tracking over every month so far: one card per engagement, each budget line's whole spending (open months too). */
+export function AllMonthsTracking({
+  funds: { data, error },
+  pick,
+  colors,
+}: {
+  funds: Funds
+  pick: ReactNode
+  colors: Map<string, string>
+}) {
+  return (
+    <section className="grid gap-3" aria-label="Engagement Budget Tracking">
+      <div className="wpd-month">
+        <h2 className="ad-card-title">Engagement Budget Tracking</h2>
+        {pick}
+      </div>
+      <ErrorNote message={error} />
+      {!data && !error && <Placeholder title={false} />}
+      {data?.length === 0 && <Empty>No engagement with an approved budget yet.</Empty>}
+      <div className="wpd-cards">
+        {(data ?? []).map((f) => {
+          const color = colorOf(colors, f.engagementId)
+          const used = f.lines.filter((l) => l.budget > 0 || l.spent !== 0)
+          const lines = used.length ? used : f.lines
+          const spent = cents(lines.reduce((t, l) => t + l.spent, 0))
+          const row = (l: { budget: number; spent: number }) => (
+            <>
+              <td className="ad-num">{money(l.budget)}</td>
+              <td className="ad-num">{money(l.spent)}</td>
+              <td className={`ad-num ${l.spent > l.budget ? 'wps-over' : ''}`}>
+                {money(cents(l.budget - l.spent))}
+              </td>
+              <td>
+                <UsedBar before={0} now={l.spent} budget={l.budget} color={color} />
+              </td>
+            </>
+          )
+          return (
+            <section
+              key={f.engagementId}
+              className="ad-card wps-card"
+              style={{ borderTopColor: color }}
+            >
+              <header className="wps-card-head">
+                <span className="wps-name">
+                  <EngagementMark color={color} />
+                  {f.name}
+                </span>
+                {f.closed && <Chip tone="muted">Closed</Chip>}
+              </header>
+              <div className="ad-tablewrap">
+                <table className="ad-table wpd-table">
+                  <thead>
+                    <tr>
+                      <th>Budget line</th>
+                      <th className="ad-num">Approved</th>
+                      <th className="ad-num">Spent</th>
+                      <th className="ad-num">Left</th>
+                      <th>Used to date</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {lines.map((l) => (
+                      <tr key={l.id}>
+                        <td>
+                          <span className="font-semibold">{l.name}</span>
+                        </td>
+                        {row(l)}
+                      </tr>
+                    ))}
+                  </tbody>
+                  {lines.length > 1 && (
+                    <tfoot>
+                      <tr className="font-bold">
+                        <td>Total</td>
+                        {row({ budget: f.budget, spent })}
+                      </tr>
+                    </tfoot>
+                  )}
+                </table>
+              </div>
+              <Link to={engagementPath(f.engagementId, 'budget')} className="wpd-more">
+                See its budget →
+              </Link>
+            </section>
+          )
+        })}
+      </div>
+    </section>
+  )
+}
+
 /** One card per engagement: the month page's budget table, each line with its bar, and the way to the month. */
 export function BudgetTracking({
-  period,
+  pick,
   cards,
   error,
   watch,
   colors,
   onMatchAgain,
 }: {
-  period: string
+  /** The control that chooses the month, beside its name. */
+  pick: ReactNode
   cards: EngagementPayrollCardDto[] | null
   error: string | null
   /** Every open engagement's whole budget: the ones that have not started the month show by it. */
@@ -474,7 +571,10 @@ export function BudgetTracking({
 }) {
   return (
     <section className="grid gap-3" aria-label="Engagement Budget Tracking">
-      <h2 className="ad-card-title">Engagement Budget Tracking: {periodLabel(period)}</h2>
+      <div className="wpd-month">
+        <h2 className="ad-card-title">Engagement Budget Tracking</h2>
+        {pick}
+      </div>
       {/* The key to Used to date's two shades (owner's decision, 2026-10-20). */}
       <p className="wpd-key">
         <span>
@@ -485,7 +585,7 @@ export function BudgetTracking({
         </span>
       </p>
       {error && <p className="text-danger">{error}</p>}
-      {!cards && !error && <Empty>Loading the engagements…</Empty>}
+      {!cards && !error && <Placeholder title={false} />}
       <div className="wpd-cards">
         {(cards ?? []).map((c) => {
           const color = colorOf(colors, c.engagementId)
@@ -895,8 +995,11 @@ export function GroupedRows<R extends { key: string; tone: Tone; group: string }
   row,
   foldWords,
   foldComplete = false,
+  openNone = false,
   inner,
 }: {
+  /** What is on no engagement starts open too (the match's review: it is work to do there). */
+  openNone?: boolean
   /** An engagement's shown rows laid out in budget-line sections (budget-groups.tsx); `row` still lays out the rest. */
   inner?: (group: string, shown: R[], all: R[]) => ReactNode
   /** Complete rows start folded (the match's review steps: the focus is what needs work). */
@@ -932,7 +1035,7 @@ export function GroupedRows<R extends { key: string; tone: Tone; group: string }
       {grouped(rows, names).map((g) => {
         const mine = all.filter((r) => r.group === g.id)
         const done = mine.filter((r) => r.tone === 'green')
-        const closedFirst = !narrowed && g.id === NO_ENGAGEMENT
+        const closedFirst = !narrowed && !openNone && g.id === NO_ENGAGEMENT
         const isClosed = closedFirst !== flipped.has(g.id)
         const unfolded = narrowed || foldComplete === hid.has(g.id)
         const shown = unfolded ? g.rows : g.rows.filter((r) => r.tone !== 'green')
@@ -940,9 +1043,9 @@ export function GroupedRows<R extends { key: string; tone: Tone; group: string }
         const report = reports.get(g.id)
         return (
           <Fragment key={g.id || 'none'}>
+            {/* The row folds on a click; the keyboard and a screen reader use the name's button (#118). */}
             <tr
               className={`wpd-group${g.id === NO_ENGAGEMENT ? ' wpd-group-none' : ''}`}
-              aria-expanded={!isClosed}
               onClick={(e) => {
                 // A click on the row folds the group; its link still opens the month.
                 if ((e.target as HTMLElement).closest('a')) return
@@ -961,7 +1064,15 @@ export function GroupedRows<R extends { key: string; tone: Tone; group: string }
                     ) : null}
                   </span>
                 )}
-                <span className="wpd-group-name">
+                <button
+                  type="button"
+                  className="wpd-group-name"
+                  aria-expanded={!isClosed}
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    setFlipped(flip(flipped, g.id))
+                  }}
+                >
                   <span className="wpd-group-caret" aria-hidden>
                     {isClosed ? '▸' : '▾'}
                   </span>
@@ -974,7 +1085,7 @@ export function GroupedRows<R extends { key: string; tone: Tone; group: string }
                       ? `${done.length} of ${mine.length} complete`
                       : `${mine.length} ${mine.length === 1 ? 'row' : 'rows'}`}
                   </span>
-                </span>
+                </button>
               </td>
             </tr>
             {!isClosed &&
@@ -1066,6 +1177,8 @@ const missingField = (purposes: DocumentPurpose[]): FieldChoices => ({
  * engagement; then the receipts matched to no bill and the books' lines on no engagement.
  */
 export function ExpensesGrid({
+  workspaceId,
+  onExpenses,
   data,
   months,
   edit,
@@ -1077,6 +1190,9 @@ export function ExpensesGrid({
   reports,
   onOpen,
 }: {
+  workspaceId: string
+  /** Owners: a possible duplicate kept or left out, and the month's expenses worked out again. */
+  onExpenses?: (expenses: WorkspaceExpensesDto) => void
   data: WorkspaceExpensesDto | null
   months: ReportDetail[] | null
   /** A month row's edit, attach and remove: the month page's own dialogs. */
@@ -1121,7 +1237,14 @@ export function ExpensesGrid({
         end={r.r.can.edit ? undefined : null}
       />
     ) : (
-      <ExpenseLine r={r} onOpen={onOpen} checks={filter === 'yellow'} />
+      <ExpenseLine
+        r={r}
+        onOpen={onOpen}
+        checks={filter === 'yellow'}
+        workspaceId={workspaceId}
+        period={data?.period ?? ''}
+        onExpenses={onExpenses}
+      />
     )
   const names = new Map<string, string>([
     ...(data?.engagements ?? []).map((e) => [e.id, e.name] as [string, string]),
@@ -1149,7 +1272,7 @@ export function ExpensesGrid({
           expense.
         </p>
         {!months ? (
-          <Empty>Loading the month&apos;s expenses…</Empty>
+          <PlaceholderRows />
         ) : (
           <>
             <FilterBar
@@ -1176,7 +1299,7 @@ export function ExpensesGrid({
             ) : f.shown.length === 0 ? (
               <Empty>No expense matches this filter.</Empty>
             ) : (
-              <div className="ad-tablewrap">
+              <div className="ad-tablewrap wpd-recwrap">
                 <table className="ad-table wpd-recgrid">
                   <thead>
                     <ExpenseHead actions />
@@ -1218,10 +1341,17 @@ function ExpenseLine({
   r,
   onOpen,
   checks,
+  workspaceId,
+  period,
+  onExpenses,
 }: {
   r: Exclude<ExpenseRow, { kind: 'month' }>
   onOpen?: () => void
   checks: boolean
+  workspaceId: string
+  /** The month whose books were uploaded. */
+  period: string
+  onExpenses?: (expenses: WorkspaceExpensesDto) => void
 }) {
   if (r.kind === 'receipt')
     return (
@@ -1272,7 +1402,14 @@ function ExpenseLine({
       <td className="ad-num">{money(l.amount)}</td>
       <td className="ad-num"></td>
       <td>
-        {r.tone === 'yellow' ? (
+        {l.status === 'possible-duplicate' ? (
+          <BooksDuplicate
+            workspaceId={workspaceId}
+            period={period}
+            line={l}
+            onChanged={onExpenses}
+          />
+        ) : r.tone === 'yellow' ? (
           <Alerts alerts={[BOOKS_LINE_STATUS_LABELS[l.status]]} open={checks} />
         ) : (
           <Chip tone="muted">{BOOKS_LINE_STATUS_LABELS[l.status]}</Chip>
@@ -1388,7 +1525,7 @@ export function PayrollGrid({
         ) : f.shown.length === 0 ? (
           <Empty>No payroll row matches this filter.</Empty>
         ) : (
-          <div className="ad-tablewrap">
+          <div className="ad-tablewrap wpd-recwrap">
             <table className="ad-table wpd-recgrid">
               <thead>
                 <PayrollHead actions />

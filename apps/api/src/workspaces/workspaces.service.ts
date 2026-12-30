@@ -37,6 +37,7 @@ import { ClerkService } from '../auth/clerk.service'
 import { AccessLogService } from '../core/access-log.service'
 import { allow, staffName, workspaceRole, type Caller } from '../core/caller'
 import { changesOf, type Fields } from '../core/changes'
+import { systemValue } from '../core/system-settings.service'
 import { runAsSystem } from '../core/tenant-context'
 import { aiConfigured } from '../imports/ai-guess'
 import { receiptsEmail } from '../inbound/config'
@@ -575,7 +576,7 @@ export class WorkspacesService {
       !caller.admin && workspaceRole(caller, id, ['owner']),
       'Only an owner sets how long documents are kept'
     )
-    const problem = retentionError(given)
+    const problem = retentionError(given, await systemValue(this.prisma, 'max-retention-years'))
     if (problem) throw new BadRequestException(problem)
     const years = given as number | null
     if (years === (w.retentionYears ?? null)) return

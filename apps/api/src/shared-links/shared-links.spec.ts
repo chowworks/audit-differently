@@ -25,6 +25,7 @@ const item = (key: string, date: string, documents: AttachedDocument[] = []): Re
   amount: 12.5,
   documents,
   noteFirst: false,
+  allocationType: null,
 })
 
 describe('shared link secrets', () => {

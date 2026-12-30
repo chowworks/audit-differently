@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Mark } from '@/components/Mark'
 import { SiteFooter } from '@/components/SiteFooter'
+import { SkipLink } from '@/components/ui'
 import { useSession } from '@/auth/session'
 import './home.css'
 import { FilingGraphic } from '@/home/FilingGraphic'
@@ -47,6 +48,7 @@ export function HomePage() {
   }, [])
   return (
     <div className="adh">
+      <SkipLink to="top" />
       <div className="ad-top">
         <header className="ad-wrap ad-header">
           <a href="#top" className="ad-brand">
@@ -74,7 +76,7 @@ export function HomePage() {
         </header>
       </div>
 
-      <main id="top">
+      <main id="top" tabIndex={-1}>
         <Hero />
         <Fits />
         <Checks />
@@ -163,7 +165,14 @@ function Story({ playing, onPlay }: { playing: boolean; onPlay: () => void }) {
           playsInline
           preload="auto"
           className="adh-video"
-        ></video>
+        >
+          <track
+            kind="captions"
+            src={`/video/audit-differently-${shape}.en.vtt`}
+            srcLang="en"
+            label="English"
+          />
+        </video>
       ) : (
         <button type="button" className="adh-cover" onClick={onPlay}>
           <img className="adh-poster" src={poster} alt="" />

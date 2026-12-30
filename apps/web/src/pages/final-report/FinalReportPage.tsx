@@ -21,6 +21,7 @@ import {
   type ReportLine,
 } from '@ad/types'
 import { useApi, useLoad } from '@/hooks/useApi'
+import { useSystemValues } from '@/hooks/useSystemValues'
 import { useMemberships } from '@/auth/memberships'
 import { auditsIn, roleIn } from '@/lib/auditor'
 import { EngagementRetentionNote } from '@/components/Retention'
@@ -36,6 +37,7 @@ import {
   monthFolders,
   monthTotal,
   proofLabel,
+  proofDoc,
   proofSrc,
   quarterOf,
   quartersOf,
@@ -65,6 +67,7 @@ import {
   SearchHelp,
   TransactionView,
   pageOf,
+  highlightOf,
   SHORT_MONTHS,
   short,
 } from './TransactionView'
@@ -95,6 +98,7 @@ export function FinalReportPage() {
 function Report({ r }: { r: FinalReport }) {
   const api = useApi()
   const memberships = useMemberships()
+  const linkDays = useSystemValues()['shared-link-days']
   const audit = auditsIn(memberships, r.engagement.workspaceId)
   // How long its documents are kept (#238), as the owner last saved it on this page.
   const [retention, setRetention] = useState(r.engagement.retention)
@@ -221,6 +225,16 @@ function Report({ r }: { r: FinalReport }) {
     setSel(null)
   }
 
+  /** Brings the transactions into view, once they are drawn. */
+  const toTable = (block: ScrollLogicalPosition = 'start') =>
+    setTimeout(
+      () =>
+        document
+          .querySelector(block === 'start' ? '#fr-breakdown' : '.fr-tx')
+          ?.scrollIntoView({ behavior: 'smooth', block }),
+      50
+    )
+
   const downloadPackage = async () => {
     setBusy(true)
     setFailed(null)
@@ -331,10 +345,10 @@ function Report({ r }: { r: FinalReport }) {
           )}
         </div>
       </section>
-      <div className="my-5">
+      <div className={owner ? 'fr-options my-5' : 'my-5'}>
         <HandCard
           title="Option 2: Inspect specific transactions"
-          icon="?"
+          icon="🔍"
           lead="Read the report here: two ways into the numbers, each leading to its documents."
         >
           <ol className="ad-hand-steps">
@@ -352,6 +366,35 @@ function Report({ r }: { r: FinalReport }) {
             </li>
           </ol>
         </HandCard>
+        {owner && (
+          <HandCard
+            title="Option 3: Share transactions with someone"
+            icon="🔗"
+            lead="Send an auditor, or anyone outside the team, a link: no account needed."
+          >
+            <ol className="ad-hand-steps">
+              <li>Tick the transactions to share, then press Share with someone.</li>
+              <li>They get a link by email, and a code each time they open it.</li>
+              <li>It lasts {linkDays} days. Extend it or turn it off under Shared links.</li>
+            </ol>
+            {r.months.length > 0 ? (
+              <p>
+                <Button
+                  kind="primary"
+                  onClick={() => {
+                    setOnlyLink(null)
+                    setView('transactions')
+                    toTable()
+                  }}
+                >
+                  Choose transactions to share
+                </Button>
+              </p>
+            ) : (
+              <p>You can share once a month has been submitted.</p>
+            )}
+          </HandCard>
+        )}
       </div>
       <ErrorNote message={failed} />
       {notice && (
@@ -365,6 +408,7 @@ function Report({ r }: { r: FinalReport }) {
       ) : (
         <>
           <Card
+            id="fr-breakdown"
             title="Budget Breakdown by Year"
             aside={
               <div className="flex flex-wrap items-center gap-2">
@@ -678,7 +722,7 @@ function Report({ r }: { r: FinalReport }) {
               </>
             )}
           </Card>
-          {owner && view === 'transactions' && (
+          {owner && (
             <div className="mt-4">
               <SharedLinksCard
                 engagementId={e.id}
@@ -686,6 +730,7 @@ function Report({ r }: { r: FinalReport }) {
                 shownId={onlyLink?.id ?? null}
                 onShow={(l) => {
                   close()
+                  setView('transactions')
                   setFrom('')
                   setTo('')
                   setOnLine('')
@@ -700,13 +745,7 @@ function Report({ r }: { r: FinalReport }) {
                     localStorage.setItem(WHAT_TIP_KEY, '1')
                     setTimeout(() => setWhatTip(true), 600)
                   }
-                  setTimeout(
-                    () =>
-                      document
-                        .querySelector('.fr-tx')
-                        ?.scrollIntoView({ behavior: 'smooth', block: 'center' }),
-                    50
-                  )
+                  toTable('center')
                 }}
               />
             </div>
@@ -898,7 +937,8 @@ function ZipTree({ files }: { files: FinalReportPackageFile[] }) {
         {n.file?.document ? (
           <DocumentLink
             doc={n.file.document}
-            proofOf={n.file.proofOf ?? undefined}
+            // A file the zip holds as an item's own copy opens as that copy.
+            proofOf={n.file.proofOf ? { ...n.file.proofOf, own: true } : undefined}
             className="wpc-leaf-name"
           >
             {n.name}
@@ -1108,9 +1148,11 @@ function ReportEvidence({
   const its = cellItems(m, item.line)
   const proofs = item.documents.map((d) => ({
     title: proofLabel(d),
-    doc: d.document,
+    doc: proofDoc(item, d),
+    original: d.document,
     src: proofSrc(item, d),
-    page: pageOf(d, item.noteFirst),
+    page: pageOf(d, item),
+    said: highlightOf(d),
   }))
   if (only)
     return (

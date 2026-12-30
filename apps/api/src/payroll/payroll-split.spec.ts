@@ -60,6 +60,54 @@ describe('hoursOf', () => {
   })
 })
 
+describe('hoursOf: rows with no program', () => {
+  const head = line(1, ['Employee', 'Client Projects', 'Salary Hours'])
+  const of = (rows: string[][]) =>
+    hoursOf({ lines: [head, ...rows.map((r, i) => line(i + 2, r))] }, () => '2026-09-30')
+  it('reads a subtotal after two program rows as a total, marks one beside a single row of its hours unclear, and keeps other blank rows', () => {
+    expect(
+      of([
+        ['Jordan Sample', 'Youth Coding Pathway', '80'],
+        ['Jordan Sample', 'Adult IT Training', '80'],
+        ['Jordan Sample', '', '160'],
+      ]).map((h) => [h.program, h.hours])
+    ).toEqual([
+      ['Youth Coding Pathway', 80],
+      ['Adult IT Training', 80],
+    ])
+    expect(
+      of([
+        ['Jordan Sample', '', '80'],
+        ['Jordan Sample', 'Youth Coding Pathway', '80'],
+      ]).map((h) => [h.program, h.hours, h.unclear ?? false])
+    ).toEqual([
+      ['', 80, true],
+      ['Youth Coding Pathway', 80, false],
+    ])
+    // More than the program rows beside it: a total, or as many hours again on no program; unclear either way.
+    expect(
+      of([
+        ['Jordan Sample', 'Youth Coding Pathway', '80'],
+        ['Jordan Sample', 'Adult IT Training', '40'],
+        ['Jordan Sample', '', '160'],
+      ]).map((h) => [h.program, h.unclear ?? false])
+    ).toEqual([
+      ['Youth Coding Pathway', false],
+      ['Adult IT Training', false],
+      ['', true],
+    ])
+    expect(
+      of([
+        ['Jordan Sample', '', '20'],
+        ['Jordan Sample', 'Youth Coding Pathway', '60'],
+      ]).map((h) => [h.program, h.hours])
+    ).toEqual([
+      ['', 20],
+      ['Youth Coding Pathway', 60],
+    ])
+  })
+})
+
 describe('splitOf', () => {
   const youth = charge('Youth Coding Pathway', 1000)
   const charges = [
@@ -107,6 +155,43 @@ describe('splitOf', () => {
       ['Youth Coding Pathway', null, 1000.01],
       ['Adult IT Training', null, 750],
       ['Community Tech', null, 250],
+    ])
+  })
+
+  it("adds the hours of a program's two names, and shows a mixed run by its dollars", () => {
+    const byHours = (job: string, amount: number, hours: number) =>
+      ({
+        ...charge(job, amount),
+        byHours: { hours, allHours: 160, typed: false },
+      }) as PayrollCharge
+    const ycp = byHours('Youth Coding Pathway', 1000, 40)
+    const aliased = splitOf({
+      ...base,
+      charges: [ycp, byHours('YCP', 1000, 40), byHours('Adult IT Training', 2000, 80)],
+      mine: new Set([ycp]),
+      programs: [['Youth Coding Pathway', 'YCP']],
+      hours: [],
+    })
+    expect(aliased!.rows.map((r) => [r.program, r.hours, r.amount])).toEqual([
+      ['Youth Coding Pathway', 80, 2000],
+      ['Adult IT Training', 80, 2000],
+    ])
+    // $1,000 named to Youth Coding and a $1,000 bonus split by hours: 75% and 25% by dollars, no hours shown.
+    const named = charge('Youth Coding Pathway', 1000)
+    const mixed = splitOf({
+      ...base,
+      charges: [
+        named,
+        { ...byHours('Youth Coding Pathway', 500, 40), type: 'Bonus' } as PayrollCharge,
+        { ...byHours('Adult IT Training', 500, 40), type: 'Bonus' } as PayrollCharge,
+      ],
+      mine: new Set([named]),
+      hours: [],
+    })
+    expect(mixed!.byHours).toBeUndefined()
+    expect(mixed!.rows.map((r) => [r.program, r.hours, r.amount])).toEqual([
+      ['Youth Coding Pathway', null, 1500],
+      ['Adult IT Training', null, 500],
     ])
   })
 

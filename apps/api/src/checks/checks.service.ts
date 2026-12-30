@@ -600,6 +600,7 @@ async function othersOf(
       booksKey: true,
       booksSplit: true,
       booksBills: true,
+      duplicateReason: true,
       engagement: { select: { name: true } },
       monthlyReport: { select: { period: true } },
       documents: {
@@ -629,6 +630,7 @@ async function othersOf(
     files: x.documents.map((d) => d.document),
     bill: billOf(x),
     transactions: transactionsOf(x.booksBills),
+    duplicateReason: x.duplicateReason,
   }))
 }
 
@@ -689,6 +691,7 @@ async function findingsOf(prisma: PrismaClient, reportId: string): Promise<Findi
         reportLine: true,
         budgetLineId: true,
         allocatedAmount: true,
+        duplicateReason: true,
         monthlyReportId: true,
         payrollKey: true,
         payrollKind: true,
@@ -761,6 +764,7 @@ async function findingsOf(prisma: PrismaClient, reportId: string): Promise<Findi
           date: isoDate(e.date),
           vendor: e.vendor,
           memo: e.memo,
+          duplicateReason: e.duplicateReason,
           totalCost: Number(e.totalCost),
           allocatedAmount: Number(e.allocatedAmount),
           allocationType: e.allocationType as 'direct' | 'payroll' | 'usage',

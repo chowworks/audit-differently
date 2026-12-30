@@ -23,6 +23,7 @@ export type IconName =
   | 'book'
   | 'wrench'
   | 'download'
+  | 'history'
 
 const PATHS: Record<IconName, React.ReactNode> = {
   briefcase: (
@@ -41,6 +42,12 @@ const PATHS: Record<IconName, React.ReactNode> = {
     <>
       <circle cx="12" cy="12" r="3" />
       <path d="M9.86 4.92L10.23 2.16L13.77 2.16L14.14 4.92A7.4 7.4 0 0 1 17.07 6.61L17.07 6.61L19.64 5.55L21.41 8.61L19.20 10.31A7.4 7.4 0 0 1 19.20 13.69L19.20 13.69L21.41 15.39L19.64 18.45L17.07 17.39A7.4 7.4 0 0 1 14.14 19.08L14.14 19.08L13.77 21.84L10.23 21.84L9.86 19.08A7.4 7.4 0 0 1 6.93 17.39L6.93 17.39L4.36 18.45L2.59 15.39L4.80 13.69A7.4 7.4 0 0 1 4.80 10.31L4.80 10.31L2.59 8.61L4.36 5.55L6.93 6.61A7.4 7.4 0 0 1 9.86 4.92z" />
+    </>
+  ),
+  history: (
+    <>
+      <path d="M3.5 12a8.5 8.5 0 1 0 2.5-6M3.5 4v4h4" />
+      <path d="M12 7.5V12l3 2" />
     </>
   ),
   sliders: (

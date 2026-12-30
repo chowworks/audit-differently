@@ -3,7 +3,7 @@ import type { LineSeries } from '@/components/SpendingLine'
 import { paceOf } from '@/lib/forecast'
 
 /**
- * The burn rate's Every award view (#90): each award's spending against its approved budget, drawn as the burn rate
+ * The burn rate on a workspace's Budgets tab (#90): each award's spending against its approved budget, drawn as the burn rate
  * draws a budget line, and the awards to watch. Spending counts every month, open ones
  * included; an even pace is measured at the last closed month, as the burn rate does.
  */
@@ -89,7 +89,7 @@ export function awardTotals(rows: AwardRow[]): {
   }
 }
 
-/** The Awards to watch tile: every award off an even pace. One over budget is on its own tile, so not counted here. */
+/** The Engagements to watch tile: every award off an even pace. One over budget is on its own tile, so not counted here. */
 export function watchCounts(rows: AwardRow[]): {
   total: number
   ahead: number
@@ -103,7 +103,7 @@ export function watchCounts(rows: AwardRow[]): {
 
 /**
  * The line chart, as the burn rate draws a budget line: every dated award as one series and, when there are several,
- * "Every award" first, their spending added up by month against their budgets added up, from the first award's start
+ * "Every engagement" first, their spending added up by month against their budgets added up, from the first award's start
  * to the last one's end. An award with no dates has no months to draw: it is counted in `undated` and left out.
  */
 export function lineSeries(rows: AwardRow[]): { series: LineSeries[]; undated: number } {
@@ -129,7 +129,7 @@ export function lineSeries(rows: AwardRow[]): { series: LineSeries[]; undated: n
   const endDate = dated.map((r) => r.f.periodEnd!).sort()[dated.length - 1]
   const all: LineSeries = {
     id: 'all',
-    name: 'Every award',
+    name: 'Every engagement',
     budget: cents(each.reduce((t, s) => t + s.budget, 0)),
     start: each.map((s) => s.start).sort()[0],
     end: endDate.slice(0, 7),

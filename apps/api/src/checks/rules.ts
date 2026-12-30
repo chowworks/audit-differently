@@ -67,6 +67,8 @@ export interface RuleExpense {
    * pay counted twice, as its kind's words say ("participant pay").
    */
   countedTwice?: string | null
+  /** Imported anyway as a possible duplicate of a Month End Close line: why it is a separate purchase. */
+  duplicateReason?: string | null
   /** Purposes of the documents attached to this expense. */
   documents: DocumentPurpose[]
   /** Its payroll proofs with the words highlighted on each, for the mismatch rule; none on other lines. */
@@ -116,6 +118,8 @@ export interface RuleOther {
   files: Pick<RuleFile, 'id' | 'sha256' | 'fileName'>[]
   bill?: RuleBill
   transactions?: string[]
+  /** Why it was kept though it looked like a duplicate (Month End Close's Import anyway). */
+  duplicateReason?: string | null
 }
 
 /** A payroll proof as linked: what it is for, what kind of file, and the words highlighted on it for its item. */
@@ -755,6 +759,7 @@ export function crossChecks(month: RuleMonth): Finding[] {
     files: Pick<RuleFile, 'id' | 'sha256' | 'fileName'>[]
     payroll: boolean
     transactions: string[]
+    duplicateReason?: string | null
   }
   const pool: Node[] = [
     ...month.expenses.map((e) => ({
@@ -762,6 +767,7 @@ export function crossChecks(month: RuleMonth): Finding[] {
       files: e.files ?? [],
       payroll: isPayroll(e),
       transactions: e.transactions ?? [],
+      duplicateReason: e.duplicateReason,
     })),
     ...others.map((o) => ({ ...o, transactions: o.transactions ?? [] })),
   ]
@@ -816,13 +822,19 @@ export function crossChecks(month: RuleMonth): Finding[] {
       .sort()[0]
     const file = sha ? (e.files ?? []).find((f) => f.sha256 === sha) : undefined
     const named = rest.map((r) => `${r.itemNumber} (${where(r, month.here)})`).join(', ')
+    // Kept as a separate purchase with its reason (Import anyway): shown, not asked about. A reason explains one pair
+    // only, from either side of it, never a third copy.
+    const twin = group.size === 2 ? pool[[...group].find((j) => j !== i)!] : undefined
+    const why = e.duplicateReason || twin?.duplicateReason || null
     out.push({
       code: 'duplicate-item',
-      severity: 'attention',
+      severity: why ? 'info' : 'attention',
       expenseId: e.id,
-      message: file
-        ? `${e.itemNumber}: charged twice. The same file, ${file.fileName}, is the proof on ${named}.`
-        : `${e.itemNumber}: charged twice. The same vendor, amount and date as ${named} (${e.vendor}, ${money(e.totalCost)}, ${e.date}).`,
+      message: why
+        ? `${e.itemNumber}: the same ${file ? `file, ${file.fileName},` : 'vendor, amount and date'} as ${named}, kept as a separate purchase: ${why}`
+        : file
+          ? `${e.itemNumber}: charged twice. The same file, ${file.fileName}, is the proof on ${named}.`
+          : `${e.itemNumber}: charged twice. The same vendor, amount and date as ${named} (${e.vendor}, ${money(e.totalCost)}, ${e.date}).`,
       // The group, the same on each of its expenses' checks.
       subject: `dup:${[...group]
         .map((j) => pool[j]!.record.id)
@@ -837,6 +849,29 @@ export function crossChecks(month: RuleMonth): Finding[] {
       },
     })
   }
+
+  // A line kept with a reason whose twin is spelled another way (Month End Close flagged it by day and amount, whatever
+  // the payee): its reason is shown beside it, so no reader of the month misses it.
+  const shown = new Set(out.filter((f) => f.code === 'duplicate-item').map((f) => f.expenseId))
+  month.expenses.forEach((e, i) => {
+    if (!e.duplicateReason || shown.has(e.id)) return
+    const twin = pool.find(
+      (n, j) =>
+        j !== i &&
+        !n.payroll &&
+        n.record.engagementId === here.engagementId &&
+        n.record.date === e.date &&
+        near(n.record.totalCost, e.totalCost)
+    )
+    if (twin)
+      out.push({
+        code: 'duplicate-item',
+        severity: 'info',
+        expenseId: e.id,
+        message: `${e.itemNumber}: same amount and date as ${twin.record.itemNumber} (${where(twin.record, month.here)}; ${twin.record.vendor}, ${money(twin.record.totalCost)}, ${e.date}), kept as a separate purchase: ${e.duplicateReason}`,
+        records: { expenses: [record(e), twin.record], documents: [], how: 'same' },
+      })
+  })
 
   // A shared bill's shares, across every engagement and month that charges a part of it: they add up to the whole.
   const parts = new Map<string, { record: CheckRecordExpense; bill: RuleBill }[]>()

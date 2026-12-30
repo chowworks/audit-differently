@@ -36,9 +36,14 @@ export function splitNoteText(split: PayrollSplitDto) {
   const allHours = cents(split.rows.reduce((t, r) => t + (r.hours ?? 0), 0))
   const myHours = cents(mine.reduce((t, r) => t + (r.hours ?? 0), 0))
   const period = periodWords(split.start, split.end)
-  const how = hours
-    ? 'Payroll charges it to each program by the hours worked on it.'
-    : 'Payroll charges it to each program as the table shows.'
+  const how =
+    split.byHours === 'time-report'
+      ? `Payroll names no program for this pay, and ${split.who} works on several, so it is split by the hours the time report shows on each. Hours on no program here are not charged to any grant.`
+      : split.byHours === 'typed'
+        ? `Payroll names no program for this pay, and ${split.who} works on several, so it is split by the hours the owner entered for each, out of all the hours worked. Hours on no program here are not charged to any grant.`
+        : hours
+          ? 'Payroll charges it to each program by the hours worked on it.'
+          : 'Payroll charges it to each program as the table shows.'
   const share = hours
     ? `This line is the share of ${program}: ${hoursWords(myHours)} of ${hoursWords(allHours)} hours, ${money(line)}.`
     : `This line is the share of ${program}: ${money(line)}.`

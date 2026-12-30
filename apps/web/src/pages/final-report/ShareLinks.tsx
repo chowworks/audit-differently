@@ -1,12 +1,12 @@
 import { useState } from 'react'
 import {
-  SHARED_LINK_DAYS,
-  SHARED_LINK_MAX_DAYS,
   type ReportItem,
   type SharedLinkCreated,
   type SharedLinkDto,
+  type SystemValues,
 } from '@ad/types'
 import { useApi, useLoad } from '@/hooks/useApi'
+import { useSystemValues } from '@/hooks/useSystemValues'
 import { localDate, money, shortDate, shortTime } from '@/lib/format'
 import { Button, Card, ErrorNote, Field, Modal, Notice, inputClass } from '@/components/ui'
 import { HandCard } from '@/components/HandCard'
@@ -21,13 +21,13 @@ const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 const day = (d: Date) =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 
-/** The days a link may end on: tomorrow to SHARED_LINK_MAX_DAYS ahead, and the default SHARED_LINK_DAYS ahead. */
-const endRange = () => {
+/** The days a link may end on: tomorrow to the longest a link can last, and a new link's days ahead (system settings). */
+const endRange = (v: SystemValues) => {
   const now = Date.now()
   return {
     min: day(new Date(now + 86_400_000)),
-    max: day(new Date(now + SHARED_LINK_MAX_DAYS * 86_400_000)),
-    usual: day(new Date(now + SHARED_LINK_DAYS * 86_400_000)),
+    max: day(new Date(now + v['shared-link-max-days'] * 86_400_000)),
+    usual: day(new Date(now + v['shared-link-days'] * 86_400_000)),
   }
 }
 
@@ -44,9 +44,14 @@ function UntilField({
   onChange: (v: string) => void
   error: string | null
 }) {
-  const { min, max } = endRange()
+  const values = useSystemValues()
+  const { min, max } = endRange(values)
   return (
-    <Field label="Works until" hint={`Up to ${SHARED_LINK_MAX_DAYS} days from today`} error={error}>
+    <Field
+      label="Works until"
+      hint={`Up to ${values['shared-link-max-days']} days from today`}
+      error={error}
+    >
       <input
         type="date"
         className={inputClass}
@@ -75,10 +80,13 @@ export function ShareModal({
   onShared: (link: SharedLinkDto) => void
 }) {
   const api = useApi()
+  const values = useSystemValues()
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
   const [confirm, setConfirm] = useState(false)
-  const [until, setUntil] = useState(() => endRange().usual)
+  // Only the owner's own pick is kept: otherwise the day follows the settings, which may arrive after this opens.
+  const [picked, setUntil] = useState<string | null>(null)
+  const until = picked ?? endRange(values).usual
   const [tried, setTried] = useState(false)
   const [busy, setBusy] = useState(false)
   const [failed, setFailed] = useState<string | null>(null)
@@ -93,8 +101,8 @@ export function ShareModal({
       : null,
     confirm: !confirm ? 'Tick this to share' : null,
     until:
-      !until || until < endRange().min || until > endRange().max
-        ? `Choose a day from tomorrow to ${shortDate(endRange().max)}`
+      !until || until < endRange(values).min || until > endRange(values).max
+        ? `Choose a day from tomorrow to ${shortDate(endRange(values).max)}`
         : null,
   }
   const missing = Object.values(problems).filter(Boolean).length
@@ -369,95 +377,99 @@ export function SharedLinksCard({
           {notice}
         </Notice>
       )}
-      <table className="ad-table fr-links-table">
-        <thead>
-          <tr>
-            <th>Shared with</th>
-            <th>What</th>
-            <th>Sent</th>
-            <th>Last opened</th>
-            <th>Expiration</th>
-            <th />
-          </tr>
-        </thead>
-        <tbody>
-          {links.map((l) => {
-            const live = !l.turnedOffAt && new Date(l.expiresAt) > new Date()
-            return (
-              <tr key={l.id} className={l.id === shownId ? 'fr-link-shown' : undefined}>
-                <td>
-                  <b>{l.recipientName}</b>
-                  <br />
-                  <small className="text-soft">{l.recipientEmail}</small>
-                </td>
-                <td>
-                  <button
-                    type="button"
-                    className="fr-tlink"
-                    title="Show these transactions in the table above"
-                    onClick={() => onShow(l)}
-                  >
-                    {linkWhat(l)}
-                  </button>
-                  {l.personalDocuments > 0 && (
-                    <>
-                      <br />
-                      <small className="text-soft">
-                        with {l.personalDocuments} personal document
-                        {l.personalDocuments === 1 ? '' : 's'}
-                      </small>
-                    </>
-                  )}
-                </td>
-                <td>
-                  {localDate(l.createdAt)}, {shortTime(l.createdAt)}
-                  <br />
-                  <small className="text-soft">by {l.createdByName}</small>
-                </td>
-                <td>{l.lastOpenedAt ? localDate(l.lastOpenedAt) : 'Not yet'}</td>
-                <td>
-                  {localDate(l.turnedOffAt ?? l.expiresAt)}
-                  {l.turnedOffAt && (
-                    <>
-                      <br />
-                      <small className="text-soft">Turned off</small>
-                    </>
-                  )}
-                </td>
-                <td className="ad-num whitespace-nowrap">
-                  {!l.turnedOffAt && (
-                    <Button kind="navy" size="sm" disabled={busy} onClick={() => setExtending(l)}>
-                      Extend
-                    </Button>
-                  )}
-                  {!l.turnedOffAt && (
-                    <Button
-                      kind="navy"
-                      size="sm"
-                      className="ml-2"
-                      disabled={busy}
-                      onClick={() => void run(l, 'resend')}
+      <div className="ad-tablewrap">
+        <table className="ad-table fr-links-table">
+          <thead>
+            <tr>
+              <th>Shared with</th>
+              <th>What</th>
+              <th>Sent</th>
+              <th>Last opened</th>
+              <th>Expiration</th>
+              <th>
+                <span className="sr-only">Actions</span>
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {links.map((l) => {
+              const live = !l.turnedOffAt && new Date(l.expiresAt) > new Date()
+              return (
+                <tr key={l.id} className={l.id === shownId ? 'fr-link-shown' : undefined}>
+                  <td>
+                    <b>{l.recipientName}</b>
+                    <br />
+                    <small className="text-soft">{l.recipientEmail}</small>
+                  </td>
+                  <td>
+                    <button
+                      type="button"
+                      className="fr-tlink"
+                      title="Show these transactions in the table above"
+                      onClick={() => onShow(l)}
                     >
-                      Resend
-                    </Button>
-                  )}
-                  {live && (
-                    <Button
-                      kind="ghost"
-                      size="sm"
-                      className="text-danger"
-                      disabled={busy}
-                      onClick={() => setStopping(l)}
-                    >
-                      Turn off
-                    </Button>
-                  )}
-                </td>
-              </tr>
-            )
-          })}
-        </tbody>
-      </table>
+                      {linkWhat(l)}
+                    </button>
+                    {l.personalDocuments > 0 && (
+                      <>
+                        <br />
+                        <small className="text-soft">
+                          with {l.personalDocuments} personal document
+                          {l.personalDocuments === 1 ? '' : 's'}
+                        </small>
+                      </>
+                    )}
+                  </td>
+                  <td>
+                    {localDate(l.createdAt)}, {shortTime(l.createdAt)}
+                    <br />
+                    <small className="text-soft">by {l.createdByName}</small>
+                  </td>
+                  <td>{l.lastOpenedAt ? localDate(l.lastOpenedAt) : 'Not yet'}</td>
+                  <td>
+                    {localDate(l.turnedOffAt ?? l.expiresAt)}
+                    {l.turnedOffAt && (
+                      <>
+                        <br />
+                        <small className="text-soft">Turned off</small>
+                      </>
+                    )}
+                  </td>
+                  <td className="ad-num whitespace-nowrap">
+                    {!l.turnedOffAt && (
+                      <Button kind="navy" size="sm" disabled={busy} onClick={() => setExtending(l)}>
+                        Extend
+                      </Button>
+                    )}
+                    {!l.turnedOffAt && (
+                      <Button
+                        kind="navy"
+                        size="sm"
+                        className="ml-2"
+                        disabled={busy}
+                        onClick={() => void run(l, 'resend')}
+                      >
+                        Resend
+                      </Button>
+                    )}
+                    {live && (
+                      <Button
+                        kind="ghost"
+                        size="sm"
+                        className="text-danger"
+                        disabled={busy}
+                        onClick={() => setStopping(l)}
+                      >
+                        Turn off
+                      </Button>
+                    )}
+                  </td>
+                </tr>
+              )
+            })}
+          </tbody>
+        </table>
+      </div>
       {extending && (
         <ExtendModal
           link={extending}
@@ -500,8 +512,8 @@ export function SharedLinksCard({
 }
 
 /**
- * Extend a link to a day the owner picks (Chow, 2026-12-22: "let them set how long"), at most SHARED_LINK_MAX_DAYS from
- * today. It works through the end of that day; the same address keeps working.
+ * Extend a link to a day the owner picks (Chow, 2026-12-22: "let them set how long"), at most the longest a link can
+ * last (a system setting) from today. It works through the end of that day; the same address keeps working.
  */
 function ExtendModal({
   link,
@@ -514,9 +526,11 @@ function ExtendModal({
   onClose: () => void
   onExtend: (until: string) => Promise<void>
 }) {
-  const { min, max } = endRange()
+  const { min, max } = endRange(useSystemValues())
   const current = day(new Date(link.expiresAt))
-  const [until, setUntil] = useState(current >= min && current <= max ? current : min)
+  // Only the owner's own pick is kept: otherwise the day follows the settings, which may arrive after this opens.
+  const [picked, setUntil] = useState<string | null>(null)
+  const until = picked ?? (current >= min && current <= max ? current : min)
   const [error, setError] = useState<string | null>(null)
   const save = () => {
     if (!until || until < min || until > max) {

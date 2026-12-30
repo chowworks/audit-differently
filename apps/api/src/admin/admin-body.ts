@@ -14,6 +14,22 @@ export function parseHighlightsBody(body: unknown): string[] {
   return fields ?? []
 }
 
+/**
+ * PUT /admin/settings (System settings, and Email administration's own): the values to save, by key. Each must be a
+ * number; the service checks the keys and ranges.
+ */
+export function parseSettingsBody(body: unknown): Record<string, number> {
+  const r = new BodyReader(body)
+  const values = r.any('values')
+  if (!values || typeof values !== 'object' || Array.isArray(values))
+    r.problem('values', 'values must be an object of numbers')
+  else
+    for (const [k, v] of Object.entries(values))
+      if (typeof v !== 'number') r.problem(`values.${k}`, `values.${k} must be a number`)
+  r.done()
+  return values as Record<string, number>
+}
+
 /** POST /admin/receipts-addresses/:id/release (Email administration): the count of emails the admin saw. */
 export function parseReleaseBody(body: unknown): number {
   const r = new BodyReader(body)

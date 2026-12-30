@@ -1,7 +1,7 @@
 import * as ExcelJS from 'exceljs'
 import type { BooksSplitDto } from '@ad/types'
 import { itemCopy } from '../payroll/mark-pdf'
-import { booksNoteText, splitMarks, withBooksNote } from './books-note'
+import { booksNote, booksNoteText, splitMarks, withBooksNote } from './books-note'
 
 /** A fictional allocation entry: $200.00 of payroll fees shared out to two programs. */
 const split: BooksSplitDto = {
@@ -97,7 +97,7 @@ describe("the note a books line's export opens with (owner's decision, 2026-11-1
       ['09/30/2026', 'Someone else', 9],
     ])
     const marks = splitMarks(split)
-    const copy = await itemCopy(original, marks, null, split)
+    const copy = await itemCopy(original, marks, null, booksNote(split))
     const back = new ExcelJS.Workbook()
     await back.xlsx.load(copy.bytes as unknown as ArrayBuffer)
     const books = back.worksheets[1]!

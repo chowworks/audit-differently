@@ -8,6 +8,7 @@ import {
   NotFoundException,
 } from '@nestjs/common'
 import {
+  programKey,
   MAX_PAY_LINES,
   mergeProgramNames,
   namesOfEngagement,
@@ -68,6 +69,7 @@ import { AccessLogService, type LogEntry } from '../core/access-log.service'
 import { allow, staffName, tenantWhere, workspaceRole, type Caller } from '../core/caller'
 import { changesOf, howMany, monthName, type Fields } from '../core/changes'
 import { MatchStatsService } from '../core/match-stats.service'
+import { systemValue } from '../core/system-settings.service'
 import {
   DocumentsService,
   keyInWorkspace,
@@ -112,6 +114,7 @@ import {
 import { PayrollMatchWorker, storageName } from './payroll-match.worker'
 import { cleanMark, MAX_PAYROLL_FILES } from './payroll.service'
 import {
+  hoursOfFiles,
   isStaffLine,
   payUnclearLines,
   planMatch,
@@ -129,9 +132,9 @@ import {
   type StaffFound,
   type StaffRow,
 } from './staff-match'
-import { payMonthOf, payRunsOf, periodOn, runOfLine, suggestedRuns } from './pay-runs'
+import { payMonthOf, payRunsOf, runOfLine, suggestedRuns } from './pay-runs'
 import { payFactsOf, type PayFacts } from './pay-facts'
-import { chargesOf } from './payroll-details'
+import { chargesOf, engagementOfCharge } from './payroll-details'
 import { cleanProgramNames, programNameRows, programNamesIn } from './program-names'
 import {
   leftOffByMonth,
@@ -140,9 +143,9 @@ import {
   type LineMonth,
   type PayrollLineWrite,
 } from './payroll-lines'
-import { hoursOf } from './payroll-split'
+import { splitByHours, staffOf, type HoursCharge, type TypedHours } from './hours-split'
 import { readStatement, type PageItem } from './statement-lines'
-import { payrollLists } from './month-plan'
+import { payrollLists, staffHoursStamp, typedHoursOf } from './month-plan'
 import { twoDiffer } from './two-proofs'
 import {
   lineOfKey,
@@ -519,6 +522,16 @@ export class WorkspacePayrollService {
       : first
   }
 
+  /** The hours owners typed for the month (`typedHoursOf` in month-plan.ts). */
+  private typedHoursOf(
+    workspaceId: string,
+    period: string,
+    staff: StaffRow[],
+    engagementNames: Map<string, string>
+  ) {
+    return typedHoursOf(this.prisma, workspaceId, period, staff, engagementNames)
+  }
+
   private async planFor(
     run: WorkspaceRun,
     items: WorkspaceItem[],
@@ -530,6 +543,7 @@ export class WorkspacePayrollService {
       this.setOf(run.workspaceId, run.period),
     ])
     const change = this.setChange(run, set)
+    const typed = await this.typedHoursOf(run.workspaceId, run.period, staff, engagementNames)
     const files: MatchFile[] = change.matching.map((f) => ({
       ...proofFile(f),
       documentId: f.documentId,
@@ -565,6 +579,10 @@ export class WorkspacePayrollService {
       wex,
       highlight,
       programs: programs.flatMap((g) => g.names),
+      typed,
+      timesheetsUnread: change.matching.some(
+        (f) => f.kind === 'timesheet' && f.status === 'failed'
+      ),
     })
     const docOf = new Map(change.matching.map((f) => [f.id, f.documentId]))
     const byKey = new Map(items.map((i) => [`${i.target}-${i.id}`, i]))
@@ -813,7 +831,9 @@ export class WorkspacePayrollService {
       run.period,
       programs.map((g) => g.names),
       // A payroll details file the reader gave up on charges nothing: its lines are not "no longer charged".
-      change.matching.some((f) => f.kind === 'payroll-details' && f.status === 'failed')
+      change.matching.some((f) => f.kind === 'payroll-details' && f.status === 'failed'),
+      typed,
+      change.matching.some((f) => f.kind === 'timesheet' && f.status === 'failed')
     )
     // The files proving the payroll lines reach those lines' months, as a link to any other item does.
     const asFile = new Map(files.map((f) => [f.id, f.id] as const))
@@ -871,6 +891,7 @@ export class WorkspacePayrollService {
       fresh,
       stubWrites,
       payrollLines,
+      typed,
       paymentsGone,
       leavingLinks,
       dropped,
@@ -1100,6 +1121,22 @@ export class WorkspacePayrollService {
           ...u,
           engagementName: engagementsOf([u.reportId])[0]?.name ?? '',
         })),
+        hours: p.payrollLines.hoursPeople.map((h) => {
+          const s = p.staff.find((x) => x.id === h.staffId)!
+          const typed = p.typed.find((t) => t.staffId === h.staffId)
+          return {
+            ...h,
+            name: s.name,
+            engagements: s.engagementIds
+              .filter((id) => p.engagementNames.has(id))
+              .map((id) => ({ id, name: p.engagementNames.get(id)! })),
+            typed: typed
+              ? typed.excluded
+                ? { engagements: [], allHours: null, excluded: true }
+                : { engagements: typed.ids, allHours: typed.allHours }
+              : null,
+          }
+        }),
       },
       dropped: p.dropped.map((d) => ({ ...d, id: null, by: null, at: null })),
       months: touched,
@@ -1690,6 +1727,8 @@ export class WorkspacePayrollService {
       )
     // Where payroll goes as this save plans it: checked again under the lock, so a change meanwhile is never saved over.
     const ticks = await payrollTicksOf(this.prisma, run.workspaceId)
+    // The typed hours this save splits pay by: checked again under the lock, as the mapping is.
+    const hoursStamp = await staffHoursStamp(this.prisma, run.workspaceId, run.period)
     const found = await workspaceItems(this.prisma, caller, run.workspaceId, run.period)
     const months = found.months
     const planned = await this.planOf(run, found.items, months)
@@ -1700,6 +1739,15 @@ export class WorkspacePayrollService {
       )
     if (change.stale) throw new ConflictException(SET_CHANGED)
     if (change.total > MAX) throw new BadRequestException(TOO_MANY(change.total))
+    // Pay that names no program, of a person on several engagements: allocate it or exclude it first (owner's decision,
+    // 2026-12-30). Nothing is saved while one waits.
+    const unallocated = planned.payrollLines.hoursPeople.filter((h) => h.source === 'needed')
+    if (unallocated.length)
+      throw new BadRequestException(
+        `Allocate or exclude the pay of ${unallocated
+          .map((h) => planned.staff.find((s) => s.id === h.staffId)?.name ?? 'a staff member')
+          .join(', ')} first: its Allocation Needed chip in Review staff payroll`
+      )
     const byKey = planned.byKey
     const links = Array.isArray(input?.links) ? input.links : []
     if (links.length > 2000) throw new BadRequestException('Too many links at once')
@@ -1840,6 +1888,10 @@ export class WorkspacePayrollService {
         if ((await payrollTicksOf(tx, run.workspaceId)) !== ticks)
           throw new ConflictException(
             'Map Payroll Budget Line Items or a budget changed while you were saving. Save again.'
+          )
+        if ((await staffHoursStamp(tx, run.workspaceId, run.period)) !== hoursStamp)
+          throw new ConflictException(
+            "Someone changed a person's hours for this month while you were saving. Save again."
           )
         const setNow = await tx.document.findMany({
           where: {
@@ -2413,14 +2465,89 @@ export class WorkspacePayrollService {
     /** The workspace's programs by every name each goes by: a line's split shows each program once. */
     programs: string[][] = [],
     /** A payroll details file of the set could not be read: the set counts as having none (see `charges`). */
-    detailsUnread = false
+    detailsUnread = false,
+    /** Hours the owner typed for the month (`splitByHours`). */
+    typed: TypedHours[] = [],
+    /** A time report of the set could not be read: no split is taken from time reports (`splitByHours`). */
+    hoursUnread = false
   ) {
     const runs = payRunsOf(files)
+    const hours = hoursOfFiles(files, runs)
+    // A person on several engagements whose pay names no program: their pay by their hours on each (owner's decision,
+    // 2026-12-30), from the time report, else the hours the owner typed.
+    const byHours = {
+      staff: staff.map((s) => ({
+        printed: printedName(s.name),
+        engagements: s.engagementIds.length,
+      })),
+      hours,
+      typed,
+      hoursUnread,
+    }
     // A payroll details file of the set that could not be read makes the set incomplete: it counts as none, so the
     // saved lines, what was left off and a pending re-match all stay as they are until every file can be read.
-    const charges = detailsUnread
+    const raw = detailsUnread
       ? []
       : files.filter((f) => f.kind === 'payroll-details').flatMap((f) => chargesOf(f.lines))
+    const charges = splitByHours(raw, byHours)
+    const monthNames = new Map(
+      months.map((m) => [m.engagementId, [m.engagementName, ...(m.names ?? [])]])
+    )
+    // Who is split by hours this month, and from what; or needs the owner's hours: their pay names no program and
+    // neither the time report nor the owner gives their hours.
+    const printedStaff = staff.map((s) => ({ id: s.id, printed: printedName(s.name) }))
+    const hoursPeople = staff.flatMap((s) => {
+      if (s.engagementIds.length < 2) return []
+      // The person a charge is, as `splitByHours` reads it: exactly, else the only one it could be.
+      const theirs = (cs: HoursCharge[]) =>
+        cs.filter(
+          (c) =>
+            !c.wex &&
+            staffOf(c.name, printedStaff)?.id === s.id &&
+            payMonthOf({ payDate: c.date, end: c.end }) === period
+        )
+      const unnamed = theirs(raw).filter(
+        (c) => !programKey(c.job ?? '') && !programKey(c.program ?? '')
+      )
+      if (!unnamed.length) return []
+      // Every unnamed charge must be split or excluded, each by itself (a reversal with no hours is not covered by
+      // a larger run that has them): a split charge keeps the line it was read from.
+      const splitCharges = theirs(charges).filter((c) => c.byHours)
+      const whole = unnamed.every((u) => splitCharges.some((c) => c.line === u.line))
+      // Excluded only when all of it is; typed hours wherever any run uses them, so they stay editable.
+      const split = !whole
+        ? undefined
+        : splitCharges.every((c) => c.byHours!.excluded)
+          ? splitCharges[0]!.byHours
+          : (splitCharges.find((c) => c.byHours!.typed && !c.byHours!.excluded) ??
+              splitCharges.find((c) => !c.byHours!.excluded))!.byHours
+      // Where the split puts it: each engagement's share, and what is charged to none (null), as Save will write it.
+      const shares = new Map<string | null, number>()
+      if (split)
+        for (const c of splitCharges) {
+          // Only an engagement with a month this period gets a line at Save: a share of any other is on none.
+          const id = engagementOfCharge(
+            c,
+            s.engagementIds.filter((e) => monthNames.has(e)),
+            monthNames
+          ).id
+          shares.set(id, Math.round(((shares.get(id) ?? 0) + c.amount) * 100) / 100)
+        }
+      return [
+        {
+          staffId: s.id,
+          source: !split
+            ? ('needed' as const)
+            : split.excluded
+              ? ('excluded' as const)
+              : split.typed
+                ? ('typed' as const)
+                : ('time-report' as const),
+          amount: Math.round(unnamed.reduce((t, c) => t + c.amount, 0) * 100) / 100,
+          shares: [...shares].map(([engagementId, amount]) => ({ engagementId, amount })),
+        },
+      ]
+    })
     const reportIds = months.map((m) => m.reportId)
     const [lines, onMonths] = await Promise.all([
       // No payroll details in the set: no payroll line is written, so no budget line is needed.
@@ -2478,15 +2605,55 @@ export class WorkspacePayrollService {
           participants,
           months: lineMonths,
           period,
-          hours: files
-            .filter((f) => f.kind === 'timesheet')
-            .flatMap((f) =>
-              hoursOf(f, (l) => runOfLine(runs, f, l)?.end ?? periodOn(f)?.end ?? null)
-            ),
+          hours,
           programs,
         })
       : { writes: [], skipped: [], unbudgeted: [] }
     const had = onMonths.filter((e) => e.payrollKey)
+    // The lines an earlier save wrote for each person split by hours: their share is on those, not a row of its own.
+    const engagementOfReport = new Map(months.map((m) => [m.reportId, m.engagementId]))
+    const hoursWithLines = hoursPeople.map((h) => {
+      // Only the lines of the runs split by hours: a run whose pay names its program is not the allocation's.
+      const ends = new Set(
+        charges
+          .filter((c) => c.byHours && staffOf(c.name, printedStaff)?.id === h.staffId)
+          .map((c) => c.end)
+      )
+      const ofRun = (key: string) =>
+        [...ends].some((end) => key.startsWith(`staff:${h.staffId}:${end}:`))
+      const saved = had.filter((e) => ofRun(e.payrollKey!))
+      // An engagement's saved lines carry its share only while Save leaves them as they are: a share that changes them
+      // (new hours on a re-match) shows as a row of its own, with the amount Save writes.
+      const mine = writes.filter((w) => ofRun(w.key))
+      const kept = (e: (typeof saved)[number]) =>
+        mine.some(
+          (w) =>
+            w.reportId === e.monthlyReportId &&
+            w.key === e.payrollKey &&
+            Math.abs(w.amount - Number(e.allocatedAmount ?? 0)) < 0.005
+        )
+      const byEngagement = new Map<string, (typeof saved)[number][]>()
+      for (const e of saved) {
+        const id = engagementOfReport.get(e.monthlyReportId)
+        if (id) byEngagement.set(id, [...(byEngagement.get(id) ?? []), e])
+      }
+      // Unchanged only when every saved line stays as it is and Save adds none (a new run's share) on that engagement.
+      const added = (id: string) =>
+        mine.some(
+          (w) =>
+            w.engagementId === id &&
+            !saved.some((e) => e.monthlyReportId === w.reportId && e.payrollKey === w.key)
+        )
+      const isKept = ([id, es]: [string, (typeof saved)[number][]]) => es.every(kept) && !added(id)
+      const entries = [...byEngagement.entries()]
+      return {
+        ...h,
+        lineIds: saved.map((e) => e.id),
+        changedLineIds: saved.filter((e) => !kept(e)).map((e) => e.id),
+        savedOn: entries.filter(isKept).map(([id]) => id),
+        changesOn: entries.filter((x) => !isKept(x)).map(([id]) => id),
+      }
+    })
     const keyOfRow = (reportId: string, key: string) => `${reportId}|${key}`
     const wanted = new Set(writes.map((w) => keyOfRow(w.reportId, w.key)))
     const existing = new Map(had.map((e) => [keyOfRow(e.monthlyReportId, e.payrollKey!), e]))
@@ -2571,6 +2738,7 @@ export class WorkspacePayrollService {
       remove,
       skipped,
       unbudgeted,
+      hoursPeople: hoursWithLines,
       /** Whether the set has payroll details: a set without them changes no payroll line, nor what was left off. */
       hasDetails: charges.length > 0,
       keep,
@@ -3919,7 +4087,12 @@ export class WorkspacePayrollService {
     const now = await this.readProgramNames(caller, workspaceId)
     const { programs, conflicts } = mergeProgramNames(now.programs, rows)
     // The merged list keeps the limits an owner's own list does.
-    cleanProgramNames(programs, new Set(now.engagements.map((e) => e.id)))
+    cleanProgramNames(
+      programs,
+      new Set(now.engagements.map((e) => e.id)),
+      await systemValue(this.prisma, 'max-program-names'),
+      now.programs
+    )
     const out = await this.writeProgramNames(
       caller,
       workspaceId,
@@ -3938,7 +4111,12 @@ export class WorkspacePayrollService {
   ): Promise<ProgramNamesDto> {
     this.ownerOfNames(caller, workspaceId)
     const now = await this.readProgramNames(caller, workspaceId)
-    const programs = cleanProgramNames(given, new Set(now.engagements.map((e) => e.id)))
+    const programs = cleanProgramNames(
+      given,
+      new Set(now.engagements.map((e) => e.id)),
+      await systemValue(this.prisma, 'max-program-names'),
+      now.programs
+    )
     return this.writeProgramNames(caller, workspaceId, now, programs, 'Changed the program names')
   }
 

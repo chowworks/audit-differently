@@ -110,6 +110,12 @@ export function FindAnything({
           <p className="nv-none">Nothing here has those words.</p>
         )}
       </div>
+      {/* Read out by a screen reader: how many were found, then the one the arrow keys are on. */}
+      <p className="sr-only" role="status">
+        {!records.looking
+          ? `${hits.length} found.${hits[at] ? ` ${at + 1} of ${hits.length}: ${hits[at]!.title}${hits[at]!.sub ? `, ${hits[at]!.sub}` : ''}. Press Enter to open.` : ''}`
+          : ''}
+      </p>
       <div className="nv-foot">
         <span>↑ ↓ to move · ↵ to open · Esc to close</span>
         {role && (
