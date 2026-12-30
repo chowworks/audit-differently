@@ -13,8 +13,9 @@ import { money, periodLabel } from '@/lib/format'
 
 type Person = WorkspacePayrollPlanDto['payrollLines']['hours'][number]
 
-/** The worked example, said the same way wherever the split is explained. */
-export function ExplainingAllocations() {
+/** The worked example, said the same way wherever the split is explained. `inMatch`: shown in the
+ *  payroll match itself, where the hours are typed. */
+export function ExplainingAllocations({ inMatch = false }: { inMatch?: boolean }) {
   return (
     <details className="ss-help">
       <summary>
@@ -36,7 +37,10 @@ export function ExplainingAllocations() {
         </li>
         <li>
           The shares don&apos;t have to add up to 100%. The hours come from the time report when it
-          shows them by program; otherwise you type them here.
+          shows them by program; otherwise{' '}
+          {inMatch
+            ? 'you type them here.'
+            : 'the owner types them in the month\u2019s payroll match, in Month End Close.'}
         </li>
         <li>
           The split is kept on each payroll line, and the pay stub opens with a note showing it.
@@ -96,7 +100,7 @@ export function PayByHours({
           </li>
         ))}
       </ul>
-      <ExplainingAllocations />
+      <ExplainingAllocations inMatch />
       {typing && (
         <HoursModal
           run={run}
