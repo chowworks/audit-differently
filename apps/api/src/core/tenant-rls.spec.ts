@@ -4019,6 +4019,47 @@ suite('tenant isolation', () => {
       }
     })
 
+    it("keeps the hours an owner typed for a person's month, for owners to change and owners and auditors to read (migration 20261231000300)", async () => {
+      const typed = (id: string, who: string, period = '2026-07', all = 160) =>
+        `INSERT INTO "StaffHours" (id, "staffMemberId", period, engagements, "allHours") VALUES ('${id}', '${who}', '${period}', '[{"engagementId":"E-W1","hours":80}]', ${all})`
+      try {
+        await as({ workspaces: ['W1'], user: 'owner-W1' }, async () => {
+          expect(await attempt(typed('SH-1', 'SM-1'))).toEqual({ rows: 1 })
+          expect(await one(`SELECT "workspaceId" FROM "StaffHours" WHERE id = 'SH-1'`)).toEqual({
+            workspaceId: 'W1',
+          })
+          expect((await attempt(typed('SH-dup', 'SM-1'))).error).toMatch(/period_key/)
+          expect((await attempt(typed('SH-bad', 'SM-1', '2026-13'))).error).toMatch(/period_check/)
+          expect((await attempt(typed('SH-zero', 'SM-1', '2026-08', 0))).error).toMatch(
+            /allHours_check/
+          )
+          expect(
+            (await attempt(`UPDATE "StaffHours" SET period = '2026-08' WHERE id = 'SH-1'`)).error
+          ).toMatch(/cannot be changed/)
+          // Another workspace's person and no person at all: one message.
+          for (const who of ['SM-W2', 'nobody'])
+            expect((await attempt(typed('SH-x', who))).error).toMatch(
+              /names a person on the staff list of its workspace/
+            )
+        })
+        // Each attempt above is rolled back: kept for the cases below.
+        await db.exec(typed('SH-1', 'SM-1'))
+        await as({ workspaces: ['W1'], user: 'book-W1' }, async () => {
+          expect(await ids('StaffHours')).toEqual([])
+          expect((await attempt(`UPDATE "StaffHours" SET "allHours" = 1`)).rows).toBe(0)
+        })
+        await as({ workspaces: ['W1'], user: 'aud-W1' }, async () => {
+          expect(await ids('StaffHours')).toEqual(['SH-1'])
+          expect((await attempt(`DELETE FROM "StaffHours"`)).rows).toBe(0)
+        })
+        await as({ workspaces: ['W2'], user: 'owner-W2' }, async () => {
+          expect(await ids('StaffHours')).toEqual([])
+        })
+      } finally {
+        await db.exec(`DELETE FROM "StaffHours"`)
+      }
+    })
+
     it('keeps what the match found of a person, on a workspace payroll file of its kind and month, and keeps them on the list', async () => {
       await as({ workspaces: ['W1'], user: 'owner-W1' }, async () => {
         expect((await attempt(proof('SP-1', 'SM-1', 'D-SREG'))).rows).toBe(1)

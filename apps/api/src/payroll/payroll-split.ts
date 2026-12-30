@@ -2,6 +2,7 @@ import { programKey, type PayrollSplitDto, type StatementLine } from '@ad/types'
 import { personIn } from './match-proof'
 import { periodOn } from './pay-runs'
 import { programIn, type PayrollCharge } from './payroll-details'
+import type { HoursCharge } from './hours-split'
 
 /**
  * Why a staff payroll line is less than the pay stub shows: the person's pay in the run is charged to several programs
@@ -111,7 +112,12 @@ export function splitOf(input: {
   const theirs = input.charges.filter(
     (c) => !c.wex && c.end === input.end && c.pay === input.pay && personIn(c.name, input.printed)
   )
-  const rows = new Map<string, { key: string; texts: string[]; amount: number; mine: boolean }>()
+  const rows = new Map<
+    string,
+    { key: string; texts: string[]; amount: number; mine: boolean; hours?: number }
+  >()
+  // Pay that named no program, split by hours (`splitByHours`): its rows carry their own hours.
+  const byHours = theirs.map((c) => (c as HoursCharge).byHours).find((h) => !!h)
   for (const c of theirs) {
     const text = (c.job ?? c.program ?? '').trim() || 'No program named'
     const key = groupOf(text)
@@ -119,6 +125,9 @@ export function splitOf(input: {
     row.amount = cents(row.amount + c.amount)
     row.texts.push(text)
     if (input.mine.has(c)) row.mine = true
+    const h = (c as HoursCharge).byHours
+    // One run's charges (pay and holiday, say) split by the same hours: the program's hours once.
+    if (h) row.hours = h.hours
     rows.set(key, row)
   }
   // The time report's project names come first: the plainest name of a program.
@@ -130,6 +139,7 @@ export function splitOf(input: {
       program: nameOf(r.key, [...reported.filter((t) => groupOf(t) === r.key), ...r.texts]),
       amount: r.amount,
       mine: r.mine,
+      hours: r.hours,
     }))
   if (list.length < 2 || !list.some((r) => r.mine)) return null
   const hoursOfRow = (key: string) => {
@@ -138,11 +148,12 @@ export function splitOf(input: {
     )
     return found.length ? cents(found.reduce((t, h) => t + h.hours, 0)) : null
   }
-  const hours = list.map((r) => hoursOfRow(r.key))
+  const hours = list.map((r) => (byHours ? (r.hours ?? null) : hoursOfRow(r.key)))
   // Hours on every row, or on none: a split shown by hours must add up.
   const shown = hours.every((h) => h !== null && h > 0)
   return {
     kind: input.pay ? 'pay' : 'taxes',
+    ...(byHours ? { byHours: byHours.typed ? ('typed' as const) : ('time-report' as const) } : {}),
     who: input.who,
     start: input.start,
     end: input.end,

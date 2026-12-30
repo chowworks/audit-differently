@@ -48,6 +48,7 @@ import { money, periodLabel, shortDate } from '@/lib/format'
 import { HandCard } from '@/components/HandCard'
 import { AddParticipantModal } from '@/components/AddParticipantModal'
 import { AddStaffFoundModal } from '@/pages/WorkspacePayrollAddStaff'
+import { PayByHours } from '@/pages/WorkspacePayrollHours'
 import {
   AiReadBox,
   AiReadingNote,
@@ -2037,6 +2038,17 @@ function WorkspaceMatch({
                   payroll.
                 </Empty>
               )
+            )}
+            {part === 'staff' && (
+              <PayByHours
+                run={run}
+                canChange={!!staff?.can.change}
+                onSaved={(r, words) => {
+                  // The match worked out again with the hours: nothing re-runs, and the owner's choices stay.
+                  setRun(r)
+                  setAddedNote(words)
+                }}
+              />
             )}
             {addedNote && (
               <Notice tone="ok" fade>

@@ -312,6 +312,7 @@ function setup(
     },
     payrollPayLine: { findMany: jest.fn(async () => payLines) },
     staffMember: { findMany: jest.fn(async () => staff) },
+    staffHours: { findMany: jest.fn().mockResolvedValue([]) },
     workspace: { findFirst: jest.fn(async () => ({ programNames: [] })) },
     staffPayProof: { findMany: jest.fn(async () => proofs) },
     wexPayment: { findMany: jest.fn().mockResolvedValue([]) },

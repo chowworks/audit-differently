@@ -927,6 +927,25 @@ model StaffMember {
   workspace   Workspace         @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   assignments StaffAssignment[]
   payProofs   StaffPayProof[]
+  hours       StaffHours[]
+}
+
+// Hours an owner typed for a person's month (migration 20261231000300): on each engagement and in all, to split pay
+// that names no program when the time report shows none. Owners change them; owners and auditors read them.
+model StaffHours {
+  id            String      @id @default(uuid())
+  workspaceId   String?
+  staffMemberId String
+  /// yyyy-mm
+  period        String
+  /// [{ engagementId, hours }]
+  engagements   Json
+  allHours      Decimal     @db.Decimal(7, 2)
+  updatedAt     DateTime    @default(now()) @updatedAt
+  staffMember   StaffMember @relation(fields: [staffMemberId], references: [id], onDelete: Cascade)
+
+  @@unique([staffMemberId, period])
+  @@index([workspaceId, period])
 }
 
 // A person on the staff list tagged to an engagement they work on.

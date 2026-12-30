@@ -203,6 +203,7 @@ async function setup(opts: { statusB?: string; links?: Record<string, Link[]> } 
     expense: { findMany: jest.fn().mockResolvedValue([]) },
     wexPayment: { findMany: jest.fn().mockResolvedValue([]) },
     staffMember: { findMany: jest.fn().mockResolvedValue([]) },
+    staffHours: { findMany: jest.fn().mockResolvedValue([]) },
     // The engagements' participant lists: Jordan on Riverbend's, Casey on Harbor Tech's.
     participant: {
       findMany: jest.fn().mockResolvedValue([

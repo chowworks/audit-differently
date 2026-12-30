@@ -8,6 +8,7 @@ import {
   NotFoundException,
 } from '@nestjs/common'
 import {
+  programKey,
   MAX_PAY_LINES,
   mergeProgramNames,
   namesOfEngagement,
@@ -112,6 +113,7 @@ import {
 import { PayrollMatchWorker, storageName } from './payroll-match.worker'
 import { cleanMark, MAX_PAYROLL_FILES } from './payroll.service'
 import {
+  hoursOfFiles,
   isStaffLine,
   payUnclearLines,
   planMatch,
@@ -129,7 +131,7 @@ import {
   type StaffFound,
   type StaffRow,
 } from './staff-match'
-import { payMonthOf, payRunsOf, periodOn, runOfLine, suggestedRuns } from './pay-runs'
+import { payMonthOf, payRunsOf, runOfLine, suggestedRuns } from './pay-runs'
 import { payFactsOf, type PayFacts } from './pay-facts'
 import { chargesOf } from './payroll-details'
 import { cleanProgramNames, programNameRows, programNamesIn } from './program-names'
@@ -140,7 +142,7 @@ import {
   type LineMonth,
   type PayrollLineWrite,
 } from './payroll-lines'
-import { hoursOf } from './payroll-split'
+import { splitByHours, type HoursCharge, type TypedHours } from './hours-split'
 import { readStatement, type PageItem } from './statement-lines'
 import { payrollLists } from './month-plan'
 import { twoDiffer } from './two-proofs'
@@ -519,6 +521,35 @@ export class WorkspacePayrollService {
       : first
   }
 
+  /** The hours owners typed for the month, each engagement by its name (`splitByHours`); only a person's own engagements. */
+  private async typedHoursOf(
+    workspaceId: string,
+    period: string,
+    staff: StaffRow[],
+    engagementNames: Map<string, string>
+  ): Promise<(TypedHours & { staffId: string; ids: { id: string; hours: number }[] })[]> {
+    const rows = await this.prisma.staffHours.findMany({ where: { workspaceId, period } })
+    return rows.flatMap((r) => {
+      const s = staff.find((x) => x.id === r.staffMemberId)
+      if (!s) return []
+      const ids = ((r.engagements ?? []) as { engagementId: string; hours: number }[])
+        .filter(
+          (e) => s.engagementIds.includes(e.engagementId) && engagementNames.has(e.engagementId)
+        )
+        .map((e) => ({ id: e.engagementId, hours: Number(e.hours) }))
+      return [
+        {
+          staffId: s.id,
+          name: printedName(s.name),
+          period,
+          allHours: Number(r.allHours),
+          ids,
+          engagements: ids.map((e) => ({ name: engagementNames.get(e.id)!, hours: e.hours })),
+        },
+      ]
+    })
+  }
+
   private async planFor(
     run: WorkspaceRun,
     items: WorkspaceItem[],
@@ -530,6 +561,7 @@ export class WorkspacePayrollService {
       this.setOf(run.workspaceId, run.period),
     ])
     const change = this.setChange(run, set)
+    const typed = await this.typedHoursOf(run.workspaceId, run.period, staff, engagementNames)
     const files: MatchFile[] = change.matching.map((f) => ({
       ...proofFile(f),
       documentId: f.documentId,
@@ -565,6 +597,7 @@ export class WorkspacePayrollService {
       wex,
       highlight,
       programs: programs.flatMap((g) => g.names),
+      typed,
     })
     const docOf = new Map(change.matching.map((f) => [f.id, f.documentId]))
     const byKey = new Map(items.map((i) => [`${i.target}-${i.id}`, i]))
@@ -813,7 +846,8 @@ export class WorkspacePayrollService {
       run.period,
       programs.map((g) => g.names),
       // A payroll details file the reader gave up on charges nothing: its lines are not "no longer charged".
-      change.matching.some((f) => f.kind === 'payroll-details' && f.status === 'failed')
+      change.matching.some((f) => f.kind === 'payroll-details' && f.status === 'failed'),
+      typed
     )
     // The files proving the payroll lines reach those lines' months, as a link to any other item does.
     const asFile = new Map(files.map((f) => [f.id, f.id] as const))
@@ -871,6 +905,7 @@ export class WorkspacePayrollService {
       fresh,
       stubWrites,
       payrollLines,
+      typed,
       paymentsGone,
       leavingLinks,
       dropped,
@@ -1100,6 +1135,18 @@ export class WorkspacePayrollService {
           ...u,
           engagementName: engagementsOf([u.reportId])[0]?.name ?? '',
         })),
+        hours: p.payrollLines.hoursPeople.map((h) => {
+          const s = p.staff.find((x) => x.id === h.staffId)!
+          const typed = p.typed.find((t) => t.staffId === h.staffId)
+          return {
+            ...h,
+            name: s.name,
+            engagements: s.engagementIds
+              .filter((id) => p.engagementNames.has(id))
+              .map((id) => ({ id, name: p.engagementNames.get(id)! })),
+            typed: typed ? { engagements: typed.ids, allHours: typed.allHours } : null,
+          }
+        }),
       },
       dropped: p.dropped.map((d) => ({ ...d, id: null, by: null, at: null })),
       months: touched,
@@ -2413,14 +2460,57 @@ export class WorkspacePayrollService {
     /** The workspace's programs by every name each goes by: a line's split shows each program once. */
     programs: string[][] = [],
     /** A payroll details file of the set could not be read: the set counts as having none (see `charges`). */
-    detailsUnread = false
+    detailsUnread = false,
+    /** Hours the owner typed for the month (`splitByHours`). */
+    typed: TypedHours[] = []
   ) {
     const runs = payRunsOf(files)
+    const hours = hoursOfFiles(files, runs)
+    // A person on several engagements whose pay names no program: their pay by their hours on each (owner's decision,
+    // 2026-12-30), from the time report, else the hours the owner typed.
+    const byHours = {
+      staff: staff.map((s) => ({
+        printed: printedName(s.name),
+        engagements: s.engagementIds.length,
+      })),
+      hours,
+      typed,
+    }
     // A payroll details file of the set that could not be read makes the set incomplete: it counts as none, so the
     // saved lines, what was left off and a pending re-match all stay as they are until every file can be read.
-    const charges = detailsUnread
+    const raw = detailsUnread
       ? []
       : files.filter((f) => f.kind === 'payroll-details').flatMap((f) => chargesOf(f.lines))
+    const charges = splitByHours(raw, byHours)
+    // Who is split by hours this month, and from what; or needs the owner's hours: their pay names no program and
+    // neither the time report nor the owner gives their hours.
+    const hoursPeople = staff.flatMap((s) => {
+      if (s.engagementIds.length < 2) return []
+      const printed = printedName(s.name)
+      const theirs = (cs: HoursCharge[]) =>
+        cs.filter(
+          (c) =>
+            !c.wex &&
+            personIn(c.name, printed) &&
+            payMonthOf({ payDate: c.date, end: c.end }) === period
+        )
+      const unnamed = theirs(raw).filter(
+        (c) => !programKey(c.job ?? '') && !programKey(c.program ?? '')
+      )
+      if (!unnamed.length) return []
+      const split = theirs(charges).find((c) => c.byHours)?.byHours
+      return [
+        {
+          staffId: s.id,
+          source: !split
+            ? ('needed' as const)
+            : split.typed
+              ? ('typed' as const)
+              : ('time-report' as const),
+          amount: Math.round(unnamed.reduce((t, c) => t + c.amount, 0) * 100) / 100,
+        },
+      ]
+    })
     const reportIds = months.map((m) => m.reportId)
     const [lines, onMonths] = await Promise.all([
       // No payroll details in the set: no payroll line is written, so no budget line is needed.
@@ -2478,11 +2568,7 @@ export class WorkspacePayrollService {
           participants,
           months: lineMonths,
           period,
-          hours: files
-            .filter((f) => f.kind === 'timesheet')
-            .flatMap((f) =>
-              hoursOf(f, (l) => runOfLine(runs, f, l)?.end ?? periodOn(f)?.end ?? null)
-            ),
+          hours,
           programs,
         })
       : { writes: [], skipped: [], unbudgeted: [] }
@@ -2571,6 +2657,7 @@ export class WorkspacePayrollService {
       remove,
       skipped,
       unbudgeted,
+      hoursPeople,
       /** Whether the set has payroll details: a set without them changes no payroll line, nor what was left off. */
       hasDetails: charges.length > 0,
       keep,

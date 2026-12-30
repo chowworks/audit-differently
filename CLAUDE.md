@@ -283,7 +283,10 @@ Decided 2026-10-11 with the owner: one mental model, named from the bookkeeper's
   file in the zip's optional "Program names" folder or added in Workspace Settings (read in memory, never stored);
   a group is an engagement's by one of its names or an owner's link. A payroll details charge that names a program
   (its job, else its class column) lands only on the engagement of that program, and only if the person is on it;
-  one naming no program is the person's only engagement's. Payroll details is read by its header (amount, date,
+  one naming no program is the person's only engagement's; for a person on several, it is split by their hours on each
+  over all the hours they worked (owner's decision, 2026-12-30; `hours-split.ts`): the time report's hours of that run, else
+  the hours an owner typed for the month on the match screen (`StaffHours`, migration `20261231000300`); hours on no
+  engagement here are charged to none, and with no hours the pay stays off every engagement. Payroll details is read by its header (amount, date,
   account, class), text dates included, and balance-sheet rows (liabilities, bank) are left out. A file whose contents are already on an item, or filed on
   its engagement month (the bookkeeper's copy), is linked as that document, never as a copy; two different files as
   one proof are flagged for the owner in the plan and the reconciliation (both stay) only when they contradict each

@@ -1325,6 +1325,11 @@ export interface DocumentDto {
 export interface PayrollSplitDto {
   /** pay: the person's pay itself; taxes: the employer's taxes and benefits on it. */
   kind: 'pay' | 'taxes'
+  /**
+   * Payroll named no program for this pay and the person is on several engagements: it is split by their hours on each,
+   * from the time report or as the owner typed them (owner's decision, 2026-12-30). Left out for a split payroll names.
+   */
+  byHours?: 'time-report' | 'typed'
   /** The person, as the line names them. */
   who: string
   /** The run's pay period, yyyy-mm-dd. */
@@ -4029,6 +4034,15 @@ export interface StaffInput {
   role?: string | null
 }
 
+/**
+ * PUT /workspaces/:id/staff/:staffId/hours/:period: the hours an owner typed for a person's month, when the time report
+ * shows none by program. Each engagement gets this pay by its hours over all the hours worked; the rest is on none.
+ */
+export interface StaffHoursInput {
+  engagements: { id: string; hours: number }[]
+  allHours: number
+}
+
 /** POST /workspaces/:id/staff: the paste import, every row at once. */
 export interface StaffAddInput {
   staff: StaffInput[]
@@ -4238,6 +4252,20 @@ export interface WorkspacePayrollPlanDto {
       engagementName: string
       kind: PayrollBudgetKind
       amount: number
+    }[]
+    /**
+     * People on several engagements whose pay this month names no program (owner's decision, 2026-12-30): split by
+     * their hours on each, from the time report (`time-report`) or the hours the owner typed (`typed`); `needed` when
+     * neither gives them, and Save leaves that pay off every engagement until the owner types them.
+     */
+    hours: {
+      staffId: string
+      name: string
+      source: 'time-report' | 'typed' | 'needed'
+      /** Their pay this month that names no program. */
+      amount: number
+      engagements: { id: string; name: string }[]
+      typed: StaffHoursInput | null
     }[]
   }
   /** The owner's decisions Save drops, because their file changed or leaves the set. */
