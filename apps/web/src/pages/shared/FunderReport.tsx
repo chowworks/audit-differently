@@ -2,7 +2,6 @@ import { useMemo, useRef, useState } from 'react'
 import {
   FORECAST_MIN_MONTHS,
   awardForecast,
-  monthsBetween,
   type ReportLine,
   type SharedFunderReport,
   type SharedReport,
@@ -246,12 +245,7 @@ function BurnDown({ burn }: { burn: NonNullable<SharedFunderReport['burn']> }) {
   const f = awardForecast(burn)
   const last = burn.counted[burn.counted.length - 1]
   if (!last) return null
-  const { periodStart, periodEnd } = burn.engagement
-  const end = shortDate(periodEnd)
-  const pace =
-    f.monthsTotal && periodStart
-      ? Math.min(1, Math.max(0, monthsBetween(periodStart.slice(0, 7), last) / f.monthsTotal))
-      : 0
+  const end = shortDate(burn.engagement.periodEnd)
   const { total } = f
   return (
     <div className="mt-4 sh-burn">
@@ -295,7 +289,7 @@ function BurnDown({ burn }: { burn: NonNullable<SharedFunderReport['burn']> }) {
             sub: `${money(l.budget)} approved`,
             budget: l.budget,
             spent: l.spent,
-            pace,
+            // No `pace`: without a spend plan (#233), an even pace could mislead a funder about uneven spending.
             ...(f.notReady ? {} : { forecast: { ...l, last, end } }),
           }))}
           projectedLabel={f.notReady ? undefined : `Projected to ${end}`}

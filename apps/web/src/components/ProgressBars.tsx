@@ -26,8 +26,11 @@ export interface ProgressRow {
   spent: number
   /** The part of it charged in months still open: drawn lighter, and not held against an even pace. */
   open?: number
-  /** How much of its period is behind it, 0 to 1: where an even pace would be. Not drawn for shares. */
-  pace: number
+  /**
+   * How much of its period is behind it, 0 to 1: where an even pace would be. Not drawn for shares. Left out, the row
+   * is held against no pace and never flagged as underspending: a funder's page (#237), until spend plans (#233).
+   */
+  pace?: number
   /** Its forecast, where the page shows one: its end as the tooltip writes it. */
   forecast?: ForecastResult & { end: string }
   /** The right-hand column when there is no forecast. */
@@ -78,10 +81,12 @@ export function ProgressBars({
           <i className="fc-key-cap" />
           Approved
         </span>
-        <span>
-          <i className="fc-key-pace" />
-          Where an even pace would be at the last closed month
-        </span>
+        {rows.some((l) => l.pace != null) && (
+          <span>
+            <i className="fc-key-pace" />
+            Where an even pace would be at the last closed month
+          </span>
+        )}
       </div>
       <div className="fc-rows">
         {rows.map((l) => {
@@ -90,7 +95,8 @@ export function ProgressBars({
           const w = (v: number) => `${((Math.max(0, v) / max) * 100).toFixed(1)}%`
           const click = canOpen(l.id)
           const open = Math.max(0, l.open ?? 0)
-          const p = paceOf(l.spent - (l.open ?? 0), l.budget, l.pace)
+          const pace = l.pace ?? 0
+          const p = paceOf(l.spent - (l.open ?? 0), l.budget, pace)
           const share = l.budget > 0 ? (l.spent / l.budget) * 100 : 0
           const pct = percentText(l.spent, l.budget)
           return (
@@ -162,9 +168,7 @@ export function ProgressBars({
                     />
                   )}
                   <span className="fc-cap" style={{ left: w(l.budget) }} />
-                  {l.pace > 0 && (
-                    <span className="fc-pace" style={{ left: w(l.budget * l.pace) }} />
-                  )}
+                  {pace > 0 && <span className="fc-pace" style={{ left: w(l.budget * pace) }} />}
                   {tip?.id === l.id && (
                     <span className="fc-tip" style={{ left: `${tip.x}%`, top: 0 }}>
                       <b>{l.name}</b>
@@ -175,10 +179,14 @@ export function ProgressBars({
                           In open months: {money(open)}
                         </>
                       )}
-                      <br />
-                      {l.pace > 0
-                        ? `Even pace at the last closed month: ${money(l.budget * l.pace)}`
-                        : 'No closed month yet'}
+                      {l.pace != null && (
+                        <>
+                          <br />
+                          {pace > 0
+                            ? `Even pace at the last closed month: ${money(l.budget * pace)}`
+                            : 'No closed month yet'}
+                        </>
+                      )}
                       {f?.projected != null && (
                         <>
                           <br />
@@ -193,7 +201,7 @@ export function ProgressBars({
                     <b>{money(l.spent)}</b> spent
                     {f?.rate != null && <> · {money(f.rate)} a month</>}
                   </span>
-                  {l.spent > 0 && l.pace > 0 && (
+                  {l.spent > 0 && pace > 0 && (
                     <span className={`fc-ahead ${p.kind}`}>
                       {p.kind === 'on'
                         ? 'On pace'
@@ -206,7 +214,7 @@ export function ProgressBars({
               <div>
                 {f ? (
                   <>
-                    <ForecastChip f={f} />
+                    {(l.pace != null || f.status !== 'under') && <ForecastChip f={f} />}
                     {f.left != null && (
                       <span className="fc-sub">
                         {f.left >= 0
