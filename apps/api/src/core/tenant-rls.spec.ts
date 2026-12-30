@@ -4719,7 +4719,7 @@ suite('tenant isolation', () => {
     })
   })
 
-  describe('spend plans (migration 20261231000100, #233)', () => {
+  describe('spend plans (migration 20261231000800, #233)', () => {
     const plan = (id: string, line: string) =>
       `INSERT INTO "SpendPlan" ("id","budgetLineId","months","total","savedByEmail")
        VALUES ('${id}','${line}','{"2026-07": 500}',500,'book@example.org')`

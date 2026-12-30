@@ -19,7 +19,7 @@ export const TENANT_TABLES: ReadonlySet<string> = new Set([
   'BudgetModificationLine',
   // Each budget line's explanation for a counted month (migration 20261221000100, #115): only a closed month's change.
   'BudgetLineExplanation',
-  // Each budget line's spend plan (migration 20261231000100, #233): the burn rate page's plan line; owners and bookkeepers.
+  // Each budget line's spend plan (migration 20261231000800, #233): the burn rate page's plan line; owners and bookkeepers.
   'SpendPlan',
   'MonthlyReport',
   'Expense',
