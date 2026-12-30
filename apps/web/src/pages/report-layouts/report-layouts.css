@@ -505,16 +505,15 @@
 .ad-cost-what {
   margin-top: 14px;
   display: grid;
-  gap: 8px;
-  padding: 12px 14px;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  background: var(--surface-alt);
-  font-size: 14px;
+  grid-template-columns: minmax(120px, 280px) 1fr;
+  gap: 10px 16px;
+  font-size: 15px;
 }
-.ad-cost-what > div > b:first-child {
-  display: inline-block;
-  min-width: 52px;
+@media (max-width: 640px) {
+  .ad-cost-what {
+    grid-template-columns: 1fr;
+    gap: 2px;
+  }
 }
 .ad-cost-rules {
   margin-top: 16px;
@@ -530,40 +529,36 @@
   background: var(--surface-alt);
   color: var(--muted);
 }
-.ad-cost-from {
-  margin: 2px 0 0;
-  font-size: 13px;
-  color: var(--muted);
-}
-.ad-cost-from b {
-  color: var(--ink);
-}
 .ad-cost-group {
-  margin-top: 10px;
-  padding: 12px 14px;
+  margin-top: 12px;
+  overflow: hidden;
   border: 1px solid var(--line);
-  border-left-width: 5px;
   border-radius: 10px;
-  background: var(--surface-alt);
+  background: var(--surface);
 }
 .ad-cost-group.is-not-allowed {
   border-color: var(--danger);
-  background: var(--danger-tint);
 }
 .ad-cost-group.is-needs-approval,
 .ad-cost-group.is-needs-proof {
   border-color: var(--yellow-line);
-  background: var(--yellow-soft);
 }
 .ad-cost-group.is-allowed {
   border-color: var(--ok);
-  background: var(--ok-tint);
 }
 .ad-cost-group-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 10px;
+  padding: 10px 20px;
+  background: var(--surface-alt);
+}
+.ad-cost-group.is-not-allowed .ad-cost-group-head {
+  background: var(--danger-tint);
+}
+.ad-cost-group.is-needs-approval .ad-cost-group-head,
+.ad-cost-group.is-needs-proof .ad-cost-group-head {
+  background: var(--yellow-soft);
+}
+.ad-cost-group.is-allowed .ad-cost-group-head {
+  background: var(--ok-tint);
 }
 .ad-cost-group-head b {
   font-size: 15px;
@@ -578,32 +573,35 @@
 .ad-cost-group.is-allowed .ad-cost-group-head b {
   color: var(--ok);
 }
-.ad-cost-group-head span,
-.ad-cost-group > p {
+.ad-cost-group-head p {
+  margin: 2px 0 0;
   font-size: 13px;
   color: var(--muted);
 }
-.ad-cost-group > p {
-  margin: 2px 0 8px;
-}
-.ad-cost-group ul {
-  display: grid;
-  gap: 6px;
-}
+/* Each rule a row: its citation and rule set on the left, what it says on the right. */
 .ad-cost-rule {
   display: grid;
-  gap: 2px;
-  padding: 8px 12px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--surface);
+  grid-template-columns: minmax(140px, 320px) 1fr;
+  gap: 4px 16px;
+  padding: 12px 20px;
+  border-top: 1px solid var(--line);
+  font-size: 15px;
+}
+.ad-cost-rule > span:first-child {
+  display: grid;
+  align-content: start;
 }
 .ad-cost-rule.is-replaced {
   color: var(--muted);
 }
 .ad-cost-rule-set {
-  font-size: 12px;
+  font-size: 13px;
   color: var(--muted);
+}
+@media (max-width: 640px) {
+  .ad-cost-rule {
+    grid-template-columns: 1fr;
+  }
 }
 /* An expense excluded from the grant (#116): on the month for the team, greyed, charged nothing. */
 .rl-row-excluded {

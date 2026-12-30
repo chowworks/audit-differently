@@ -1462,9 +1462,10 @@ export class ReportsService {
       'Only an owner or bookkeeper decides a check'
     )
     const comment = input.comment.trim()
-    if (!comment) throw new BadRequestException('Write a comment: it is kept with the decision.')
+    if (!comment)
+      throw new BadRequestException('Write an explanation: it is kept with the decision.')
     if (comment.length > DECISION_COMMENT_MAX)
-      throw new BadRequestException(`Keep the comment to ${DECISION_COMMENT_MAX} characters.`)
+      throw new BadRequestException(`Keep the explanation to ${DECISION_COMMENT_MAX} characters.`)
     const codes = { in: [...DECIDED_CHECK_CODES] }
     const include = { expense: { select: { itemNumber: true } } }
     const k =

@@ -39,7 +39,7 @@ const GROUPS: { outcome: RuleOutcome; title: string; sub: string }[] = [
   {
     outcome: 'not-allowed',
     title: 'Confirm it isn’t one of these',
-    sub: 'These rules name costs that can’t be charged. Check this expense isn’t one of them, and say how you know in your comment.',
+    sub: 'These rules name costs that can’t be charged. Check this expense isn’t one of them, and say how you know in your explanation.',
   },
   {
     outcome: 'needs-approval',
@@ -77,8 +77,6 @@ const AT_STAKE: Record<Exclude<RuleOutcome, 'allowed'>, (amount: string) => stri
   'needs-proof': (a) =>
     `Without that proof on file, the funder’s auditor can question the ${a} and the funder can ask for it back.`,
 }
-
-const nRules = (n: number) => `${n} ${n === 1 ? 'rule' : 'rules'}`
 
 /** "a, b and c" */
 const listed = (xs: string[]) =>
@@ -175,7 +173,7 @@ export function CostCheckModal({
     decision: tried && !decision ? 'Choose Keep it, Fixed it or Exclude it.' : null,
     comment:
       tried && !comment.trim()
-        ? 'Write a comment: it is kept with the decision.'
+        ? 'Write an explanation: it is kept with the decision.'
         : comment.length > DECISION_COMMENT_MAX
           ? `Keep it to ${DECISION_COMMENT_MAX} characters.`
           : null,
@@ -214,15 +212,17 @@ export function CostCheckModal({
 
   const rulesHeading =
     c.rules.length === 1 ? 'The rule that applies' : `The ${c.rules.length} rules that apply`
-  const sets = [...new Set(c.rules.map((x) => x.from))]
-  const one = sets.length === 1 ? setOf(sets[0]!) : null
-  const ruleCard = (x: CostRule, replaced = false) => {
+  // One row a rule: its citation and the rule set it comes from, then what it says.
+  const ruleRow = (x: CostRule, replaced = false) => {
     const set = setOf(x.from)
     return (
       <li key={x.id} className={`ad-cost-rule${replaced ? ' is-replaced' : ''}`}>
-        {/* Rules from more than one rule set (or the award): each card names its own. */}
-        {!one && <span className="ad-cost-rule-set">{set.code ?? set.name}</span>}
-        <b>{x.citation}</b>
+        <span>
+          <b>{x.citation}</b>
+          <span className="ad-cost-rule-set">
+            {x.from === 'award' ? 'The award' : (set.code ?? set.name)}
+          </span>
+        </span>
         <span>
           {replaced ? <s>{x.plain}</s> : x.plain}
           {replaced && x.overriddenBy ? ` (${x.overriddenBy})` : ''}
@@ -239,22 +239,18 @@ export function CostCheckModal({
           ? 'Review the rules and the expense, then choose Keep it, Fixed it or Exclude it below and explain why.'
           : 'What was decided, and why, is above.'}
       </p>
-      {one && (
-        <p className="ad-cost-from">
-          {one.code && <b>{one.code}</b>} {one.name}
-        </p>
-      )}
       {GROUPS.map((g) => {
         const rules = c.rules.filter((x) => x.outcome === g.outcome)
         if (!rules.length) return null
         return (
           <section key={g.outcome} className={`ad-cost-group is-${g.outcome}`}>
             <div className="ad-cost-group-head">
-              <b>{g.title}</b>
-              <span>{nRules(rules.length)}</span>
+              <b>
+                {RULE_OUTCOME_LABELS[g.outcome]} · {rules.length} · {g.title}
+              </b>
+              <p>{g.sub}</p>
             </div>
-            <p>{g.sub}</p>
-            <ul>{rules.map((x) => ruleCard(x))}</ul>
+            <ul>{rules.map((x) => ruleRow(x))}</ul>
           </section>
         )
       })}
@@ -262,11 +258,10 @@ export function CostCheckModal({
       {(c.overridden ?? []).length > 0 && (
         <section className="ad-cost-group">
           <div className="ad-cost-group-head">
-            <b>Replaced by the award</b>
-            <span>{nRules(c.overridden!.length)}</span>
+            <b>Replaced by the award · {c.overridden!.length}</b>
+            <p>The award’s own terms take the place of these, so they don’t count.</p>
           </div>
-          <p>The award’s own terms take the place of these, so they don’t count.</p>
-          <ul>{c.overridden!.map((x) => ruleCard(x, true))}</ul>
+          <ul>{c.overridden!.map((x) => ruleRow(x, true))}</ul>
         </section>
       )}
     </>
@@ -282,7 +277,7 @@ export function CostCheckModal({
     <Modal title="Cost Rule Check" onClose={close} wide>
       <ErrorNote message={error} />
       <div className="grid gap-1">
-        <div>
+        <div className="flex flex-wrap items-center gap-3">
           {/* Decided, it reads as the grid's green chip: the rules' label was for the open check. */}
           {choosing ? (
             <Chip tone={TONE[strictest]} fill>
@@ -297,12 +292,12 @@ export function CostCheckModal({
               ✓ Cost Rule Explained
             </Chip>
           )}
+          <h3 className="text-lg font-extrabold">
+            {c.rules.length === 1
+              ? `A cost rule for ${kindWords} applies`
+              : `${c.rules.length} cost rules for ${kindWords} apply`}
+          </h3>
         </div>
-        <h3 className="text-lg font-extrabold">
-          {c.rules.length === 1
-            ? `A cost rule for ${kindWords} applies`
-            : `${c.rules.length} cost rules for ${kindWords} apply`}
-        </h3>
         <p className="text-sm text-soft">
           <span className="ad-mono">{e.itemNumber}</span> · {e.vendor} · {shortDate(e.date)}
           {e.budgetLineName ? ` · ${e.budgetLineName}` : ''} · <b className="text-ink">{amount}</b>
@@ -362,8 +357,9 @@ export function CostCheckModal({
       {/* Choosing, what we found and why come first; a decided check leads with its decision instead. */}
       {choosing && (
         <div className="ad-cost-what" data-testid="cost-what">
+          <b>What we found</b>
           <div>
-            <b>What:</b> {amount} of {kindWords} on {e.vendor}
+            {amount} of {kindWords} on {e.vendor}
             {e.budgetLineName ? `, charged to ${e.budgetLineName}` : ''}.{' '}
             {c.rules.length === 1
               ? 'One rule covers it.'
@@ -376,8 +372,9 @@ export function CostCheckModal({
               </span>
             ))}
           </div>
+          <b>Why it matters</b>
           <div>
-            <b>Why:</b> {lead?.plain} {AT_STAKE[strictest](amount)}
+            {lead?.plain} {AT_STAKE[strictest](amount)}
             {limited.length > 0 &&
               ' We record the amount, not the days, miles or hours, so we can’t check the limit ourselves.'}
           </div>
@@ -405,7 +402,7 @@ export function CostCheckModal({
           <h4 className="ad-cost-h">How to clear it</h4>
           <ol className="ml-5 list-decimal text-sm">
             <li>
-              <b>The rules were met:</b> choose Keep it, and say in the comment what shows it.
+              <b>The rules were met:</b> choose Keep it, and say in your explanation what shows it.
             </li>
             <li>
               <b>They weren’t, and you corrected it:</b>{' '}
@@ -435,7 +432,7 @@ export function CostCheckModal({
                     'Keep it',
                     waits('keep')
                       ? 'Reopen the month first: it charges the expense to the grant again'
-                      : 'The proof shows it meets the rules',
+                      : 'It meets the rules. Say what shows it.',
                   ],
                   [
                     'fix',
@@ -476,7 +473,7 @@ export function CostCheckModal({
               </small>
             )}
           </fieldset>
-          <Field label="Comment" required error={problems.comment} className="mt-3">
+          <Field label="Explanation" required error={problems.comment} className="mt-3">
             <textarea
               className={inputClass}
               rows={3}
