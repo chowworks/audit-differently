@@ -650,6 +650,8 @@ export function WorkspacePayrollPage({ part }: { part: MonthEndPart }) {
                     onDone={() => {
                       show(null)
                       setSavedNote(null)
+                      // An answer given there (a possible duplicate kept) shows on Actions and the grids.
+                      void expenses.reload()
                       window.scrollTo({ top: 0 })
                     }}
                     onBack={() => {

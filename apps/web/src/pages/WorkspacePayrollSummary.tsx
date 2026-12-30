@@ -1242,6 +1242,7 @@ export function ExpensesGrid({
         onOpen={onOpen}
         checks={filter === 'yellow'}
         workspaceId={workspaceId}
+        period={data?.period ?? ''}
         onExpenses={onExpenses}
       />
     )
@@ -1341,12 +1342,15 @@ function ExpenseLine({
   onOpen,
   checks,
   workspaceId,
+  period,
   onExpenses,
 }: {
   r: Exclude<ExpenseRow, { kind: 'month' }>
   onOpen?: () => void
   checks: boolean
   workspaceId: string
+  /** The month whose books were uploaded. */
+  period: string
   onExpenses?: (expenses: WorkspaceExpensesDto) => void
 }) {
   if (r.kind === 'receipt')
@@ -1399,7 +1403,12 @@ function ExpenseLine({
       <td className="ad-num"></td>
       <td>
         {l.status === 'possible-duplicate' ? (
-          <BooksDuplicate workspaceId={workspaceId} line={l} onChanged={onExpenses} />
+          <BooksDuplicate
+            workspaceId={workspaceId}
+            period={period}
+            line={l}
+            onChanged={onExpenses}
+          />
         ) : r.tone === 'yellow' ? (
           <Alerts alerts={[BOOKS_LINE_STATUS_LABELS[l.status]]} open={checks} />
         ) : (

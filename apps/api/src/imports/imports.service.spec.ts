@@ -484,6 +484,31 @@ describe('ImportsService', () => {
       expect(p.rows.map((r) => [r.line, r.amount])).toEqual([[2, 85]])
       expect(p.duplicates).toEqual([])
     })
+
+    it('calls a row with a blank ID cell only a possible duplicate, though the file has an ID column', async () => {
+      const csv =
+        'Transaction date,Transaction type,Num,Name,Class full name,Description,Account Name,Amount,Transaction ID\n' +
+        '12/07/2026,Expense,,Northline Computers,Youth Coding Program,Two more laptops,Program supplies,640,\n'
+      const { s } = booksService(PROGRAMS)
+      ;(s as unknown as { prisma: { expense: { findMany: jest.Mock } } }).prisma.expense.findMany =
+        jest.fn().mockResolvedValue([
+          {
+            ...laptops,
+            booksKey: `2026-12:2026-12-07|Expense||Northline Computers:${programKey('Program supplies')}:${programKey('Youth Coding Program')}:1`,
+            monthlyReport: { period: '2026-12' },
+          },
+        ])
+      const p = await s.preview(
+        member('bookkeeper'),
+        'e-1',
+        { originalname: 'blank-id.csv', buffer: Buffer.from(csv) },
+        booksRequest()
+      )
+      expect(p.duplicates.map((d) => [d.line, d.saved.itemNumber])).toEqual([[2, 'QB-7102']])
+      expect(p.notImported.map((r) => r.reason)).toEqual([
+        'Possible duplicate of QB-7102, saved by Month End Close',
+      ])
+    })
   })
 
   it("keeps another program's payroll off this engagement by its class, as its expenses are", async () => {
@@ -715,6 +740,29 @@ describe('ImportsService', () => {
         prisma.expense.createMany.mock.calls[0]![0] as { data: Record<string, unknown>[] }
       ).data
       expect(data.map((d) => d.duplicateReason)).toEqual(['A second order', undefined])
+    })
+
+    it('puts a reason only on a row that is a possible duplicate, never on another line', async () => {
+      const { s, prisma } = service(undefined, [saved])
+      await s.import(member('bookkeeper'), 'e-1', file, {
+        columns,
+        categories: CATEGORIES,
+        importAnyway: { '3': 'Not a duplicate at all' },
+      })
+      const data = (
+        prisma.expense.createMany.mock.calls[0]![0] as { data: Record<string, unknown>[] }
+      ).data
+      expect(data.map((d) => d.duplicateReason)).toEqual([undefined])
+    })
+
+    it('keeps a skipped possible duplicate on Maps to when the file has no category column', async () => {
+      const { s } = service(undefined, [saved])
+      const p = await s.preview(member('bookkeeper'), 'e-1', file, {
+        columns: { ...columns, category: undefined },
+        categories: {},
+      })
+      expect(p.assignable.map((r) => r.line)).toContain(2)
+      expect(p.duplicates.map((d) => d.line)).toEqual([2])
     })
 
     it('never takes a row of another day or amount for one', async () => {

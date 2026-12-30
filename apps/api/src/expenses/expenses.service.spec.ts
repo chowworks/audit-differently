@@ -686,6 +686,23 @@ describe("ExpensesService: an owner's word on a possible duplicate (2026-12-30)"
     expect(JSON.stringify(log.entries[0])).not.toContain('second order')
   })
 
+  it('takes back a reason kept before, though the line it was given about is gone', async () => {
+    const { s, prisma } = setup({ lines: [line()], existing: [] })
+    ;(prisma.booksBill as unknown as { findFirst: jest.Mock }).findFirst = jest
+      .fn()
+      .mockResolvedValue({ id: 'bb-1' })
+    prisma.booksBill.findUnique.mockResolvedValue({
+      id: 'bb-1',
+      documentId: null,
+      dropped: false,
+      paymentDocumentId: null,
+      paymentLine: null,
+      duplicateReason: 'A second order',
+    })
+    await s.setDuplicate(owner, W, { period: '2026-09', transactionId: '9003', reason: null })
+    expect(prisma.booksBill.deleteMany).toHaveBeenCalled()
+  })
+
   it('finds no possible duplicate on a line that is not one', async () => {
     const { s } = setup({ lines: [line()], existing: [] })
     await expect(

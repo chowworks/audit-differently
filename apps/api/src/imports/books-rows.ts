@@ -153,7 +153,11 @@ export async function booksRowsOf(
       line,
       share,
       ...(off ? { payrollOff: off } : {}),
-      ...(ids ? { key: line.key.slice(line.key.indexOf(':')) } : {}),
+      // Only a transaction the file gives its own ID: a blank ID cell falls back to date|type|number|payee, which two
+      // purchases can share, so that row is only a possible duplicate.
+      ...(ids && !line.transactionId.includes('|')
+        ? { key: line.key.slice(line.key.indexOf(':')) }
+        : {}),
     })
   })
   for (const r of payrollRows) {

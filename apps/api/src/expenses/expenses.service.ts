@@ -1928,7 +1928,14 @@ export class ExpensesService {
     if (input.reason != null && !reason)
       throw new BadRequestException('Say why it is a separate purchase')
     const plan = await this.planOf(workspaceId, period)
-    if (!plan.lines.some((l) => l.transactionId === bill && l.duplicateOf))
+    // A reason given before can always be taken back, though the line it was given about is gone since.
+    const kept =
+      reason === null &&
+      !!(await this.prisma.booksBill.findFirst({
+        where: { workspaceId, period, transactionId: bill, duplicateReason: { not: null } },
+        select: { id: true },
+      }))
+    if (!kept && !plan.lines.some((l) => l.transactionId === bill && l.duplicateOf))
       throw new NotFoundException('No such possible duplicate among the month’s lines')
     await this.choose(caller, workspaceId, period, bill, { duplicateReason: reason })
     return this.dto(caller, workspaceId, period, await this.planOf(workspaceId, period, true))

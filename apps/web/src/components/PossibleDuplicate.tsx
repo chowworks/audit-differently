@@ -214,10 +214,13 @@ export const CLOSE_DUPLICATE_WORDS: DuplicateWords = {
  */
 export function BooksDuplicate({
   workspaceId,
+  period,
   line,
   onChanged,
 }: {
   workspaceId: string
+  /** The month whose books were uploaded (the owner's word is kept on it), not the line's own month. */
+  period: string
   line: BooksLineDto
   /** Owners only: without it the chip opens nothing. */
   onChanged?: (expenses: WorkspaceExpensesDto) => void
@@ -234,7 +237,7 @@ export function BooksDuplicate({
     try {
       onChanged(
         await api.put<WorkspaceExpensesDto>(`/workspaces/${workspaceId}/expenses/duplicates`, {
-          period: line.period,
+          period,
           transactionId: line.transactionId,
           reason,
         })

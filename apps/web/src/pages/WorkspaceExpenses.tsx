@@ -292,6 +292,7 @@ export function WorkspaceExpenses({
           {duplicates.length > 0 && (
             <PossibleDuplicates
               workspaceId={workspaceId}
+              period={period}
               lines={duplicates}
               onChanged={can ? load.setData : undefined}
             />
@@ -884,10 +885,12 @@ function UnmappedNames({
  */
 function PossibleDuplicates({
   workspaceId,
+  period,
   lines,
   onChanged,
 }: {
   workspaceId: string
+  period: string
   lines: BooksLineDto[]
   onChanged?: (d: WorkspaceExpensesDto) => void
 }) {
@@ -932,7 +935,12 @@ function PossibleDuplicates({
                     : ''}
                 </td>
                 <td>
-                  <BooksDuplicate workspaceId={workspaceId} line={l} onChanged={onChanged} />
+                  <BooksDuplicate
+                    workspaceId={workspaceId}
+                    period={period}
+                    line={l}
+                    onChanged={onChanged}
+                  />
                 </td>
               </tr>
             ))}

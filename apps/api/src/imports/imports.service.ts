@@ -381,7 +381,7 @@ export class ImportsService {
           resource: 'expense',
           subjectId: c.id,
           action: 'create',
-          description: `Imported ${howMany(ready.length, 'transaction')} into ${c.name} from ${source}: ${howMany(preview.months.length, 'month')}${updates.length ? `, ${howMany(updates.length, 'line')} imported before changed (payroll or expense)` : ''}${withAi}`,
+          description: `Imported ${howMany(ready.length, 'transaction')} into ${c.name} from ${source}: ${howMany(preview.months.length, 'month')}${updates.length ? `, ${howMany(updates.length, 'line')} imported before changed (payroll or expense)` : ''}${ready.some((r) => r.duplicateReason) ? `, ${howMany(ready.filter((r) => r.duplicateReason).length, 'possible duplicate')} of Month End Close lines imported anyway with a reason` : ''}${withAi}`,
           // Counts and totals, not every row: each line is on its month's page.
           changes: [
             { field: 'Transactions', after: String(ready.length) },
@@ -395,6 +395,15 @@ export class ImportsService {
                   {
                     field: 'Payroll transactions',
                     after: String(ready.filter((r) => r.payrollKind).length),
+                  },
+                ]
+              : []),
+            ...(ready.some((r) => r.duplicateReason)
+              ? [
+                  {
+                    // A count only: the reasons are free text, kept on each line.
+                    field: 'Imported anyway (possible duplicates)',
+                    after: String(ready.filter((r) => r.duplicateReason).length),
                   },
                 ]
               : []),
@@ -713,6 +722,8 @@ export class ImportsService {
       // Saved by Month End Close already. The same transaction line by the books' own ID (and amount) is never imported
       // again; that ID with another amount, or the same day and amount (the rule Month End Close uses too,
       // `possibleDuplicate`), may be another purchase: skipped unless the person chose "Import anyway".
+      // The reason this row is imported over a possible duplicate: only a row that is one, never another line's.
+      let keptFor: string | null = null
       if (!before) {
         const key = books?.get(t.line)?.key
         const same = key
@@ -741,7 +752,16 @@ export class ImportsService {
             importAnyway: chosen,
             reason,
           })
+          keptFor = reason
           if (!chosen) {
+            // Still on Maps to, so a file with no category column can give it a budget line before it is imported.
+            if (!isPayroll) {
+              const target = lines[String(t.line)] ?? categories[t.category]
+              assignable.push({
+                ...dto(t, {}),
+                budgetItem: target && target !== IMPORT_SKIP ? target : null,
+              })
+            }
             out(`Possible duplicate of ${like.itemNumber}, saved by Month End Close`)
             continue
           }
@@ -803,7 +823,7 @@ export class ImportsService {
         fingerprint,
         payrollKind: isPayroll ? kind : null,
         share: isPayroll ? null : share,
-        duplicateReason: importAnyway[String(t.line)] ?? null,
+        duplicateReason: keptFor,
       })
     }
 

@@ -269,7 +269,7 @@ export function ImportTransactionsModal({
         <select
           className={inputClass}
           value={columns[f] ?? ''}
-          onChange={(e) => setColumns({ ...columns, [f]: e.target.value || undefined })}
+          onChange={(e) => changeColumns({ ...columns, [f]: e.target.value || undefined })}
         >
           <option value="">Not in this file</option>
           {info.headers.map((h) => (
@@ -282,6 +282,11 @@ export function ImportTransactionsModal({
     )
 
   // Only money paid out is imported: an older mapping's or AI's money-out column becomes the total cost.
+  // "Import anyway" answers are by line and by what the columns read there: other columns start with none.
+  const changeColumns = (c: ImportColumns) => {
+    setColumns(c)
+    setImportAnyway({})
+  }
   const outOnly = (c: ImportColumns): ImportColumns => {
     const next: ImportColumns = { ...c, amount: c.amount ?? c.debit }
     delete next.debit
@@ -291,7 +296,7 @@ export function ImportTransactionsModal({
   const applyMapping = (id: string) => {
     const m = usable.find((x) => x.id === id)
     if (!m) return
-    setColumns(outOnly(m.columns))
+    changeColumns(outOnly(m.columns))
     setCategories(m.categories)
     setSaveAs(m.name)
   }
@@ -314,7 +319,7 @@ export function ImportTransactionsModal({
   const suggest = () =>
     run(async () => {
       const got = await api.upload<ImportSuggestionDto>(`${base}/suggest`, form())
-      if (got.columns) setColumns(outOnly({ ...got.columns, flipSign: columns.flipSign }))
+      if (got.columns) changeColumns(outOnly({ ...got.columns, flipSign: columns.flipSign }))
       setAiSuggested(got.columns ? 'yes' : 'nothing')
     })
   const toCategories = () =>
@@ -381,19 +386,19 @@ export function ImportTransactionsModal({
       const next = { ...importAnyway }
       if (reason) next[line] = reason
       else delete next[line]
-      setImportAnyway(next)
-      setPreview(
-        await api.upload<ImportPreviewDto>(
-          `${base}/preview`,
-          form({
-            columns,
-            categories,
-            lines: columns.category ? undefined : rowLines,
-            payroll,
-            importAnyway: next,
-          })
-        )
+      // Kept only once the preview worked out with it came back, so Import never saves what the preview shows skipped.
+      const fresh = await api.upload<ImportPreviewDto>(
+        `${base}/preview`,
+        form({
+          columns,
+          categories,
+          lines: columns.category ? undefined : rowLines,
+          payroll,
+          importAnyway: next,
+        })
       )
+      setImportAnyway(next)
+      setPreview(fresh)
       setDuplicate(null)
     })
   const doImport = () =>
@@ -416,7 +421,11 @@ export function ImportTransactionsModal({
       setStep('Done')
     })
 
-  const dupLines = new Set((preview?.duplicates ?? []).map((d) => d.line))
+  // A possible duplicate still skipped is listed once, with its chip; one imported anyway that fails another step
+  // (no budget line, Unallowable) stays under Not imported, so its reason is seen.
+  const dupLines = new Set(
+    (preview?.duplicates ?? []).filter((d) => !d.importAnyway).map((d) => d.line)
+  )
 
   return (
     <Modal title="Import transactions" onClose={onClose} wide>
@@ -531,7 +540,9 @@ export function ImportTransactionsModal({
                         <input
                           type="checkbox"
                           checked={!!columns.flipSign}
-                          onChange={(e) => setColumns({ ...columns, flipSign: e.target.checked })}
+                          onChange={(e) =>
+                            changeColumns({ ...columns, flipSign: e.target.checked })
+                          }
                         />
                         Spending shows as negative amounts
                       </label>
@@ -898,6 +909,7 @@ export function ImportTransactionsModal({
               reason={duplicate.importAnyway ? duplicate.reason : null}
               words={IMPORT_DUPLICATE_WORDS}
               busy={busy}
+              error={error}
               onClose={() => setDuplicate(null)}
               onChoose={(reason) => chooseDuplicate(duplicate.line, reason)}
             />
