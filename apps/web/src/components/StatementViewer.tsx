@@ -258,12 +258,20 @@ function PageView({
       if (cancelled || !words) return
       const read: string[] = []
       let line = ''
+      // Where the last piece of text ended across the page: a gap before the next piece is a space, so a date, a
+      // payee and an amount printed in columns are not read out as one run-together word.
+      let end: number | null = null
       for (const it of words.items) {
         if (!('str' in it)) continue
+        const x = it.transform[4] as number
+        if (line && end !== null && x - end > 1 && !/\s$/.test(line) && !/^\s/.test(it.str))
+          line += ' '
         line += it.str
+        end = x + it.width
         if (it.hasEOL) {
           if (line.trim()) read.push(line.trim())
           line = ''
+          end = null
         }
       }
       if (line.trim()) read.push(line.trim())
