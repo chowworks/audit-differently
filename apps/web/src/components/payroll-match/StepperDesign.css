@@ -601,7 +601,20 @@
   .sr-grid tr[class^='sr-row-'] {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto auto;
-    gap: 0 12px;
+  }
+  /* What was paid, when and how much over its proof as one block: no line between them, the stripe down both. */
+  .sr-grid tr[class^='sr-row-'] > td:not(:nth-child(4)) {
+    border-bottom: 0;
+  }
+  .sr-grid .sr-row-red > td:nth-child(4),
+  .sr-grid .sr-row-yellow > td:nth-child(4) {
+    padding-left: 14px;
+  }
+  .sr-grid .sr-row-red > td:nth-child(4) {
+    box-shadow: inset 3px 0 0 var(--danger, #b42318);
+  }
+  .sr-grid .sr-row-yellow > td:nth-child(4) {
+    box-shadow: inset 3px 0 0 #d49b1f;
   }
   .sr-grid tr[class^='sr-row-'] > td:nth-child(4) {
     grid-column: 1 / -1;
