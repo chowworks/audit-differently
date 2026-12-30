@@ -54,7 +54,7 @@ import {
   type Transaction,
 } from './mapping'
 import { headerKey, readTable, type Table } from './table'
-import { booksRowsOf, type BooksRow } from './books-rows'
+import { booksRowsOf, rowClassesOf, type BooksRow } from './books-rows'
 import { programNamesIn } from '../payroll/program-names'
 
 /** The file as the controller hands it over (multer's memory storage). */
@@ -240,7 +240,9 @@ export class ImportsService {
   ): Promise<ImportPreviewDto> {
     const c = await this.writable(caller, engagementId)
     const table = await readTable(file.buffer, file.originalname)
-    return (await this.plan(c, table, request, await this.booksOf(c, file))).preview
+    return (
+      await this.plan(c, table, request, await this.booksOf(c, file), await this.classesOf(file))
+    ).preview
   }
 
   /**
@@ -260,7 +262,8 @@ export class ImportsService {
       c,
       table,
       request,
-      await this.booksOf(c, file)
+      await this.booksOf(c, file),
+      await this.classesOf(file)
     )
     const choices = this.choicesOf(
       c,
@@ -455,6 +458,11 @@ export class ImportsService {
     )
   }
 
+  /** Each row's class in a books export, for its fingerprint: whatever the program names say (`rowClassesOf`). */
+  private classesOf(file: ImportFile) {
+    return rowClassesOf(file.buffer, file.originalname)
+  }
+
   /** The file's rows as Month End Close's books reader reads them, when it is a books export with a class column. */
   private async booksOf(c: Engagement, file: ImportFile) {
     return booksRowsOf(
@@ -474,7 +482,9 @@ export class ImportsService {
     c: Engagement,
     table: Table,
     request: unknown,
-    books: Map<number, BooksRow> | null = null
+    books: Map<number, BooksRow> | null = null,
+    /** Each row's class, when the file is a books export (`rowClassesOf`): a row's fingerprint counts within it. */
+    classes: Map<number, string> | null = null
   ) {
     const w = windowOf(c)
     if (!w) throw new BadRequestException('Set the contract period (step 4) before importing')
@@ -529,9 +539,9 @@ export class ImportsService {
     // imported before then is found by its plain fingerprint.
     const prints = fingerprintsOf(
       transactions,
-      books ? (t) => books.get(t.line)?.line?.className.trim().toLowerCase() ?? '' : undefined
+      classes ? (t) => (classes.get(t.line) ?? '').trim().toLowerCase() : undefined
     )
-    const plainPrints = books ? fingerprintsOf(transactions) : prints
+    const plainPrints = classes ? fingerprintsOf(transactions) : prints
     for (const [i, t] of transactions.entries()) {
       const out = (reason: string) => notImported.push(dto(t, { reason }))
       if (!t.date && !t.vendor) {

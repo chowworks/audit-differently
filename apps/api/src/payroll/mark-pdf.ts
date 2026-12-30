@@ -6,7 +6,7 @@ import { withNoteSheet, type NoteText } from '../expenses/books-note'
 import { addNotePage, pictureWithNote, wordWithNote } from '../expenses/share-note'
 import { csvText, parseCsv } from '../imports/table'
 import * as ExcelJS from 'exceljs'
-import { addSplitNote } from './split-note'
+import { addSplitNote, splitNoteText } from './split-note'
 
 /** What marking did: the copy's bytes, and the marks that could not be drawn on it. */
 export interface MarkedPdf {
@@ -109,6 +109,27 @@ export const NOT_DRAWN =
 export const markPlace = (m: StatementMark) =>
   `page ${m.page}, at ${Math.round(m.x)}, ${Math.round(m.y)}`
 
+/** A split pay stub's note (`splitNoteText`) in the form a shared cost's note page takes. */
+const splitAsNote = (split: PayrollSplitDto): NoteText => {
+  const t = splitNoteText(split)
+  return {
+    title: t.title,
+    body: t.body,
+    head: ['Program', 'Amount'],
+    rows: t.rows.map((r) => ({
+      label: r.hours === null ? r.program : `${r.program}: ${r.hours} hours, ${r.share}`,
+      amount: r.amount,
+      mine: r.mine,
+    })),
+    total: {
+      label: t.total.hours ? `All of it: ${t.total.hours} hours` : 'All of it',
+      amount: t.total.amount,
+    },
+    after: [],
+    footer: t.footer,
+  }
+}
+
 /**
  * One item's own copy of its proof: the file's own highlight notes removed and only this item's marks drawn, so the copy
  * stands on its own for the auditor (owner's decision, 2026-10-16); a spreadsheet's marked rows filled yellow. A split
@@ -126,10 +147,12 @@ export const itemCopy = async (
   shared?: NoteText | null
 ): Promise<MarkedPdf> => {
   const type = typeOf(bytes)
+  // A picture or a Word file has no page of its own for a split: its note is drawn the way a shared cost's is.
+  const first = shared ?? (note ? splitAsNote(note) : null)
   if (type === 'png' || type === 'jpg') {
     try {
       return {
-        bytes: await pictureWithNote(bytes, type === 'png', shared ?? null),
+        bytes: await pictureWithNote(bytes, type === 'png', first),
         notDrawn: marks,
       }
     } catch {
@@ -137,9 +160,9 @@ export const itemCopy = async (
     }
   }
   if (type === 'docx') {
-    if (!shared) return { bytes, notDrawn: marks }
+    if (!first) return { bytes, notDrawn: marks }
     try {
-      return { bytes: wordWithNote(bytes, shared), notDrawn: marks }
+      return { bytes: wordWithNote(bytes, first), notDrawn: marks }
     } catch {
       return { bytes, notDrawn: marks, asStored: true }
     }

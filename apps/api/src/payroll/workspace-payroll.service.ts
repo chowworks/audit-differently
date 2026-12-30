@@ -145,7 +145,7 @@ import {
 } from './payroll-lines'
 import { splitByHours, staffOf, type HoursCharge, type TypedHours } from './hours-split'
 import { readStatement, type PageItem } from './statement-lines'
-import { payrollLists } from './month-plan'
+import { payrollLists, typedHoursOf } from './month-plan'
 import { twoDiffer } from './two-proofs'
 import {
   lineOfKey,
@@ -522,38 +522,14 @@ export class WorkspacePayrollService {
       : first
   }
 
-  /** The hours owners typed for the month, each engagement by its name (`splitByHours`); only a person's own engagements. */
-  private async typedHoursOf(
+  /** The hours owners typed for the month (`typedHoursOf` in month-plan.ts). */
+  private typedHoursOf(
     workspaceId: string,
     period: string,
     staff: StaffRow[],
     engagementNames: Map<string, string>
-  ): Promise<(TypedHours & { staffId: string; ids: { id: string; hours: number }[] })[]> {
-    const rows = await this.prisma.staffHours.findMany({ where: { workspaceId, period } })
-    return rows.flatMap((r) => {
-      const s = staff.find((x) => x.id === r.staffMemberId)
-      if (!s) return []
-      const ids = ((r.engagements ?? []) as { engagementId: string; hours: number }[])
-        .filter(
-          (e) => s.engagementIds.includes(e.engagementId) && engagementNames.has(e.engagementId)
-        )
-        .map((e) => ({ id: e.engagementId, hours: Number(e.hours) }))
-      return [
-        {
-          staffId: s.id,
-          name: printedName(s.name),
-          period,
-          allHours: r.excluded ? 0 : Number(r.allHours),
-          ...(r.excluded ? { excluded: true } : {}),
-          ids,
-          engagements: ids.map((e) => ({
-            name: engagementNames.get(e.id)!,
-            hours: e.hours,
-            engagementId: e.id,
-          })),
-        },
-      ]
-    })
+  ) {
+    return typedHoursOf(this.prisma, workspaceId, period, staff, engagementNames)
   }
 
   private async planFor(
@@ -2543,7 +2519,12 @@ export class WorkspacePayrollService {
       const shares = new Map<string | null, number>()
       if (split)
         for (const c of splitCharges) {
-          const id = engagementOfCharge(c, s.engagementIds, monthNames).id
+          // Only an engagement with a month this period gets a line at Save: a share of any other is on none.
+          const id = engagementOfCharge(
+            c,
+            s.engagementIds.filter((e) => monthNames.has(e)),
+            monthNames
+          ).id
           shares.set(id, Math.round(((shares.get(id) ?? 0) + c.amount) * 100) / 100)
         }
       return [
@@ -2626,10 +2607,18 @@ export class WorkspacePayrollService {
     // The lines an earlier save wrote for each person split by hours: their share is on those, not a row of its own.
     const engagementOfReport = new Map(months.map((m) => [m.reportId, m.engagementId]))
     const hoursWithLines = hoursPeople.map((h) => {
-      const saved = had.filter((e) => e.payrollKey!.startsWith(`staff:${h.staffId}:`))
+      // Only the lines of the runs split by hours: a run whose pay names its program is not the allocation's.
+      const ends = new Set(
+        charges
+          .filter((c) => c.byHours && staffOf(c.name, printedStaff)?.id === h.staffId)
+          .map((c) => c.end)
+      )
+      const ofRun = (key: string) =>
+        [...ends].some((end) => key.startsWith(`staff:${h.staffId}:${end}:`))
+      const saved = had.filter((e) => ofRun(e.payrollKey!))
       // An engagement's saved lines carry its share only while Save leaves them as they are: a share that changes them
       // (new hours on a re-match) shows as a row of its own, with the amount Save writes.
-      const mine = writes.filter((w) => w.key.startsWith(`staff:${h.staffId}:`))
+      const mine = writes.filter((w) => ofRun(w.key))
       const kept = (e: (typeof saved)[number]) =>
         mine.some(
           (w) =>
@@ -2642,13 +2631,21 @@ export class WorkspacePayrollService {
         const id = engagementOfReport.get(e.monthlyReportId)
         if (id) byEngagement.set(id, [...(byEngagement.get(id) ?? []), e])
       }
+      // Unchanged only when every saved line stays as it is and Save adds none (a new run's share) on that engagement.
+      const added = (id: string) =>
+        mine.some(
+          (w) =>
+            w.engagementId === id &&
+            !saved.some((e) => e.monthlyReportId === w.reportId && e.payrollKey === w.key)
+        )
+      const isKept = ([id, es]: [string, (typeof saved)[number][]]) => es.every(kept) && !added(id)
+      const entries = [...byEngagement.entries()]
       return {
         ...h,
         lineIds: saved.map((e) => e.id),
-        savedOn: [...byEngagement.entries()].filter(([, es]) => es.every(kept)).map(([id]) => id),
-        changesOn: [...byEngagement.entries()]
-          .filter(([, es]) => !es.every(kept))
-          .map(([id]) => id),
+        changedLineIds: saved.filter((e) => !kept(e)).map((e) => e.id),
+        savedOn: entries.filter(isKept).map(([id]) => id),
+        changesOn: entries.filter((x) => !isKept(x)).map(([id]) => id),
       }
     })
     const keyOfRow = (reportId: string, key: string) => `${reportId}|${key}`

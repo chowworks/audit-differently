@@ -930,7 +930,7 @@ model StaffMember {
   hours       StaffHours[]
 }
 
-// Hours an owner typed for a person's month (migration 20261231000300): on each engagement and in all, to split pay
+// Hours an owner typed for a person's month (migration 20261231000500): on each engagement and in all, to split pay
 // that names no program when the time report shows none. Owners change them; owners and auditors read them.
 model StaffHours {
   id            String      @id @default(uuid())

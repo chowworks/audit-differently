@@ -4267,6 +4267,8 @@ export interface WorkspacePayrollPlanDto {
       lineIds: string[]
       /** The engagements those lines are on, as Save leaves them: a share of another engagement shows as a row of its own. */
       savedOn: string[]
+      /** Saved lines Save changes or removes (the allocation changed since): their chip says so. */
+      changedLineIds: string[]
       /** Engagements whose saved lines Save changes (the hours changed since): their share shows as a row, with its new amount. */
       changesOn: string[]
       engagements: { id: string; name: string }[]

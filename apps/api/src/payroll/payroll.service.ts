@@ -358,7 +358,8 @@ export class PayrollService {
       : expense && (link.purpose === 'invoice' || link.purpose === 'payment')
         ? shareNote(expense, doc.kind)
         : null
-    const drawn = split ? splitMarks(split) : marks
+    // Its rows are the export's the split was read from (a books line's own): an imported line's file is not kept.
+    const drawn = split && expense?.booksKey ? splitMarks(split) : marks
     const copy = OWN_COPY_TYPES.includes(doc.contentType)
       ? await itemCopy(original, drawn, note, shared)
       : null

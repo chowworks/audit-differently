@@ -479,13 +479,12 @@ export class AuditPackageService {
           // A payroll proof highlighted for this line: its own copy too, with only this line's highlights.
           let mine = marksOf(ed)
           const note =
-            d.kind === 'paystub' && d.contentType === 'application/pdf'
-              ? ((e.payrollSplit ?? null) as PayrollSplitDto | null)
-              : null
+            d.kind === 'paystub' ? ((e.payrollSplit ?? null) as PayrollSplitDto | null) : null
           const split =
             // By the stored split, as the viewer reads it: an imported shared cost has one but no books key.
             d.kind === 'payroll-details' ? ((e.booksSplit ?? null) as BooksSplitDto | null) : null
-          if (split) mine = splitMarks(split)
+          // Its rows are the export's the split was read from (a books line's own): an imported line's file is not kept.
+          if (split && e.booksKey) mine = splitMarks(split)
           // A shared cost's receipt or payment: its own copy opens with the note of its share (2026-12-29).
           const shared = split
             ? booksNote(split)

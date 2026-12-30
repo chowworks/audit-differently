@@ -788,10 +788,8 @@ export function planMatch(input: {
       printed: printedName(s.name),
       engagements: s.engagementIds.length,
     })),
-    hours: hoursOfFiles(
-      files.filter((f) => !away.has(f.id)),
-      runs
-    ),
+    // Every file and run, as Save reads them: a run of another month only finds hours of its own.
+    hours: hoursOfFiles(files, allRuns),
     typed: input.typed,
     hoursUnread: input.timesheetsUnread,
   }

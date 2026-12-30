@@ -20,6 +20,15 @@ import { PrismaService } from '../prisma/prisma.service'
 /** The most hours in a month (31 days of 24). */
 export const MAX_MONTH_HOURS = 744
 const cents = (n: number) => Math.round(n * 100) / 100
+/** The same hours on the same engagements, whatever order the database keeps a row's keys or its entries in. */
+const sameHours = (had: unknown, now: { engagementId: string; hours: number }[]) => {
+  if (!Array.isArray(had) || had.length !== now.length) return false
+  const key = (e: { engagementId: string; hours: unknown }) =>
+    `${e.engagementId}:${cents(Number(e.hours))}`
+  const a = (had as { engagementId: string; hours: unknown }[]).map(key).sort()
+  const b = now.map(key).sort()
+  return a.every((x, i) => x === b[i])
+}
 
 /** Pasted rows at most in one import. */
 export const MAX_STAFF_ROWS = 500
@@ -371,7 +380,7 @@ export class StaffService {
       had &&
       !had.excluded &&
       Number(had.allHours) === all &&
-      JSON.stringify(had.engagements) === JSON.stringify(engagements)
+      sameHours(had.engagements, engagements)
     if (!same)
       await this.log.change(
         caller,

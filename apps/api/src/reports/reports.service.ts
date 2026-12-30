@@ -733,9 +733,17 @@ export class ReportsService {
             (Number(before.totalCost) !== Number(data.totalCost) ||
               Number(before.allocatedAmount) !== Number(data.allocatedAmount) ||
               before.allocationType !== data.allocationType)
+          // The import's sentence of how the books shared it goes with it, unless the person rewrote it.
+          const keptNote = resplit && data.allocationNote === before.allocationNote
           await tx.expense.update({
             where: { id: expenseId },
-            data: resplit ? { ...data, booksSplit: Prisma.DbNull } : data,
+            data: resplit
+              ? {
+                  ...data,
+                  booksSplit: Prisma.DbNull,
+                  ...(keptNote ? { allocationNote: null } : {}),
+                }
+              : data,
           })
           return { before, changes }
         },

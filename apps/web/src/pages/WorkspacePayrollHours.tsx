@@ -180,11 +180,20 @@ export function allocationSlot(
           'payroll data identifies no engagement for this pay. Allocate it or exclude it before Save.',
         onShow: () => onOpen(p),
       }
-    : {
-        label: p.source === 'excluded' ? 'Excluded' : 'Allocation',
-        state: 'ok',
-        onShow: () => onOpen(p),
-      }
+    : p.changedLineIds.includes(itemId)
+      ? {
+          // The allocation changed since this line was saved: Save changes it, or removes it if no share is left here.
+          label: p.source === 'excluded' ? 'Excluded' : 'Allocation',
+          state: 'guess',
+          problem:
+            'the allocation changed since this line was saved: Save changes its amount, or removes it if this engagement gets no share.',
+          onShow: () => onOpen(p),
+        }
+      : {
+          label: p.source === 'excluded' ? 'Excluded' : 'Allocation',
+          state: 'ok',
+          onShow: () => onOpen(p),
+        }
 }
 
 export function HoursModal({
@@ -221,7 +230,8 @@ export function HoursModal({
   const share = (h: number) => (allHours > 0 ? h / allHours : 0)
   const month = periodLabel(run.period)
   // The time report's hours are its own; only typed hours change here, and only an owner types them.
-  const editable = canChange && person.source !== 'time-report'
+  // Typed hours or an exclusion on any run stay the owner's to change, even beside a run the time report splits.
+  const editable = canChange && (person.source !== 'time-report' || !!person.typed)
   const exclude = async () => {
     setBusy(true)
     setError(null)

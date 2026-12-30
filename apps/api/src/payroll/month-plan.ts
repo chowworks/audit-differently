@@ -10,6 +10,7 @@ import {
 } from '@ad/types'
 import type { Caller } from '../core/caller'
 import type { PrismaService } from '../prisma/prisma.service'
+import type { TypedHours } from './hours-split'
 import { matchSlot, slotsOf } from './match-proof'
 import { programNamesIn } from './program-names'
 import {
@@ -57,6 +58,41 @@ export async function payrollLists(prisma: PrismaService, workspaceId: string) {
   }
 }
 
+/** The hours owners typed for the month, each engagement by its name (`splitByHours`); only a person's own engagements. */
+export async function typedHoursOf(
+  prisma: PrismaService,
+  workspaceId: string,
+  period: string,
+  staff: StaffRow[],
+  engagementNames: Map<string, string>
+): Promise<(TypedHours & { staffId: string; ids: { id: string; hours: number }[] })[]> {
+  const rows = await prisma.staffHours.findMany({ where: { workspaceId, period } })
+  return rows.flatMap((r) => {
+    const s = staff.find((x) => x.id === r.staffMemberId)
+    if (!s) return []
+    const ids = ((r.engagements ?? []) as { engagementId: string; hours: number }[])
+      .filter(
+        (e) => s.engagementIds.includes(e.engagementId) && engagementNames.has(e.engagementId)
+      )
+      .map((e) => ({ id: e.engagementId, hours: Number(e.hours) }))
+    return [
+      {
+        staffId: s.id,
+        name: printedName(s.name),
+        period,
+        allHours: r.excluded ? 0 : Number(r.allHours),
+        ...(r.excluded ? { excluded: true } : {}),
+        ids,
+        engagements: ids.map((e) => ({
+          name: engagementNames.get(e.id)!,
+          hours: e.hours,
+          engagementId: e.id,
+        })),
+      },
+    ]
+  })
+}
+
 const SLOT_FILE: Record<PayrollSlot, string> = {
   timesheet: 'timesheet',
   register: 'payroll register',
@@ -86,13 +122,18 @@ export async function monthSlots(
     highlight: Record<PayrollDocumentKind, readonly HighlightField[]>
     /** Replacing the engagement's own payroll files: only the workspace's files (in `files`) stay on the items. */
     replace: boolean
+    /** A time report of the set could not be read: no split is taken from time reports (as the workspace match). */
+    timesheetsUnread?: boolean
   }
 ): Promise<PayrollSlotMatch[]> {
   const { files, highlight } = input
-  const [{ items: all, months }, { staff, participants, programs }] = await Promise.all([
-    workspaceItems(prisma, caller, input.workspaceId, input.period),
-    payrollLists(prisma, input.workspaceId),
-  ])
+  const [{ items: all, months }, { staff, participants, programs, engagementNames }] =
+    await Promise.all([
+      workspaceItems(prisma, caller, input.workspaceId, input.period),
+      payrollLists(prisma, input.workspaceId),
+    ])
+  // The hours owners typed split pay here as in the workspace match, so its lines keep their proofs.
+  const typed = await typedHoursOf(prisma, input.workspaceId, input.period, staff, engagementNames)
   const items = all.filter((i) => i.month.reportId === input.reportId)
   const month = months.find((m) => m.reportId === input.reportId)
   if (!month) return []
@@ -123,6 +164,8 @@ export async function monthSlots(
       })),
     highlight,
     programs: programs.flatMap((g) => g.names),
+    typed,
+    timesheetsUnread: input.timesheetsUnread,
   })
   const tagged = plan.staff.filter((s) => s.staff.engagementIds.includes(month.engagementId))
   const staffNames = staff.map((s) => printedName(s.name))

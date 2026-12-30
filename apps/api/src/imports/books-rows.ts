@@ -25,6 +25,30 @@ export interface BooksRow {
   share: { total: number; split: BooksSplitDto; note: string } | null
 }
 
+/**
+ * Each row's class, by its row as the import's table numbers it, when the file is a books export with a class column:
+ * whatever the workspace's program names say, so a row's fingerprint (`fingerprintsOf`) never depends on them, and a
+ * payroll row's class counts as an expense row's does.
+ */
+export async function rowClassesOf(
+  buffer: Buffer,
+  fileName: string
+): Promise<Map<number, string> | null> {
+  try {
+    const lines = (/\.xlsx$/i.test(fileName) ? await sheetLines(buffer) : csvLines(buffer)).filter(
+      (l) => l.page === 1
+    )
+    if (!hasClassColumn(lines)) return null
+    const out = new Map<number, string>()
+    for (const t of booksTransactions(lines))
+      for (const l of t.lines) if (l.page === 1) out.set(l.row, l.className)
+    for (const r of payrollRowClasses(lines)) if (r.page === 1) out.set(r.row, r.className)
+    return out
+  } catch {
+    return null
+  }
+}
+
 /** The file's rows as the books read them, or null when it is not a books export with a class column. */
 export async function booksRowsOf(
   buffer: Buffer,

@@ -64,7 +64,13 @@ function ProofChip({ s }: { s: ReviewSlot }) {
   if (s.state === 'guess')
     return (
       <Chip tone="warn" fill title={s.file}>
-        ⚠️ {s.label}: check
+        {s.onShow ? (
+          <button type="button" className="sr-chipbtn" onClick={s.onShow}>
+            ⚠️ {s.label}: check
+          </button>
+        ) : (
+          <>⚠️ {s.label}: check</>
+        )}
       </Chip>
     )
   return (
