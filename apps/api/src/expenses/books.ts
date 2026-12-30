@@ -227,6 +227,14 @@ export function hasClassColumn(lines: StatementLine[]): boolean {
   )
 }
 
+/** Whether the export has a transaction ID column: only then does a transaction's id name one transaction. */
+export function hasIdColumn(lines: StatementLine[]): boolean {
+  const all = Array.isArray(lines) ? lines : []
+  return [...new Set(all.map((l) => l.page))].some(
+    (page) => headerOf(all.filter((l) => l.page === page))?.cols.id !== undefined
+  )
+}
+
 /**
  * The class of each row payroll takes (`chargesOf`), which `booksTransactions` leaves out: Import transactions keeps
  * another program's payroll off this engagement by it (2026-12-29), as it keeps another program's expenses off.

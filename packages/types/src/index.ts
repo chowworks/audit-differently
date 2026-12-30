@@ -2643,6 +2643,27 @@ export interface ImportRequest {
    * found.
    */
   payroll?: Record<string, boolean>
+  /**
+   * "Import anyway", by line in the file, with why it is a separate purchase (at most 500 characters): a possible
+   * duplicate of a line Month End Close saved (same date, amount and payee) is imported after all, its reason kept on the
+   * line. A row with no reason stays skipped; a row the books show is that same line is never imported.
+   */
+  importAnyway?: Record<string, string>
+}
+
+/** A row that may be a line Month End Close saved from the books, and that line. */
+export type ImportDuplicateDto = ImportRowDto & {
+  saved: {
+    itemNumber: string
+    period: string
+    date: string
+    vendor: string
+    memo: string
+    amount: number
+  }
+  /** The person chose "Import anyway" and said why: the row is imported, the reason kept on its line. */
+  importAnyway: boolean
+  reason: string | null
 }
 
 /** A row on "Payroll transactions confirmation": found as payroll (or not), and the budget line it goes to if it is. */
@@ -2704,6 +2725,11 @@ export interface ImportPreviewDto {
    * and the budget line that follows) instead of skipping them. `change` says how, in the screen's words.
    */
   updates: (ImportRowDto & { change: string })[]
+  /**
+   * Possible duplicates of lines Month End Close saved: skipped (and listed in `notImported` too) unless the person
+   * chose "Import anyway" (then in `rows` too).
+   */
+  duplicates: ImportDuplicateDto[]
 }
 
 export interface ImportResultDto {

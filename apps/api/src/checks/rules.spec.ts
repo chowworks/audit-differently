@@ -360,6 +360,19 @@ describe('runRules', () => {
     expect(found).toEqual(['duplicate-item', 'duplicate-item'])
   })
 
+  it('shows a duplicate imported anyway as explained, with its reason, not asked about', () => {
+    const found = runRules(
+      month({
+        expenses: [
+          expense({ id: 'e1' }),
+          expense({ id: 'e2', itemNumber: 'T-2', duplicateReason: 'A second order' }),
+        ],
+      })
+    ).filter((f) => f.code === 'duplicate-item')
+    expect(found.map((f) => [f.severity, f.expenseId])).toEqual([['info', 'e2']])
+    expect(found[0]!.message).toContain('imported as a separate purchase: A second order')
+  })
+
   describe("a participant's pay", () => {
     // Fictional: the sample's September pay for Jordan Sample.
     const proof = (purpose: string, kind: string, words: string[] = []) =>

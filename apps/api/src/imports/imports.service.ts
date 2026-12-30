@@ -18,6 +18,7 @@ import {
   type ImportColumns,
   type ImportFileDto,
   type ImportMappingDto,
+  type ImportDuplicateDto,
   type ImportPreviewDto,
   type ImportRequest,
   type ImportResultDto,
@@ -74,6 +75,8 @@ type Ready = Transaction & {
   payrollKind?: PayrollBudgetKind | null
   /** This program's share of a cost the books share out (a books export, `booksRowsOf`): saved as the books allocate it. */
   share?: BooksRow['share']
+  /** Imported anyway as a possible duplicate of a Month End Close line: the person's reason. */
+  duplicateReason?: string | null
 }
 
 /** A line imported before whose payroll choice this import changes. */
@@ -118,6 +121,16 @@ function cleanPayroll(given: unknown): Record<string, boolean> {
   return Object.fromEntries(
     Object.entries(given as Record<string, unknown>).filter(
       (e): e is [string, boolean] => /^\d+$/.test(e[0]) && typeof e[1] === 'boolean'
+    )
+  )
+}
+
+/** "Import anyway" reasons by line in the file: trimmed, at most 500 characters; a blank one is no answer. */
+function cleanReasons(given: unknown): Record<string, string> {
+  if (!given || typeof given !== 'object' || Array.isArray(given)) return {}
+  return Object.fromEntries(
+    Object.entries(given as Record<string, unknown>).flatMap(([k, v]) =>
+      /^\d+$/.test(k) && typeof v === 'string' && v.trim() ? [[k, v.trim().slice(0, 500)]] : []
     )
   )
 }
@@ -350,6 +363,7 @@ export class ImportsService {
                 reportLine: r.reportLine,
                 importFingerprint: r.fingerprint,
                 payrollKind: r.payrollKind ?? null,
+                ...(r.duplicateReason ? { duplicateReason: r.duplicateReason } : {}),
                 createdById: caller.userId,
               })),
             })
@@ -507,9 +521,32 @@ export class ImportsService {
         reportLine: true,
         importFingerprint: true,
         payrollKind: true,
+        booksKey: true,
+        date: true,
+        vendor: true,
+        memo: true,
+        allocatedAmount: true,
         monthlyReport: { select: { period: true } },
       },
     })
+    // The lines Month End Close saved from the books: Import transactions never saves one of them again (2026-12-30).
+    const fromBooks = existing.flatMap((e) =>
+      e.booksKey && e.date
+        ? [
+            {
+              itemNumber: e.itemNumber,
+              period: e.monthlyReport.period,
+              key: e.booksKey.slice(e.booksKey.indexOf(':')),
+              date: e.date.toISOString().slice(0, 10),
+              vendor: e.vendor ?? '',
+              memo: e.memo ?? '',
+              amount: Number(e.allocatedAmount),
+            },
+          ]
+        : []
+    )
+    const payee = (v: string) => v.trim().toLowerCase().replace(/\s+/g, ' ')
+    const sameAmount = (a: number, b: number) => Math.abs(a - b) < 0.005
     const imported = new Map(
       existing.filter((e) => e.importFingerprint).map((e) => [e.importFingerprint!, e])
     )
@@ -522,6 +559,8 @@ export class ImportsService {
     const payroll: ImportPayrollRowDto[] = []
     const updates: Update[] = []
     const payrollAnswers = cleanPayroll(req.payroll)
+    const importAnyway = cleanReasons(req.importAnyway)
+    const duplicates: ImportDuplicateDto[] = []
     const assignable: ImportPreviewDto['assignable'] = []
     const byCategory = new Map<string, { rows: number; total: number }>()
     const dto = (t: Transaction, extra: Partial<ImportRowDto>): ImportRowDto => ({
@@ -671,6 +710,47 @@ export class ImportsService {
         out('Already imported')
         continue
       }
+      // Saved by Month End Close already. The same transaction line by the books' own ID (and amount) is never imported
+      // again; the same day, amount and payee, or that ID with another amount, may be another purchase: skipped unless
+      // the person chose "Import anyway".
+      if (!before) {
+        const key = books?.get(t.line)?.key
+        const same = key
+          ? fromBooks.find((x) => x.key === key && sameAmount(x.amount, t.amount!))
+          : undefined
+        if (same) {
+          out(`Already saved by Month End Close (${same.itemNumber})`)
+          continue
+        }
+        const like = fromBooks.find(
+          (x) =>
+            (key && x.key === key) ||
+            (x.date === t.date &&
+              sameAmount(x.amount, t.amount!) &&
+              payee(x.vendor) === payee(t.vendor))
+        )
+        if (like) {
+          const reason = importAnyway[String(t.line)] ?? null
+          const chosen = !!reason
+          duplicates.push({
+            ...dto(t, {}),
+            saved: {
+              itemNumber: like.itemNumber,
+              period: like.period,
+              date: like.date,
+              vendor: like.vendor,
+              memo: like.memo,
+              amount: like.amount,
+            },
+            importAnyway: chosen,
+            reason,
+          })
+          if (!chosen) {
+            out(`Possible duplicate of ${like.itemNumber}, saved by Month End Close`)
+            continue
+          }
+        }
+      }
       if (isPayroll && !payrollLine) {
         out(`Payroll: no budget line has "${PAYROLL_BUDGET_KIND_LABELS[kind]}" ticked`)
         continue
@@ -727,6 +807,7 @@ export class ImportsService {
         fingerprint,
         payrollKind: isPayroll ? kind : null,
         share: isPayroll ? null : share,
+        duplicateReason: importAnyway[String(t.line)] ?? null,
       })
     }
 
@@ -762,6 +843,7 @@ export class ImportsService {
         })
       ),
       notImported,
+      duplicates,
       payroll,
       updates: updates.map((u) => ({
         line: u.line,

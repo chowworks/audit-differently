@@ -58,6 +58,8 @@ export interface RuleExpense {
    * pay counted twice, as its kind's words say ("participant pay").
    */
   countedTwice?: string | null
+  /** Imported anyway as a possible duplicate of a Month End Close line: why it is a separate purchase. */
+  duplicateReason?: string | null
   /** Purposes of the documents attached to this expense. */
   documents: DocumentPurpose[]
   /** Its payroll proofs with the words highlighted on each, for the mismatch rule; none on other lines. */
@@ -152,7 +154,7 @@ export interface RuleMonth {
    */
   unexplained?: string[]
   /** Expenses from earlier months of the same contract, for duplicate detection. */
-  earlierExpenses?: Pick<RuleExpense, 'id' | 'vendor' | 'totalCost' | 'date'>[]
+  earlierExpenses?: Pick<RuleExpense, 'id' | 'vendor' | 'totalCost' | 'date' | 'duplicateReason'>[]
 }
 
 export interface Finding {
@@ -554,19 +556,25 @@ export function runRules(month: RuleMonth): Finding[] {
   // Duplicates: same vendor, amount and date, in this month or an earlier one.
   const key = (x: Pick<RuleExpense, 'vendor' | 'totalCost' | 'date'>) =>
     `${x.vendor.trim().toLowerCase()}|${x.totalCost.toFixed(2)}|${x.date}`
-  const seen = new Map<string, string>()
-  for (const x of month.earlierExpenses ?? []) seen.set(key(x), x.id)
+  // A pair one of which was imported anyway with its reason (Import transactions, 2026-12-30) is explained: shown, not
+  // asked about.
+  type Seen = Pick<RuleExpense, 'id' | 'duplicateReason'>
+  const seen = new Map<string, Seen>()
+  for (const x of month.earlierExpenses ?? []) seen.set(key(x), x)
   for (const e of month.expenses) {
     const k = key(e)
     const other = seen.get(k)
-    if (other && other !== e.id)
+    if (other && other.id !== e.id) {
+      const why = e.duplicateReason || other.duplicateReason
       findings.push({
         code: 'duplicate-item',
-        severity: 'attention',
+        severity: why ? 'info' : 'attention',
         expenseId: e.id,
-        message: `${e.itemNumber}: same vendor, amount and date as another expense (${e.vendor}, ${money(e.totalCost)}, ${e.date}).`,
+        message: why
+          ? `${e.itemNumber}: same vendor, amount and date as another expense (${e.vendor}, ${money(e.totalCost)}, ${e.date}), imported as a separate purchase: ${why}`
+          : `${e.itemNumber}: same vendor, amount and date as another expense (${e.vendor}, ${money(e.totalCost)}, ${e.date}).`,
       })
-    else seen.set(k, e.id)
+    } else seen.set(k, e)
   }
 
   if (month.submittedAt) {
