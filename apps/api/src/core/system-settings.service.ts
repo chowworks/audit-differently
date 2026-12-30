@@ -77,6 +77,9 @@ export class SystemSettingsService {
     const unknown = Object.keys(changes).filter((k) => !(k in SYSTEM_SETTINGS))
     if (unknown.length) throw new BadRequestException(`Not a setting: ${unknown.join(', ')}`)
     await this.prisma.$transaction(async (tx) => {
+      // One save at a time, so each checks the values the one before it committed (one may lower a limit another
+      // relies on).
+      await tx.$queryRaw`SELECT 1 AS "locked" FROM pg_advisory_xact_lock(hashtext('system-settings'))`
       const now = await systemValues(tx)
       const next = { ...now, ...(changes as Partial<SystemValues>) }
       const problems = SYSTEM_SETTING_KEYS.filter((k) => k in changes).flatMap((k) => {
@@ -94,10 +97,10 @@ export class SystemSettingsService {
   }
 
   /** Every save, newest first, as the Admin change history shows it: the setting, and its value before and after. */
-  async history(): Promise<AdminHistoryEntry[]> {
+  async history(limit = HISTORY): Promise<AdminHistoryEntry[]> {
     const rows = await this.prisma.systemSetting.findMany({
       orderBy: { changedAt: 'desc' },
-      take: HISTORY,
+      take: limit,
     })
     // The value before a save is the key's next older row; the oldest one read for a key looks further back.
     const entries: AdminHistoryEntry[] = []

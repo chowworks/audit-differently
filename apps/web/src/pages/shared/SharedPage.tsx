@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useParams } from 'react-router-dom'
 import {
   PAYROLL_DOCUMENT_KINDS,
-  INITIAL_SYSTEM_VALUES,
   minutesInWords,
   type ReportItem,
   type ReportLine,
@@ -53,9 +52,10 @@ export function SharedPage() {
   )
 
   // The time a code opens the page for, from when it was entered: then back to the code step.
-  const minutes = gate?.sessionMinutes ?? INITIAL_SYSTEM_VALUES['shared-session-minutes']
+  // Not before the link's own answer: a session started under a longer setting must not be closed by the default.
+  const minutes = gate?.sessionMinutes
   useEffect(() => {
-    if (!session) return
+    if (!session || minutes === undefined) return
     const started = Number(sessionStorage.getItem(`${key}:at`) ?? Date.now())
     const t = setTimeout(
       () =>

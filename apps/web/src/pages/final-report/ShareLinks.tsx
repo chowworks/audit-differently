@@ -84,7 +84,9 @@ export function ShareModal({
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
   const [confirm, setConfirm] = useState(false)
-  const [until, setUntil] = useState(() => endRange(values).usual)
+  // Only the owner's own pick is kept: otherwise the day follows the settings, which may arrive after this opens.
+  const [picked, setUntil] = useState<string | null>(null)
+  const until = picked ?? endRange(values).usual
   const [tried, setTried] = useState(false)
   const [busy, setBusy] = useState(false)
   const [failed, setFailed] = useState<string | null>(null)
@@ -522,7 +524,9 @@ function ExtendModal({
 }) {
   const { min, max } = endRange(useSystemValues())
   const current = day(new Date(link.expiresAt))
-  const [until, setUntil] = useState(current >= min && current <= max ? current : min)
+  // Only the owner's own pick is kept: otherwise the day follows the settings, which may arrive after this opens.
+  const [picked, setUntil] = useState<string | null>(null)
+  const until = picked ?? (current >= min && current <= max ? current : min)
   const [error, setError] = useState<string | null>(null)
   const save = () => {
     if (!until || until < min || until > max) {

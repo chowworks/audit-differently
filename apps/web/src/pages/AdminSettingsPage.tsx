@@ -71,7 +71,8 @@ export function SettingsForm({ keys }: { keys: SystemSettingKey[] }) {
                     onClose={() => setOpen(null)}
                     onSaved={(d) => {
                       setData(d)
-                      setOpen(null)
+                      // Only this row: another may have been opened while this one saved.
+                      setOpen((o) => (o === k ? null : o))
                     }}
                   />
                 ))}

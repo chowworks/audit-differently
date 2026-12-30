@@ -28,10 +28,11 @@ export class AdminHistoryService {
 
   async list(): Promise<AdminHistoryEntry[]> {
     const [roles, reading, expenses, settings, released, actions] = await Promise.all([
+      // Each source reads as many as the page shows, so none is cut short before the combined list is.
       this.users.changes(),
-      this.reading.history(),
-      this.matching.history(),
-      this.settings.history(),
+      this.reading.history(ADMIN_HISTORY_LIMIT),
+      this.matching.history(ADMIN_HISTORY_LIMIT),
+      this.settings.history(ADMIN_HISTORY_LIMIT),
       this.prisma.receiptsAddress.findMany({
         // Only an admin's release: the demo reseed frees its own address with no person behind it.
         where: { releasedAt: { not: null }, releasedById: { not: null } },

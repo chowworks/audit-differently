@@ -32,7 +32,17 @@ function settings(start: Omit<Row, 'changedByEmail' | 'changedAt'>[] = []) {
   }
   const prisma = {
     systemSetting,
-    $transaction: jest.fn(async (fn: (tx: unknown) => Promise<unknown>) => fn({ systemSetting })),
+    // The lock every save takes first, so two saves never check against the same old values.
+    locks: [] as string[],
+    $transaction: jest.fn(async (fn: (tx: unknown) => Promise<unknown>) =>
+      fn({
+        systemSetting,
+        $queryRaw: jest.fn(async (sql: TemplateStringsArray) => {
+          prisma.locks.push(sql.join('?'))
+          return []
+        }),
+      })
+    ),
   }
   return { prisma, service: new SystemSettingsService(prisma as never) }
 }
@@ -75,6 +85,7 @@ describe('the system settings', () => {
     expect(saved.values['shared-session-minutes']).toBe(90)
     expect(saved.lastChange['max-funders']?.changedByEmail).toBe(admin.email)
     expect(saved.lastChange['shared-link-days']).toBeUndefined()
+    expect(prisma.locks).toEqual([expect.stringMatching(/pg_advisory_xact_lock/)])
   })
 
   it.each([1, 51, 2.5, NaN])('refuses %s funders and keeps nothing', async (value) => {
