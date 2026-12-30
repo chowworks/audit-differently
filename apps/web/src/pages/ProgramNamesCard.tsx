@@ -123,7 +123,11 @@ export function ProgramNamesCard({
               <tr>
                 <th>Payroll Project Names</th>
                 <th>Engagement</th>
-                {canManage && <th aria-label="Remove" />}
+                {canManage && (
+                  <th>
+                    <span className="sr-only">Remove</span>
+                  </th>
+                )}
               </tr>
             </thead>
             <tbody>

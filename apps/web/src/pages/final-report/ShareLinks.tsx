@@ -369,95 +369,99 @@ export function SharedLinksCard({
           {notice}
         </Notice>
       )}
-      <table className="ad-table fr-links-table">
-        <thead>
-          <tr>
-            <th>Shared with</th>
-            <th>What</th>
-            <th>Sent</th>
-            <th>Last opened</th>
-            <th>Expiration</th>
-            <th />
-          </tr>
-        </thead>
-        <tbody>
-          {links.map((l) => {
-            const live = !l.turnedOffAt && new Date(l.expiresAt) > new Date()
-            return (
-              <tr key={l.id} className={l.id === shownId ? 'fr-link-shown' : undefined}>
-                <td>
-                  <b>{l.recipientName}</b>
-                  <br />
-                  <small className="text-soft">{l.recipientEmail}</small>
-                </td>
-                <td>
-                  <button
-                    type="button"
-                    className="fr-tlink"
-                    title="Show these transactions in the table above"
-                    onClick={() => onShow(l)}
-                  >
-                    {linkWhat(l)}
-                  </button>
-                  {l.personalDocuments > 0 && (
-                    <>
-                      <br />
-                      <small className="text-soft">
-                        with {l.personalDocuments} personal document
-                        {l.personalDocuments === 1 ? '' : 's'}
-                      </small>
-                    </>
-                  )}
-                </td>
-                <td>
-                  {localDate(l.createdAt)}, {shortTime(l.createdAt)}
-                  <br />
-                  <small className="text-soft">by {l.createdByName}</small>
-                </td>
-                <td>{l.lastOpenedAt ? localDate(l.lastOpenedAt) : 'Not yet'}</td>
-                <td>
-                  {localDate(l.turnedOffAt ?? l.expiresAt)}
-                  {l.turnedOffAt && (
-                    <>
-                      <br />
-                      <small className="text-soft">Turned off</small>
-                    </>
-                  )}
-                </td>
-                <td className="ad-num whitespace-nowrap">
-                  {!l.turnedOffAt && (
-                    <Button kind="navy" size="sm" disabled={busy} onClick={() => setExtending(l)}>
-                      Extend
-                    </Button>
-                  )}
-                  {!l.turnedOffAt && (
-                    <Button
-                      kind="navy"
-                      size="sm"
-                      className="ml-2"
-                      disabled={busy}
-                      onClick={() => void run(l, 'resend')}
+      <div className="ad-tablewrap">
+        <table className="ad-table fr-links-table">
+          <thead>
+            <tr>
+              <th>Shared with</th>
+              <th>What</th>
+              <th>Sent</th>
+              <th>Last opened</th>
+              <th>Expiration</th>
+              <th>
+                <span className="sr-only">Actions</span>
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {links.map((l) => {
+              const live = !l.turnedOffAt && new Date(l.expiresAt) > new Date()
+              return (
+                <tr key={l.id} className={l.id === shownId ? 'fr-link-shown' : undefined}>
+                  <td>
+                    <b>{l.recipientName}</b>
+                    <br />
+                    <small className="text-soft">{l.recipientEmail}</small>
+                  </td>
+                  <td>
+                    <button
+                      type="button"
+                      className="fr-tlink"
+                      title="Show these transactions in the table above"
+                      onClick={() => onShow(l)}
                     >
-                      Resend
-                    </Button>
-                  )}
-                  {live && (
-                    <Button
-                      kind="ghost"
-                      size="sm"
-                      className="text-danger"
-                      disabled={busy}
-                      onClick={() => setStopping(l)}
-                    >
-                      Turn off
-                    </Button>
-                  )}
-                </td>
-              </tr>
-            )
-          })}
-        </tbody>
-      </table>
+                      {linkWhat(l)}
+                    </button>
+                    {l.personalDocuments > 0 && (
+                      <>
+                        <br />
+                        <small className="text-soft">
+                          with {l.personalDocuments} personal document
+                          {l.personalDocuments === 1 ? '' : 's'}
+                        </small>
+                      </>
+                    )}
+                  </td>
+                  <td>
+                    {localDate(l.createdAt)}, {shortTime(l.createdAt)}
+                    <br />
+                    <small className="text-soft">by {l.createdByName}</small>
+                  </td>
+                  <td>{l.lastOpenedAt ? localDate(l.lastOpenedAt) : 'Not yet'}</td>
+                  <td>
+                    {localDate(l.turnedOffAt ?? l.expiresAt)}
+                    {l.turnedOffAt && (
+                      <>
+                        <br />
+                        <small className="text-soft">Turned off</small>
+                      </>
+                    )}
+                  </td>
+                  <td className="ad-num whitespace-nowrap">
+                    {!l.turnedOffAt && (
+                      <Button kind="navy" size="sm" disabled={busy} onClick={() => setExtending(l)}>
+                        Extend
+                      </Button>
+                    )}
+                    {!l.turnedOffAt && (
+                      <Button
+                        kind="navy"
+                        size="sm"
+                        className="ml-2"
+                        disabled={busy}
+                        onClick={() => void run(l, 'resend')}
+                      >
+                        Resend
+                      </Button>
+                    )}
+                    {live && (
+                      <Button
+                        kind="ghost"
+                        size="sm"
+                        className="text-danger"
+                        disabled={busy}
+                        onClick={() => setStopping(l)}
+                      >
+                        Turn off
+                      </Button>
+                    )}
+                  </td>
+                </tr>
+              )
+            })}
+          </tbody>
+        </table>
+      </div>
       {extending && (
         <ExtendModal
           link={extending}

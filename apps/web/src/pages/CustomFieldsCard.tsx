@@ -242,7 +242,11 @@ export function CustomFieldsCard({
                 <th>Type</th>
                 <th>Applies to Award Types</th>
                 <th>Required</th>
-                {canManage && <th aria-label="Edit or remove" />}
+                {canManage && (
+                  <th>
+                    <span className="sr-only">Edit or remove</span>
+                  </th>
+                )}
               </tr>
             </thead>
             <tbody>

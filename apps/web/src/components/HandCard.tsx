@@ -7,6 +7,7 @@ export function HandCard({
   lead,
   children,
   more,
+  page = false,
 }: {
   title?: string
   /** The sign in the yellow circle; "?" unless the card is about one thing (an envelope for email). */
@@ -16,7 +17,10 @@ export function HandCard({
   children: React.ReactNode
   /** Where to read more, when there is somewhere. */
   more?: { label: string; href: string }
+  /** The card is the whole page (a page someone may not open), so its title is the page's heading. */
+  page?: boolean
 }) {
+  const Heading = page ? 'h1' : 'h2'
   return (
     <aside className="ad-hand" aria-label={title}>
       <div className="ad-hand-head">
@@ -26,7 +30,7 @@ export function HandCard({
         >
           {icon}
         </span>
-        <h3>{title}</h3>
+        <Heading>{title}</Heading>
       </div>
       <p>
         <b>{lead}</b>

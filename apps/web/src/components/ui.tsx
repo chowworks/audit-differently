@@ -3,6 +3,7 @@ import {
   createContext,
   useContext,
   useEffect,
+  useId,
   useLayoutEffect,
   useRef,
   useState,
@@ -252,6 +253,67 @@ export function Tile({
  */
 export const DialogPanel = createContext<HTMLElement | null>(null)
 
+/** What Tab can reach inside a dialog, in order. */
+const TABBABLE = [
+  'a[href]',
+  'button:not([disabled])',
+  'input:not([disabled]):not([type="hidden"])',
+  'select:not([disabled])',
+  'textarea:not([disabled])',
+  'summary',
+  'iframe',
+  '[tabindex]',
+]
+  .map((s) => `${s}:not([tabindex="-1"])`)
+  .join(', ')
+
+/** The stops Tab makes inside a box: shown ones only, and a radio group once (at its chosen radio, else its first). */
+function tabStops(box: HTMLElement) {
+  const all = [...box.querySelectorAll<HTMLElement>(TABBABLE)].filter(
+    // A field a disabled fieldset holds (while it saves) matches no [disabled] of its own, but takes no focus.
+    (el) => el.getClientRects().length > 0 && !el.closest('[inert]') && !el.matches(':disabled')
+  )
+  const groups = new Map<string, HTMLInputElement>()
+  for (const el of all)
+    if (el instanceof HTMLInputElement && el.type === 'radio' && el.name) {
+      const was = groups.get(el.name)
+      if (!was || (!was.checked && el.checked)) groups.set(el.name, el)
+    }
+  return all.filter(
+    (el) =>
+      !(el instanceof HTMLInputElement && el.type === 'radio' && el.name) ||
+      groups.get(el.name) === el
+  )
+}
+
+/**
+ * Tab and Shift+Tab go round inside the dialog on top instead of leaving it for the page behind (#118), and bring the
+ * focus back into it if it was lost (the focused button removed its own row, or a field went disabled while saving).
+ */
+function trapTab(e: KeyboardEvent, box: HTMLElement) {
+  const stops = tabStops(box)
+  const at = document.activeElement as HTMLElement | null
+  const go = (el: HTMLElement) => {
+    e.preventDefault()
+    el.focus()
+  }
+  if (!stops.length) return go(box)
+  const first = stops[0]
+  const last = stops[stops.length - 1]
+  if (!at || !box.contains(at)) return go(e.shiftKey ? last : first)
+  const inGroup = (el: HTMLElement) =>
+    el === at ||
+    (at instanceof HTMLInputElement &&
+      at.type === 'radio' &&
+      el instanceof HTMLInputElement &&
+      el.name === at.name)
+  if (e.shiftKey && (at === box || inGroup(first))) go(last)
+  else if (!e.shiftKey && inGroup(last)) go(first)
+}
+
+/** The dialogs drawn over the page (not in a panel), the last on top: the one that keeps Tab inside it. */
+const openOverlays: HTMLElement[] = []
+
 /** The dialogs open now, the last on top: the one Escape closes. */
 const openDialogs: object[] = []
 
@@ -277,6 +339,11 @@ export function Modal({
   const close = useRef(onClose)
   close.current = onClose
   const panel = useContext(DialogPanel)
+  const box = useRef<HTMLElement>(null)
+  const titleId = useId()
+  // What had the focus as it opened, read while it is first drawn: a field inside it may take the focus before any
+  // effect runs (autoFocus).
+  const [opener] = useState(() => document.activeElement as HTMLElement | null)
   useEffect(() => {
     const me = {}
     openDialogs.push(me)
@@ -288,6 +355,43 @@ export function Modal({
       openDialogs.splice(openDialogs.indexOf(me), 1)
     }
   }, [])
+  // The keyboard goes with it (#118): focus moves into the dialog as it opens (to a field it puts the cursor in, else
+  // the dialog itself, so a screen reader reads its title), and back to what opened it as it closes, or to the dialog
+  // it was opened from when that is gone.
+  useEffect(() => {
+    const el = box.current
+    if (!el) return
+    if (!el.contains(document.activeElement)) el.focus({ preventScroll: true })
+    const below = el.parentElement?.closest<HTMLElement>('.ad-modal, .ad-panel') ?? null
+    const overlay = !panel
+    if (overlay) openOverlays.push(el)
+    const onKey = (e: KeyboardEvent) =>
+      e.key === 'Tab' && openOverlays[openOverlays.length - 1] === el && trapTab(e, el)
+    // Tab inside a page frame (a Word file's pages) never reaches the listener above, so focus that lands on the page
+    // behind, past the frame, is brought back to the dialog's first stop. Another dialog (a tip over it) keeps it.
+    const onFocus = (e: FocusEvent) => {
+      const to = e.target
+      if (openOverlays[openOverlays.length - 1] !== el || !(to instanceof Element)) return
+      if (el.contains(to)) return
+      const other = to.closest<HTMLElement>('[role="dialog"]')
+      if (other && !openOverlays.includes(other)) return
+      ;(tabStops(el)[0] ?? el).focus({ preventScroll: true })
+    }
+    if (overlay) {
+      window.addEventListener('keydown', onKey, true)
+      document.addEventListener('focusin', onFocus, true)
+    }
+    return () => {
+      if (overlay) {
+        window.removeEventListener('keydown', onKey, true)
+        document.removeEventListener('focusin', onFocus, true)
+        openOverlays.splice(openOverlays.indexOf(el), 1)
+      }
+      const back =
+        opener?.isConnected && !el.contains(opener) && !opener.closest('[inert]') ? opener : below
+      back?.focus({ preventScroll: true })
+    }
+  }, [opener, panel])
   // It starts at its top, and closing it goes back to where the person was.
   useLayoutEffect(() => {
     const scroller = panel?.closest('.ad-modal-body')
@@ -299,32 +403,45 @@ export function Modal({
   if (panel)
     return createPortal(
       <section
+        ref={box}
+        tabIndex={-1}
         className={`ad-panel ${wide || full ? '' : 'ad-panel-form'} ${className}`}
-        aria-label={title}
+        aria-labelledby={titleId}
       >
         <button type="button" className="ad-linkbtn" onClick={onClose}>
           ← Back
         </button>
-        <h3 className="ad-modal-title">{title}</h3>
+        <h3 id={titleId} className="ad-modal-title">
+          {title}
+        </h3>
         {children}
       </section>,
       panel
     )
   return (
+    // A click on the dimmed page closes it, as Escape and the ✕ do for the keyboard.
+    // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions
     <div className="ad-backdrop" onClick={onClose}>
+      {/* A click inside stays inside; the keyboard's Tab is kept inside by trapTab. */}
+      {/* eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-noninteractive-element-interactions */}
       <div
+        ref={box as React.RefObject<HTMLDivElement>}
+        tabIndex={-1}
         className={`ad-modal ${wide ? 'ad-modal-wide' : ''} ${full ? 'ad-modal-full' : ''} ${className}`}
         onClick={(e) => e.stopPropagation()}
         role="dialog"
         aria-modal="true"
-        aria-label={title}
+        aria-labelledby={titleId}
       >
-        <header className="ad-modal-head">
-          <h2 className="ad-modal-title">{title}</h2>
+        {/* Not a <header>: inside a dialog that would be a second banner for the page. */}
+        <div className="ad-modal-head">
+          <h2 id={titleId} className="ad-modal-title">
+            {title}
+          </h2>
           <button type="button" className="ad-modal-close" onClick={onClose} aria-label="Close">
             ✕
           </button>
-        </header>
+        </div>
         <div className="ad-modal-body">{children}</div>
       </div>
     </div>
@@ -489,5 +606,27 @@ export function FullDemoChip() {
     <span className="ad-demo" title="Full demo: fictional data that shows every feature">
       <span aria-hidden="true">⭐ </span>Full demo
     </span>
+  )
+}
+
+/**
+ * "Skip to main content" (#118): the first stop for Tab on every page, so a keyboard or screen reader user can pass
+ * the header's links in one key. Hidden until it has the focus; it moves the focus to the page's `<main id="main">`.
+ */
+export function SkipLink({ to = 'main' }: { to?: string }) {
+  return (
+    <a
+      href={`#${to}`}
+      className="ad-skip"
+      onClick={(e) => {
+        const main = document.getElementById(to)
+        if (!main) return
+        e.preventDefault()
+        main.focus()
+        main.scrollIntoView()
+      }}
+    >
+      Skip to main content
+    </a>
   )
 }

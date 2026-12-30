@@ -57,9 +57,37 @@
   a:hover {
     color: var(--brand-text);
   }
+  /* A link in a sentence is underlined, so it doesn't stand out by its colour alone (#118, WCAG 1.4.1). Links styled
+     as buttons, tabs or tiles carry a class and keep their own look. */
+  :is(main, .ad-modal) a:not([class]) {
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
   :focus-visible {
     outline: 2px solid var(--ink);
     outline-offset: 3px;
+  }
+  /* A dialog takes the focus itself as it opens, so a screen reader reads its title; no ring round the whole box. */
+  .ad-modal:focus,
+  .ad-panel:focus,
+  main[tabindex='-1']:focus {
+    outline: none;
+  }
+  /* "Skip to the page" (#118): the first thing Tab reaches, shown only while it has the focus. */
+  .ad-skip {
+    position: absolute;
+    left: 12px;
+    top: -60px;
+    z-index: 1000;
+    padding: 10px 16px;
+    border-radius: 8px;
+    background: var(--surface);
+    color: var(--ink);
+    font-weight: 700;
+    box-shadow: 0 4px 16px rgb(11 31 46 / 0.25);
+  }
+  .ad-skip:focus {
+    top: 12px;
   }
 }
 
@@ -568,6 +596,8 @@
   /* Tables */
   .ad-tablewrap {
     overflow-x: auto;
+    /* Holds a column header's hidden label (sr-only is absolute) inside the scroll, or the page scrolls sideways. */
+    position: relative;
   }
   .ad-table {
     width: 100%;
@@ -595,8 +625,13 @@
     font-weight: 700;
     white-space: nowrap;
   }
-  .ad-table tbody tr:last-child td {
+  .ad-table tbody tr:last-child td,
+  .ad-table tbody tr:last-child th {
     border-bottom: 0;
+  }
+  /* A row's own header (scope="row", a chart's table): the row's name, not a column heading. */
+  .ad-table tbody th {
+    font-weight: 600;
   }
   .ad-table tbody tr.ad-row-go {
     cursor: pointer;
@@ -1687,7 +1722,7 @@
     gap: 10px;
     margin-bottom: 6px;
   }
-  .ad-hand h3 {
+  .ad-hand :is(h1, h2) {
     margin: 0;
     color: var(--navy);
     font-size: 16px;
@@ -1712,7 +1747,7 @@
     background: var(--navy);
     color: var(--on-dark);
   }
-  .ad-hand h3,
+  .ad-hand :is(h1, h2),
   .ad-hand p {
     color: var(--on-dark);
   }
@@ -1745,7 +1780,8 @@
     padding: 1px 8px;
     border-radius: 999px;
     background: rgba(255, 255, 255, 0.16);
-    color: var(--brand);
+    /* A lighter green: the brand green on this chip was 3.3 to 1 */
+    color: #5fd08c;
     font-family: 'IBM Plex Mono', ui-monospace, monospace;
     font-size: 14px;
     font-weight: 700;
@@ -1777,7 +1813,7 @@
     padding-top: 14px;
     border-top: 1px solid rgba(255, 255, 255, 0.14);
   }
-  .ad-hand-q h4 {
+  .ad-hand-q h3 {
     margin: 0;
     color: var(--on-dark);
     font-size: 15px;
@@ -1989,7 +2025,7 @@
   }
   .ad-setup-step.is-done .ad-setup-sign {
     background: var(--brand);
-    color: var(--surface);
+    color: var(--ink);
     font-weight: 800;
   }
   .ad-setup-text {
@@ -2026,7 +2062,8 @@
   }
   .ad-setup-next {
     background: var(--brand);
-    color: var(--surface);
+    /* Dark text: white on this green is 2.7 to 1 (#118). */
+    color: var(--ink);
   }
   .ad-setup-done {
     background: var(--surface);

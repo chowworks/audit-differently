@@ -85,6 +85,7 @@ export function WhyBox({
 
   return (
     // Clicks here are the box's own: the row around it opens the line's transactions.
+    // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions
     <div className="fc-why" onClick={(e) => e.stopPropagation()}>
       <span className="fc-why-label">Why</span>
       {editing != null ? (
