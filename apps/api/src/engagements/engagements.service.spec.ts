@@ -607,6 +607,16 @@ describe('EngagementsService', () => {
     await s.update(who, 'e-1', { periodEnd: '2026-07-01' })
   })
 
+  it('keeps a grace period saved before the longest allowed was lowered, and refuses a new one past it', async () => {
+    const { service: s, prisma } = service()
+    const who = member('owner')
+    prisma.engagement.findFirst.mockResolvedValue({ ...engagement(), graceAfter: 120 })
+    await s.update(who, 'e-1', { name: 'Coding Pathway 2', graceBefore: 0, graceAfter: 120 })
+    await expect(s.update(who, 'e-1', { graceAfter: 121 })).rejects.toThrow(
+      'A grace period is a whole number of days from 0 to 90'
+    )
+  })
+
   it('checks every month again when the dates or the grace period change, and not otherwise', async () => {
     const prisma = service().prisma
     const checks = { refresh: jest.fn().mockResolvedValue([]) }

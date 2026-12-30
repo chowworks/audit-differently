@@ -11,7 +11,6 @@ import {
   RULE_SET_IDS,
   WRITE_ROLES,
   inUseWords,
-  MAX_GRACE_DAYS,
   awardWindow,
   cents,
   cleanAwardTerms,
@@ -61,7 +60,7 @@ import {
   type Caller,
 } from '../core/caller'
 import { changesOf, howMany, monthName, type Fields } from '../core/changes'
-import { maxFunders } from '../core/system-settings.service'
+import { maxFunders, systemValue } from '../core/system-settings.service'
 import { documentDto } from '../documents/document.dto'
 import { PrismaService } from '../prisma/prisma.service'
 import { countsOnBudget, participantPaySpend, payrollCovers } from '../reports/report-lines'
@@ -729,7 +728,9 @@ export class EngagementsService {
       'Only an owner sets how long documents are kept'
     )
     const years = own ? (given as number | null) : null
-    const problem = own ? retentionError(given) : null
+    const problem = own
+      ? retentionError(given, await systemValue(this.prisma, 'max-retention-years'))
+      : null
     if (problem) throw new BadRequestException(problem)
     const words = (o: boolean, n: number | null) =>
       o
@@ -828,7 +829,12 @@ export class EngagementsService {
   }
 
   /** The columns an input may set, validated. `partial` leaves out what the input does not mention. */
-  private data(input: Partial<EngagementInput>, partial: boolean) {
+  private data(
+    input: Partial<EngagementInput>,
+    partial: boolean,
+    maxGrace: number,
+    saved?: { graceBefore: number; graceAfter: number }
+  ) {
     const bad = (m: string) => new BadRequestException(m)
     const out: Prisma.EngagementUncheckedUpdateInput = {}
     const has = (k: keyof EngagementInput) => !partial || k in input
@@ -926,12 +932,13 @@ export class EngagementsService {
     day('awardedOn')
     day('periodStart')
     day('periodEnd')
-    // The grace period (#92): whole days, 0 to MAX_GRACE_DAYS each side.
+    // The grace period (#92): whole days, 0 to the system setting each side. A value already saved stays as it is
+    // when the setting is lowered later: the limit holds for a new value only, so other edits still save.
     for (const k of ['graceBefore', 'graceAfter'] as const) {
       if (!has(k)) continue
       const n = input[k] == null || input[k] === ('' as unknown) ? 0 : Number(input[k])
-      if (!Number.isInteger(n) || n < 0 || n > MAX_GRACE_DAYS)
-        throw bad(`A grace period is a whole number of days from 0 to ${MAX_GRACE_DAYS}`)
+      if (!Number.isInteger(n) || n < 0 || (n > maxGrace && n !== saved?.[k]))
+        throw bad(`A grace period is a whole number of days from 0 to ${maxGrace}`)
       out[k] = n
     }
     if (has('reportDueDay')) {
@@ -974,7 +981,7 @@ export class EngagementsService {
       workspaceRole(caller, input.workspaceId, WRITE_ROLES),
       'Only an owner or bookkeeper of the workspace adds an engagement'
     )
-    const data = this.data(input, false)
+    const data = this.data(input, false, await systemValue(this.prisma, 'max-grace-days'))
     const w = (await this.prisma.workspace.findFirst({ where: { id: input.workspaceId } })) ?? {}
     if (input.tags !== undefined) data.tags = cleanTags(input.tags, w, 'engagement')
     if (emailed) {
@@ -1076,7 +1083,7 @@ export class EngagementsService {
     })
     if (!c) throw new NotFoundException()
     allow(workspaceRole(caller, c.workspaceId, WRITE_ROLES), 'Only an owner or bookkeeper edits it')
-    const data = this.data(input, true)
+    const data = this.data(input, true, await systemValue(this.prisma, 'max-grace-days'), c)
     if ('tags' in input) data.tags = cleanTags(input.tags, c.workspace, 'engagement', c.tags)
     // A Save of the details (it sends the kind) or of the custom values checks every required field of the kind it
     // leaves the engagement as; a change of anything else alone (a record kept, a waiver) does not (#95).

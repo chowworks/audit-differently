@@ -126,6 +126,13 @@ describe('program names (owner, 2026-11-01)', () => {
     expect(() => cleanProgramNames([{ names: many }], ids)).toThrow(
       /"Harbor Camp 1" has 21 names: a program keeps up to 20/
     )
+    // Saved before the limit was lowered: kept, and fewer of its names too; one name more is refused.
+    const saved = [{ names: many, engagementId: null }]
+    expect(cleanProgramNames([{ names: many }], ids, 20, saved)).toHaveLength(1)
+    expect(cleanProgramNames([{ names: many.slice(1) }], ids, 20, saved)).toHaveLength(1)
+    expect(() =>
+      cleanProgramNames([{ names: [...many, 'Harbor Camp 22'] }], ids, 20, saved)
+    ).toThrow(/has 22 names/)
     expect(() => cleanProgramNames('x', ids)).toThrow(/list of programs/)
     expect(() => cleanProgramNames([{ names: ['A'] }, { names: ['a', 'B'] }], ids)).toThrow(
       /one program only/

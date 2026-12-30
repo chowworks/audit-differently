@@ -30,7 +30,11 @@ const row = (over: Record<string, unknown> = {}) => ({
 
 function setup(found: ReturnType<typeof row> | null, updated = 1) {
   // What a transaction writes is kept only when it commits, as in Postgres.
-  const kept: { updates: unknown[]; lines: unknown[] } = { updates: [], lines: [] }
+  const kept: { updates: unknown[]; lines: unknown[]; actions: unknown[] } = {
+    updates: [],
+    lines: [],
+    actions: [],
+  }
   const tx = (staged: typeof kept) => ({
     inboundReceipt: {
       updateMany: jest.fn(async (args: unknown) => {
@@ -38,13 +42,17 @@ function setup(found: ReturnType<typeof row> | null, updated = 1) {
         return { count: updated }
       }),
     },
+    adminAction: {
+      create: jest.fn(async ({ data }: { data: unknown }) => staged.actions.push(data)),
+    },
   })
   const run = async (fn: (t: unknown) => Promise<unknown>, line?: unknown) => {
-    const staged = { updates: [] as unknown[], lines: [] as unknown[] }
+    const staged = { updates: [] as unknown[], lines: [] as unknown[], actions: [] as unknown[] }
     const out = await fn(tx(staged))
     if (line) staged.lines.push(line)
     kept.updates.push(...staged.updates)
     kept.lines.push(...staged.lines)
+    kept.actions.push(...staged.actions)
     return out
   }
   const prisma = {
@@ -163,12 +171,23 @@ describe('AdminInboundService', () => {
     ])
     // Sender and subject are never in the line.
     expect(JSON.stringify(kept.lines)).not.toMatch(/sam@example.org|CP26/)
+    // Kept for the Admin change history in the same transaction: the address and what it was, never sender or subject.
+    expect(kept.actions).toEqual([
+      {
+        actorId: admin.userId,
+        actorEmail: admin.email,
+        kind: 'email-run-again',
+        subject: 'riverbend@docs.example.org',
+        detail: 'Ran again (was refused, Riverbend)',
+      },
+    ])
+    expect(JSON.stringify(kept.actions)).not.toMatch(/sam@example.org|CP26/)
   })
 
   it('keeps neither the rerun nor the line when the worker took the row a moment ago', async () => {
     const { svc, kept } = setup(row({ workspaceId: 'W1', workspace: { name: 'R' } }), 0)
     await expect(svc.runAgain(admin, 'IR-1')).rejects.toThrow(ConflictException)
-    expect(kept).toEqual({ updates: [], lines: [] })
+    expect(kept).toEqual({ updates: [], lines: [], actions: [] })
   })
 
   it("does not rerun a workspace's row that is waiting, nor one being worked on", async () => {
