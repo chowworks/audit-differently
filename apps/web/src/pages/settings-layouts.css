@@ -80,3 +80,6 @@
 .ad-table.sl-f tr.sl-changed td {
   background: var(--warn-tint);
 }
+.ad-table.sl-d td:first-child {
+  padding-left: 12px;
+}
