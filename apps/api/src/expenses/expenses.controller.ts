@@ -20,7 +20,6 @@ import type {
   EmailedMoveDto,
   FileManagementChangeDto,
   WorkspaceExpensesDto,
-  PayrollHoursShareDto,
   WorkspaceExpensesSavedDto,
 } from '@ad/types'
 import { AuthenticatedGuard } from '../auth/authenticated.guard'
@@ -55,15 +54,6 @@ export class ExpensesController {
     @Param('period') period: string
   ): Promise<WorkspaceExpensesDto> {
     return this.expenses.expenses(await this.callers.load(userId), id, period)
-  }
-
-  /** "Shared, by payroll hours" for a line of this month, from its time reports: proposed, for the bookkeeper to check. */
-  @Get('reports/:id/payroll-hours')
-  async payrollHours(
-    @UserId() userId: string,
-    @Param('id') id: string
-  ): Promise<PayrollHoursShareDto> {
-    return this.expenses.payrollHours(await this.callers.load(userId), id)
   }
 
   /** One of the month's receipts as uploaded: to view. Logged. */

@@ -33,14 +33,13 @@ import {
   type StatementMark,
   type ReportLine,
   type WorkspaceExpensesDto,
-  type PayrollHoursShareDto,
   type WorkspaceExpensesSavedDto,
 } from '@ad/types'
 import { ChecksService } from '../checks/checks.service'
 import { allowedDays, windowOf, type AwardRow } from '../engagements/award-window'
 import { dueDate } from '../checks/rules'
 import { AccessLogService } from '../core/access-log.service'
-import { allow, tenantWhere, workspaceRole, type Caller } from '../core/caller'
+import { allow, workspaceRole, type Caller } from '../core/caller'
 import { changesOf, dollars, howMany, monthName, type Fields } from '../core/changes'
 import {
   DocumentsService,
@@ -63,8 +62,6 @@ import { graceReceiptsWhere, monthReceiptsWhere } from './month-receipts'
 import { isCardStatement } from '../payroll/card-statement'
 import { csvLines, sheetLines } from '../payroll/payroll-details'
 import { readStatement } from '../payroll/statement-lines'
-import { hoursOf } from '../payroll/payroll-split'
-import { hoursShare } from './hours-share'
 import { programNamesIn } from '../payroll/program-names'
 import { PrismaService } from '../prisma/prisma.service'
 import { DOCUMENT_STORAGE, type DocumentStorage } from '../storage/document-storage.interface'
@@ -535,84 +532,6 @@ export class ExpensesService {
       description: `Listed the books' expenses for ${monthName(period)} (${howMany(plan.lines.length, 'line')})`,
     })
     return this.dto(caller, workspaceId, period, plan)
-  }
-
-  /**
-   * "Shared, by payroll hours" proposed for a line of this month (owner's decision, 2026-12-29): the month's time reports,
-   * the workspace's from its payroll match and the engagement's own, read for hours by program (`hoursShare`). For the
-   * people who enter a line (owners and bookkeepers); another workspace's month is a 404. Logged as a read of the files.
-   */
-  async payrollHours(caller: Caller, reportId: string): Promise<PayrollHoursShareDto> {
-    const r = await this.prisma.monthlyReport.findFirst({
-      where: { id: reportId, ...tenantWhere(caller) },
-      select: {
-        period: true,
-        engagement: {
-          select: {
-            id: true,
-            name: true,
-            workspaceId: true,
-            workspace: { select: { programNames: true } },
-          },
-        },
-      },
-    })
-    if (!r) throw new NotFoundException()
-    const workspaceId = r.engagement.workspaceId
-    allow(
-      workspaceRole(caller, workspaceId, WRITE_ROLES),
-      'Only an owner or a bookkeeper enters a line'
-    )
-    const docs = (
-      await this.prisma.document.findMany({
-        where: {
-          workspaceId,
-          period: r.period,
-          kind: 'timesheet',
-          contentType: { in: SHEET_TYPES },
-          OR: [{ engagementId: null }, { engagementId: r.engagement.id }],
-        },
-        orderBy: { fileName: 'asc' },
-      })
-    ).filter((d) => keyInWorkspace(d))
-    const seen = new Set<string>()
-    const files: { fileName: string; hours: ReturnType<typeof hoursOf> }[] = []
-    const unread: string[] = []
-    for (const d of docs) {
-      if (seen.has(d.sha256)) continue
-      seen.add(d.sha256)
-      try {
-        const bytes = Buffer.from(await this.storage.read(d.storageKey))
-        const lines = d.contentType === CSV ? csvLines(bytes) : await sheetLines(bytes)
-        // Each row by its file's pay period, so another month's work is left out as the payroll match leaves it.
-        files.push({ fileName: d.fileName, hours: hoursOf({ lines }) })
-      } catch (e) {
-        unread.push(d.fileName)
-        this.logger.warn(
-          `Could not read time report ${d.id} for the hours share (${(e as Error)?.name ?? 'error'})`
-        )
-      }
-    }
-    if (docs.length)
-      await this.log.log(caller, {
-        workspaceId,
-        resource: 'document',
-        action: 'read',
-        description: `Read ${monthName(r.period)}'s time reports for the payroll hours share of ${r.engagement.name} (${howMany(files.length, 'file')})`,
-      })
-    return hoursShare({
-      period: r.period,
-      engagement: r.engagement,
-      programs: programNamesIn(r.engagement.workspace.programNames),
-      files,
-      unread,
-      // The staff list's reserved time: read through its own function, as a bookkeeper reads no other part of the list.
-      staff: (
-        await this.prisma.$queryRaw<{ name: string; reservedPercent: unknown }[]>(
-          Prisma.sql`SELECT * FROM "app_staff_reserved_time"(${workspaceId})`
-        )
-      ).map((p) => ({ name: p.name, reservedPercent: Number(p.reservedPercent) })),
-    })
   }
 
   /**

@@ -10,7 +10,6 @@ import type {
   StaffInput,
   StaffInputProblem,
   StaffListDto,
-  StaffReservedInput,
 } from '@ad/types'
 import { AccessLogService } from '../core/access-log.service'
 import { allow, tenantWhere, workspaceRole, type Caller } from '../core/caller'
@@ -28,7 +27,6 @@ export const MAX_STAFF_ROWS = 500
 const STAFF_FIELDS: Fields = {
   name: { label: 'Name' },
   role: { label: 'Role' },
-  reservedPercent: { label: 'Reserved time (%)' },
 }
 
 const clean = (v: unknown) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim() : '')
@@ -38,8 +36,6 @@ const nameKey = (n: string) => clean(n).toLowerCase()
 type Checked = {
   name: string
   role: string | null
-  /** Only when the row gives it: left out, unchanged (0 for a new person). */
-  reservedPercent?: number
 }
 
 /**
@@ -111,7 +107,6 @@ export class StaffService {
         id: s.id,
         name: s.name,
         role: s.role,
-        reservedPercent: Number(s.reservedPercent),
         engagements: s.assignments
           .map((a) => ({ id: a.engagement.id, name: a.engagement.name }))
           .sort((a, b) => a.name.localeCompare(b.name)),
@@ -159,15 +154,6 @@ export class StaffService {
         })
       if (role && role.length > 80)
         problems.push({ row, field: 'role', message: `Row ${row}: the role is over 80 characters` })
-      const given = raw?.reservedPercent
-      const reserved =
-        given === undefined || given === null ? undefined : Math.round(Number(given) * 100) / 100
-      if (reserved !== undefined && !(Number.isFinite(reserved) && reserved >= 0 && reserved <= 90))
-        problems.push({
-          row,
-          field: 'reservedPercent',
-          message: `Row ${row}: reserved time is a percent from 0 to 90`,
-        })
       if (name) {
         const key = nameKey(name)
         const earlier = checked.findIndex((c) => c.name && nameKey(c.name) === key)
@@ -195,7 +181,7 @@ export class StaffService {
             message: `Row ${row}: ${name} is a participant on ${programs.join(' and ')}: add something to tell them apart`,
           })
       }
-      checked.push({ name, role, ...(reserved !== undefined ? { reservedPercent: reserved } : {}) })
+      checked.push({ name, role })
     })
     return { checked, problems }
   }
@@ -257,69 +243,14 @@ export class StaffService {
     return this.listOf(caller, workspaceId)
   }
 
-  /**
-   * One reserved time for the people the owner ticked (Chow, 2026-12-29): at most the list's size, all of them in one
-   * transaction with one line naming how many changed. Someone already at that percent is left as they are.
-   */
-  async setReserved(
-    caller: Caller,
-    workspaceId: string,
-    input: StaffReservedInput
-  ): Promise<StaffListDto> {
-    this.owner(caller, workspaceId)
-    const ids = Array.isArray(input?.staffIds)
-      ? [...new Set(input.staffIds.filter((x) => typeof x === 'string'))]
-      : []
-    if (!ids.length) throw new BadRequestException('Tick at least one person')
-    if (ids.length > MAX_STAFF_ROWS)
-      throw new BadRequestException(`Change at most ${MAX_STAFF_ROWS} people at a time`)
-    const percent = input?.reservedPercent
-    if (typeof percent !== 'number' || !Number.isFinite(percent) || percent < 0 || percent > 90)
-      this.refuse([
-        { row: 1, field: 'reservedPercent', message: 'Reserved time is a percent from 0 to 90' },
-      ])
-    const value = Math.round(percent * 100) / 100
-    const people = await this.prisma.staffMember.findMany({
-      where: { id: { in: ids }, workspaceId },
-      select: { id: true, name: true, reservedPercent: true },
-    })
-    // Another workspace's person, or one removed meanwhile, is not on this list: nothing changes.
-    if (people.length !== ids.length) throw new NotFoundException()
-    const changing = people.filter((p) => Number(p.reservedPercent) !== value)
-    if (changing.length)
-      await this.log.change(
-        caller,
-        (tx) =>
-          tx.staffMember.updateMany({
-            where: { id: { in: changing.map((p) => p.id) }, workspaceId },
-            data: { reservedPercent: value },
-          }),
-        {
-          workspaceId,
-          resource: 'staff',
-          subjectId: workspaceId,
-          action: 'update',
-          description:
-            changing.length === 1
-              ? `Set ${changing[0]!.name}'s reserved time to ${value}%`
-              : `Set reserved time to ${value}% for ${changing.length} staff`,
-        }
-      )
-    return this.listOf(caller, workspaceId)
-  }
-
-  /** A person's name, role and reserved time. Nothing changed changes nothing. */
+  /** A person's name and role. Nothing changed changes nothing. */
   async update(caller: Caller, staffId: string, input: StaffInput): Promise<StaffListDto> {
     const s = await this.person(caller, staffId)
     const [list, participants] = await this.namesOf(s.workspaceId)
     const { checked, problems } = this.check([input], list, participants, s.id)
     if (problems.length) this.refuse(problems)
     const data = checked[0]!
-    const changes = changesOf(
-      { ...s, reservedPercent: Number(s.reservedPercent) },
-      { reservedPercent: Number(s.reservedPercent), ...data },
-      STAFF_FIELDS
-    )
+    const changes = changesOf(s, data, STAFF_FIELDS)
     if (changes.length)
       await this.log
         .change(caller, (tx) => tx.staffMember.update({ where: { id: s.id }, data }), {

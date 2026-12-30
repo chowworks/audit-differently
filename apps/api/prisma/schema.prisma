@@ -918,18 +918,15 @@ model PayrollPayLine {
 // whatever its case (the unique index on ("workspaceId", lower("name")) of migration 20261018000600, which Prisma's
 // schema can't state). No employee number is kept (owner's decision, 2026-10-18).
 model StaffMember {
-  id              String            @id @default(uuid())
-  workspaceId     String
-  name            String
-  role            String?
-  /// Reserved time: percent of their time no program pays for (professional development, say); the hours share takes
-  /// it off their program hours (migration 20261231000200)
-  reservedPercent Decimal           @default(0) @db.Decimal(5, 2)
-  createdAt       DateTime          @default(now())
-  updatedAt       DateTime          @updatedAt
-  workspace       Workspace         @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
-  assignments     StaffAssignment[]
-  payProofs       StaffPayProof[]
+  id          String            @id @default(uuid())
+  workspaceId String
+  name        String
+  role        String?
+  createdAt   DateTime          @default(now())
+  updatedAt   DateTime          @updatedAt
+  workspace   Workspace         @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  assignments StaffAssignment[]
+  payProofs   StaffPayProof[]
 }
 
 // A person on the staff list tagged to an engagement they work on.

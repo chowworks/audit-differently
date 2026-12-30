@@ -3963,33 +3963,6 @@ suite('tenant isolation', () => {
       })
     })
 
-    it('gives a bookkeeper the reserved time alone, of their own workspace (migration 20261231000200)', async () => {
-      await db.exec(`UPDATE "StaffMember" SET "reservedPercent" = 10 WHERE id IN ('SM-1', 'SM-W2')`)
-      const reserved = async (ws: string) =>
-        (await db.query(`SELECT * FROM "app_staff_reserved_time"($1)`, [ws])).rows
-      try {
-        await as({ workspaces: ['W1'], user: 'book-W1' }, async () => {
-          expect(await reserved('W1')).toEqual([{ name: 'Morgan Lee', reservedPercent: '10.00' }])
-          // Never another workspace's, and never the rest of the list.
-          expect(await reserved('W2')).toEqual([])
-          expect(await ids('StaffMember')).toEqual([])
-        })
-        // An auditor enters no line: none for them.
-        await as({ workspaces: ['W1'], user: 'aud-W1' }, async () => {
-          expect(await reserved('W1')).toEqual([])
-        })
-        expect(
-          (
-            await db
-              .query(`UPDATE "StaffMember" SET "reservedPercent" = 95 WHERE id = 'SM-1'`)
-              .catch((e) => e)
-          ).message
-        ).toMatch(/reservedPercent_check/)
-      } finally {
-        await db.exec(`UPDATE "StaffMember" SET "reservedPercent" = 0`)
-      }
-    })
-
     it("tags a person to their own workspace's engagements only, for owners to change", async () => {
       await as({ workspaces: ['W1'], user: 'owner-W1' }, async () => {
         expect((await attempt(assign('SA-1', 'SM-1', 'E-W1'))).rows).toBe(1)

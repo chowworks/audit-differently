@@ -18,7 +18,6 @@ import {
   type ExpenseDto,
   type ExpenseInput,
   type ParticipantDto,
-  type PayrollHoursShareDto,
   type ReportLine,
   type WexPaymentInput,
   type ReportDetail,
@@ -141,7 +140,6 @@ export function useRowEditing({
           kind={editing.kind}
           expense={editing.expense}
           lines={editing.r.budgetLines}
-          reportId={editing.r.id}
           participants={editing.r.participants}
           onSaveWex={async (input) => {
             onChange(await api.post<ReportDetail>(`/reports/${editing.r.id}/wex`, input))
@@ -250,7 +248,6 @@ export function ExpenseModal({
   kind,
   expense,
   lines,
-  reportId,
   participants,
   onSaveWex,
   period,
@@ -261,8 +258,6 @@ export function ExpenseModal({
   kind: EntryKind
   expense: ExpenseDto | null
   lines: BudgetLineRow[]
-  /** The month the line is on: "Shared, by payroll hours" proposes its share from that month's time reports. */
-  reportId: string
   /** The engagement's participants: a payroll item may pay one of them (a work-experience payment). */
   participants: ParticipantDto[]
   onSaveWex: (input: WexPaymentInput) => Promise<void>
@@ -296,23 +291,6 @@ export function ExpenseModal({
     setForm((f) => ({ ...f, [k]: v }))
   const first = useRef<HTMLInputElement>(null)
   useEffect(() => first.current?.focus(), [])
-  // "Shared, by payroll hours": the month's time reports' figure, fetched once the option is chosen (owner's decision,
-  // 2026-12-29). Only proposed: the bookkeeper presses Use, and may still change the amount and the words.
-  const api = useApi()
-  const [hours, setHours] = useState<PayrollHoursShareDto | 'failed' | null>(null)
-  const wantHours = form.allocationType === 'payroll'
-  useEffect(() => {
-    if (!wantHours || hours) return
-    api
-      .get<PayrollHoursShareDto>(`/reports/${reportId}/payroll-hours`)
-      .then(setHours, () => setHours('failed'))
-  }, [wantHours, hours, api, reportId])
-  const applyHours = (h: PayrollHoursShareDto) =>
-    setForm((f) => ({
-      ...f,
-      allocatedAmount: Math.round(Number(f.totalCost) * h.percent!) / 100,
-      allocationNote: h.note,
-    }))
   const save = async (ev: React.FormEvent) => {
     ev.preventDefault()
     setBusy(true)
@@ -468,7 +446,10 @@ export function ExpenseModal({
                   set('allocationType', e.target.value as ExpenseInput['allocationType'])
                 }
               >
-                {ALLOCATION_TYPES.map((t) => (
+                {/* "Shared, by payroll hours" is no longer offered (owner's decision, 2026-12-30); a line saved with it keeps it. */}
+                {ALLOCATION_TYPES.filter(
+                  (t) => t !== 'payroll' || expense?.allocationType === 'payroll'
+                ).map((t) => (
                   <option key={t} value={t}>
                     {ALLOCATION_TYPE_LABELS[t]}
                   </option>
@@ -477,42 +458,6 @@ export function ExpenseModal({
             </Field>
             {form.allocationType !== 'direct' && (
               <>
-                {wantHours && (
-                  <div className="ad-field sm:col-span-2" data-testid="f-hours">
-                    <span>Payroll hours for {periodLabel(period)}</span>
-                    {hours === null ? (
-                      <small>Reading the month&apos;s time reports…</small>
-                    ) : hours === 'failed' ? (
-                      <small>The time reports could not be read. Enter the share yourself.</small>
-                    ) : hours.percent === null ? (
-                      <small>{hours.why}</small>
-                    ) : (
-                      <>
-                        <p className="flex flex-wrap items-center gap-3">
-                          <b>
-                            {hours.percent.toFixed(2)}%: {hours.hours} of {hours.allHours} hours
-                          </b>
-                          <Button
-                            type="button"
-                            kind="navy"
-                            size="sm"
-                            disabled={!Number(form.totalCost)}
-                            onClick={() => applyHours(hours)}
-                          >
-                            Use {hours.percent.toFixed(2)}%
-                          </Button>
-                        </p>
-                        <small>
-                          {hours.people} {hours.people === 1 ? 'person' : 'people'} on{' '}
-                          {hours.files.join(', ')}.
-                          {hours.reserved.length > 0 &&
-                            ` Reserved time taken off: ${hours.reserved.map((r) => `${r.name} ${r.percent}% (${r.hours} hours)`).join(', ')}.`}{' '}
-                          Someone not on the time report is not counted. Check it before you save.
-                        </small>
-                      </>
-                    )}
-                  </div>
-                )}
                 <Field label="Amount charged to this program" required>
                   <input
                     type="number"

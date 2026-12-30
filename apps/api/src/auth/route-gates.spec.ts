@@ -206,7 +206,6 @@ const GATED = [
   'POST /api/shared-links/:id/turn-off',
   'GET /api/reports/:id',
   'GET /api/reports/:id/bundle',
-  'GET /api/reports/:id/payroll-hours',
   'POST /api/reports/:id/expenses',
   'PATCH /api/expenses/:id',
   'DELETE /api/expenses/:id',
@@ -295,7 +294,6 @@ const GATED = [
   // The staff list and engagement staffing: owners change it, owners and auditors read it.
   'GET /api/workspaces/:id/staff',
   'POST /api/workspaces/:id/staff',
-  'POST /api/workspaces/:id/staff/reserved-time',
   'PATCH /api/staff/:staffId',
   'DELETE /api/staff/:staffId',
   'PUT /api/staff/:staffId/engagements/:engagementId',

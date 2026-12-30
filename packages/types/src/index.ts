@@ -1322,30 +1322,6 @@ export interface DocumentDto {
  * How a person's pay (or employer taxes and benefits) in one run is charged across programs, as payroll details charge
  * it, with the hours each program's time report row shows: why a payroll line is less than the pay stub shows.
  */
-/**
- * "Shared, by payroll hours", proposed from the month's time reports (owner's decision, 2026-12-29): the hours on this
- * engagement's program over everyone's hours on them. The bookkeeper checks it and may change it before saving.
- */
-export interface PayrollHoursShareDto {
-  /** yyyy-mm */
-  period: string
-  /** Hours on this engagement's program, and on every program. Null when no time report shows hours by program. */
-  hours: number | null
-  allHours: number | null
-  /** Percent, two decimals. */
-  percent: number | null
-  /** How many people the time reports name. */
-  people: number
-  /** The people on the staff list with reserved time whose program hours it took off, and the hours it took off. */
-  reserved: { name: string; percent: number; hours: number }[]
-  /** The time reports read, by file name. */
-  files: string[]
-  /** The words for "How the share was worked out", ready to keep on the line. */
-  note: string | null
-  /** Why there is no figure: none of the month's time reports shows hours by program. */
-  why: string | null
-}
-
 export interface PayrollSplitDto {
   /** pay: the person's pay itself; taxes: the employer's taxes and benefits on it. */
   kind: 'pay' | 'taxes'
@@ -4032,11 +4008,6 @@ export interface StaffMemberDto {
   /** Unique in the workspace, whatever its case; the payroll files are matched by it. No employee number is kept. */
   name: string
   role: string | null
-  /**
-   * Reserved time: percent (0 to 90) of their time no program pays for, such as professional development (owner's
-   * decision, 2026-12-29). "Shared, by payroll hours" takes it off the hours the time report shows them on a program.
-   */
-  reservedPercent: number
   engagements: { id: string; name: string }[]
   /** Named in saved payroll proof: they can't be removed from the list (their engagements can still change). */
   inSavedProof: boolean
@@ -4056,14 +4027,6 @@ export interface StaffListDto {
 export interface StaffInput {
   name: string
   role?: string | null
-  /** Reserved time, percent 0 to 90; left out, unchanged (0 for a new person). */
-  reservedPercent?: number
-}
-
-/** POST /workspaces/:id/staff/reserved-time: one reserved time for the people ticked, in one change. */
-export interface StaffReservedInput {
-  staffIds: string[]
-  reservedPercent: number
 }
 
 /** POST /workspaces/:id/staff: the paste import, every row at once. */
@@ -4077,7 +4040,7 @@ export interface StaffAddInput {
  */
 export interface StaffInputProblem {
   row: number
-  field: 'name' | 'role' | 'reservedPercent'
+  field: 'name' | 'role'
   message: string
 }
 
