@@ -169,13 +169,17 @@ export class ReportsController {
     return this.reports.attachToWex(await this.callers.load(userId), id, purpose, documentId)
   }
 
-  /** Runs the month's checks again as the rules now stand: a change to the rules shows without a change to the month. */
+  /**
+   * Runs the month's checks again as the rules now stand: a change to the rules shows without a change to the month.
+   * The cost rule check's Check again (#116) uses it too, so a client gets ten a minute.
+   */
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
   @Post('reports/:id/recheck')
   async recheck(@UserId() userId: string, @Param('id') id: string): Promise<ReportDetail> {
     return this.reports.recheck(await this.callers.load(userId), id)
   }
 
-  /** Keep it or Fix it on a cost rule check, with its comment (#116). */
+  /** Keep it or Exclude it on a cost rule check, with its reason (#116). Fix the data saves nothing. */
   @Post('reports/:id/checks/:checkId/decision')
   async decideCheck(
     @UserId() userId: string,

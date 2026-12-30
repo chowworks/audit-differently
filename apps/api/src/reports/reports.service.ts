@@ -508,6 +508,7 @@ export class ReportsService {
       preparedByName: r.preparedByName,
       authorizedByName: r.authorizedByName,
       authorizedAt: r.authorizedAt ? iso(r.authorizedAt) : null,
+      checksRanAt: r.checksRanAt ? iso(r.checksRanAt) : null,
       comments: notes ? r.comments : null,
       explanations: notes
         ? [...(r.explanations ?? [])]
@@ -1439,7 +1440,8 @@ export class ReportsService {
   }
 
   /**
-   * Decides a cost rule check (#116): Keep it (the proof shows it meets the rules), Fixed it (the expense was changed)
+   * Decides a cost rule check (#116): Keep it (the proof shows it meets the rules), Fixed it (no longer offered: decisions
+   * saved that way stay on file, and the body refuses a new one)
    * or Exclude it (the organization pays for it: the expense stays on the month at $0 charged and counts nowhere),
    * always with a comment. The decision stays on file through every later check of the month, so it is made once. Any
    * month an owner or bookkeeper can open: a check is not part of the ledger, and a re-check can raise one on a closed
@@ -1565,7 +1567,13 @@ export class ReportsService {
   }
 
   async recheck(caller: Caller, reportId: string): Promise<ReportDetail> {
-    const r = await this.editable(caller, reportId)
+    // Any month: checking again changes no record, only the checks worked out from them, as a budget change already
+    // does on closed and submitted months (the cost rule check's Check again, #116).
+    const r = await this.load(caller, reportId)
+    allow(
+      workspaceRole(caller, r.engagement.workspaceId, WRITE_ROLES),
+      'Only an owner or bookkeeper checks a month again'
+    )
     await this.checks.refresh(r.id)
     return this.fresh(caller, r.id)
   }

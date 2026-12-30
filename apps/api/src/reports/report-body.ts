@@ -1,5 +1,5 @@
 import {
-  CHECK_DECISIONS,
+  CHOOSABLE_DECISIONS,
   type CheckDecision,
   type ClosingInput,
   type DocumentPurpose,
@@ -84,7 +84,7 @@ export function parseCommentBody(body: unknown): string {
   return comment
 }
 
-/** The body of POST /reports/:id/checks/:checkId/decision (#116): Keep it or Fix it, and the comment kept with it. */
+/** The body of POST /reports/:id/checks/:checkId/decision (#116): Keep it or Exclude it, and the reason kept with it. */
 export function parseDecisionBody(body: unknown): {
   decision: CheckDecision
   comment: string
@@ -94,8 +94,8 @@ export function parseDecisionBody(body: unknown): {
   const decision = r.string('decision')
   const comment = r.string('comment', optional) ?? ''
   const expenseId = r.string('expenseId', optional)
-  if (!(CHECK_DECISIONS as readonly string[]).includes(decision))
-    r.problem('decision', 'must be keep or fix')
+  if (!(CHOOSABLE_DECISIONS as readonly string[]).includes(decision))
+    r.problem('decision', 'must be keep or exclude')
   r.done()
   return { decision: decision as CheckDecision, comment, ...(expenseId ? { expenseId } : {}) }
 }

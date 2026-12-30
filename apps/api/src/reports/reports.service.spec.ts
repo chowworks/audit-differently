@@ -929,6 +929,15 @@ describe('ReportsService', () => {
     })
   })
 
+  it("runs a closed or submitted month's checks again too, for Check again (#116)", async () => {
+    for (const status of ['closed', 'submitted']) {
+      const { service: s, checks, writes } = service(status)
+      await s.recheck(member('owner'), 'r-1')
+      expect(checks.refresh).toHaveBeenCalledWith('r-1')
+      for (const w of writes) expect(w).not.toHaveBeenCalled()
+    }
+  })
+
   it("lets an owner or bookkeeper run a draft's checks again, changing nothing in it", async () => {
     const { service: s, checks, writes } = service()
     await s.recheck(member('bookkeeper'), 'r-1')

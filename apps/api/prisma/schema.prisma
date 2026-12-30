@@ -389,6 +389,8 @@ model MonthlyReport {
   payrollLeftOff        String[]                @default([])
   // Set when a mapping change makes the match out of date; cleared by matching again with payroll details (#146).
   payrollRematchNeeded  Boolean                 @default(false)
+  // When the month's checks last ran (#116); set by every check run, leaving updatedAt alone.
+  checksRanAt           DateTime?
   createdAt             DateTime                @default(now())
   updatedAt             DateTime                @updatedAt
   engagement            Engagement              @relation(fields: [engagementId], references: [id], onDelete: Cascade)

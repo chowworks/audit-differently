@@ -21,9 +21,10 @@ import { money, shortDate } from '@/lib/format'
 
 /**
  * A cost rule check (#116): what we found and why it matters, every rule behind it grouped by what to do about it, how
- * to clear it, then Keep it, Fixed it or Exclude it with a comment. It opens from the expense's chip on the month's grid
- * (yellow while open, green once decided, grey once excluded); the decision stays on file, and Change decision
- * replaces it.
+ * to clear it, then Keep it or Exclude it with a reason, or Fix the data, which saves nothing: its Check again runs the
+ * month's checks on the server and says whether the rule still applies. It opens from the expense's chip on the month's
+ * grid (yellow while open, green once decided or cleared, grey once excluded); a decision stays on file, and Change
+ * decision replaces it.
  */
 
 /** Opens a cost rule check's dialog. Absent where no page shows the dialog (the month end's grid): no chip then. */
@@ -97,12 +98,55 @@ const TONE: Record<RuleOutcome, Tone> = {
   allowed: 'ok',
 }
 
+/** When the month's checks last ran, in words: "today at 2:17 PM", "yesterday at 9:05 AM" or "Dec 3 at 4:40 PM". */
+export function ranWords(at: string, now = new Date()): string {
+  const d = new Date(at)
+  const time = d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })
+  const day = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime()
+  const days = Math.round((day(now) - day(d)) / 86_400_000)
+  if (days === 0) return `today at ${time}`
+  if (days === 1) return `yesterday at ${time}`
+  const date = d.toLocaleDateString('en-US', {
+    month: 'short',
+    day: 'numeric',
+    ...(d.getFullYear() === now.getFullYear() ? {} : { year: 'numeric' }),
+  })
+  return `${date} at ${time}`
+}
+
+/** The month checks itself again after every change (#116): said where people wonder whether their change counted. */
+function ChecksRan({ at }: { at: string | null | undefined }) {
+  if (!at) return null
+  return (
+    <p className="ad-cost-checked" data-testid="cost-checked">
+      <span aria-hidden="true">↻</span>
+      <span>
+        <b>Checked again {ranWords(at)}.</b> This check updates by itself when the expense, Map
+        Financial Categories or the rule sets change.
+      </span>
+    </p>
+  )
+}
+
+/** What Check again found for an expense (#116): kept by the page, since the check it reran may come back with a new id. */
+export interface Rechecked {
+  expenseId: string
+  at: string
+  /** The kind of spending it still is, or null: the rule no longer applies. */
+  stillKind: string | null
+}
+
+const clock = (at: string) =>
+  new Date(at).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })
+
 export function CostCheckModal({
   r,
   checkId,
   onClose,
   onGo,
   onSaved,
+  rechecked,
+  onRechecked,
 }: {
   r: ReportDetail
   checkId: string
@@ -110,6 +154,9 @@ export function CostCheckModal({
   /** Moves to another of the month's cost rule checks. */
   onGo: (checkId: string) => void
   onSaved: (next: ReportDetail) => void
+  /** What the last Check again found, and the page as it then stood with the check to show (its new id, if any). */
+  rechecked?: Rechecked | null
+  onRechecked?: (next: ReportDetail, result: Rechecked, checkId: string | null) => void
 }) {
   const api = useApi()
   const list = costChecksOf(r)
@@ -120,13 +167,41 @@ export function CostCheckModal({
   // A decided check shows its decision; Change decision opens the choice again, with the comment as it was.
   const [changing, setChanging] = useState(false)
   const choosing = !decided || changing
-  const [decision, setDecision] = useState<CheckDecision | null>(null)
+  // Fix the data stays chosen through its own Check again, which reopens the dialog on the check's new id.
+  const mine = !!e && rechecked?.expenseId === e.id
+  const [decision, setDecision] = useState<CheckDecision | null>(mine ? 'fix' : null)
   const [comment, setComment] = useState('')
   const [tried, setTried] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [checking, setChecking] = useState(false)
 
   if (!check || !e || !check.cost) {
+    const gone = rechecked && !rechecked.stillKind
+    const was = gone ? r.expenses.find((x) => x.id === rechecked.expenseId) : undefined
+    if (gone && was)
+      return (
+        <Modal title="Cost Rule Check" onClose={onClose}>
+          <div className="flex flex-wrap items-center gap-3">
+            <Chip tone="ok" fill>
+              ✓ Cleared
+            </Chip>
+            <h3 className="text-lg font-extrabold">No cost rules apply now</h3>
+          </div>
+          <p className="text-sm text-soft">
+            {was.itemNumber} · {was.vendor} · {shortDate(was.date)} · {money2(was.allocatedAmount)}
+          </p>
+          <p className="mt-3 text-sm text-ok" role="status" data-testid="cost-recheck-result">
+            <b>✓ Checked {clock(rechecked.at)}: cleared.</b> No cost rules apply to it now; nothing
+            to decide.
+          </p>
+          <div className="mt-4 flex justify-end">
+            <Button kind="navy" onClick={onClose}>
+              Close
+            </Button>
+          </div>
+        </Modal>
+      )
     return (
       <Modal title="Cost Rule Check" onClose={onClose}>
         <p className="text-sm">This check no longer applies.</p>
@@ -156,11 +231,35 @@ export function CostCheckModal({
     c.rules.find((x) => x.outcome === strictest) ??
     c.rules.find((x) => labelOutcome(x) === strictest) ??
     raising[0]
-  // A closed or submitted month's expenses can't be changed until it is reopened, so Fixed it and Exclude it wait for
+  // A closed or submitted month's expenses can't be changed until it is reopened, so Exclude it waits for
   // that, and so does any change away from Exclude it (it charges the expense to the grant again).
   const locked = r.status !== 'draft'
   const wasExcluded = decided?.decision === 'exclude'
-  const waits = (v: CheckDecision) => locked && (v !== 'keep' || wasExcluded)
+  // Fix the data saves nothing, so it never waits.
+  const waits = (v: CheckDecision) => v !== 'fix' && locked && (v !== 'keep' || wasExcluded)
+  const fixing = decision === 'fix'
+  // Runs the month's checks on the server and reloads the dialog and the grid with what they now say.
+  const checkAgain = async () => {
+    setChecking(true)
+    setError(null)
+    try {
+      const next = await api.post<ReportDetail>(`/reports/${r.id}/recheck`)
+      const now = next.checks.find((k) => k.code === 'cost-rule' && k.expenseId === e.id && k.cost)
+      onRechecked?.(
+        next,
+        {
+          expenseId: e.id,
+          at: next.checksRanAt ?? new Date().toISOString(),
+          stillKind: now?.cost ? SPENDING_KIND_LABELS[now.cost.kind].toLowerCase() : null,
+        },
+        now?.id ?? null
+      )
+    } catch (err) {
+      setError((err as Error).message)
+    } finally {
+      setChecking(false)
+    }
+  }
   const excluded = e.excludedFromGrant
   // While a decision saves, the dialog stays put: closing or moving on would land somewhere the person didn't pick.
   const close = () => {
@@ -170,7 +269,7 @@ export function CostCheckModal({
   const kindWords = SPENDING_KIND_LABELS[c.kind].toLowerCase()
 
   const problems = {
-    decision: tried && !decision ? 'Choose Keep it, Fixed it or Exclude it.' : null,
+    decision: tried && !decision ? 'Choose Keep it, Fix the data or Exclude it.' : null,
     comment:
       tried && !comment.trim()
         ? 'Write an explanation: it is kept with the decision.'
@@ -236,7 +335,7 @@ export function CostCheckModal({
         These are the rules set up for this engagement that apply to this expense. Some may allow
         it, some may not, and some ask for more records.{' '}
         {choosing
-          ? 'Review the rules and the expense, then choose Keep it, Fixed it or Exclude it below and explain why.'
+          ? 'Review the rules and the expense, then choose Keep it or Exclude it with your reason, or Fix the data so the rule no longer applies.'
           : 'What was decided, and why, is above.'}
       </p>
       {GROUPS.map((g) => {
@@ -341,6 +440,7 @@ export function CostCheckModal({
               back to the grant.
             </p>
           )}
+          <ChecksRan at={r.checksRanAt} />
           <button
             type="button"
             className="ad-linkbtn mt-2 text-sm font-bold"
@@ -380,6 +480,7 @@ export function CostCheckModal({
           </div>
         </div>
       )}
+      {choosing && <ChecksRan at={r.checksRanAt} />}
       {/* Choosing, the rules are open: step 1 is to read them. Decided, they fold away under the decision. */}
       {choosing ? (
         <section className="ad-cost-rules" aria-label="The rules that apply">
@@ -405,9 +506,8 @@ export function CostCheckModal({
               <b>The rules were met:</b> choose Keep it, and say in your explanation what shows it.
             </li>
             <li>
-              <b>They weren’t, and you corrected it:</b>{' '}
-              {locked ? 'reopen the month, change' : 'change'} the expense yourself (its amount or
-              budget line), then choose Fixed it and say what you changed.
+              <b>It isn’t what the check thinks:</b> choose Fix the data, correct it, then Check
+              again. The warning clears by itself once the rule no longer applies.
             </li>
             <li>
               <b>It can’t be charged to the grant:</b>{' '}
@@ -436,10 +536,8 @@ export function CostCheckModal({
                   ],
                   [
                     'fix',
-                    'Fixed it',
-                    waits('fix')
-                      ? 'Reopen the month first, then change the expense yourself'
-                      : 'I changed the expense myself (its amount or budget line); the app doesn’t change it for you',
+                    'Fix the data',
+                    'Correct what the check reads. Saves no decision: the warning clears when the rule no longer applies.',
                   ],
                   [
                     'exclude',
@@ -473,15 +571,55 @@ export function CostCheckModal({
               </small>
             )}
           </fieldset>
-          <Field label="Explanation" required error={problems.comment} className="mt-3">
-            <textarea
-              className={inputClass}
-              rows={3}
-              value={comment}
-              maxLength={DECISION_COMMENT_MAX + 100}
-              onChange={(ev) => setComment(ev.target.value)}
-            />
-          </Field>
+          {fixing ? (
+            <div className="ad-cost-fix" data-testid="cost-fix">
+              <b>Ways to clear it</b>
+              <ol>
+                {c.account && (
+                  <li>
+                    Not {kindWords}?{' '}
+                    <Link
+                      className="font-bold"
+                      to={`/workspaces/${r.engagement.workspace.id}?settings=financial-categories`}
+                      onClick={close}
+                    >
+                      Change what {c.account} is
+                    </Link>{' '}
+                    on Map Financial Categories.
+                  </li>
+                )}
+                <li>
+                  On the wrong account in your financial records? Correct it there, then import the
+                  month again{locked ? ' (reopen the month first)' : ''}.
+                </li>
+              </ol>
+              <div className="ad-cost-fix-again">
+                <Button kind="secondary" onClick={() => void checkAgain()} disabled={checking}>
+                  {checking ? 'Checking…' : '↻ Check again'}
+                </Button>
+                <span className="text-soft">
+                  Changed it in your financial records? Import the month again first.
+                </span>
+              </div>
+              {mine && rechecked?.stillKind && (
+                <p className="ad-cost-fix-still" role="status" data-testid="cost-recheck-result">
+                  <b>
+                    Checked {clock(rechecked.at)}: still applies, it’s still {rechecked.stillKind}.
+                  </b>
+                </p>
+              )}
+            </div>
+          ) : (
+            <Field label="Explanation" required error={problems.comment} className="mt-3">
+              <textarea
+                className={inputClass}
+                rows={3}
+                value={comment}
+                maxLength={DECISION_COMMENT_MAX + 100}
+                onChange={(ev) => setComment(ev.target.value)}
+              />
+            </Field>
+          )}
         </>
       )}
 
@@ -510,7 +648,7 @@ export function CostCheckModal({
             </>
           )}
         </span>
-        {choosing ? (
+        {choosing && !fixing ? (
           <span className="flex gap-2">
             <Button
               kind="ghost"

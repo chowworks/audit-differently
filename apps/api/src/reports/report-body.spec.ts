@@ -1,6 +1,6 @@
 import { BadRequestException } from '@nestjs/common'
 import { ReportsController } from './reports.controller'
-import { parseExpenseBody } from './report-body'
+import { parseDecisionBody, parseExpenseBody } from './report-body'
 
 /** The message of the 400 that `run` throws. */
 async function refusal(run: () => unknown): Promise<string> {
@@ -162,5 +162,20 @@ describe('report request bodies', () => {
     expect(reports.reopen).toHaveBeenCalledWith({}, 'r-1', 'Corrected payroll')
     await c.requestEdits('u', 'r-1', { comment: 'Attach the invoice' })
     expect(reports.requestEdits).toHaveBeenCalledWith({}, 'r-1', 'Attach the invoice')
+  })
+})
+
+/** A cost rule check's decision (#116): Keep it or Exclude it. Fix the data saves nothing, so a "fix" is refused. */
+describe('a cost rule decision', () => {
+  it('takes Keep it and Exclude it, and refuses Fixed it', async () => {
+    expect(parseDecisionBody({ decision: 'keep', comment: 'Agenda attached.' }).decision).toBe(
+      'keep'
+    )
+    expect(parseDecisionBody({ decision: 'exclude', comment: 'We pay it.' }).decision).toBe(
+      'exclude'
+    )
+    expect(
+      await refusal(() => parseDecisionBody({ decision: 'fix', comment: 'Changed it.' }))
+    ).toMatch(/must be keep or exclude/)
   })
 })

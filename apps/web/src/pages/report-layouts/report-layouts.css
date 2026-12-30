@@ -515,6 +515,41 @@
     gap: 2px;
   }
 }
+.ad-cost-fix {
+  margin-top: 12px;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface-alt);
+  font-size: 14.5px;
+}
+.ad-cost-fix ol {
+  margin: 6px 0 0 20px;
+  list-style: decimal;
+}
+.ad-cost-fix-again {
+  margin-top: 12px;
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.ad-cost-fix-still {
+  margin: 10px 0 0;
+  color: var(--warn);
+}
+.ad-cost-checked {
+  margin: 12px 0 0;
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  font-size: 13.5px;
+  color: var(--muted);
+}
+.ad-cost-checked b {
+  color: var(--ink);
+  font-weight: 600;
+}
 .ad-cost-rules {
   margin-top: 16px;
   font-size: 14px;

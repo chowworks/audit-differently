@@ -33,7 +33,7 @@ import { DocumentMenuModal } from '@/components/DocumentMenuModal'
 import { ImportTransactionsModal } from '@/components/ImportTransactionsModal'
 import { MatchReceipts } from '@/components/MatchReceipts'
 import { PayrollProof } from '@/components/PayrollProof'
-import { CostCheckModal, CostCheckOpen } from './report-layouts/CostCheck'
+import { CostCheckModal, CostCheckOpen, type Rechecked } from './report-layouts/CostCheck'
 import { FundersFormModal } from './ReportFormPage'
 import { MonthFrame } from './report-layouts/MonthFrame'
 import { MonthView } from './report-layouts/MonthView'
@@ -94,6 +94,20 @@ export function Month({
   const [busy, setBusy] = useState(false)
   // The cost rule check whose dialog is open (#116).
   const [costCheck, setCostCheck] = useState<string | null>(null)
+  // What its Check again last found: the dialog reopens on the check's new id, or on none once it cleared.
+  const [rechecked, setRechecked] = useState<Rechecked | null>(null)
+  // Back on the month's tab, it reloads: a change made on another page or tab shows here (#116). Not logged again.
+  useEffect(() => {
+    const back = () => {
+      if (document.visibilityState !== 'visible') return
+      void api
+        .get<ReportDetail>(`/reports/${id}?again=1`)
+        .then(setData)
+        .catch(() => undefined)
+    }
+    document.addEventListener('visibilitychange', back)
+    return () => document.removeEventListener('visibilitychange', back)
+  }, [api, id, setData])
   const [earlier, setEarlier] = useState(false)
   const [form, setForm] = useState(false)
   const { refresh } = useNav()
@@ -433,8 +447,20 @@ export function Month({
           key={costCheck}
           r={r}
           checkId={costCheck}
-          onClose={() => setCostCheck(null)}
-          onGo={setCostCheck}
+          onClose={() => {
+            setCostCheck(null)
+            setRechecked(null)
+          }}
+          onGo={(next) => {
+            setCostCheck(next)
+            setRechecked(null)
+          }}
+          rechecked={rechecked}
+          onRechecked={(next, result, checkId) => {
+            setData(next)
+            setRechecked(result)
+            if (checkId) setCostCheck(checkId)
+          }}
           onSaved={(next) => {
             setData(next)
             setNotice({ tone: 'ok', text: 'Decision saved.' })

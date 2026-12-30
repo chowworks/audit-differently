@@ -1317,6 +1317,23 @@ suite('tenant isolation', () => {
       }
     }
 
+    it('lets a check run record when it ran on a closed month, leaving its updatedAt alone (migration 20261231001000)', async () => {
+      await as({ workspaces: ['W1'], user: 'book-W1' }, async () => {
+        await db.exec(`UPDATE "MonthlyReport" SET status = 'closed' WHERE id = 'R-W1'`)
+        const before = await db.query<{ updatedAt: Date }>(
+          `SELECT "updatedAt" FROM "MonthlyReport" WHERE id = 'R-W1'`
+        )
+        expect(
+          await attempt(`UPDATE "MonthlyReport" SET "checksRanAt" = now() WHERE id = 'R-W1'`)
+        ).toEqual({ rows: 1 })
+        const after = await db.query<{ updatedAt: Date; checksRanAt: Date | null }>(
+          `SELECT "updatedAt", "checksRanAt" FROM "MonthlyReport" WHERE id = 'R-W1'`
+        )
+        expect(after.rows[0]!.checksRanAt).not.toBeNull()
+        expect(after.rows[0]!.updatedAt).toEqual(before.rows[0]!.updatedAt)
+      })
+    })
+
     for (const status of ['closed', 'submitted'])
       it(`adds, changes and removes no line, payroll item or proof in a ${status} month (migration 20261016001700)`, async () => {
         await as({ workspaces: ['W1'], user: 'book-W1' }, async () => {

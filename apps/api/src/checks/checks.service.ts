@@ -219,6 +219,9 @@ export async function refreshChecks(prisma: PrismaClient, reportId: string): Pro
           subject: f.subject ?? null,
         })),
     })
+    // When they ran, for the Cost Rule Check dialog. In SQL, so the month's updatedAt (the payroll plan's fingerprint)
+    // stays as it was.
+    await tx.$executeRaw`UPDATE "MonthlyReport" SET "checksRanAt" = now() WHERE "id" = ${reportId}`
   })
   return findings
 }

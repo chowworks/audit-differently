@@ -1492,7 +1492,7 @@ export const outsideCostRules = (e: {
   !!e.payrollKind
 
 /**
- * The checks a person decides, Keep it, Fixed it or Exclude it with a comment, and whose decision stays on file (#116).
+ * The checks a person decides, Keep it or Exclude it with a reason (Fixed it, before Fix the data), and whose decision stays on file (#116).
  * Exclude it takes the expense off the grant: the organization pays for it (`Expense.excludedFromGrant`).
  */
 export const DECIDED_CHECK_CODES: readonly CheckCode[] = ['cost-rule']
@@ -1503,6 +1503,12 @@ export const CHECK_DECISION_LABELS: Record<CheckDecision, string> = {
   fix: 'Fixed',
   exclude: 'Excluded from the grant',
 }
+/**
+ * The decisions a person can make now: Keep it and Exclude it, each with its reason. Fixed it is no longer one (owner's
+ * review of #245): Fix the data saves nothing, and the warning clears only when the check finds the rule no longer
+ * applies. Decisions saved as Fixed before stay on file as they were.
+ */
+export const CHOOSABLE_DECISIONS: readonly CheckDecision[] = ['keep', 'exclude']
 /** The decisions that change the expense, so only on a draft month: a locked month's expenses can't be changed. */
 export const DRAFT_ONLY_DECISIONS: readonly CheckDecision[] = ['fix', 'exclude']
 /** The longest comment on a decision. */
@@ -2590,6 +2596,8 @@ export interface ReportDetail {
   /** Who approved the month-end closing, and when; the same person signs as "Authorized by" on the form. */
   authorizedByName: string | null
   authorizedAt: string | null
+  /** When the month's checks last ran (#116): they run by themselves after every change. Null until they next run. */
+  checksRanAt?: string | null
   comments: string | null
   /** The budget lines' confirmed explanations for this month (#115), in the budget's order: Section III prints them. */
   explanations: { line: string; text: string }[]
