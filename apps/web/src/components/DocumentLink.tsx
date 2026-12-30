@@ -25,6 +25,7 @@ export function DocumentLink({
   proofOf,
   purpose = '',
   page,
+  said,
 }: {
   doc: DocumentDto
   children?: React.ReactNode
@@ -40,6 +41,8 @@ export function DocumentLink({
   purpose?: string
   /** The page a PDF opens at in the viewer: where its highlight is. */
   page?: number
+  /** The highlight its copy carries, told to a screen reader. */
+  said?: string
 }) {
   const api = useApi()
   const [error, setError] = useState<string | null>(null)
@@ -83,6 +86,7 @@ export function DocumentLink({
               doc={doc}
               src={copy || `/documents/${doc.id}/file`}
               page={page}
+              said={said}
             />
           </Modal>,
           document.body

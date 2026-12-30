@@ -717,7 +717,9 @@ export function ImportTransactionsModal({
                 <table className="ad-table">
                   <thead>
                     <tr>
-                      <th></th>
+                      <th>
+                        <span className="sr-only">Select</span>
+                      </th>
                       <th>Date</th>
                       <th>Vendor</th>
                       <th>Memo</th>
@@ -795,7 +797,9 @@ export function ImportTransactionsModal({
                     <th>Month</th>
                     <th className="ad-num">Transactions</th>
                     <th className="ad-num">Amount</th>
-                    <th></th>
+                    <th>
+                      <span className="sr-only">Note</span>
+                    </th>
                   </tr>
                 </thead>
                 <tbody>

@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import {
   copyOpensWithNote,
+  PAYROLL_DOCUMENT_KINDS,
   type AttachedDocument,
   type DocumentDto,
   type ReportLine,
@@ -44,6 +45,13 @@ export const short = (period: string) =>
  * shared cost's receipt or payment) opens at its first page, the note the API puts before it (as the month page's
  * `firstPage`).
  */
+/** What a payroll proof was matched to, for a screen reader: its first saved box's words, else the found line's. */
+export const highlightOf = (d: AttachedDocument): string | undefined => {
+  // Only a payroll proof opens as its own copy, drawn from its saved boxes (the found line when it has none).
+  if (!(PAYROLL_DOCUMENT_KINDS as readonly string[]).includes(d.document.kind)) return undefined
+  return (d.marks?.length ? d.marks[0]!.text : d.mark?.text) || undefined
+}
+
 export const pageOf = (
   d: AttachedDocument,
   item: Pick<ReportItem, 'noteFirst' | 'allocationType'>
@@ -308,6 +316,8 @@ export interface EvidenceStep {
   original?: DocumentDto
   src: string | null
   page?: number
+  /** The highlight drawn into the file, told to a screen reader. */
+  said?: string
 }
 
 /**
@@ -397,6 +407,8 @@ export function Evidence({
             </div>
             <div className="fr-split-view">
               {/* The documents as tabs over the viewer, with Previous and Next (#214, option D of the mock). */}
+              {/* The tabs take the focus, not the list (WAI-ARIA tabs pattern). */}
+              {/* eslint-disable-next-line jsx-a11y/interactive-supports-focus */}
               <div
                 className="fr-tabs"
                 role="tablist"
@@ -457,6 +469,7 @@ export function Evidence({
                       doc={at.original ?? at.doc}
                       src={at.src}
                       page={at.page}
+                      said={at.said}
                     />
                     <button
                       type="button"
@@ -493,7 +506,14 @@ export function Evidence({
           full
           className="fr-doc-modal"
         >
-          <DocumentViewer key={at.src} file={at.doc} doc={at.original ?? at.doc} src={at.src} page={at.page} />
+          <DocumentViewer
+            key={at.src}
+            file={at.doc}
+            doc={at.original ?? at.doc}
+            src={at.src}
+            page={at.page}
+            said={at.said}
+          />
         </Modal>
       )}
     </>
