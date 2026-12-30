@@ -26,7 +26,7 @@ export function DocumentLink({
   /** The page a PDF opens at in the viewer: where its highlight is. */
   page?: number
   /** The highlight its copy carries, told to a screen reader. */
-  said?: { page: number; text?: string }
+  said?: string
 }) {
   const api = useApi()
   const [error, setError] = useState<string | null>(null)

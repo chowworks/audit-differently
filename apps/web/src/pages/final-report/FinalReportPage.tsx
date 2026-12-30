@@ -1150,7 +1150,7 @@ function ReportEvidence({
     doc: d.document,
     src: proofSrc(item, d),
     page: pageOf(d, item.noteFirst),
-    said: highlightOf(d, item.noteFirst),
+    said: highlightOf(d),
   }))
   if (only)
     return (

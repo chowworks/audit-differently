@@ -43,16 +43,11 @@ export const short = (period: string) =>
  * The page a proof opens at: its highlight's. A split staff line's pay stub opens at its first page, the note of the
  * split the API puts before the stub (as the month page's `firstPage`).
  */
-/** The highlight a proof's copy carries, for a screen reader: the line found, else the first box. */
-export const highlightOf = (
-  d: AttachedDocument,
-  noteFirst: boolean
-): { page: number; text?: string } | undefined => {
-  if (noteFirst && d.document.kind === 'paystub') return undefined
-  // Only a payroll proof opens as its own copy, with its highlights drawn in.
+/** What a payroll proof was matched to, for a screen reader: its first saved box's words, else the found line's. */
+export const highlightOf = (d: AttachedDocument): string | undefined => {
+  // Only a payroll proof opens as its own copy, drawn from its saved boxes (the found line when it has none).
   if (!(PAYROLL_DOCUMENT_KINDS as readonly string[]).includes(d.document.kind)) return undefined
-  const m = d.mark ?? d.marks?.[0]
-  return m ? { page: m.page, text: d.mark?.text ?? m.text } : undefined
+  return (d.marks?.length ? d.marks[0]!.text : d.mark?.text) || undefined
 }
 
 export const pageOf = (d: AttachedDocument, noteFirst: boolean) =>
@@ -310,7 +305,7 @@ export interface EvidenceStep {
   src: string | null
   page?: number
   /** The highlight drawn into the file, told to a screen reader. */
-  said?: { page: number; text?: string }
+  said?: string
 }
 
 /**

@@ -114,16 +114,11 @@ export function firstPage(
   return d.mark?.page ?? d.marks?.[0]?.page
 }
 
-/** The highlight a proof's copy carries, for a screen reader: the line found, else the first box. */
-export function highlightOf(
-  d: ExpenseDto['documents'][number],
-  noteFirst = false
-): { page: number; text?: string } | undefined {
-  if (noteFirst && d.document.kind === 'paystub') return undefined
-  // Only a payroll proof opens as its own copy, with its highlights drawn in.
+/** What a payroll proof was matched to, for a screen reader: its first saved box's words, else the found line's. */
+export function highlightOf(d: ExpenseDto['documents'][number]): string | undefined {
+  // Only a payroll proof opens as its own copy, drawn from its saved boxes (the found line when it has none).
   if (!(PAYROLL_DOCUMENT_KINDS as readonly string[]).includes(d.document.kind)) return undefined
-  const m = d.mark ?? d.marks?.[0]
-  return m ? { page: m.page, text: d.mark?.text ?? m.text } : undefined
+  return (d.marks?.length ? d.marks[0]!.text : d.mark?.text) || undefined
 }
 
 /**
@@ -178,7 +173,7 @@ export function ProofChips({
                 doc={d.document}
                 proofOf={proofOf}
                 page={firstPage(d, noteFirst)}
-                said={proofOf ? highlightOf(d, noteFirst) : undefined}
+                said={proofOf ? highlightOf(d) : undefined}
               >
                 ✓ {DOCUMENT_PURPOSE_LABELS[purpose]}
               </DocumentLink>
@@ -214,7 +209,7 @@ export function ProofChips({
                 doc={d.document}
                 proofOf={needed.includes(d.purpose) ? proofOf : undefined}
                 page={firstPage(d, noteFirst)}
-                said={needed.includes(d.purpose) && proofOf ? highlightOf(d, noteFirst) : undefined}
+                said={needed.includes(d.purpose) && proofOf ? highlightOf(d) : undefined}
               >
                 {word}
               </DocumentLink>

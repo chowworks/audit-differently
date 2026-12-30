@@ -477,7 +477,7 @@ function Shared({
               ? `/shared/${token}/proof/${open.item.target}/${open.item.id}/${d.document.id}`
               : `/shared/${token}/documents/${d.document.id}/file`,
             page: pageOf(d, open.item.noteFirst),
-            said: highlightOf(d, open.item.noteFirst),
+            said: highlightOf(d),
           }))}
           step={open.at}
           onStep={(n) => setOpen({ item: open.item, at: n })}

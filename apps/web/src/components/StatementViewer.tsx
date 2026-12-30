@@ -65,8 +65,8 @@ export function StatementViewer({
   /** The page it opens at, scrolled to the top of the pane; the mark's page when there is a mark. */
   page?: number
   mark?: StatementMark | null
-  /** A highlight already drawn into the file (a payroll item's own copy): told to a screen reader, not drawn again. */
-  said?: { page: number; text?: string }
+  /** What a payroll item's proof was matched to, as the file prints it: told to a screen reader, not drawn. */
+  said?: string
   onDraw?: (mark: StatementMark) => void
   /** Offers Download: the bytes on screen (a payroll item's own highlighted copy), saved under this name. */
   downloadName?: string
@@ -80,7 +80,7 @@ export function StatementViewer({
   const [error, setError] = useState<string | null>(null)
   /** The bytes as served, kept for Download: saving them fetches nothing again, so no second open is logged. */
   const kept = useRef<Blob | null>(null)
-  const open = mark?.page ?? said?.page ?? startPage
+  const open = mark?.page ?? startPage
 
   // The API client through a ref: its identity changes with Clerk's user object, and fetching again would log
   // another open of the statement.
@@ -171,6 +171,7 @@ export function StatementViewer({
         role="region"
         aria-label="The document's pages"
       >
+        {said && <p className="sr-only">Matched to the line: {said}</p>}
         {!pdf && !error && <p className="text-sm text-soft">Opening the statement…</p>}
         {pdf &&
           first &&
@@ -184,7 +185,6 @@ export function StatementViewer({
               guess={first.height}
               root={pane}
               mark={mark && mark.page === n ? mark : null}
-              said={said?.page === n ? said : null}
               drawn={drawn?.page === n ? drawn.box : null}
               onDraw={
                 onDraw
@@ -211,7 +211,6 @@ function PageView({
   guess,
   root,
   mark,
-  said,
   drawn,
   onDraw,
   onError,
@@ -224,7 +223,6 @@ function PageView({
   guess: number
   root: React.RefObject<HTMLDivElement | null>
   mark: StatementMark | null
-  said: { page: number; text?: string } | null
   drawn: Box | null
   onDraw?: (box: Box, v: PageViewport) => void
   onError: (message: string) => void
@@ -359,11 +357,9 @@ function PageView({
           )}
         </div>
       </div>
-      {(mark ?? said) && (
+      {mark && (
         <p className="sr-only">
-          {(mark ?? said)!.text
-            ? `Highlighted line: ${(mark ?? said)!.text}`
-            : 'A line on this page is highlighted.'}
+          {mark.text ? `Highlighted line: ${mark.text}` : 'A line on this page is highlighted.'}
         </p>
       )}
       {lines.length > 0 && (

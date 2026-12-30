@@ -43,8 +43,8 @@ export function DocumentViewer({
   page?: number
   /** A PDF's line highlighted by the viewer itself. */
   mark?: StatementMark
-  /** A highlight already drawn into the file: told to a screen reader. */
-  said?: { page: number; text?: string }
+  /** What a payroll proof was matched to: told to a screen reader. */
+  said?: string
 }) {
   const name = file.fileName
   return (
