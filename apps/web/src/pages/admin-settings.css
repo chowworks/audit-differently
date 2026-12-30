@@ -1,13 +1,11 @@
-/* System settings: one table, a band per group as the month page's budget line groups (Chow, 2026-12-29). */
+/* System settings: one table of plain values; Change opens one in place with Save and Cancel (Chow, 2026-12-29). */
 .ad-table.ast-table td {
   vertical-align: middle;
-  font-size: 14px;
 }
-.ad-table.ast-table .ast-group th {
-  padding: 10px 12px;
-  border-top: 2px solid var(--line);
-  border-left: 4px solid var(--navy);
-  background: var(--tint);
+.ad-table.ast-table tr.ast-editing td {
+  background: var(--warn-tint);
+}
+.ast-read {
   color: var(--ink);
   font-size: 15px;
   font-weight: 700;
@@ -18,11 +16,16 @@
   gap: 8px;
   white-space: nowrap;
   color: var(--muted);
+  font-size: 14px;
 }
 .ast-value input {
   width: 72px;
   text-align: right;
   color: var(--ink);
+}
+.ast-actions {
+  display: inline-flex;
+  gap: 6px;
 }
 .ast-problem {
   margin-top: 4px;
@@ -30,4 +33,5 @@
   color: var(--danger);
   font-size: 13px;
   font-weight: 600;
+  white-space: normal;
 }

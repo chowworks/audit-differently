@@ -175,7 +175,7 @@ Decided 2026-10-11 with the owner: one mental model, named from the bookkeeper's
   the longest grace period and retention, a shared link's days, code and session minutes and tries, program names,
   platform admins, and how long unfiled emails are kept, which Email administration shows on its own page), in
   `SystemSetting` (append-only, the newest row per key in force; the database holds each key to the same range,
-  migration `20261231000200`), on one page with one Save (all or nothing). Pages read them from `GET /settings`
+  migration `20261231000200`), on one page, each value changed with its own Save and Cancel. Pages read them from `GET /settings`
   (`useSystemValues`); the API checks every value again. A hard-coded limit a person might want to change goes there;
   file sizes and row ceilings that protect the server stay in code. **The Admin change history** (`/admin/history`)
   lists every change a platform admin made, newest first: admin roles, File Matching, system settings, emails run
