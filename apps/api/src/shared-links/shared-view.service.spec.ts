@@ -157,6 +157,13 @@ describe('a shared link code', () => {
     add('222222', Date.now() - MIN, { attempts: 5 })
     await expect(service.verify(token, '222222')).rejects.toThrow('expired')
   })
+  it('spends a code on its last try, so raising the tries later never revives it', async () => {
+    const { service, add, prisma } = setup()
+    add('222222', Date.now() - MIN, { attempts: 4 })
+    await expect(service.verify(token, '111111')).rejects.toThrow('no longer works')
+    prisma.systemSetting.findFirst.mockResolvedValue({ value: 10 })
+    await expect(service.verify(token, '222222')).rejects.toThrow('expired')
+  })
 })
 
 describe('a shared link session', () => {

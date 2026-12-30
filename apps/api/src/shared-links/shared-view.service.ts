@@ -234,6 +234,12 @@ export class SharedViewService {
       })
       if (!sameHash(a.codeHash, codeHash(a.id, code))) {
         const left = tries - (tried?.attempts ?? tries)
+        // Its last try spends the code for good, so raising the tries setting later never makes it work again.
+        if (left <= 0)
+          await this.prisma.shareLinkAccess.updateMany({
+            where: { id: a.id, sessionHash: null },
+            data: { codeExpiresAt: now },
+          })
         // An earlier email's code (a new one replaces it): say so, so the person looks for the newest email. It still
         // takes a try, and it opens nothing.
         const earlier = await this.prisma.shareLinkAccess.findMany({
