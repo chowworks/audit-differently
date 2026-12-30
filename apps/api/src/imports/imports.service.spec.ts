@@ -1,7 +1,7 @@
 import { BadRequestException, ForbiddenException, NotFoundException } from '@nestjs/common'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import type { ImportRequest, Role } from '@ad/types'
+import { programKey, type ImportRequest, type Role } from '@ad/types'
 import { member, scoped, stranger, W } from '../core/testing/callers'
 import { fakeLog } from '../core/testing/log'
 import { ImportsService } from './imports.service'
@@ -89,6 +89,11 @@ function service(
     reportLine: string
     importFingerprint: string | null
     monthlyReport?: { period: string }
+    /** A line Month End Close saved from the books. */
+    booksKey?: string | null
+    date?: Date
+    vendor?: string
+    allocatedAmount?: number
   }[] = [],
   saved: object[] = []
 ) {
@@ -406,6 +411,106 @@ describe('ImportsService', () => {
     expect(data[0]!.booksSplit).toMatchObject({ how: 'split', total: 3000, billed: 1800 })
   })
 
+  describe('a books export Month End Close saved lines of', () => {
+    const PROGRAMS = [
+      { names: ['Youth Coding Program'], engagementId: 'e-1' },
+      { names: ['Adult IT'], engagementId: null },
+    ]
+    const laptops = {
+      itemNumber: 'QB-7102',
+      reportLine: 'program-costs',
+      importFingerprint: null,
+      booksKey: `2026-12:7102:${programKey('Program supplies')}:${programKey('Youth Coding Program')}:1`,
+      date: new Date('2026-12-07T00:00:00Z'),
+      vendor: 'Northline Computers',
+      allocatedAmount: 640,
+    }
+
+    it('skips the same transaction line by its ID, account, class and amount, with no way to import it', async () => {
+      const { s } = booksService(PROGRAMS)
+      ;(s as unknown as { prisma: { expense: { findMany: jest.Mock } } }).prisma.expense.findMany =
+        jest.fn().mockResolvedValue([{ ...laptops, monthlyReport: { period: '2026-12' } }])
+      for (const importAnyway of [undefined, { '8': 'Another order' }]) {
+        const p = await s.preview(member('bookkeeper'), 'e-1', BOOKS_FILE, {
+          ...booksRequest(),
+          importAnyway,
+        })
+        expect(p.rows.map((r) => r.line)).toEqual([5, 12])
+        expect(p.duplicates).toEqual([])
+        expect(p.notImported.find((r) => r.line === 8)?.reason).toBe(
+          'Already saved by Month End Close (QB-7102)'
+        )
+      }
+    })
+
+    it('calls the same ID with another amount a possible duplicate: the books changed since', async () => {
+      const { s } = booksService(PROGRAMS)
+      ;(s as unknown as { prisma: { expense: { findMany: jest.Mock } } }).prisma.expense.findMany =
+        jest
+          .fn()
+          .mockResolvedValue([
+            { ...laptops, allocatedAmount: 600, monthlyReport: { period: '2026-12' } },
+          ])
+      const p = await s.preview(member('bookkeeper'), 'e-1', BOOKS_FILE, booksRequest())
+      expect(p.duplicates.map((d) => [d.line, d.saved.itemNumber, d.saved.amount])).toEqual([
+        [8, 'QB-7102', 600],
+      ])
+    })
+
+    it('never skips as saved a row of a file with no transaction ID: another purchase may read the same', async () => {
+      // Two purchases from one payee on one day, no number: without an ID column the books know a transaction only by
+      // its date, type, number and payee, so the one Month End Close saved and this one would read alike.
+      const csv =
+        'Transaction date,Transaction type,Num,Name,Class full name,Description,Account Name,Amount\n' +
+        '12/07/2026,Expense,,Northline Computers,Youth Coding Program,Mouse and keyboard,Program supplies,85\n'
+      const { s } = booksService(PROGRAMS)
+      ;(s as unknown as { prisma: { expense: { findMany: jest.Mock } } }).prisma.expense.findMany =
+        jest.fn().mockResolvedValue([
+          {
+            ...laptops,
+            booksKey: `2026-12:2026-12-07|Expense||Northline Computers:${programKey('Program supplies')}:${programKey('Youth Coding Program')}:1`,
+            monthlyReport: { period: '2026-12' },
+          },
+        ])
+      const p = await s.preview(
+        member('bookkeeper'),
+        'e-1',
+        { originalname: 'no-id.csv', buffer: Buffer.from(csv) },
+        {
+          ...booksRequest(),
+          columns: { ...booksRequest().columns, reference: undefined },
+        }
+      )
+      expect(p.rows.map((r) => [r.line, r.amount])).toEqual([[2, 85]])
+      expect(p.duplicates).toEqual([])
+    })
+
+    it('calls a row with a blank ID cell only a possible duplicate, though the file has an ID column', async () => {
+      const csv =
+        'Transaction date,Transaction type,Num,Name,Class full name,Description,Account Name,Amount,Transaction ID\n' +
+        '12/07/2026,Expense,,Northline Computers,Youth Coding Program,Two more laptops,Program supplies,640,\n'
+      const { s } = booksService(PROGRAMS)
+      ;(s as unknown as { prisma: { expense: { findMany: jest.Mock } } }).prisma.expense.findMany =
+        jest.fn().mockResolvedValue([
+          {
+            ...laptops,
+            booksKey: `2026-12:2026-12-07|Expense||Northline Computers:${programKey('Program supplies')}:${programKey('Youth Coding Program')}:1`,
+            monthlyReport: { period: '2026-12' },
+          },
+        ])
+      const p = await s.preview(
+        member('bookkeeper'),
+        'e-1',
+        { originalname: 'blank-id.csv', buffer: Buffer.from(csv) },
+        booksRequest()
+      )
+      expect(p.duplicates.map((d) => [d.line, d.saved.itemNumber])).toEqual([[2, 'QB-7102']])
+      expect(p.notImported.map((r) => r.reason)).toEqual([
+        'Possible duplicate of QB-7102, saved by Month End Close',
+      ])
+    })
+  })
+
   it("keeps another program's payroll off this engagement by its class, as its expenses are", async () => {
     const { s } = booksService([
       { names: ['Youth Coding Program'], engagementId: 'e-1' },
@@ -573,6 +678,117 @@ describe('ImportsService', () => {
     })
     expect(q.rows).toEqual([])
     expect(q.notImported.map((r) => r.reason)).toEqual(Array(4).fill('Already imported'))
+  })
+
+  describe('a line Month End Close saved from the books', () => {
+    const CSV =
+      'Date,Num,Name,Memo,Amount,Split\n' +
+      '09/02/2026,2105,Bright Path Office Supply,Lab supplies,212.18,Office Supplies\n' +
+      '09/03/2026,,Lakeside Transit Co.,Bus passes,320.00,Participant Training\n'
+    const columns = {
+      date: 'Date',
+      vendor: 'Name',
+      memo: 'Memo',
+      amount: 'Amount',
+      reference: 'Num',
+      category: 'Split',
+    }
+    const saved = {
+      itemNumber: 'QB-2105',
+      reportLine: 'program-costs',
+      importFingerprint: null,
+      booksKey: '2026-09:2105:office supplies::1',
+      date: new Date('2026-09-02T00:00:00Z'),
+      vendor: 'Bright Path Office Supply',
+      allocatedAmount: 212.18,
+    }
+    const file = { originalname: 'x.csv', buffer: Buffer.from(CSV) }
+
+    it('skips a row with its date, amount and payee as a possible duplicate, and imports it when asked', async () => {
+      const { s } = service(undefined, [saved])
+      const p = await s.preview(member('bookkeeper'), 'e-1', file, {
+        columns,
+        categories: CATEGORIES,
+      })
+      expect(p.rows.map((r) => r.line)).toEqual([3])
+      expect(p.duplicates.map((d) => [d.line, d.importAnyway, d.saved.itemNumber])).toEqual([
+        [2, false, 'QB-2105'],
+      ])
+      expect(p.notImported.map((r) => [r.line, r.reason])).toEqual([
+        [2, 'Possible duplicate of QB-2105, saved by Month End Close'],
+      ])
+
+      // A blank reason is no answer: the row stays skipped.
+      const blank = await s.preview(member('bookkeeper'), 'e-1', file, {
+        columns,
+        categories: CATEGORIES,
+        importAnyway: { '2': '  ' },
+      })
+      expect(blank.rows.map((r) => r.line)).toEqual([3])
+
+      const why = { columns, categories: CATEGORIES, importAnyway: { '2': ' A second order ' } }
+      const q = await s.preview(member('bookkeeper'), 'e-1', file, why)
+      expect(q.rows.map((r) => r.line)).toEqual([2, 3])
+      expect(q.duplicates.map((d) => [d.line, d.importAnyway, d.reason])).toEqual([
+        [2, true, 'A second order'],
+      ])
+      expect(q.notImported).toEqual([])
+
+      const { s: s2, prisma } = service(undefined, [saved])
+      await s2.import(member('bookkeeper'), 'e-1', file, why)
+      const data = (
+        prisma.expense.createMany.mock.calls[0]![0] as { data: Record<string, unknown>[] }
+      ).data
+      expect(data.map((d) => d.duplicateReason)).toEqual(['A second order', undefined])
+    })
+
+    it('puts a reason only on a row that is a possible duplicate, never on another line', async () => {
+      const { s, prisma } = service(undefined, [saved])
+      await s.import(member('bookkeeper'), 'e-1', file, {
+        columns,
+        categories: CATEGORIES,
+        importAnyway: { '3': 'Not a duplicate at all' },
+      })
+      const data = (
+        prisma.expense.createMany.mock.calls[0]![0] as { data: Record<string, unknown>[] }
+      ).data
+      expect(data.map((d) => d.duplicateReason)).toEqual([undefined])
+    })
+
+    it('keeps a skipped possible duplicate on Maps to when the file has no category column', async () => {
+      const { s } = service(undefined, [saved])
+      const p = await s.preview(member('bookkeeper'), 'e-1', file, {
+        columns: { ...columns, category: undefined },
+        categories: {},
+      })
+      expect(p.assignable.map((r) => r.line)).toContain(2)
+      expect(p.duplicates.map((d) => d.line)).toEqual([2])
+    })
+
+    it('never takes a row of another day or amount for one', async () => {
+      const { s } = service(undefined, [
+        { ...saved, allocatedAmount: 212.2 },
+        { ...saved, itemNumber: 'QB-3', booksKey: 'k3', date: new Date('2026-09-01T00:00:00Z') },
+      ])
+      const p = await s.preview(member('bookkeeper'), 'e-1', file, {
+        columns,
+        categories: CATEGORIES,
+      })
+      expect(p.rows.map((r) => r.line)).toEqual([2, 3])
+      expect(p.duplicates).toEqual([])
+    })
+
+    it('flags the same day and amount whatever the payee, and a cent off, as Month End Close does', async () => {
+      const { s } = service(undefined, [
+        { ...saved, booksKey: 'k2', vendor: 'BRIGHTPATH #0042', allocatedAmount: 212.19 },
+      ])
+      const p = await s.preview(member('bookkeeper'), 'e-1', file, {
+        columns,
+        categories: CATEGORIES,
+      })
+      expect(p.rows.map((r) => r.line)).toEqual([3])
+      expect(p.duplicates.map((d) => [d.line, d.saved.vendor])).toEqual([[2, 'BRIGHTPATH #0042']])
+    })
   })
 
   it('refuses an amount written another way (1.234,50) instead of reading it as 1.23', async () => {

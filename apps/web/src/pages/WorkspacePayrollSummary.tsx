@@ -26,6 +26,7 @@ import { SettingsLink } from '@/nav/SettingsLink'
 import { engagementPath } from '@/nav/places'
 import { ENGAGEMENT_COLORS } from '@/lib/engagement-colors'
 import { EngagementMark } from '@/components/EngagementMark'
+import { BooksDuplicate } from '@/components/PossibleDuplicate'
 import { money, periodLabel, shortDate } from '@/lib/format'
 import { Button, Card, Chip, Empty, ErrorNote } from '@/components/ui'
 import type { ExpenseAction } from '@/pages/workspace-expenses'
@@ -1176,6 +1177,8 @@ const missingField = (purposes: DocumentPurpose[]): FieldChoices => ({
  * engagement; then the receipts matched to no bill and the books' lines on no engagement.
  */
 export function ExpensesGrid({
+  workspaceId,
+  onExpenses,
   data,
   months,
   edit,
@@ -1187,6 +1190,9 @@ export function ExpensesGrid({
   reports,
   onOpen,
 }: {
+  workspaceId: string
+  /** Owners: a possible duplicate kept or left out, and the month's expenses worked out again. */
+  onExpenses?: (expenses: WorkspaceExpensesDto) => void
   data: WorkspaceExpensesDto | null
   months: ReportDetail[] | null
   /** A month row's edit, attach and remove: the month page's own dialogs. */
@@ -1231,7 +1237,14 @@ export function ExpensesGrid({
         end={r.r.can.edit ? undefined : null}
       />
     ) : (
-      <ExpenseLine r={r} onOpen={onOpen} checks={filter === 'yellow'} />
+      <ExpenseLine
+        r={r}
+        onOpen={onOpen}
+        checks={filter === 'yellow'}
+        workspaceId={workspaceId}
+        period={data?.period ?? ''}
+        onExpenses={onExpenses}
+      />
     )
   const names = new Map<string, string>([
     ...(data?.engagements ?? []).map((e) => [e.id, e.name] as [string, string]),
@@ -1328,10 +1341,17 @@ function ExpenseLine({
   r,
   onOpen,
   checks,
+  workspaceId,
+  period,
+  onExpenses,
 }: {
   r: Exclude<ExpenseRow, { kind: 'month' }>
   onOpen?: () => void
   checks: boolean
+  workspaceId: string
+  /** The month whose books were uploaded. */
+  period: string
+  onExpenses?: (expenses: WorkspaceExpensesDto) => void
 }) {
   if (r.kind === 'receipt')
     return (
@@ -1382,7 +1402,14 @@ function ExpenseLine({
       <td className="ad-num">{money(l.amount)}</td>
       <td className="ad-num"></td>
       <td>
-        {r.tone === 'yellow' ? (
+        {l.status === 'possible-duplicate' ? (
+          <BooksDuplicate
+            workspaceId={workspaceId}
+            period={period}
+            line={l}
+            onChanged={onExpenses}
+          />
+        ) : r.tone === 'yellow' ? (
           <Alerts alerts={[BOOKS_LINE_STATUS_LABELS[l.status]]} open={checks} />
         ) : (
           <Chip tone="muted">{BOOKS_LINE_STATUS_LABELS[l.status]}</Chip>

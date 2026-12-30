@@ -1,6 +1,11 @@
 import { programKey, type BooksLineDto, type BooksSplitDto, type ProgramNames } from '@ad/types'
 import type { AliasRow } from '../aliases/resolve'
-import { booksTransactions, hasClassColumn, payrollRowClasses } from '../expenses/books'
+import {
+  booksTransactions,
+  hasClassColumn,
+  hasIdColumn,
+  payrollRowClasses,
+} from '../expenses/books'
 import { allocationNote, planBooks } from '../expenses/books-plan'
 import { csvLines, programIn, sheetLines } from '../payroll/payroll-details'
 
@@ -23,6 +28,12 @@ export interface BooksRow {
   payrollOff?: string
   /** This engagement's share of a shared cost: the whole, the split, and the words kept on the line. */
   share: { total: number; split: BooksSplitDto; note: string } | null
+  /**
+   * The line's key as Month End Close saves it (`Expense.booksKey`), less its month: only when the file has a
+   * transaction ID column. Without one the books know a transaction by its date, type, number and payee, which two
+   * purchases from one payee on one day can share, so the key names no single line.
+   */
+  key?: string
 }
 
 /**
@@ -67,6 +78,7 @@ export async function booksRowsOf(
   if (!known) return null
   let transactions
   let payrollRows
+  let ids = false
   try {
     // The first worksheet only, as the import's own table reads it (`xlsxGrid`): another sheet's rows are not imported,
     // so they must not join a transaction of this one.
@@ -76,6 +88,7 @@ export async function booksRowsOf(
     // A class column, even one left blank on every row: an unclassified row is then not this program's to charge.
     if (!hasClassColumn(lines)) return null
     transactions = booksTransactions(lines)
+    ids = hasIdColumn(lines)
     payrollRows = payrollRowClasses(lines)
   } catch {
     return null
@@ -136,7 +149,16 @@ export async function booksRowsOf(
         : null
     // A row on a payroll account is payroll's to read, by its class like any other.
     const off = line.status === 'payroll-account' ? payrollOff(l.className) : undefined
-    out.set(l.row, { line, share, ...(off ? { payrollOff: off } : {}) })
+    out.set(l.row, {
+      line,
+      share,
+      ...(off ? { payrollOff: off } : {}),
+      // Only a transaction the file gives its own ID: a blank ID cell falls back to date|type|number|payee, which two
+      // purchases can share, so that row is only a possible duplicate.
+      ...(ids && !line.transactionId.includes('|')
+        ? { key: line.key.slice(line.key.indexOf(':')) }
+        : {}),
+    })
   })
   for (const r of payrollRows) {
     const off = r.page === 1 ? payrollOff(r.className) : undefined

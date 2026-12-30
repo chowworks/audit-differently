@@ -548,6 +548,8 @@ model Expense {
   booksBills        Json?
   /// A books line's shared cost as the books charge it to every program (BooksSplitDto), written by Save (migration 20261112000300)
   booksSplit        Json?
+  /// Import transactions' "Import anyway": why a possible duplicate of a Month End Close line is a separate purchase (migration 20261231000700)
+  duplicateReason   String?
   createdById       String?
   createdAt         DateTime          @default(now())
   updatedAt         DateTime          @updatedAt
@@ -1078,6 +1080,8 @@ model BooksBill {
   paymentDocumentId String?
   paymentLine       Json?
   dropped           Boolean   @default(false)
+  /// An owner kept the bill's lines though each may duplicate a line on the month, for this reason (2026-12-30)
+  duplicateReason   String?
   changedById       String
   changedAt         DateTime  @default(now())
   workspace         Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)

@@ -328,6 +328,7 @@ const GATED = [
   'GET /api/workspaces/:id/emailed/:inboundId/files',
   'POST /api/workspaces/:id/emailed/:inboundId/files/:documentId/move',
   'PUT /api/workspaces/:id/expenses/bills',
+  'PUT /api/workspaces/:id/expenses/duplicates',
   'PUT /api/workspaces/:id/expenses/payments',
 ]
 

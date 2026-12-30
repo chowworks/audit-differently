@@ -1,4 +1,4 @@
-import type { BooksBillInput, BooksPaymentInput } from '@ad/types'
+import type { BooksBillInput, BooksDuplicateInput, BooksPaymentInput } from '@ad/types'
 import { BodyReader } from '../core/body'
 
 /*
@@ -77,4 +77,16 @@ export function parsePaymentBody(body: unknown): BooksPaymentInput {
   }
   r.done()
   return out as BooksPaymentInput
+}
+
+/** The body of PUT workspaces/:id/expenses/duplicates: `reason` keeps a possible duplicate, null leaves it out again. */
+export function parseDuplicateBody(body: unknown): Partial<BooksDuplicateInput> {
+  const r = new BodyReader(body)
+  const out = {
+    period: r.string('period', OPTIONAL) ?? undefined,
+    transactionId: r.string('transactionId', OPTIONAL) ?? undefined,
+    reason: r.string('reason', { optional: true, nullable: true }) ?? null,
+  }
+  r.done()
+  return out
 }
