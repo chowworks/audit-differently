@@ -30,6 +30,7 @@ import {
   type ImportPayrollRowDto,
   type PayrollBudgetKind,
 } from '@ad/types'
+import { cleanReason, possibleDuplicate, sameAmount } from '../expenses/possible-duplicate'
 import { payrollRowKind } from '../reports/report-lines'
 import { AliasesService, aliasDto } from '../aliases/aliases.service'
 import { resolveAlias, writeFor, type AliasChoice, type AliasRow } from '../aliases/resolve'
@@ -125,13 +126,14 @@ function cleanPayroll(given: unknown): Record<string, boolean> {
   )
 }
 
-/** "Import anyway" reasons by line in the file: trimmed, at most 500 characters; a blank one is no answer. */
+/** "Import anyway" reasons by line in the file (`cleanReason`); a blank one is no answer. */
 function cleanReasons(given: unknown): Record<string, string> {
   if (!given || typeof given !== 'object' || Array.isArray(given)) return {}
   return Object.fromEntries(
-    Object.entries(given as Record<string, unknown>).flatMap(([k, v]) =>
-      /^\d+$/.test(k) && typeof v === 'string' && v.trim() ? [[k, v.trim().slice(0, 500)]] : []
-    )
+    Object.entries(given as Record<string, unknown>).flatMap(([k, v]) => {
+      const reason = cleanReason(v)
+      return /^\d+$/.test(k) && reason ? [[k, reason]] : []
+    })
   )
 }
 
@@ -545,8 +547,6 @@ export class ImportsService {
           ]
         : []
     )
-    const payee = (v: string) => v.trim().toLowerCase().replace(/\s+/g, ' ')
-    const sameAmount = (a: number, b: number) => Math.abs(a - b) < 0.005
     const imported = new Map(
       existing.filter((e) => e.importFingerprint).map((e) => [e.importFingerprint!, e])
     )
@@ -711,8 +711,8 @@ export class ImportsService {
         continue
       }
       // Saved by Month End Close already. The same transaction line by the books' own ID (and amount) is never imported
-      // again; the same day, amount and payee, or that ID with another amount, may be another purchase: skipped unless
-      // the person chose "Import anyway".
+      // again; that ID with another amount, or the same day and amount (the rule Month End Close uses too,
+      // `possibleDuplicate`), may be another purchase: skipped unless the person chose "Import anyway".
       if (!before) {
         const key = books?.get(t.line)?.key
         const same = key
@@ -722,13 +722,9 @@ export class ImportsService {
           out(`Already saved by Month End Close (${same.itemNumber})`)
           continue
         }
-        const like = fromBooks.find(
-          (x) =>
-            (key && x.key === key) ||
-            (x.date === t.date &&
-              sameAmount(x.amount, t.amount!) &&
-              payee(x.vendor) === payee(t.vendor))
-        )
+        const like =
+          (key ? fromBooks.find((x) => x.key === key) : undefined) ??
+          possibleDuplicate({ date: t.date!, amount: t.amount! }, fromBooks)
         if (like) {
           const reason = importAnyway[String(t.line)] ?? null
           const chosen = !!reason

@@ -894,6 +894,7 @@ export function WorkspacePayrollPage({ part }: { part: MonthEndPart }) {
                   months: months.data,
                   edit: rowEditing.forMonth,
                   rowNotice,
+                  onExpenses: owner ? (x) => expenses.setData(x) : undefined,
                   onOpenExpenses: owner
                     ? () => {
                         setSavedNote(null)
@@ -2287,6 +2288,8 @@ function Reconciliation({
     rowNotice: { tone: 'ok' | 'danger'; text: string } | null
     /** Opens Expense matching: owners only. */
     onOpenExpenses?: () => void
+    /** Owners: a possible duplicate kept or left out, and the month's expenses worked out again. */
+    onExpenses?: (expenses: WorkspaceExpensesDto) => void
     cards: EngagementPayrollCardDto[] | null
     /** The rows an action asked for; `onFilter` clears them too. */
     only: GridOnly | null
@@ -2451,6 +2454,8 @@ function Reconciliation({
       </div>
       <div hidden={at !== 'expenses'}>
         <ExpensesGrid
+          workspaceId={workspaceId}
+          onExpenses={d.onExpenses}
           data={d.expenses}
           months={d.months}
           edit={d.edit}

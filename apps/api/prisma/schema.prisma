@@ -1080,6 +1080,8 @@ model BooksBill {
   paymentDocumentId String?
   paymentLine       Json?
   dropped           Boolean   @default(false)
+  /// An owner kept the bill's lines though each may duplicate a line on the month, for this reason (2026-12-30)
+  duplicateReason   String?
   changedById       String
   changedAt         DateTime  @default(now())
   workspace         Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)

@@ -2651,16 +2651,26 @@ export interface ImportRequest {
   importAnyway?: Record<string, string>
 }
 
+/**
+ * A saved expense line a new one may duplicate (2026-12-30): the same day and amount, whatever the payee. Import
+ * transactions and Month End Close each compare with what the other saved, by one rule (`possible-duplicate.ts`).
+ */
+export interface SavedLineDto {
+  itemNumber: string
+  /** yyyy-mm: the month it is on. */
+  period: string
+  date: string
+  vendor: string
+  memo: string
+  amount: number
+}
+
+/** The longest reason a person gives for keeping a possible duplicate. */
+export const DUPLICATE_REASON_MAX = 500
+
 /** A row that may be a line Month End Close saved from the books, and that line. */
 export type ImportDuplicateDto = ImportRowDto & {
-  saved: {
-    itemNumber: string
-    period: string
-    date: string
-    vendor: string
-    memo: string
-    amount: number
-  }
+  saved: SavedLineDto
   /** The person chose "Import anyway" and said why: the row is imported, the reason kept on its line. */
   importAnyway: boolean
   reason: string | null
@@ -4510,6 +4520,7 @@ export const namesOfEngagement = (
 export const BOOKS_LINE_STATUSES = [
   'billed',
   'already-entered',
+  'possible-duplicate',
   'allocation-pool',
   'no-class',
   'no-program',
@@ -4528,6 +4539,7 @@ export type BooksLineStatus = (typeof BOOKS_LINE_STATUSES)[number]
 export const BOOKS_LINE_STATUS_LABELS: Record<BooksLineStatus, string> = {
   billed: 'On the engagement',
   'already-entered': 'Already on the month',
+  'possible-duplicate': 'Possible duplicate',
   'allocation-pool': 'Shared out by an allocation entry',
   'no-class': 'No class',
   'no-program': 'Class not in the program names',
@@ -4678,6 +4690,20 @@ export interface BooksLineDto {
   bills: BooksBillDto[]
   /** A line Save wrote before: unchanged, or changed since. Null: new. */
   saved: 'same' | 'changed' | null
+  /**
+   * A line already on the month with the same day and amount, typed or imported (2026-12-30): the line is a possible
+   * duplicate of it, left out until an owner keeps it with a reason. Null when there is none.
+   */
+  duplicateOf: SavedLineDto | null
+  /** Why an owner kept it as a separate purchase; Save writes it on the line. */
+  duplicateReason: string | null
+}
+
+/** An owner's word on a possible duplicate: kept with a reason, or left out again (null). */
+export interface BooksDuplicateInput {
+  period: string
+  transactionId: string
+  reason: string | null
 }
 
 export interface WorkspaceExpensesDto {

@@ -73,6 +73,8 @@ const line = (over: Partial<BooksLineDto> = {}): BooksLineDto => ({
   split: null,
   bills: [bill()],
   saved: 'changed',
+  duplicateOf: null,
+  duplicateReason: null,
   ...over,
   period: over.period ?? (over.date ?? '2026-09-05').slice(0, 7),
 })
@@ -648,6 +650,47 @@ describe("ExpensesService: an owner's word on a bill", () => {
         { field: 'Payment line', before: null, after: 'PIXEL TOOLS 80.00' },
       ],
     })
+  })
+})
+
+describe("ExpensesService: an owner's word on a possible duplicate (2026-12-30)", () => {
+  const typed = {
+    itemNumber: 'IMP-4',
+    period: '2026-09',
+    date: '2026-09-05',
+    vendor: 'Pixel',
+    memo: '',
+    amount: 80,
+  }
+
+  it('keeps the reason with the bill, logs the field by name alone, and refuses a blank reason', async () => {
+    const { s, prisma, log } = setup({
+      lines: [line({ status: 'possible-duplicate', bills: [], duplicateOf: typed })],
+      existing: [],
+    })
+    await expect(
+      s.setDuplicate(owner, W, { period: '2026-09', transactionId: '9003', reason: '  ' })
+    ).rejects.toThrow('Say why it is a separate purchase')
+    await s.setDuplicate(owner, W, {
+      period: '2026-09',
+      transactionId: '9003',
+      reason: ' A second order ',
+    })
+    expect(prisma.booksBill.upsert.mock.calls[0]![0].create).toMatchObject({
+      transactionId: '9003',
+      duplicateReason: 'A second order',
+    })
+    expect(log.entries[0]).toMatchObject({
+      changes: [{ field: 'Kept as a separate purchase', before: 'No', after: 'Yes' }],
+    })
+    expect(JSON.stringify(log.entries[0])).not.toContain('second order')
+  })
+
+  it('finds no possible duplicate on a line that is not one', async () => {
+    const { s } = setup({ lines: [line()], existing: [] })
+    await expect(
+      s.setDuplicate(owner, W, { period: '2026-09', transactionId: '9003', reason: 'Why' })
+    ).rejects.toThrow('No such possible duplicate')
   })
 })
 

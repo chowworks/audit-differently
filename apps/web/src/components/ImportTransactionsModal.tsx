@@ -22,6 +22,11 @@ import {
 } from '@ad/types'
 import { useApi } from '@/hooks/useApi'
 import { HandCard } from '@/components/HandCard'
+import {
+  DuplicateChip,
+  DuplicateDialog,
+  IMPORT_DUPLICATE_WORDS,
+} from '@/components/PossibleDuplicate'
 import { money, periodLabel, shortDate } from '@/lib/format'
 import { Button, Chip, ErrorNote, Field, Modal, Stepper, inputClass } from '@/components/ui'
 
@@ -882,7 +887,16 @@ export function ImportTransactionsModal({
           )}
           {duplicate && (
             <DuplicateDialog
-              row={duplicate}
+              row={{
+                label: `This file, line ${duplicate.line}`,
+                date: duplicate.date,
+                vendor: duplicate.vendor,
+                amount: duplicate.amount,
+                memo: duplicate.memo,
+              }}
+              saved={duplicate.saved}
+              reason={duplicate.importAnyway ? duplicate.reason : null}
+              words={IMPORT_DUPLICATE_WORDS}
               busy={busy}
               onClose={() => setDuplicate(null)}
               onChoose={(reason) => chooseDuplicate(duplicate.line, reason)}
@@ -1072,9 +1086,9 @@ function DuplicatesTable({
     <div>
       <p className="ad-group-title">Possible duplicates ({rows.length})</p>
       <p className="mb-2 text-sm text-soft">
-        Month End Close already saved a line from the books with the same date, payee and amount.
-        These rows are skipped so the cost is not counted twice. Click a chip to compare and import
-        one that is a separate purchase.
+        Month End Close already saved a line from the books with the same date and amount. These
+        rows are skipped so the cost is not counted twice. Click a chip to compare and import one
+        that is a separate purchase.
       </p>
       <div className="ad-tablewrap ad-import-rows">
         <table className="ad-table">
@@ -1095,11 +1109,11 @@ function DuplicatesTable({
                 <td>{r.vendor}</td>
                 <td className="ad-num">{r.amount == null ? '' : money(r.amount)}</td>
                 <td>
-                  <Chip tone={r.importAnyway ? 'ok' : 'warn'} fill>
-                    <button type="button" className="sr-chipbtn" onClick={() => onOpen(r)}>
-                      {r.importAnyway ? '✓ Importing anyway' : '⚠️ Possible duplicate'}
-                    </button>
-                  </Chip>
+                  <DuplicateChip
+                    kept={r.importAnyway}
+                    words={IMPORT_DUPLICATE_WORDS}
+                    onOpen={() => onOpen(r)}
+                  />
                 </td>
               </tr>
             ))}
@@ -1107,107 +1121,6 @@ function DuplicatesTable({
         </table>
       </div>
     </div>
-  )
-}
-
-/**
- * A possible duplicate beside the line Month End Close saved. "Import anyway" asks why it is a separate purchase: the
- * reason is kept on the line it writes, so the month shows that duplicate as explained (chip rule, 2026-12-30: yellow
- * until an explanation justifies it; green shows that explanation and lets the person change it).
- */
-function DuplicateDialog({
-  row,
-  busy,
-  onClose,
-  onChoose,
-}: {
-  row: ImportDuplicateDto
-  busy: boolean
-  onClose: () => void
-  /** A reason imports the row; null skips it. */
-  onChoose: (reason: string | null) => void
-}) {
-  const { saved } = row
-  const [reason, setReason] = useState(row.reason ?? '')
-  const facts: [string, string, string][] = [
-    ['Date', row.date ? shortDate(row.date) : '', shortDate(saved.date)],
-    ['Payee', row.vendor, saved.vendor],
-    ['Amount', row.amount == null ? '' : money(row.amount), money(saved.amount)],
-    ['Description', row.memo, saved.memo],
-  ]
-  const typed = reason.trim()
-  return (
-    <Modal title="Possible duplicate" onClose={onClose}>
-      <div className="grid gap-4">
-        <p className="text-sm">
-          {row.importAnyway
-            ? 'You are importing this row as a separate purchase, for the reason below. It is kept on the line, and the month shows this duplicate as explained.'
-            : `Month End Close already saved ${saved.itemNumber} on ${periodLabel(saved.period)} from the books, with the same date, payee and amount. Importing this row too counts the cost twice, unless it is a separate purchase.`}
-        </p>
-        <div className="ad-tablewrap">
-          <table className="ad-table">
-            <thead>
-              <tr>
-                <th>
-                  <span className="sr-only">Detail</span>
-                </th>
-                <th>This file, line {row.line}</th>
-                <th>Saved by Month End Close, {saved.itemNumber}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {facts
-                .filter(([, a, b]) => a || b)
-                .map(([label, a, b]) => (
-                  <tr key={label}>
-                    <th scope="row">{label}</th>
-                    <td>{a}</td>
-                    <td>{b}</td>
-                  </tr>
-                ))}
-            </tbody>
-          </table>
-        </div>
-        <Field
-          label="Why is this a separate purchase?"
-          required
-          hint="Needed to import it. Kept on the line for the auditor, e.g. a second order the same day"
-        >
-          <textarea
-            className={inputClass}
-            rows={2}
-            maxLength={500}
-            value={reason}
-            onChange={(e) => setReason(e.target.value)}
-          />
-        </Field>
-        <div className="ad-actions justify-end">
-          {row.importAnyway ? (
-            <>
-              <Button kind="ghost" onClick={() => onChoose(null)} disabled={busy}>
-                Skip it after all
-              </Button>
-              <Button
-                kind="navy"
-                onClick={() => onChoose(typed)}
-                disabled={busy || !typed || typed === row.reason}
-              >
-                Save the reason
-              </Button>
-            </>
-          ) : (
-            <>
-              <Button kind="ghost" onClick={onClose} disabled={busy}>
-                Keep it skipped
-              </Button>
-              <Button kind="navy" onClick={() => onChoose(typed)} disabled={busy || !typed}>
-                Import anyway
-              </Button>
-            </>
-          )}
-        </div>
-      </div>
-    </Modal>
   )
 }
 

@@ -717,10 +717,9 @@ describe('ImportsService', () => {
       expect(data.map((d) => d.duplicateReason)).toEqual(['A second order', undefined])
     })
 
-    it('never takes a row of another day, amount or payee for one', async () => {
+    it('never takes a row of another day or amount for one', async () => {
       const { s } = service(undefined, [
-        { ...saved, allocatedAmount: 212.19 },
-        { ...saved, itemNumber: 'QB-2', booksKey: 'k2', vendor: 'Brightpath' },
+        { ...saved, allocatedAmount: 212.2 },
         { ...saved, itemNumber: 'QB-3', booksKey: 'k3', date: new Date('2026-09-01T00:00:00Z') },
       ])
       const p = await s.preview(member('bookkeeper'), 'e-1', file, {
@@ -729,6 +728,18 @@ describe('ImportsService', () => {
       })
       expect(p.rows.map((r) => r.line)).toEqual([2, 3])
       expect(p.duplicates).toEqual([])
+    })
+
+    it('flags the same day and amount whatever the payee, and a cent off, as Month End Close does', async () => {
+      const { s } = service(undefined, [
+        { ...saved, booksKey: 'k2', vendor: 'BRIGHTPATH #0042', allocatedAmount: 212.19 },
+      ])
+      const p = await s.preview(member('bookkeeper'), 'e-1', file, {
+        columns,
+        categories: CATEGORIES,
+      })
+      expect(p.rows.map((r) => r.line)).toEqual([3])
+      expect(p.duplicates.map((d) => [d.line, d.saved.vendor])).toEqual([[2, 'BRIGHTPATH #0042']])
     })
   })
 
