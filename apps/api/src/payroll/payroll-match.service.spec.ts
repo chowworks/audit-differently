@@ -117,6 +117,7 @@ async function setup(opts: { replace?: boolean; status?: string } = {}) {
       ]),
     },
     staffMember: { findMany: jest.fn().mockResolvedValue([]) },
+    staffHours: { findMany: jest.fn().mockResolvedValue([]) },
     participant: {
       findMany: jest
         .fn()

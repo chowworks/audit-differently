@@ -105,6 +105,7 @@ export function ProgressBars({
           const pct = percentText(l.spent, l.budget)
           return (
             // The whole row opens on a click; the keyboard and a screen reader use the row's button.
+            // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions
             <div
               key={l.id}
               className={`fc-row ${click ? 'fc-click' : ''}`}

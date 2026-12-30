@@ -5,6 +5,7 @@ import { SiteFooter } from '@/components/SiteFooter'
 import { AccountButton, Header } from '@/nav/Header'
 import { ZoomProvider } from '@/nav/zoom'
 import { SettingsSheet } from '@/pages/SettingsSheet'
+import { SkipLink } from '@/components/ui'
 import '@/nav/header.css'
 
 /** The app's frame: the header with its path, tabs and Zoom out (nav/Header.tsx), over the page. */
@@ -13,10 +14,11 @@ export function Shell({ children }: { children: React.ReactNode }) {
   const header = useRef<HTMLElement>(null)
   return (
     <ZoomProvider main={main} header={header}>
+      <SkipLink />
       <div className="nv-host">
         <Header hdr={header} />
       </div>
-      <main className="nv-main" ref={main}>
+      <main id="main" tabIndex={-1} className="nv-main" ref={main}>
         {children}
       </main>
       <SettingsSheet />
@@ -31,6 +33,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
   const { pathname } = useLocation()
   return (
     <>
+      <SkipLink />
       <div className="nv-host">
         <header className="nv-hdr" key={pathname}>
           <div className="nv-row">
@@ -42,7 +45,6 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
             </Link>
             <div className="nv-right">
               <AccountButton
-                adminOnly
                 open={open}
                 toggle={() => setOpen(!open)}
                 onClose={() => setOpen(false)}
@@ -51,7 +53,9 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
           </div>
         </header>
       </div>
-      <main className="nv-main">{children}</main>
+      <main id="main" tabIndex={-1} className="nv-main">
+        {children}
+      </main>
       <SiteFooter />
     </>
   )

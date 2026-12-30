@@ -22,6 +22,8 @@ export interface Place {
   tab: WorkspaceTab | EngagementTab | null
   /** A page outside any workspace (rule sets, Admin tools), by its name. */
   other: string | null
+  /** What `other` is a part of: "Admin tools" on each tool's page (Chow, 2026-12-29: "Admin tools: Rule sets"). */
+  section: string | null
 }
 
 const NOWHERE: Place = {
@@ -32,6 +34,7 @@ const NOWHERE: Place = {
   reportId: null,
   tab: null,
   other: null,
+  section: null,
 }
 
 const WORKSPACE_TABS: Record<string, WorkspaceTab> = {
@@ -51,6 +54,18 @@ const ENGAGEMENT_TABS: Record<string, EngagementTab> = {
   months: 'months',
   report: 'report',
 }
+/** Admin tools' pages by address, each with the name the header and its tile give it. */
+export const ADMIN_TOOLS: [string, string][] = [
+  ['/admin/admins', 'Manage admins'],
+  ['/admin/workspaces', 'Manage workspaces'],
+  ['/admin/email', 'Email administration'],
+  ['/admin/matching', 'File Matching'],
+  ['/admin/settings', 'System settings'],
+  ['/admin/history', 'Admin change history'],
+  ['/admin/rule-sets', 'Rule sets'],
+]
+export const adminToolTitle = (to: string) => ADMIN_TOOLS.find(([p]) => p === to)?.[1] ?? to
+
 const OTHERS: [string, string][] = [
   ['/rule-sets', 'Rule sets'],
   ['/admin', 'Admin tools'],
@@ -107,6 +122,8 @@ export function placeOf(pathname: string, search: string, engagements: Engagemen
       tab: 'months',
     }
   }
+  const tool = ADMIN_TOOLS.find(([p]) => pathname === p || pathname.startsWith(`${p}/`))
+  if (tool) return { ...NOWHERE, other: tool[1], section: 'Admin tools' }
   return { ...NOWHERE, other: OTHERS.find(([p]) => pathname.startsWith(p))?.[1] ?? null }
 }
 

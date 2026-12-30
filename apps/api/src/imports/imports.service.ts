@@ -18,6 +18,7 @@ import {
   type ImportColumns,
   type ImportFileDto,
   type ImportMappingDto,
+  type ImportDuplicateDto,
   type ImportPreviewDto,
   type ImportRequest,
   type ImportResultDto,
@@ -29,6 +30,7 @@ import {
   type ImportPayrollRowDto,
   type PayrollBudgetKind,
 } from '@ad/types'
+import { cleanReason, possibleDuplicate, sameAmount } from '../expenses/possible-duplicate'
 import { payrollRowKind } from '../reports/report-lines'
 import { AliasesService, aliasDto } from '../aliases/aliases.service'
 import { resolveAlias, writeFor, type AliasChoice, type AliasRow } from '../aliases/resolve'
@@ -49,11 +51,14 @@ import {
   cleanLines,
   matchItem,
   fingerprintsOf,
+  plainPrintsOf,
   guessColumns,
   transactionsOf,
   type Transaction,
 } from './mapping'
 import { headerKey, readTable, type Table } from './table'
+import { booksRowsOf, rowClassesOf, type BooksRow } from './books-rows'
+import { programNamesIn } from '../payroll/program-names'
 
 /** The file as the controller hands it over (multer's memory storage). */
 export type ImportFile = { originalname: string; buffer: Buffer }
@@ -69,6 +74,10 @@ type Ready = Transaction & {
   fingerprint: string
   /** A payroll transaction's kind: kept for payroll reconciliation, counted only until the match covers it. */
   payrollKind?: PayrollBudgetKind | null
+  /** This program's share of a cost the books share out (a books export, `booksRowsOf`): saved as the books allocate it. */
+  share?: BooksRow['share']
+  /** Imported anyway as a possible duplicate of a Month End Close line: the person's reason. */
+  duplicateReason?: string | null
 }
 
 /** A line imported before whose payroll choice this import changes. */
@@ -114,6 +123,17 @@ function cleanPayroll(given: unknown): Record<string, boolean> {
     Object.entries(given as Record<string, unknown>).filter(
       (e): e is [string, boolean] => /^\d+$/.test(e[0]) && typeof e[1] === 'boolean'
     )
+  )
+}
+
+/** "Import anyway" reasons by line in the file (`cleanReason`); a blank one is no answer. */
+function cleanReasons(given: unknown): Record<string, string> {
+  if (!given || typeof given !== 'object' || Array.isArray(given)) return {}
+  return Object.fromEntries(
+    Object.entries(given as Record<string, unknown>).flatMap(([k, v]) => {
+      const reason = cleanReason(v)
+      return /^\d+$/.test(k) && reason ? [[k, reason]] : []
+    })
   )
 }
 
@@ -236,13 +256,15 @@ export class ImportsService {
   ): Promise<ImportPreviewDto> {
     const c = await this.writable(caller, engagementId)
     const table = await readTable(file.buffer, file.originalname)
-    return (await this.plan(c, table, request)).preview
+    return (
+      await this.plan(c, table, request, await this.booksOf(c, file), await this.classesOf(file))
+    ).preview
   }
 
   /**
    * Step 5: imports the rows the preview said are ready, in one transaction with one line in the access log: the
-   * months they need are started as drafts, and every row becomes an expense line (all of it charged to this program,
-   * a direct cost). The checks of each month touched then run again.
+   * months they need are started as drafts, and every row becomes an expense line: all of it charged to this program (a
+   * direct cost), or, from a books export, this program's share of a cost the books share out. The checks of each month touched then run again.
    */
   async import(
     caller: Caller,
@@ -252,7 +274,13 @@ export class ImportsService {
   ): Promise<ImportResultDto> {
     const c = await this.writable(caller, engagementId)
     const table = await readTable(file.buffer, file.originalname)
-    const { preview, ready, updates, columns, categories } = await this.plan(c, table, request)
+    const { preview, ready, updates, columns, categories } = await this.plan(
+      c,
+      table,
+      request,
+      await this.booksOf(c, file),
+      await this.classesOf(file)
+    )
     const choices = this.choicesOf(
       c,
       columns,
@@ -324,13 +352,20 @@ export class ImportsService {
                 vendor: r.vendor,
                 memo: r.memo || null,
                 account: r.account,
-                totalCost: r.amount.toFixed(2),
+                totalCost: (r.share?.total ?? r.amount).toFixed(2),
                 allocatedAmount: r.amount.toFixed(2),
-                allocationType: 'direct',
+                allocationType: r.share ? 'books' : 'direct',
+                ...(r.share
+                  ? {
+                      allocationNote: r.share.note,
+                      booksSplit: r.share.split as unknown as Prisma.InputJsonValue,
+                    }
+                  : {}),
                 budgetLineId: r.budgetLineId,
                 reportLine: r.reportLine,
                 importFingerprint: r.fingerprint,
                 payrollKind: r.payrollKind ?? null,
+                ...(r.duplicateReason ? { duplicateReason: r.duplicateReason } : {}),
                 createdById: caller.userId,
               })),
             })
@@ -346,7 +381,7 @@ export class ImportsService {
           resource: 'expense',
           subjectId: c.id,
           action: 'create',
-          description: `Imported ${howMany(ready.length, 'transaction')} into ${c.name} from ${source}: ${howMany(preview.months.length, 'month')}${updates.length ? `, ${howMany(updates.length, 'line')} imported before changed (payroll or expense)` : ''}${withAi}`,
+          description: `Imported ${howMany(ready.length, 'transaction')} into ${c.name} from ${source}: ${howMany(preview.months.length, 'month')}${updates.length ? `, ${howMany(updates.length, 'line')} imported before changed (payroll or expense)` : ''}${ready.some((r) => r.duplicateReason) ? `, ${howMany(ready.filter((r) => r.duplicateReason).length, 'possible duplicate')} of Month End Close lines imported anyway with a reason` : ''}${withAi}`,
           // Counts and totals, not every row: each line is on its month's page.
           changes: [
             { field: 'Transactions', after: String(ready.length) },
@@ -360,6 +395,15 @@ export class ImportsService {
                   {
                     field: 'Payroll transactions',
                     after: String(ready.filter((r) => r.payrollKind).length),
+                  },
+                ]
+              : []),
+            ...(ready.some((r) => r.duplicateReason)
+              ? [
+                  {
+                    // A count only: the reasons are free text, kept on each line.
+                    field: 'Imported anyway (possible duplicates)',
+                    after: String(ready.filter((r) => r.duplicateReason).length),
                   },
                 ]
               : []),
@@ -440,8 +484,34 @@ export class ImportsService {
     )
   }
 
-  /** The file through the mapping: each row ready (with its month, item number and report line) or left out, and why. */
-  private async plan(c: Engagement, table: Table, request: unknown) {
+  /** Each row's class in a books export, for its fingerprint: whatever the program names say (`rowClassesOf`). */
+  private classesOf(file: ImportFile) {
+    return rowClassesOf(file.buffer, file.originalname)
+  }
+
+  /** The file's rows as Month End Close's books reader reads them, when it is a books export with a class column. */
+  private async booksOf(c: Engagement, file: ImportFile) {
+    return booksRowsOf(
+      file.buffer,
+      file.originalname,
+      c,
+      programNamesIn(c.workspace.programNames),
+      await this.listFor(c)
+    )
+  }
+
+  /**
+   * The file through the mapping: each row ready (with its month, item number and report line) or left out, and why. A
+   * books export (`books`) is read as Month End Close reads it: only this program's class, and its share of a shared cost.
+   */
+  private async plan(
+    c: Engagement,
+    table: Table,
+    request: unknown,
+    books: Map<number, BooksRow> | null = null,
+    /** Each row's class, when the file is a books export (`rowClassesOf`): a row's fingerprint counts within it. */
+    classes: Map<number, string> | null = null
+  ) {
     const w = windowOf(c)
     if (!w) throw new BadRequestException('Set the contract period (step 4) before importing')
     const req = (request ?? {}) as Partial<ImportRequest>
@@ -462,9 +532,30 @@ export class ImportsService {
         reportLine: true,
         importFingerprint: true,
         payrollKind: true,
+        booksKey: true,
+        date: true,
+        vendor: true,
+        memo: true,
+        allocatedAmount: true,
         monthlyReport: { select: { period: true } },
       },
     })
+    // The lines Month End Close saved from the books: Import transactions never saves one of them again (2026-12-30).
+    const fromBooks = existing.flatMap((e) =>
+      e.booksKey && e.date
+        ? [
+            {
+              itemNumber: e.itemNumber,
+              period: e.monthlyReport.period,
+              key: e.booksKey.slice(e.booksKey.indexOf(':')),
+              date: e.date.toISOString().slice(0, 10),
+              vendor: e.vendor ?? '',
+              memo: e.memo ?? '',
+              amount: Number(e.allocatedAmount),
+            },
+          ]
+        : []
+    )
     const imported = new Map(
       existing.filter((e) => e.importFingerprint).map((e) => [e.importFingerprint!, e])
     )
@@ -477,6 +568,8 @@ export class ImportsService {
     const payroll: ImportPayrollRowDto[] = []
     const updates: Update[] = []
     const payrollAnswers = cleanPayroll(req.payroll)
+    const importAnyway = cleanReasons(req.importAnyway)
+    const duplicates: ImportDuplicateDto[] = []
     const assignable: ImportPreviewDto['assignable'] = []
     const byCategory = new Map<string, { rows: number; total: number }>()
     const dto = (t: Transaction, extra: Partial<ImportRowDto>): ImportRowDto => ({
@@ -491,13 +584,57 @@ export class ImportsService {
     })
 
     const transactions = transactionsOf(table, columns)
-    const prints = fingerprintsOf(transactions)
+    // A books export counts identical rows within each class: another class's rows never make a row new again. A line
+    // imported before then is found by its plain fingerprint.
+    const prints = fingerprintsOf(
+      transactions,
+      classes ? (t) => (classes.get(t.line) ?? '').trim().toLowerCase() : undefined
+    )
+    const plainPrints = classes ? plainPrintsOf(transactions) : null
+    // Each saved line is matched by one row at most, and a row whose own fingerprint is saved keeps that line.
+    const claimed = new Set<unknown>()
+    const reserved = new Map<number, NonNullable<ReturnType<typeof imported.get>>>()
+    prints.forEach((p, i) => {
+      const e = imported.get(p)
+      if (e && !claimed.has(e)) {
+        claimed.add(e)
+        reserved.set(i, e)
+      }
+    })
     for (const [i, t] of transactions.entries()) {
       const out = (reason: string) => notImported.push(dto(t, { reason }))
       if (!t.date && !t.vendor) {
         out('A heading or total line, not a transaction')
         continue
       }
+      // A books export: the row as Month End Close reads it. A cost of another program, or one held for sharing out,
+      // is not this program's; a line on no expense account (the bank's side of a bill, say) is read as before.
+      const booked = books?.get(t.line)
+      // A credit in the books (a refund, a reversal) is no cost of any program's, as Month End Close reads it: never
+      // imported, whichever way the mapping turns the sign.
+      if (booked?.line?.status === 'credit') {
+        out('A credit in the books (a refund or reversal), not a cost')
+        continue
+      }
+      if (booked?.payrollOff && t.amount != null && t.amount > 0) {
+        out(booked.payrollOff)
+        continue
+      }
+      if (booked?.line && booked.line.engagementId !== c.id && t.amount != null && t.amount > 0) {
+        const why = {
+          'allocation-pool': `Held for sharing out ("${booked.line.className}"): the books' allocation entry charges each program its share`,
+          'no-class': 'No class in the books: they charge it to no program',
+          'no-program': `Another class in the books ("${booked.line.className}"): not this program's`,
+          'not-ours': `Another program's class in the books ("${booked.line.className}")`,
+        } as Partial<Record<string, string>>
+        const reason = why[booked.line.status]
+        if (reason) {
+          out(reason)
+          continue
+        }
+      }
+      const share = booked?.share ?? null
+      if (share && !t.vendor && booked?.line) t.vendor = booked.line.vendor.slice(0, 200)
       // "Payroll transactions confirmation": a payroll row (by its account or category, or the person's answer) goes to
       // the budget line ticked for its kind, marked payroll; the rest are matched to budget lines by category.
       const found = isPayrollRow(t)
@@ -552,7 +689,17 @@ export class ImportsService {
         continue
       }
       const fingerprint = prints[i]!
-      const before = imported.get(fingerprint)
+      // A row's own fingerprint first (reserved for it before any row looks further); else a place among its identical
+      // rows from before classes counted, one no other row has taken.
+      const before =
+        reserved.get(i) ??
+        imported.get(
+          plainPrints?.[i]!.find((p) => {
+            const e = imported.get(p)
+            return !!e && !claimed.has(e)
+          }) ?? ''
+        )
+      if (before) claimed.add(before)
       // A date in the grace period is filed in the contract's first or last month (#92). A line imported before stays
       // on the month it was saved on, even if the contract's dates have moved since: that is the month it changes.
       const period = before ? before.monthlyReport.period : filingPeriod(w, t.date)!
@@ -571,6 +718,54 @@ export class ImportsService {
       if (before && (before.payrollKind ?? null) === wanted) {
         out('Already imported')
         continue
+      }
+      // Saved by Month End Close already. The same transaction line by the books' own ID (and amount) is never imported
+      // again; that ID with another amount, or the same day and amount (the rule Month End Close uses too,
+      // `possibleDuplicate`), may be another purchase: skipped unless the person chose "Import anyway".
+      // The reason this row is imported over a possible duplicate: only a row that is one, never another line's.
+      let keptFor: string | null = null
+      if (!before) {
+        const key = books?.get(t.line)?.key
+        const same = key
+          ? fromBooks.find((x) => x.key === key && sameAmount(x.amount, t.amount!))
+          : undefined
+        if (same) {
+          out(`Already saved by Month End Close (${same.itemNumber})`)
+          continue
+        }
+        const like =
+          (key ? fromBooks.find((x) => x.key === key) : undefined) ??
+          possibleDuplicate({ date: t.date!, amount: t.amount! }, fromBooks)
+        if (like) {
+          const reason = importAnyway[String(t.line)] ?? null
+          const chosen = !!reason
+          duplicates.push({
+            ...dto(t, {}),
+            saved: {
+              itemNumber: like.itemNumber,
+              period: like.period,
+              date: like.date,
+              vendor: like.vendor,
+              memo: like.memo,
+              amount: like.amount,
+            },
+            importAnyway: chosen,
+            reason,
+          })
+          keptFor = reason
+          if (!chosen) {
+            // Still on Maps to, so a file with no category column can give it a budget line before it is imported.
+            if (!isPayroll) {
+              const target = lines[String(t.line)] ?? categories[t.category]
+              assignable.push({
+                ...dto(t, {}),
+                budgetItem: target && target !== IMPORT_SKIP ? target : null,
+              })
+            }
+            out(`Possible duplicate of ${like.itemNumber}, saved by Month End Close`)
+            continue
+          }
+        }
       }
       if (isPayroll && !payrollLine) {
         out(`Payroll: no budget line has "${PAYROLL_BUDGET_KIND_LABELS[kind]}" ticked`)
@@ -627,6 +822,8 @@ export class ImportsService {
         budgetLineId,
         fingerprint,
         payrollKind: isPayroll ? kind : null,
+        share: isPayroll ? null : share,
+        duplicateReason: keptFor,
       })
     }
 
@@ -654,9 +851,15 @@ export class ImportsService {
           total: round(s.total),
         })),
       rows: ready.map((r) =>
-        dto(r, { period: r.period, itemNumber: r.itemNumber, reportLine: r.reportLine })
+        dto(r, {
+          period: r.period,
+          itemNumber: r.itemNumber,
+          reportLine: r.reportLine,
+          ...(r.share ? { shareOf: r.share.total } : {}),
+        })
       ),
       notImported,
+      duplicates,
       payroll,
       updates: updates.map((u) => ({
         line: u.line,

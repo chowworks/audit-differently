@@ -6,7 +6,12 @@ import {
   NotFoundException,
 } from '@nestjs/common'
 import type { Prisma } from '@prisma/client'
-import type { AdminInboundDto, AdminInboundReceiptDto, InboundReceiptStatus } from '@ad/types'
+import {
+  INBOUND_RECEIPT_STATUS_LABELS,
+  type AdminInboundDto,
+  type AdminInboundReceiptDto,
+  type InboundReceiptStatus,
+} from '@ad/types'
 import { AccessLogService } from '../core/access-log.service'
 import { staffName, type Caller } from '../core/caller'
 import { changesOf, type Fields } from '../core/changes'
@@ -108,6 +113,21 @@ export class AdminInboundService {
         data,
       })
       if (!count) throw new ConflictException('It changed a moment ago; reload')
+      // Kept for the Admin change history in the same transaction: the address it went to and what it was, never its
+      // sender, subject or attachments.
+      await tx.adminAction.create({
+        data: {
+          actorId: caller.userId,
+          actorEmail: caller.email,
+          kind: 'email-run-again',
+          subject: (row.toAddress ?? 'An email with no address').slice(0, 300),
+          detail:
+            `Ran again (was ${(INBOUND_RECEIPT_STATUS_LABELS[row.status as InboundReceiptStatus] ?? row.status).toLowerCase()}${row.workspace?.name ? `, ${row.workspace.name}` : ''})`.slice(
+              0,
+              500
+            ),
+        },
+      })
     }
     if (row.workspaceId) {
       await this.log.change(

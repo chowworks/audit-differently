@@ -1,6 +1,6 @@
 import { Body, Controller, Get, Param, Put, Query, UseGuards } from '@nestjs/common'
 import { Throttle } from '@nestjs/throttler'
-import type { AdminListDto, AdminUserDto, PlatformRoleChangeDto } from '@ad/types'
+import type { AdminListDto, AdminUserDto } from '@ad/types'
 import { AdminGuard } from '../auth/admin.guard'
 import { AuthenticatedGuard } from '../auth/authenticated.guard'
 import { UserId } from '../core/caller'
@@ -25,11 +25,6 @@ export class AdminUsersController {
   @Get('admins')
   admins(): Promise<AdminListDto> {
     return this.users.admins()
-  }
-
-  @Get('role-changes')
-  changes(): Promise<PlatformRoleChangeDto[]> {
-    return this.users.changes()
   }
 
   @Put('users/:id/role')

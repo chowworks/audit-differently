@@ -32,6 +32,7 @@ import {
   DOCUMENT_PURPOSE_LABELS,
   WRITE_ROLES,
   retentionOf,
+  fundersOf,
 } from '@ad/types'
 import { Prisma, type MonthlyReport } from '@prisma/client'
 import { ChecksService } from '../checks/checks.service'
@@ -529,6 +530,9 @@ export class ReportsService {
         number: c.number,
         code: c.code,
         funder: c.funder,
+        funders: fundersOf(c)
+          .map((f) => f.name)
+          .filter(Boolean),
         periodStart: c.periodStart ? iso(c.periodStart) : null,
         periodEnd: c.periodEnd ? iso(c.periodEnd) : null,
         graceBefore: c.graceBefore,
@@ -623,7 +627,7 @@ export class ReportsService {
    * An expense's columns, validated. Its tags are checked against the workspace's list; an edit that does not send
    * them leaves them as they are, and keeps any it had whose value has since left the list.
    */
-  private expenseData(input: ExpenseInput, r: ReportRow, had?: string[]) {
+  private expenseData(input: ExpenseInput, r: ReportRow, had?: string[], hadAllocation?: string) {
     const bad = (m: string) => new BadRequestException(m)
     if (!input.itemNumber?.trim()) throw bad('itemNumber is required')
     const itemNumber = idLike('Item number', input.itemNumber)
@@ -638,6 +642,12 @@ export class ReportsService {
     if (total >= 1e10 || allocated >= 1e10) throw bad('Amounts must be under $10,000,000,000')
     if (!ALLOCATION_TYPES.includes(input.allocationType))
       throw bad('allocationType is not one of the allowed values')
+    // "Shared, by payroll hours" is no longer offered (owner's decision, 2026-12-30): a share is typed by hand. A line
+    // already saved with it keeps it.
+    if (input.allocationType === 'payroll' && hadAllocation !== 'payroll')
+      throw bad(
+        'Shared, by payroll hours is no longer offered: choose Shared, by usage and type the share'
+      )
     // Every expense is spent against one of its engagement's budget lines, and reports on that line's form line.
     const line = r.engagement.budgetLines.find((b) => b.id === input.budgetLineId)
     if (!line)
@@ -703,7 +713,7 @@ export class ReportsService {
     if (!existing) throw new NotFoundException()
     const r = await this.editable(caller, existing.monthlyReportId)
     refuseFromBooks(existing)
-    const data = this.expenseData(input, r, existing.tags)
+    const data = this.expenseData(input, r, existing.tags, existing.allocationType)
     await unlessUnchanged(async () => {
       await this.log.change(
         caller,
@@ -716,7 +726,25 @@ export class ReportsService {
             expenseFields(r.engagement.workspace, r.engagement.budgetLines)
           )
           if (!changes.length) throw new NothingChanged()
-          await tx.expense.update({ where: { id: expenseId }, data })
+          // An imported shared cost's split says how the books shared the cost it was imported with: an edit to what
+          // it costs or charges makes it no longer true, so it goes (the proof then explains the share as typed).
+          const resplit =
+            before.booksSplit !== null &&
+            (Number(before.totalCost) !== Number(data.totalCost) ||
+              Number(before.allocatedAmount) !== Number(data.allocatedAmount) ||
+              before.allocationType !== data.allocationType)
+          // The import's sentence of how the books shared it goes with it, unless the person rewrote it.
+          const keptNote = resplit && data.allocationNote === before.allocationNote
+          await tx.expense.update({
+            where: { id: expenseId },
+            data: resplit
+              ? {
+                  ...data,
+                  booksSplit: Prisma.DbNull,
+                  ...(keptNote ? { allocationNote: null } : {}),
+                }
+              : data,
+          })
           return { before, changes }
         },
         ({ before, changes }) => ({

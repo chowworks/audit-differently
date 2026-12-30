@@ -6,6 +6,8 @@ import {
   ENGAGEMENT_KIND_LABELS,
   ENGAGEMENT_TRACK_LABELS,
   ENGAGEMENT_TRACKS,
+  opensAsOwnCopy,
+  ownCopyFile,
   PAYROLL_DOCUMENT_KINDS,
   PERSONAL_DOCUMENT_ROLES,
   REPORT_LINE_LABELS,
@@ -21,6 +23,7 @@ import {
   type FinalReportPackageFile,
   type ReportLine,
   type Role,
+  type AllocationType,
   type BooksSplitDto,
   type PayrollSplitDto,
   type StatementMark,
@@ -44,10 +47,12 @@ import {
 } from '../core/caller'
 import { countsOnBudget, participantPaySpend, payrollCovers } from '../reports/report-lines'
 import { howMany } from '../core/changes'
-import { splitMarks } from '../expenses/books-note'
+import { booksNote, splitMarks, type NoteText } from '../expenses/books-note'
+import { shareNote } from '../expenses/share-note'
 import { itemCopy, markPlace, NOT_DRAWN } from '../payroll/mark-pdf'
 import { PrismaService } from '../prisma/prisma.service'
-import { graceWords } from '@ad/types'
+import { FUNDER_FIELD_LABELS, fundersOf, graceWords } from '@ad/types'
+import { funderLine } from './funders'
 import { windowOf, type AwardRow } from './award-window'
 import {
   currentSignedCopy,
@@ -299,8 +304,11 @@ export class AuditPackageService {
     const marks = new Map<string, StatementMark[]>()
     // A split staff line's own copy of its pay stub opens with the note of its split, by its path.
     const notes = new Map<string, PayrollSplitDto>()
-    // A books line's own copy of its accounting export opens with how the books charge its shared cost, by its path.
-    const booksNotes = new Map<string, BooksSplitDto>()
+    // A shared cost's own copy of its proof opens with the note of its share, by its path: the accounting export of a
+    // books line (how the books charge it), and a shared cost's receipt or payment (owner's decision, 2026-12-29).
+    const shares = new Map<string, NoteText>()
+    // An own copy's path named for its converted type (a picture's PDF), with the extension of the file as stored.
+    const originals = new Map<string, string>()
     // The record behind each stored file, and the item whose own copy it is, by its path (#214).
     const sources = new Map<string, PackageSource>()
     const reopened: string[] = []
@@ -334,8 +342,8 @@ export class AuditPackageService {
       itemMarks?: StatementMark[],
       /** A split staff line's pay stub: its copy opens with the note of the split. */
       note?: PayrollSplitDto | null,
-      /** A books line's accounting export: its copy opens with how the books charge the shared cost. */
-      booksNote?: BooksSplitDto | null
+      /** A shared cost's proof: its copy opens with the note of its share. */
+      shared?: NoteText | null
     ) => {
       let path = `${root}/${relPath}`
       let n = 2
@@ -346,7 +354,9 @@ export class AuditPackageService {
       sources.set(path, { doc, copyOf: meta.copyOf ?? null })
       if (itemMarks?.length) marks.set(path, itemMarks)
       if (note) notes.set(path, note)
-      if (booksNote) booksNotes.set(path, booksNote)
+      if (shared) shares.set(path, shared)
+      if ((itemMarks?.length || note || shared) && ext(path) !== ext(doc.fileName))
+        originals.set(path, ext(doc.fileName))
       placedDocs.add(doc.id)
       if (doc.sensitivity === 'personal') personalPaths.add(path)
       count++
@@ -469,23 +479,30 @@ export class AuditPackageService {
           // A payroll proof highlighted for this line: its own copy too, with only this line's highlights.
           let mine = marksOf(ed)
           const note =
-            d.kind === 'paystub' && d.contentType === 'application/pdf'
-              ? ((e.payrollSplit ?? null) as PayrollSplitDto | null)
+            d.kind === 'paystub' ? ((e.payrollSplit ?? null) as PayrollSplitDto | null) : null
+          const split =
+            // By the stored split, as the viewer reads it: an imported shared cost has one but no books key.
+            d.kind === 'payroll-details' ? ((e.booksSplit ?? null) as BooksSplitDto | null) : null
+          // Its rows are the export's the split was read from (a books line's own): an imported line's file is not kept.
+          if (split && e.booksKey) mine = splitMarks(split)
+          // A shared cost's receipt or payment: its own copy opens with the note of its share (2026-12-29).
+          const shared = split
+            ? booksNote(split)
+            : ed.purpose === 'invoice' || ed.purpose === 'payment'
+              ? shareNote(e, d.kind)
               : null
-          const booksNote =
-            d.kind === 'payroll-details' && e.booksKey
-              ? ((e.booksSplit ?? null) as BooksSplitDto | null)
-              : null
-          if (booksNote) mine = splitMarks(booksNote)
-          if ((mine.length || note || booksNote) && PAYROLL_KINDS.has(d.kind))
+          if (
+            (mine.length || note || shared) &&
+            opensAsOwnCopy(d.kind, ed.purpose, e.allocationType as AllocationType)
+          )
             paths.push(
               await add(
-                `${folder}/${e.booksKey ? 'Books' : 'Payroll'}/${safe(`${e.itemNumber} - ${e.vendor}`)}/${purposeLabel(ed.purpose)} - ${safe(d.fileName)}`,
+                `${folder}/${e.booksKey ? 'Books' : shared ? 'Shared costs' : 'Payroll'}/${safe(`${e.itemNumber} - ${e.vendor}`)}/${purposeLabel(ed.purpose)} - ${safe(ownCopyFile(d).fileName)}`,
                 d,
                 { ...meta, copyOf: { target: 'expense', id: e.id } },
                 mine,
                 note,
-                booksNote
+                shared
               )
             )
         }
@@ -524,7 +541,8 @@ export class AuditPackageService {
           for (const wd of w.documents) {
             const d = wd.document
             if (!mayOpen(d)) continue
-            const own = `${folder}/WEX Documentation/${safe(who)}/Payroll Verification/${purposeLabel(wd.purpose)} - ${safe(d.fileName)}`
+            const at = `${folder}/WEX Documentation/${safe(who)}/Payroll Verification/${purposeLabel(wd.purpose)} - `
+            const own = `${at}${safe(d.fileName)}`
             const meta = {
               step: '06 Payroll verification',
               month,
@@ -537,7 +555,15 @@ export class AuditPackageService {
             const mine = marksOf(wd)
             if (mine.length && PAYROLL_KINDS.has(d.kind)) {
               if (MONTH_SHARED[d.kind]) await file(d, own, meta)
-              paths.push(await add(own, d, { ...meta, copyOf: { target: 'wex', id: w.id } }, mine))
+              // Its own copy is named as it is served: a CSV's copy is a workbook (`ownCopyFile`).
+              paths.push(
+                await add(
+                  `${at}${safe(ownCopyFile(d).fileName)}`,
+                  d,
+                  { ...meta, copyOf: { target: 'wex', id: w.id } },
+                  mine
+                )
+              )
             } else paths.push(await file(d, own, meta))
           }
           payroll.push([
@@ -657,6 +683,19 @@ export class AuditPackageService {
           }),
         ])
       )
+      // Every fact of every funder (#96): the README names their shares alone.
+      const funders = fundersOf(c)
+      if (funders.length)
+        files[`${root}/Funders.csv`] = strToU8(
+          csv([
+            Object.values(FUNDER_FIELD_LABELS),
+            ...funders.map((f) =>
+              (Object.keys(FUNDER_FIELD_LABELS) as (keyof typeof FUNDER_FIELD_LABELS)[]).map((k) =>
+                k === 'amount' ? (f.amount?.toFixed(2) ?? '') : String(f[k] ?? '')
+              )
+            ),
+          ])
+        )
       files[`${root}/Months.csv`] = strToU8(
         csv([
           [
@@ -775,6 +814,8 @@ export class AuditPackageService {
       `AUDIT PACKAGE: ${c.name}${c.number ? ` (${c.number})` : ''}`,
       `Workspace: ${c.workspace.name}`,
       `Funder: ${c.funder ?? 'not named'}`,
+      // Several funders (#96): each one's share, under the line that names them.
+      ...(fundersOf(c).length > 1 ? fundersOf(c).map((f) => `  ${funderLine(f)}`) : []),
       `Period: ${c.periodStart ? day(c.periodStart) : '?'} to ${c.periodEnd ? day(c.periodEnd) : '?'}`,
       ...graceLine(c),
       `Award: ${c.awardAmount == null ? 'not received' : money(Number(c.awardAmount))}`,
@@ -814,6 +855,7 @@ export class AuditPackageService {
             '  Unfiled records/         records kept with this engagement that no step above reaches',
             "  Budget.csv, Months.csv, Checks.csv  the approved budget, each month's status and month-end closing,",
             '                           and every check finding with how it was resolved',
+            '  Funders.csv              each funder of the award: its share, award number, indirect rate, place and contact',
             "  Rule sets and award terms.csv  the rule sets chosen and the award's own terms, when any were set",
             "  Budget line explanations.csv  each month's explanation of each budget line, when any were written,",
             '                                 with who confirmed it and when (blank: to confirm again after a reopening)',
@@ -848,6 +890,14 @@ export class AuditPackageService {
         ? Object.entries(waivers).map(([k, v]) => `  ${k}: ${v}`)
         : ['  none declared']),
       '',
+      ...(originals.size
+        ? [
+            'A FILE WITH A NOTE PAGE',
+            '  A picture or Word file whose note page is added goes in as a PDF, under the name the index gives it. One',
+            "  that can't be opened to add it goes in as uploaded instead, under its own extension (.png, .jpg, .docx).",
+            '',
+          ]
+        : []),
     ].join('\n')
     files[`${root}/README.txt`] = strToU8(readme)
     files[`${root}/Index.csv`] = strToU8(csv(index))
@@ -866,7 +916,8 @@ export class AuditPackageService {
       personalPaths,
       marks,
       notes,
-      booksNotes,
+      shares,
+      originals,
       notDrawn,
     }
   }
@@ -876,13 +927,28 @@ export class AuditPackageService {
    * file as stored. A copy the plan found it cannot draw on (encrypted, damaged) goes in as stored, and the README says
    * so. Should a copy carry fewer highlights than the README was written for, the download fails rather than claim them.
    */
-  private async object(plan: PackagePlan, key: string, path: string): Promise<Uint8Array> {
+  private async object(
+    plan: PackagePlan,
+    key: string,
+    path: string
+  ): Promise<Uint8Array | { bytes: Uint8Array; name: string }> {
     const bytes = new Uint8Array(await this.storage.read(key))
     const marks = plan.marks?.get(path) ?? []
     const note = plan.notes?.get(path)
-    const booksNote = plan.booksNotes?.get(path)
-    if ((!marks.length && !note && !booksNote) || plan.notDrawn?.has(path)) return bytes
-    const marked = await itemCopy(bytes, marks, note, booksNote)
+    const shared = plan.shares?.get(path)
+    // The stored file in place of a copy that could not be made: named as the stored file is.
+    const original = plan.originals?.get(path)
+    const asStored = () => (original ? { bytes, name: path.replace(/\.[^.]+$/, original) } : bytes)
+    if (!marks.length && !note && !shared) return bytes
+    if (plan.notDrawn?.has(path)) return asStored()
+    const marked = await itemCopy(bytes, marks, note, shared)
+    if (marked.asStored) {
+      if (marks.length) {
+        this.logger.error('A statement could not be marked as its plan said it would be')
+        throw new Error('A marked statement changed while the package was made')
+      }
+      return asStored()
+    }
     if (marked.notDrawn.length) {
       this.logger.error('A statement could not be marked as its plan said it would be')
       throw new Error('A marked statement changed while the package was made')
@@ -897,7 +963,11 @@ export class AuditPackageService {
   ): Promise<{ name: string; bytes: Buffer; files: number; personal: boolean }> {
     const p = await this.plan(caller, engagementId)
     const files: Zippable = { ...p.text }
-    for (const [path, key] of p.objects) files[path] = await this.object(p, key, path)
+    for (const [path, key] of p.objects) {
+      const got = await this.object(p, key, path)
+      if (got instanceof Uint8Array) files[path] = got
+      else files[got.name] = got.bytes
+    }
     const bytes = zipSync(files, { level: 6 })
     await this.log.log(caller, {
       workspaceId: p.workspaceId,
@@ -1017,6 +1087,8 @@ export interface PackagePlan {
   notDrawn?: Map<string, StatementMark[]>
   /** A split staff line's own copy of its pay stub, by path: the note of the split goes first. */
   notes?: Map<string, PayrollSplitDto>
-  /** A books line's own copy of its accounting export, by path: the note of how the books charge the cost goes first. */
-  booksNotes?: Map<string, BooksSplitDto>
+  /** A shared cost's own copy of its proof (receipt, payment, books export), by path: the note of its share goes first. */
+  shares?: Map<string, NoteText>
+  /** An own copy's path whose file, should the copy not be made, goes in under the stored file's extension. */
+  originals?: Map<string, string>
 }

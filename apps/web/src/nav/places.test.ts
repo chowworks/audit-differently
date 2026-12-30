@@ -65,6 +65,21 @@ describe('the place an address names', () => {
   })
 })
 
+describe('an admin tool in the header', () => {
+  it('names the tool under Admin tools, and Admin tools itself as a page', () => {
+    expect(placeOf('/admin/rule-sets', '', [])).toMatchObject({
+      other: 'Rule sets',
+      section: 'Admin tools',
+    })
+    expect(placeOf('/admin/workspaces/w1', '', [])).toMatchObject({
+      other: 'Manage workspaces',
+      section: 'Admin tools',
+    })
+    expect(placeOf('/admin', '', [])).toMatchObject({ other: 'Admin tools', section: null })
+    expect(placeOf('/rule-sets', '', [])).toMatchObject({ other: 'Rule sets', section: null })
+  })
+})
+
 describe('the month being closed', () => {
   it('stays until every report is in or its due date has passed', () => {
     expect(closingMonth(both, today)).toBe('2026-11')

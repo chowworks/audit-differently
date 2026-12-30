@@ -28,6 +28,7 @@ import { ExpensesService, MAX_BOOKS_RECEIPTS } from './expenses.service'
 import { sendInline } from '../payroll/payroll-match.controller'
 import {
   parseBillBody,
+  parseDuplicateBody,
   parseMoveBody,
   parsePaymentBody,
   parseReceiptsBody,
@@ -187,6 +188,17 @@ export class ExpensesController {
   ): Promise<WorkspaceExpensesDto> {
     const input = parseBillBody(body)
     return this.expenses.setBill(await this.callers.load(userId), id, input)
+  }
+
+  /** An owner's word on a possible duplicate: kept with a reason, or left out again. */
+  @Put('workspaces/:id/expenses/duplicates')
+  async setDuplicate(
+    @UserId() userId: string,
+    @Param('id') id: string,
+    @Body() body: unknown
+  ): Promise<WorkspaceExpensesDto> {
+    const input = parseDuplicateBody(body)
+    return this.expenses.setDuplicate(await this.callers.load(userId), id, input)
   }
 
   /** An owner's word on one bill's payment: the statement line that paid it, or null to match it again. */

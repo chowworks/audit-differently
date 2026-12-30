@@ -8,6 +8,7 @@ import {
   type LineMonth,
 } from './payroll-lines'
 import type { ParticipantRow, StaffRow } from './staff-match'
+import { OTHER_WORK } from './hours-split'
 
 const staff: StaffRow[] = [
   { id: 's-morgan', name: 'Morgan Lee', engagementIds: ['e-isy', 'e-ait'] },
@@ -199,6 +200,11 @@ describe('payrollLinesOf', () => {
     expect(of('Adult IT Training', ['e-isy'])).toEqual({ id: null, why: 'other-program' })
     expect(of(null, ['e-isy'])).toEqual({ id: 'e-isy' })
     expect(of(null, ['e-isy', 'e-ait'])).toEqual({ id: null, why: 'no-engagement' })
+    // Hours on no engagement, or excluded pay, stay off every engagement even when a program goes by a like name.
+    const like = new Map([['e-isy', ['Other work']]])
+    expect(
+      engagementOfCharge({ job: null, program: OTHER_WORK, otherWork: true }, ['e-isy'], like)
+    ).toEqual({ id: null, why: 'other-program' })
   })
 
   it('leaves out a run of another month (the month its work was done) and a run that nets to nothing', () => {

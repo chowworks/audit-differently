@@ -11,14 +11,21 @@ import {
   RULE_SET_IDS,
   WRITE_ROLES,
   inUseWords,
-  MAX_GRACE_DAYS,
   awardWindow,
   cents,
   cleanAwardTerms,
+  cleanFunders,
+  funderContacts,
+  funderNames,
+  funderProblemWords,
+  fundersOf,
+  sameFunders,
+  storedFunders,
   retentionError,
   retentionOf,
   retentionWords,
   type EngagementRetention,
+  type FundedAward,
   type AwardBudgetDraft,
   type AwardPrefillResult,
   type DocumentKind,
@@ -53,6 +60,7 @@ import {
   type Caller,
 } from '../core/caller'
 import { changesOf, howMany, monthName, type Fields } from '../core/changes'
+import { maxFunders, systemValue } from '../core/system-settings.service'
 import { documentDto } from '../documents/document.dto'
 import { PrismaService } from '../prisma/prisma.service'
 import { countsOnBudget, participantPaySpend, payrollCovers } from '../reports/report-lines'
@@ -67,6 +75,7 @@ import {
 } from '../workspaces/custom-fields'
 import { cleanEligibilityItems, eligibilityItemsOf } from './eligibility'
 import { currentAmount, savedDeltasByLine } from './budget-current'
+import { fundersChanges } from './funders'
 import {
   aiReadAward,
   aiReadBudget,
@@ -153,6 +162,50 @@ const fieldsFor = (w: { tagTypes?: unknown; customFields?: unknown }): Fields =>
   tags: { label: 'Tags', show: 'list', labels: tagWords(w) },
   ...Object.fromEntries(customFieldsOf(w).map((f) => [`custom:${f.key}`, { label: f.label }])),
 })
+
+/**
+ * An update's data with what its funders mean for the award's own text (#96). Contacts that say the same keep the text
+ * as it was written; and one funder left alone gives the award its number and indirect rate where the award has none.
+ */
+function withFunderText(
+  before: FundedAward,
+  data: Prisma.EngagementUncheckedUpdateInput,
+  input: Partial<EngagementInput>
+): Prisma.EngagementUncheckedUpdateInput {
+  const out = { ...data }
+  if (
+    data.funders !== undefined &&
+    funderContacts(cleanFunders(data.funders)) === funderContacts(storedFunders(before))
+  )
+    delete out.funderContact
+  // Read from what was sent: a number typed for a funder that is otherwise the same is no change to the list.
+  const only = input.funders?.length === 1 ? input.funders[0] : undefined
+  if (!only) return out
+  // One funder all along only carries a copy of the award's own, which a person who clears it means to lose.
+  const wasSeveral = cleanFunders(storedFunders(before)).length > 1
+  for (const [theirs, mine] of [
+    ['awardNumber', 'number'],
+    ['indirectRate', 'indirectTerms'],
+  ] as const) {
+    const value = only[theirs]?.trim()
+    // What the award will hold after this save: a field cleared by it is empty.
+    const kept = out[mine] !== undefined ? out[mine] : before[mine]
+    if (value && !kept && (wasSeveral || value !== before[mine])) out[mine] = value
+  }
+  return out
+}
+
+const LIST_KEPT =
+  'This award keeps a list of funders. Change them under Edit details, Award and funders'
+
+/** Whether a change to the funder's own text would leave an award's list of funders saying something else (#96). */
+const overwritesList = (
+  row: { funders?: unknown; funder: string | null; funderContact: string | null },
+  data: Prisma.EngagementUncheckedUpdateInput
+) =>
+  data.funders === undefined &&
+  cleanFunders(row.funders).length > 0 &&
+  (['funder', 'funderContact'] as const).some((k) => data[k] !== undefined && data[k] !== row[k])
 
 /** Which unique field a duplicate broke: the engagement code, or the contract number. */
 function duplicateWords(
@@ -563,6 +616,8 @@ export class EngagementsService {
     const deltas = await savedDeltasByLine(this.prisma, c.id)
     return {
       ...this.summary(caller, c),
+      funders: fundersOf(c),
+      maxFunders: await maxFunders(this.prisma),
       funderContact: c.funderContact,
       solicitation: c.solicitation,
       proposalSubmittedOn: c.proposalSubmittedOn ? iso(c.proposalSubmittedOn) : null,
@@ -673,7 +728,9 @@ export class EngagementsService {
       'Only an owner sets how long documents are kept'
     )
     const years = own ? (given as number | null) : null
-    const problem = own ? retentionError(given) : null
+    const problem = own
+      ? retentionError(given, await systemValue(this.prisma, 'max-retention-years'))
+      : null
     if (problem) throw new BadRequestException(problem)
     const words = (o: boolean, n: number | null) =>
       o
@@ -772,7 +829,12 @@ export class EngagementsService {
   }
 
   /** The columns an input may set, validated. `partial` leaves out what the input does not mention. */
-  private data(input: Partial<EngagementInput>, partial: boolean) {
+  private data(
+    input: Partial<EngagementInput>,
+    partial: boolean,
+    maxGrace: number,
+    saved?: { graceBefore: number; graceAfter: number }
+  ) {
     const bad = (m: string) => new BadRequestException(m)
     const out: Prisma.EngagementUncheckedUpdateInput = {}
     const has = (k: keyof EngagementInput) => !partial || k in input
@@ -811,6 +873,13 @@ export class EngagementsService {
     }
     text('funder')
     text('funderContact')
+    // The list of funders names them in the engagement's own text too, which every other screen and file reads (#96).
+    if (input.funders !== undefined) {
+      const funders = cleanFunders(input.funders)
+      out.funders = funders as unknown as Prisma.InputJsonValue
+      out.funder = funderNames(funders) || null
+      out.funderContact = funderContacts(funders) || null
+    }
     text('solicitation')
     text('number')
     if (has('code')) {
@@ -863,12 +932,13 @@ export class EngagementsService {
     day('awardedOn')
     day('periodStart')
     day('periodEnd')
-    // The grace period (#92): whole days, 0 to MAX_GRACE_DAYS each side.
+    // The grace period (#92): whole days, 0 to the system setting each side. A value already saved stays as it is
+    // when the setting is lowered later: the limit holds for a new value only, so other edits still save.
     for (const k of ['graceBefore', 'graceAfter'] as const) {
       if (!has(k)) continue
       const n = input[k] == null || input[k] === ('' as unknown) ? 0 : Number(input[k])
-      if (!Number.isInteger(n) || n < 0 || n > MAX_GRACE_DAYS)
-        throw bad(`A grace period is a whole number of days from 0 to ${MAX_GRACE_DAYS}`)
+      if (!Number.isInteger(n) || n < 0 || (n > maxGrace && n !== saved?.[k]))
+        throw bad(`A grace period is a whole number of days from 0 to ${maxGrace}`)
       out[k] = n
     }
     if (has('reportDueDay')) {
@@ -911,7 +981,7 @@ export class EngagementsService {
       workspaceRole(caller, input.workspaceId, WRITE_ROLES),
       'Only an owner or bookkeeper of the workspace adds an engagement'
     )
-    const data = this.data(input, false)
+    const data = this.data(input, false, await systemValue(this.prisma, 'max-grace-days'))
     const w = (await this.prisma.workspace.findFirst({ where: { id: input.workspaceId } })) ?? {}
     if (input.tags !== undefined) data.tags = cleanTags(input.tags, w, 'engagement')
     if (emailed) {
@@ -934,6 +1004,8 @@ export class EngagementsService {
       ) as unknown as Prisma.InputJsonValue
     if (data.periodStart && data.periodEnd && (data.periodEnd as Date) < (data.periodStart as Date))
       throw new BadRequestException('The end date must be on or after the start date')
+    await this.checkFunderCount(this.prisma, data.funders)
+    this.checkFunders(data)
     let created: { id: string }
     const values = { ...data, status: this.statusFor(data) }
     try {
@@ -960,7 +1032,10 @@ export class EngagementsService {
           subjectId: made.id,
           action: 'create',
           description: `Created the engagement ${values.name as string}${emailed ? ' from emailed award documents' : ''}`,
-          changes: changesOf(null, loggable(values, false), fieldsFor(w)),
+          changes: [
+            ...changesOf(null, loggable(values, false), fieldsFor(w)),
+            ...fundersChanges(null, values as FundedAward),
+          ],
         })
       )
     } catch (e) {
@@ -1008,7 +1083,7 @@ export class EngagementsService {
     })
     if (!c) throw new NotFoundException()
     allow(workspaceRole(caller, c.workspaceId, WRITE_ROLES), 'Only an owner or bookkeeper edits it')
-    const data = this.data(input, true)
+    const data = this.data(input, true, await systemValue(this.prisma, 'max-grace-days'), c)
     if ('tags' in input) data.tags = cleanTags(input.tags, c.workspace, 'engagement', c.tags)
     // A Save of the details (it sends the kind) or of the custom values checks every required field of the kind it
     // leaves the engagement as; a change of anything else alone (a record kept, a waiver) does not (#95).
@@ -1041,7 +1116,18 @@ export class EngagementsService {
         JSON.stringify(cleanAwardTerms((c as { awardTerms?: unknown }).awardTerms))
     )
       delete data.awardTerms
-    if (this.changeOf(c, data, fields).changes.length === 0) return this.detail(caller, id)
+    if (data.funders !== undefined) {
+      // The same funders: their text stays as it was written, and is not checked again.
+      if (sameFunders(data.funders, storedFunders(c))) {
+        delete data.funders
+        delete data.funder
+        delete data.funderContact
+      }
+    } else if (overwritesList(c, data)) throw new BadRequestException(LIST_KEPT)
+    if (this.changeOf(c, withFunderText(c, data, input), fields).changes.length === 0)
+      return this.detail(caller, id)
+    // The contract number written, which may be the last funder's own: a duplicate's message names it.
+    let number = input.number
     try {
       await this.log.change(
         caller,
@@ -1053,19 +1139,29 @@ export class EngagementsService {
             data.customValues !== undefined ? await lockedCustomFields(tx, c.workspaceId) : null
           // The fields changed while this waited: the values and the line would read two different lists.
           if (now && !sameFields(now, customFieldsOf(c.workspace))) throw staleFields()
-          // Read again inside the transaction, so the line describes the row this update changed.
+          // Read again inside the transaction, so the line describes the row this update changed; locked first, so a
+          // save at the same moment can't change the award's amount under the shares checked against it (#96).
+          await tx.$queryRaw`SELECT "id" FROM "Engagement" WHERE "id" = ${id} FOR UPDATE`
           const before = await tx.engagement.findFirst({ where: { id, ...tenantWhere(caller) } })
           if (!before) throw new NotFoundException()
+          if (overwritesList(before, data)) throw new BadRequestException(LIST_KEPT)
+          const facts = withFunderText(before, data, input)
+          number = (facts.number as string | null | undefined) ?? input.number
           const next = now
             ? {
-                ...data,
+                ...facts,
                 customValues: cleanCustomValues(
                   'customValues' in input ? input.customValues : customValuesOf(before),
                   now,
                   (data.kind as EngagementKind | undefined) ?? (before.kind as EngagementKind)
                 ) as unknown as Prisma.InputJsonValue,
               }
-            : data
+            : facts
+          // Against the row as it stands: the funders' amounts total the award's, whichever of the two changed (#96).
+          if (next.funders !== undefined)
+            await this.checkFunderCount(tx, next.funders, before.funders)
+          if (next.funders !== undefined || next.awardAmount !== undefined)
+            this.checkFunders({ ...before, ...next })
           const change = this.changeOf(before, next, fields)
           await tx.engagement.update({ where: { id }, data: change.values })
           return { before, ...change }
@@ -1086,7 +1182,7 @@ export class EngagementsService {
       )
     } catch (e) {
       if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002')
-        throw new BadRequestException(duplicateWords(e, input))
+        throw new BadRequestException(duplicateWords(e, { ...input, number }))
       throw e
     }
     // The award's dates decide what is outside them (#92): a change checks every month again, closed and submitted ones
@@ -1121,12 +1217,41 @@ export class EngagementsService {
     const customKeys = Object.keys(fields)
       .filter((k) => k.startsWith('custom:'))
       .map((k) => k.slice('custom:'.length))
-    const changes = changesOf(
-      loggable(before, true, customKeys),
-      loggable(values as Record<string, unknown>, true, customKeys),
-      fields
-    )
+    // The funders' lines say whose contact changed, so the engagement's own contact field does not say it again.
+    const shown = { ...fields }
+    if (data.funders !== undefined) delete shown.funderContact
+    const changes = [
+      ...changesOf(
+        loggable(before, true, customKeys),
+        loggable(values as Record<string, unknown>, true, customKeys),
+        shown
+      ),
+      ...(data.funders === undefined
+        ? []
+        : fundersChanges(before as FundedAward, merged as FundedAward)),
+    ]
     return { values, changes }
+  }
+
+  /**
+   * Refuses more funders than a platform admin allows (#96). An award that had more before the limit was lowered keeps
+   * them and may still be changed; it only gets no more.
+   */
+  private async checkFunderCount(
+    db: Pick<Prisma.TransactionClient, 'systemSetting'>,
+    next: unknown,
+    before?: unknown
+  ) {
+    const count = cleanFunders(next).length
+    if (count < 2 || count <= cleanFunders(before).length) return
+    const most = await maxFunders(db)
+    if (count > most) throw new BadRequestException(`At most ${most} funders on one award`)
+  }
+
+  /** Refuses an award whose funders are incomplete or do not add up to it (#96), with every problem at once. */
+  private checkFunders(e: { funders?: unknown; awardAmount?: unknown }) {
+    const problems = funderProblemWords(cleanFunders(e.funders), e.awardAmount)
+    if (problems.length) throw new BadRequestException(problems.join('. '))
   }
 
   /** Proposed until an award amount is on file; active once the contract period is set. */

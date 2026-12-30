@@ -262,8 +262,12 @@ describe('AuditPackageService', () => {
         `${MONTH}/WEX Documentation/Jordan Sample (900001)/Payroll Verification/Evidence of payment - Jordan pay stub.pdf`,
       ])
     )
-    // A statement shared by two lines is filed once, not once per line.
-    expect(paths.filter((p) => p.includes('Bank Statement'))).toHaveLength(1)
+    // A statement shared by two lines is filed once, not once per line; RYS-11 is a shared cost, so it also gets its
+    // own copy, opening with the note of its share.
+    expect(paths.filter((p) => p.includes('Bank Statement'))).toEqual([
+      `${MONTH}/Proof of Purchase - Bank Statements/2026-09 Bank Statement.pdf`,
+      `${MONTH}/Shared costs/RYS-11 - Ledger & Co./Evidence of payment - 2026-09 Bank Statement.pdf`,
+    ])
     expect(paths.filter((p) => p.includes('payroll register'))).toHaveLength(1)
     expect(paths.some((p) => p.includes('Program Costs/RYS-13'))).toBe(false)
 
@@ -731,6 +735,8 @@ describe('AuditPackageService: the full copy taken before a deletion', () => {
           },
         ],
       },
+      funderContact: 'Lee Park <lee@example.org>',
+      indirectTerms: '10% de minimis',
       // The workspace's own facts on it (#95): one filled in, one left empty.
       workspace: {
         ...e.workspace,
@@ -859,6 +865,11 @@ describe('AuditPackageService: the full copy taken before a deletion', () => {
       '"Field","Type","Applies to","Value"',
       '"Program officer","Text","Grant","Dana Reyes"',
       '"Insured","Checkbox","Grant","No"',
+    ])
+    // Every fact of the funders, not their shares alone (#96).
+    expect(strFromU8(entries[`${root}/Funders.csv`]!).split('\r\n')).toEqual([
+      '"Funding organization","Award number","Amount committed","Percentage of the award","Indirect rate","City","State","Country","Contact name","Contact email"',
+      '"Demo Workforce Board","DEMO-1","125000.00","100","10% de minimis","","","","Lee Park","lee@example.org"',
     ])
     // Every award term, not a summary: this copy is all that is left after a deletion (#14).
     const rules = strFromU8(entries[`${root}/Rule sets and award terms.csv`]!).split('\r\n')

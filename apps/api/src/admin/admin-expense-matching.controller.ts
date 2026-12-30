@@ -1,5 +1,5 @@
 import { Body, Controller, Get, Put, UseGuards } from '@nestjs/common'
-import type { ExpenseMatchingChangeDto, ExpenseMatchingDto } from '@ad/types'
+import type { ExpenseMatchingDto } from '@ad/types'
 import { AdminGuard } from '../auth/admin.guard'
 import { AuthenticatedGuard } from '../auth/authenticated.guard'
 import { CallerService, UserId } from '../core/caller'
@@ -18,13 +18,6 @@ export class AdminExpenseMatchingController {
   async get(@UserId() userId: string): Promise<ExpenseMatchingDto> {
     await this.callers.loadAdmin(userId)
     return this.matching.get()
-  }
-
-  /** Every save, newest first, with what it changed. */
-  @Get('history')
-  async history(@UserId() userId: string): Promise<ExpenseMatchingChangeDto[]> {
-    await this.callers.loadAdmin(userId)
-    return this.matching.history()
   }
 
   @Put()

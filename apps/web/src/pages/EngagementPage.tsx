@@ -38,11 +38,13 @@ import { BudgetDraft } from '@/components/BudgetDraft'
 import { recheckNotice } from '@/lib/budget-recheck'
 import { DocumentMenuModal } from '@/components/DocumentMenuModal'
 import { EditEngagementModal } from '@/components/EditEngagementModal'
+import { FundersModal } from '@/components/FundersModal'
 import { Participants } from '@/components/Participants'
 import { Placeholder } from '@/components/Placeholder'
 import { EmailInBox, ReceiptsInbox } from '@/components/ReceiptsInbox'
 import { EmailedRead, SetupReview } from '@/components/SetupReview'
 import { RecordModal } from '@/components/RecordModal'
+import { FundersSummary } from '@/components/Funders'
 import { CustomFieldPills } from '@/components/CustomFields'
 import { useMemberships } from '@/auth/memberships'
 import { roleIn } from '@/lib/auditor'
@@ -99,7 +101,7 @@ export function EngagementPage() {
   const again = () =>
     void api
       .get<EngagementDetail>(`/engagements/${id}?again=1`)
-      .then((d) => setData((was) => (was?.id === d.id ? d : was)))
+      .then(setData)
       .catch(() => undefined)
   useChangedOver(query.has('settings'), again)
   const memberships = useMemberships()
@@ -111,6 +113,7 @@ export function EngagementPage() {
   } | null>(null)
   const [record, setRecord] = useState<{ kind: DocumentKind; title: string } | null>(null)
   const [editing, setEditing] = useState<Focus | 'all' | null>(null)
+  const [editingFunders, setEditingFunders] = useState(false)
   const [addingOther, setAddingOther] = useState(false)
   // "Upload a copy" of a file an email could not read or save (#156): its name, for the dialog's title.
   const [copyOf, setCopyOf] = useState<string | null>(null)
@@ -312,6 +315,13 @@ export function EngagementPage() {
               onOpen={(d, kind) => setMenu({ doc: d, kind, period: null })}
               onUse={() => keep(s.key as EngagementTrack)}
             >
+              {/* With the award; under the contract when no award letter is kept (#96). */}
+              {s.key === (c.tracks.includes('award-letter') ? 'award-letter' : 'contract') && (
+                <FundersSummary
+                  funders={c.funders}
+                  onEdit={c.canManage ? () => setEditingFunders(true) : undefined}
+                />
+              )}
               {s.key === 'contract' && !c.tracks.includes('contract') && (
                 <p className="text-sm text-soft">
                   Signed contract not kept for this engagement.{' '}
@@ -423,6 +433,17 @@ export function EngagementPage() {
         />
       )}
 
+      {editingFunders && (
+        <FundersModal
+          engagement={c}
+          onClose={() => setEditingFunders(false)}
+          onSaved={(saved) => {
+            setEditingFunders(false)
+            setData(saved)
+            setNotice({ tone: 'ok', text: 'Funders saved.', fade: true })
+          }}
+        />
+      )}
       {menu && (
         <DocumentMenuModal
           doc={menu.doc}

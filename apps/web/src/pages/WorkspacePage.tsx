@@ -257,7 +257,11 @@ export function People({
           <tr>
             <th>Person</th>
             <th>Role</th>
-            {w.canManage && <th></th>}
+            {w.canManage && (
+              <th>
+                <span className="sr-only">Actions</span>
+              </th>
+            )}
           </tr>
         </thead>
         <tbody>
@@ -276,6 +280,7 @@ export function People({
                   {w.canManage ? (
                     <select
                       className="ad-input ad-input-sm"
+                      aria-label={`Role of ${m.displayName}`}
                       value={m.role}
                       disabled={busy}
                       onChange={(e) =>

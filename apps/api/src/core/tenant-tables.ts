@@ -65,6 +65,8 @@ export const TENANT_TABLES: ReadonlySet<string> = new Set([
   'StaffMember',
   'StaffAssignment',
   'StaffPayProof',
+  // Hours an owner typed for a person's month, to split pay that names no program (migration 20261231000500).
+  'StaffHours',
   // Owners' decisions dropped because their file changed or left a month's payroll files (migration 20261018000400).
   'PayrollDroppedDecision',
   // No workspace: the payroll matchers' reading words a platform admin set (migration 20261019000400). Its insert
@@ -83,6 +85,12 @@ export const TENANT_TABLES: ReadonlySet<string> = new Set([
   // No workspace: the day windows a platform admin set for matching the books' bills to their proof (migration
   // 20261112000200). Its insert policy reads app.admin and app.user_id.
   'ExpenseMatchingSetting',
+  // No workspace: the numbers a platform admin set for every one (migration 20261231000100). Its insert policy reads
+  // app.admin and app.user_id.
+  'SystemSetting',
+  // No workspace: what a platform admin did that has no history of its own (migration 20261231000200). Its policies
+  // read app.admin and app.user_id.
+  'AdminAction',
 ])
 
 type Fields = Map<string, string> // relation field name -> the model it points at

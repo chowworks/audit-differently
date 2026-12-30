@@ -9,11 +9,24 @@ import {
 /** To the cent; a sum that nets to nothing is 0, never -0 (shown as -$0.00). */
 const cents = (n: number) => Math.round(n * 100) / 100 + 0
 
+/** A line left out as a possible duplicate, or kept though it may be one: on its engagement, never on none. */
+const ON_ENGAGEMENT = new Set<BooksLineStatus>(['billed', 'already-entered', 'possible-duplicate'])
+
+/**
+ * The books lines that may duplicate a line on the month (2026-12-30), in date order: left out until an owner keeps one
+ * with a reason, and those kept, to see why or change it.
+ */
+export function possibleDuplicates(lines: BooksLineDto[]) {
+  return lines
+    .filter((l) => l.duplicateOf && (l.status === 'possible-duplicate' || l.duplicateReason))
+    .sort((a, b) => a.date.localeCompare(b.date))
+}
+
 /** The month's books lines on each engagement: its lines, in date order, and their total. */
 export function engagementGroups(lines: BooksLineDto[]) {
   const by = new Map<string, { id: string; name: string; lines: BooksLineDto[]; total: number }>()
   for (const l of lines) {
-    if ((l.status !== 'billed' && l.status !== 'already-entered') || !l.engagementId) continue
+    if (!ON_ENGAGEMENT.has(l.status) || !l.engagementId) continue
     const g = by.get(l.engagementId) ?? {
       id: l.engagementId,
       name: l.engagementName ?? '',
@@ -33,7 +46,7 @@ export function engagementGroups(lines: BooksLineDto[]) {
 export function notOnEngagements(lines: BooksLineDto[]) {
   const out: { status: BooksLineStatus; label: string; lines: BooksLineDto[]; total: number }[] = []
   for (const status of BOOKS_LINE_STATUSES) {
-    if (status === 'billed' || status === 'already-entered') continue
+    if (ON_ENGAGEMENT.has(status)) continue
     const ls = lines.filter((l) => l.status === status)
     if (ls.length)
       out.push({
@@ -310,6 +323,16 @@ export function expenseActions(
       who: whoOf(billed.filter((l) => l.saved !== 'same')),
       go: 'open',
       label: 'Review and save',
+    })
+  const dups = d.lines.filter((l) => l.status === 'possible-duplicate')
+  if (dups.length)
+    out.push({
+      key: 'expenses-duplicates',
+      text: `${count(dups.length, 'books line')} left out as ${dups.length === 1 ? 'a possible duplicate' : 'possible duplicates'}`,
+      sub: 'The month already has a line with the same date and amount. Keep one that is a separate purchase, with a reason.',
+      who: whoOf(dups),
+      go: 'open',
+      label: 'Check them',
     })
   const noReceipt = billed.filter((l) => l.bills.some((b) => !b.dropped && !b.receipt))
   const bills = noReceipt.reduce(

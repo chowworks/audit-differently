@@ -270,6 +270,7 @@ suite("the workspace payroll plan for the September sample, on the demo seed's S
           })),
         })),
       },
+      staffHours: { findMany: jest.fn().mockResolvedValue([]) },
       staffMember: {
         findMany: jest.fn(async () => [
           tagged('s-morgan', 'Morgan Lee', [ISY, AIT]),
