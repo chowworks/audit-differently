@@ -490,18 +490,27 @@ button.wpc-leaf-name {
   /* An expense: item, vendor, budget line, total and charged, then its proof, then edit and remove. */
   .wpd-recgrid tr:has(> td:nth-child(6)) {
     display: grid;
-    grid-template-columns: max-content minmax(0, 1fr) minmax(0, max-content) max-content max-content;
+    /* Fixed widths, so the columns line up from one row to the next. */
+    grid-template-columns: 128px minmax(0, 1fr) 150px 120px 130px;
     border-bottom: 1px solid var(--line);
   }
   .wpd-recgrid tr:has(> td:nth-child(6)) > td {
     border-bottom: 0;
   }
-  .wpd-recgrid tr:has(> td:nth-child(6)) > td:nth-child(n + 6) {
-    grid-column: 1 / -1;
+  .wpd-recgrid tr:has(> td:nth-child(6)) > td:nth-child(6) {
+    grid-column: 1 / 5;
     padding-top: 0;
   }
   .wpd-recgrid tr:has(> td:nth-child(6)) > td:nth-child(7) {
-    text-align: left;
+    grid-column: 5;
+    padding-top: 0;
+  }
+  /* Under a budget line's heading the proof lines up with the item above it. */
+  .wpd-recgrid
+    tr.rl-bl-head
+    ~ tr:not(.rl-bl-head):not(.wpd-group):not(.wpd-fold)
+    > td:nth-child(6) {
+    padding-left: 52px;
   }
   /* With the headings hidden, the two amounts say which is which. */
   .wpd-recgrid tr:has(> td:nth-child(6)) > td:nth-child(4)::before {
@@ -543,7 +552,7 @@ button.wpc-leaf-name {
   }
   /* An expense on a phone: the budget line and total under the vendor and charged. */
   .wpd-recgrid tr:has(> td:nth-child(6)) {
-    grid-template-columns: max-content minmax(0, 1fr) max-content;
+    grid-template-columns: 100px minmax(0, 1fr) max-content;
   }
   .wpd-recgrid tr:has(> td:nth-child(6)) > td:nth-child(3) {
     grid-column: 2;
@@ -562,5 +571,15 @@ button.wpc-leaf-name {
   }
   .wpd-recgrid tr:has(> td:nth-child(6)) > td:nth-child(1) {
     grid-row: 1 / span 2;
+  }
+  .wpd-recgrid tr:has(> td:nth-child(6)) > td:nth-child(n + 6) {
+    grid-column: 1 / -1;
+  }
+  /* On a phone the rows under a budget line's heading are indented less, their proof with them. */
+  .wpd-recgrid:not(.sr-grid)
+    tr.rl-bl-head
+    ~ tr:not(.rl-bl-head):not(.wpd-group):not(.wpd-fold)
+    > td:is(:first-child, :nth-child(4):not(:last-child):nth-last-child(2), :nth-child(6)) {
+    padding-left: 24px;
   }
 }
