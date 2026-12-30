@@ -284,9 +284,17 @@ export function fingerprintOf(t: Transaction, occurrence = 1): string {
 export function plainPrintsOf(rows: Transaction[]): string[][] {
   const count = new Map<string, number>()
   for (const t of rows) count.set(rowKey(t), (count.get(rowKey(t)) ?? 0) + 1)
-  return rows.map((t) =>
-    Array.from({ length: count.get(rowKey(t))! }, (_, n) => fingerprintOf(t, n + 1))
-  )
+  // Identical rows share one list, worked out once.
+  const lists = new Map<string, string[]>()
+  return rows.map((t) => {
+    const key = rowKey(t)
+    let list = lists.get(key)
+    if (!list) {
+      list = Array.from({ length: count.get(key)! }, (_, n) => fingerprintOf(t, n + 1))
+      lists.set(key, list)
+    }
+    return list
+  })
 }
 
 /**

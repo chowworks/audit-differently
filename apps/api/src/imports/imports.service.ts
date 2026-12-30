@@ -543,8 +543,16 @@ export class ImportsService {
       classes ? (t) => (classes.get(t.line) ?? '').trim().toLowerCase() : undefined
     )
     const plainPrints = classes ? plainPrintsOf(transactions) : null
-    // Each saved line is matched by one row at most.
+    // Each saved line is matched by one row at most, and a row whose own fingerprint is saved keeps that line.
     const claimed = new Set<unknown>()
+    const reserved = new Map<number, NonNullable<ReturnType<typeof imported.get>>>()
+    prints.forEach((p, i) => {
+      const e = imported.get(p)
+      if (e && !claimed.has(e)) {
+        claimed.add(e)
+        reserved.set(i, e)
+      }
+    })
     for (const [i, t] of transactions.entries()) {
       const out = (reason: string) => notImported.push(dto(t, { reason }))
       if (!t.date && !t.vendor) {
@@ -633,11 +641,16 @@ export class ImportsService {
         continue
       }
       const fingerprint = prints[i]!
-      const own = imported.get(fingerprint)
+      // A row's own fingerprint first (reserved for it before any row looks further); else a place among its identical
+      // rows from before classes counted, one no other row has taken.
       const before =
-        own && !claimed.has(own)
-          ? own
-          : plainPrints?.[i]!.map((p) => imported.get(p)).find((e) => e && !claimed.has(e))
+        reserved.get(i) ??
+        imported.get(
+          plainPrints?.[i]!.find((p) => {
+            const e = imported.get(p)
+            return !!e && !claimed.has(e)
+          }) ?? ''
+        )
       if (before) claimed.add(before)
       // A date in the grace period is filed in the contract's first or last month (#92). A line imported before stays
       // on the month it was saved on, even if the contract's dates have moved since: that is the month it changes.
