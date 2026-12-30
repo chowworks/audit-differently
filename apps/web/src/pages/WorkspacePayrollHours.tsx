@@ -149,8 +149,8 @@ export function hoursRows(run: WorkspacePayrollRunDto, onOpen: (p: Person) => vo
             <ul className="sr-problems">
               <li className="sr-red">
                 <span className="sr-problem-words">
-                  <b>Allocation:</b> payroll names no program for this pay. Allocate it or exclude
-                  it before Save.
+                  <b>Allocation:</b> payroll data identifies no engagement for this pay. Allocate it
+                  or exclude it before Save.
                 </span>
               </li>
             </ul>
