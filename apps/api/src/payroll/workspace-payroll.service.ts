@@ -145,7 +145,7 @@ import {
 } from './payroll-lines'
 import { splitByHours, staffOf, type HoursCharge, type TypedHours } from './hours-split'
 import { readStatement, type PageItem } from './statement-lines'
-import { payrollLists, typedHoursOf } from './month-plan'
+import { payrollLists, staffHoursStamp, typedHoursOf } from './month-plan'
 import { twoDiffer } from './two-proofs'
 import {
   lineOfKey,
@@ -1727,6 +1727,8 @@ export class WorkspacePayrollService {
       )
     // Where payroll goes as this save plans it: checked again under the lock, so a change meanwhile is never saved over.
     const ticks = await payrollTicksOf(this.prisma, run.workspaceId)
+    // The typed hours this save splits pay by: checked again under the lock, as the mapping is.
+    const hoursStamp = await staffHoursStamp(this.prisma, run.workspaceId, run.period)
     const found = await workspaceItems(this.prisma, caller, run.workspaceId, run.period)
     const months = found.months
     const planned = await this.planOf(run, found.items, months)
@@ -1886,6 +1888,10 @@ export class WorkspacePayrollService {
         if ((await payrollTicksOf(tx, run.workspaceId)) !== ticks)
           throw new ConflictException(
             'Map Payroll Budget Line Items or a budget changed while you were saving. Save again.'
+          )
+        if ((await staffHoursStamp(tx, run.workspaceId, run.period)) !== hoursStamp)
+          throw new ConflictException(
+            "Someone changed a person's hours for this month while you were saving. Save again."
           )
         const setNow = await tx.document.findMany({
           where: {

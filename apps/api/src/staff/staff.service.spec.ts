@@ -53,6 +53,8 @@ function setup() {
     })),
   })
   const tx = {
+    // The month's payroll lock a change of hours takes.
+    $queryRaw: jest.fn(async () => [{ locked: 1 }]),
     staffMember: {
       createMany: jest.fn(async ({ data }: { data: Omit<Row, 'id'>[] }) => {
         for (const d of data)

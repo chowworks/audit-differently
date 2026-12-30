@@ -15,6 +15,7 @@ import type {
 import { AccessLogService } from '../core/access-log.service'
 import { allow, tenantWhere, workspaceRole, type Caller } from '../core/caller'
 import { changesOf, howMany, monthName, type Fields } from '../core/changes'
+import { lockPayrollMonth } from '../payroll/month-plan'
 import { PrismaService } from '../prisma/prisma.service'
 
 /** The most hours in a month (31 days of 24). */
@@ -337,8 +338,10 @@ export class StaffService {
       if (!had?.excluded)
         await this.log.change(
           caller,
-          (tx) =>
-            tx.staffHours.upsert({
+          async (tx) => {
+            // One at a time with the month's payroll Save, which checks the hours again under this lock.
+            await lockPayrollMonth(tx, s.workspaceId!, period)
+            return tx.staffHours.upsert({
               where: { staffMemberId_period: { staffMemberId: s.id, period } },
               create: {
                 staffMemberId: s.id,
@@ -348,7 +351,8 @@ export class StaffService {
                 excluded: true,
               },
               update: { engagements: [], allHours: null, excluded: true },
-            }),
+            })
+          },
           {
             workspaceId: s.workspaceId,
             resource: 'staff',
@@ -384,12 +388,15 @@ export class StaffService {
     if (!same)
       await this.log.change(
         caller,
-        (tx) =>
-          tx.staffHours.upsert({
+        async (tx) => {
+          // One at a time with the month's payroll Save, which checks the hours again under this lock.
+          await lockPayrollMonth(tx, s.workspaceId!, period)
+          return tx.staffHours.upsert({
             where: { staffMemberId_period: { staffMemberId: s.id, period } },
             create: { staffMemberId: s.id, period, engagements, allHours: all },
             update: { engagements, allHours: all, excluded: false },
-          }),
+          })
+        },
         {
           workspaceId: s.workspaceId,
           resource: 'staff',

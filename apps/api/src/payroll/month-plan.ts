@@ -10,6 +10,7 @@ import {
 } from '@ad/types'
 import type { Caller } from '../core/caller'
 import type { PrismaService } from '../prisma/prisma.service'
+import type { Prisma } from '@prisma/client'
 import type { TypedHours } from './hours-split'
 import { matchSlot, slotsOf } from './match-proof'
 import { programNamesIn } from './program-names'
@@ -92,6 +93,30 @@ export async function typedHoursOf(
     ]
   })
 }
+
+/** The month's typed hours as they stand (each row and when it last changed): a save checks it again under its lock. */
+export async function staffHoursStamp(
+  db: Pick<PrismaService, 'staffHours'> | Prisma.TransactionClient,
+  workspaceId: string,
+  period: string
+): Promise<string> {
+  const rows = await db.staffHours.findMany({
+    where: { workspaceId, period },
+    select: { id: true, updatedAt: true },
+  })
+  return rows
+    .map((r) => `${r.id}:${r.updatedAt.getTime()}`)
+    .sort()
+    .join(',')
+}
+
+/** The workspace payroll month's lock, as Save takes it: typed hours change one at a time with a save. */
+export const lockPayrollMonth = (
+  tx: Prisma.TransactionClient,
+  workspaceId: string,
+  period: string
+) =>
+  tx.$queryRaw`SELECT 1 AS "locked" FROM pg_advisory_xact_lock(hashtext(${`payroll-set:${workspaceId}:${period}`}))`
 
 const SLOT_FILE: Record<PayrollSlot, string> = {
   timesheet: 'timesheet',

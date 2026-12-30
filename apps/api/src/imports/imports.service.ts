@@ -554,6 +554,12 @@ export class ImportsService {
       // A books export: the row as Month End Close reads it. A cost of another program, or one held for sharing out,
       // is not this program's; a line on no expense account (the bank's side of a bill, say) is read as before.
       const booked = books?.get(t.line)
+      // A credit in the books (a refund, a reversal) is no cost of any program's, as Month End Close reads it: never
+      // imported, whichever way the mapping turns the sign.
+      if (booked?.line?.status === 'credit') {
+        out('A credit in the books (a refund or reversal), not a cost')
+        continue
+      }
       if (booked?.payrollOff && t.amount != null && t.amount > 0) {
         out(booked.payrollOff)
         continue

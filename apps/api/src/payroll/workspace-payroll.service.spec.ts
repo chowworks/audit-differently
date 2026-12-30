@@ -113,6 +113,8 @@ async function setup(opts: { statusB?: string; links?: Record<string, Link[]> } 
   /** Links saved to a document since the page read it (another tab), as the transaction sees them. */
   const linksNow: { mark: unknown; marks: unknown }[] = []
   const tx = {
+    // The month's typed hours, read again under the lock: none.
+    staffHours: { findMany: jest.fn().mockResolvedValue([]) },
     // Where payroll goes, read again under the lock: as the service read it (no change meanwhile).
     budgetLine: { findMany: (...a: unknown[]) => (prisma.budgetLine.findMany as jest.Mock)(...a) },
     // The pay line locked FOR UPDATE: the row as it stands.
