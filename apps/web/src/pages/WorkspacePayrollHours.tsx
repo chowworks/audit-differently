@@ -126,7 +126,7 @@ export function hoursRows(run: WorkspacePayrollRunDto, onOpen: (p: Person) => vo
     // grant is charged stays on none.
     if (p.source === 'typed' || p.source === 'time-report')
       return p.shares
-        .filter((sh) => !sh.engagementId || !p.lineIds.length)
+        .filter((sh) => !sh.engagementId || !p.savedOn.includes(sh.engagementId))
         .map((sh) =>
           row(
             sh.engagementId,
@@ -289,7 +289,7 @@ export function HoursModal({
             />
           </Field>
         )}
-        {allHours > 0 && onThem > 0 && (
+        {person.source !== 'time-report' && allHours > 0 && onThem > 0 && (
           <div className="text-sm" data-testid="hours-preview">
             <b>The split:</b>
             <ul className="mt-1 grid gap-0.5">

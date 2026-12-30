@@ -420,6 +420,8 @@ describe('ImportsService', () => {
             ',12/15/2026,Paycheck,,Yes,Casey Demo,,DEC PAY,10000 Lakeside Checking 1234,-3500,7107',
             ',12/15/2026,Paycheck,,Yes,Casey Demo,Adult IT,December pay,Salaries & Wages,2000,7107',
             ',12/15/2026,Paycheck,,Yes,Casey Demo,Youth Coding Program,December pay,Salaries & Wages,1500,7107',
+            ',12/15/2026,Paycheck,,Yes,Casey Demo,,December pay,Salaries & Wages,300,7107',
+            ',12/15/2026,Paycheck,,Yes,Casey Demo,Allocation Required,December pay,Salaries & Wages,200,7107',
             '',
           ].join('\n')
         ),
@@ -433,6 +435,9 @@ describe('ImportsService', () => {
     // This program's pay goes on to the payroll step, as before (here no budget line holds staff pay yet).
     expect(why[21]).toBe('Payroll: no budget line has "Staff pay" ticked')
     expect(p.payroll.map((r) => [r.line, r.amount])).toEqual([[21, 1500]])
+    // Unclassified pay, and pay held for sharing out, are charged to no program here either.
+    expect(why[22]).toBe('No class in the books: they charge it to no program')
+    expect(why[23]).toMatch(/^Held for sharing out \("Allocation Required"\)/)
   })
 
   it('charges no row of a books export whose class column is blank on every row', async () => {

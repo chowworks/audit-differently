@@ -130,6 +130,25 @@ describe('splitByHours', () => {
     ).toEqual([either])
   })
 
+  it("uses the owner's typed hours when the time report shows hours on no program only", () => {
+    const out = splitByHours([charge()], {
+      staff: people,
+      hours: [{ name: 'Taylor Brooks', program: '', end: '2026-09-30', hours: 160 }],
+      typed: [
+        {
+          name: 'Taylor Brooks',
+          period: '2026-09',
+          allHours: 160,
+          engagements: [{ name: 'Youth Coding Program', hours: 80 }],
+        },
+      ],
+    })
+    expect(out.map((c) => [c.program, c.amount, c.byHours?.typed])).toEqual([
+      ['Youth Coding Program', 2000, true],
+      [OTHER_WORK, 2000, true],
+    ])
+  })
+
   it('never makes a share below zero, and the shares add up to the charge', () => {
     const out = splitByHours([charge({ amount: 0.02 })], {
       staff: people,

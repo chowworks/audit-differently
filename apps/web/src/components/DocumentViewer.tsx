@@ -51,7 +51,7 @@ export function DocumentViewer({
   // An item's own copy promised as a PDF or a workbook (a picture's or a CSV's) is the original when it could not be
   // made: read once, then shown as what it is, under its own name.
   if (/\/proof\//.test(src) && (isPdf(file) || isXlsx(file)))
-    return <OwnCopy file={file} doc={doc} src={src} page={page} mark={mark} />
+    return <OwnCopy file={file} doc={doc} src={src} page={page} mark={mark} said={said} />
   return (
     <Suspense fallback={<p className="text-sm text-soft">Opening the file…</p>}>
       {isCsv(file) ? (
@@ -95,12 +95,14 @@ function OwnCopy({
   src,
   page,
   mark,
+  said,
 }: {
   file: Viewable
   doc: Pick<DocumentDto, 'id' | 'sensitivity'> & { kind?: string; fileName?: string }
   src: string
   page?: number
   mark?: StatementMark
+  said?: string
 }) {
   const api = useApi()
   const apiRef = useRef(api)
@@ -139,6 +141,7 @@ function OwnCopy({
           bytes={got.bytes}
           page={page}
           mark={mark}
+          said={said}
           downloadName={name}
         />
       ) : got.type === 'zip' ? (

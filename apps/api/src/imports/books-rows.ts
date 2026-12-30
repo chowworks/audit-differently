@@ -16,8 +16,11 @@ import { csvLines, programIn, sheetLines } from '../payroll/payroll-details'
 export interface BooksRow {
   /** The books' line, for a row the books plan reads (a payroll row of another program has none). */
   line?: BooksLineDto
-  /** A payroll row whose class is another program's: not charged here, as another program's expense is not. */
-  elsewhere?: string
+  /**
+   * A payroll row the books charge to no program here, and why: another program's class, no class, or a pool held for
+   * sharing out. Not charged here, as such an expense row is not.
+   */
+  payrollOff?: string
   /** This engagement's share of a shared cost: the whole, the split, and the words kept on the line. */
   share: { total: number; split: BooksSplitDto; note: string } | null
 }
@@ -66,6 +69,14 @@ export async function booksRowsOf(
         )
   const another = (className: string) =>
     !!className && !/\ballocat/i.test(className) && programIn(className, groups) !== own
+  const payrollOff = (className: string) =>
+    !className.trim()
+      ? 'No class in the books: they charge it to no program'
+      : /\ballocat/i.test(className)
+        ? `Held for sharing out ("${className}"): the books' allocation entry charges each program its share`
+        : another(className)
+          ? `Another program's class in the books ("${className}"): its payroll is that program's`
+          : undefined
   const planned = planBooks({
     period: '0000-00',
     transactions,
@@ -95,12 +106,12 @@ export async function booksRowsOf(
         ? { total: line.allocation.total, split: line.split, note: allocationNote(line)! }
         : null
     // A row on a payroll account is payroll's to read, by its class like any other.
-    const elsewhere =
-      line.status === 'payroll-account' && another(l.className) ? l.className : undefined
-    out.set(l.row, { line, share, ...(elsewhere ? { elsewhere } : {}) })
+    const off = line.status === 'payroll-account' ? payrollOff(l.className) : undefined
+    out.set(l.row, { line, share, ...(off ? { payrollOff: off } : {}) })
   })
-  for (const r of payrollRows)
-    if (r.page === 1 && another(r.className))
-      out.set(r.row, { share: null, elsewhere: r.className })
+  for (const r of payrollRows) {
+    const off = r.page === 1 ? payrollOff(r.className) : undefined
+    if (off) out.set(r.row, { share: null, payrollOff: off })
+  }
   return out
 }

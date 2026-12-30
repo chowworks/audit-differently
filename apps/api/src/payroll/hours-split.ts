@@ -81,11 +81,13 @@ export function splitByHours<C extends PayrollCharge>(
     // Ambiguous between two staff members: left unallocated, never guessed.
     const person = staffOf(c.name, input.staff)
     if (!person || person.engagements < 2) return [c]
-    const reported = input.hoursUnread
+    const rowsOfRun = input.hoursUnread
       ? []
       : input.hours.filter(
           (h) => h.end === c.end && h.hours > 0 && staffOf(h.name, input.staff) === person
         )
+    // The time report splits the pay only when it shows hours on a program: hours on none alone say nothing.
+    const reported = rowsOfRun.some((h) => !!h.program.trim()) ? rowsOfRun : []
     const month = payMonthOf({ payDate: c.date, end: c.end })
     const typed = reported.length
       ? undefined

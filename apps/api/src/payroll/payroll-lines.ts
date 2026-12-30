@@ -1,4 +1,5 @@
 import { PAYROLL_BUDGET_KINDS, type PayrollBudgetKind, type PayrollSplitDto } from '@ad/types'
+import { staffOf } from './hours-split'
 import { personIn } from './match-proof'
 import { payMonthOf } from './pay-runs'
 import { engagementOfCharge, type PayrollCharge } from './payroll-details'
@@ -141,13 +142,17 @@ export function payrollLinesOf(input: {
     else writes.set(`${w.reportId}|${w.key}`, { ...w, amount: cents(amount) })
   }
 
+  const printedStaff = input.staff.map((row) => ({ row, printed: printedName(row.name) }))
   for (const c of input.charges) {
     if (!c.end || !c.amount) continue
     const date = c.date ?? c.end
     const otherMonth =
       !!input.period && payMonthOf({ payDate: c.date, end: c.end }) !== input.period
     if (!c.wex) {
-      const person = input.staff.find((s) => personIn(c.name, printedName(s.name)))
+      // The person the split read (`staffOf`: exactly, else the only one it could be), else the first it could be.
+      const person =
+        staffOf(c.name, printedStaff)?.row ??
+        input.staff.find((s) => personIn(c.name, printedName(s.name)))
       if (!person) continue
       const { id, why } = engagementOfCharge(c, person.engagementIds, names)
       if (!id) {

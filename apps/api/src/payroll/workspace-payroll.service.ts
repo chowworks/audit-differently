@@ -2527,18 +2527,17 @@ export class WorkspacePayrollService {
         (c) => !programKey(c.job ?? '') && !programKey(c.program ?? '')
       )
       if (!unnamed.length) return []
-      // Every run's unnamed pay must be split: one run the time report covers and another it doesn't still needs hours.
+      // Every unnamed charge must be split or excluded, each by itself (a reversal with no hours is not covered by
+      // a larger run that has them): a split charge keeps the line it was read from.
       const splitCharges = theirs(charges).filter((c) => c.byHours)
-      const amountOf = (cs: HoursCharge[]) =>
-        Math.round(cs.reduce((t, c) => t + c.amount, 0) * 100) / 100
-      const whole = amountOf(splitCharges) >= amountOf(unnamed) - 0.005
+      const whole = unnamed.every((u) => splitCharges.some((c) => c.line === u.line))
+      // Excluded only when all of it is; typed hours wherever any run uses them, so they stay editable.
       const split = !whole
         ? undefined
-        : (
-            splitCharges.find((c) => c.byHours!.excluded) ??
-            splitCharges.find((c) => c.byHours!.typed) ??
-            splitCharges[0]
-          )?.byHours
+        : splitCharges.every((c) => c.byHours!.excluded)
+          ? splitCharges[0]!.byHours
+          : (splitCharges.find((c) => c.byHours!.typed && !c.byHours!.excluded) ??
+              splitCharges.find((c) => !c.byHours!.excluded))!.byHours
       // Where the split puts it: each engagement's share, and what is charged to none (null), as Save will write it.
       const shares = new Map<string | null, number>()
       if (split)
@@ -2624,10 +2623,17 @@ export class WorkspacePayrollService {
       : { writes: [], skipped: [], unbudgeted: [] }
     const had = onMonths.filter((e) => e.payrollKey)
     // The lines an earlier save wrote for each person split by hours: their share is on those, not a row of its own.
-    const hoursWithLines = hoursPeople.map((h) => ({
-      ...h,
-      lineIds: had.filter((e) => e.payrollKey!.startsWith(`staff:${h.staffId}:`)).map((e) => e.id),
-    }))
+    const engagementOfReport = new Map(months.map((m) => [m.reportId, m.engagementId]))
+    const hoursWithLines = hoursPeople.map((h) => {
+      const saved = had.filter((e) => e.payrollKey!.startsWith(`staff:${h.staffId}:`))
+      return {
+        ...h,
+        lineIds: saved.map((e) => e.id),
+        savedOn: [
+          ...new Set(saved.flatMap((e) => engagementOfReport.get(e.monthlyReportId) ?? [])),
+        ],
+      }
+    })
     const keyOfRow = (reportId: string, key: string) => `${reportId}|${key}`
     const wanted = new Set(writes.map((w) => keyOfRow(w.reportId, w.key)))
     const existing = new Map(had.map((e) => [keyOfRow(e.monthlyReportId, e.payrollKey!), e]))

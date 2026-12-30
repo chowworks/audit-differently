@@ -535,10 +535,8 @@ export class ImportsService {
       // A books export: the row as Month End Close reads it. A cost of another program, or one held for sharing out,
       // is not this program's; a line on no expense account (the bank's side of a bill, say) is read as before.
       const booked = books?.get(t.line)
-      if (booked?.elsewhere && t.amount != null && t.amount > 0) {
-        out(
-          `Another program's class in the books ("${booked.elsewhere}"): its payroll is that program's`
-        )
+      if (booked?.payrollOff && t.amount != null && t.amount > 0) {
+        out(booked.payrollOff)
         continue
       }
       if (booked?.line && booked.line.engagementId !== c.id && t.amount != null && t.amount > 0) {
