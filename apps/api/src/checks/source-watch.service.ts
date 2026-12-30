@@ -39,7 +39,7 @@ export class SourceWatchService {
     const worker = async () => {
       while (next < due.length) {
         const source = due[next++]
-        await this.check(source, byCitation.get(source.citation)?.savedHash ?? null, read, now)
+        await this.check(source, byCitation.get(source.citation), read, now)
       }
     }
     await Promise.all(Array.from({ length: AT_ONCE }, worker))
@@ -48,10 +48,11 @@ export class SourceWatchService {
 
   private async check(
     source: WatchedSource,
-    savedHash: string | null,
+    row: { savedHash: string | null } | undefined,
     read: ReadSource,
     now: Date
   ) {
+    const savedHash = row?.savedHash ?? null
     const { text, reason } = await read(source.url)
     const found = judge(text, savedHash, reason)
     const data = {
@@ -62,14 +63,13 @@ export class SourceWatchService {
       // The first copy read is the one later checks compare with.
       ...(found.kind === 'first-run' ? { savedHash: found.hash, savedAt: now } : {}),
     }
-    await runAsSystem(
-      async () =>
-        await this.prisma.sourceWatch.upsert({
-          where: { citation: source.citation },
-          create: { citation: source.citation, ...data },
-          update: data,
-        })
-    )
+    const { citation } = source
+    await runAsSystem(async () => {
+      if (!row) await this.prisma.sourceWatch.create({ data: { citation, ...data } })
+      // Only over the copy it was compared with: if a person marked it reviewed during the download, this result is
+      // stale and is dropped, and the source, still due, is checked again on the next pass.
+      else await this.prisma.sourceWatch.updateMany({ where: { citation, savedHash }, data })
+    })
   }
 
   async list(): Promise<SourceWatchDto> {

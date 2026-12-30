@@ -19,7 +19,7 @@ type Row = {
   reason: string | null
 }
 
-type Where = { citation: string; status?: string; newHash?: string }
+type Where = Partial<Row> & { citation: string }
 
 // The two tables the service writes, in memory.
 function setup() {
@@ -27,15 +27,13 @@ function setup() {
   const actions: unknown[] = []
   const sourceWatch = {
     findMany: async () => [...rows.values()].map((r) => ({ ...r })),
-    upsert: async (q: { where: Where; create: Partial<Row>; update: Partial<Row> }) => {
-      const { where, create, update } = q
-      const found = rows.get(where.citation)
+    create: async ({ data }: { data: Partial<Row> & { citation: string } }) => {
       const empty = { savedHash: null, savedAt: null, newHash: null, reason: null }
-      rows.set(where.citation, (found ? { ...found, ...update } : { ...empty, ...create }) as Row)
+      rows.set(data.citation, { ...empty, ...data } as Row)
     },
     updateMany: async ({ where, data }: { where: Where; data: Partial<Row> }) => {
       const found = rows.get(where.citation)
-      if (!found || found.status !== where.status || found.newHash !== where.newHash)
+      if (!found || Object.entries(where).some(([k, v]) => found[k as keyof Row] !== v))
         return { count: 0 }
       rows.set(where.citation, { ...found, ...data })
       return { count: 1 }
@@ -122,6 +120,25 @@ describe('SourceWatchService', () => {
       hash: null,
     })
     expect(rows.get(FIRST.citation)?.savedHash).toBe(fingerprint(OLD))
+  })
+
+  it('drops its result when a person marks the change reviewed during the download', async () => {
+    const { service, rows } = setup()
+    await service.checkDue(reading(OLD), day(0))
+    await service.checkDue(reading(NEW), day(7))
+    const read = jest.fn(async (url: string) => {
+      if (url === FIRST.url) await service.markReviewed(ADMIN, FIRST.citation, fingerprint(NEW))
+      return { text: NEW, reason: '' }
+    })
+    await service.checkDue(read, day(14))
+    expect(rows.get(FIRST.citation)).toMatchObject({
+      savedHash: fingerprint(NEW),
+      status: 'unchanged',
+      newHash: null,
+    })
+    // Still due, so the next pass checks it against the copy just accepted.
+    expect(await service.checkDue(reading(NEW), day(14))).toBe(1)
+    expect((await service.list()).flags.map((f) => f.citation)).not.toContain(FIRST.citation)
   })
 
   it('refuses a review of text that is no longer what was found, and records nothing', async () => {

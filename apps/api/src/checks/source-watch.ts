@@ -11,13 +11,47 @@ export type ReadSource = (url: string) => Promise<{ text: string | null; reason:
 export const MIN_TEXT_LENGTH = 50
 const RESERVED_SECTION = /\[reserved\]/i
 
-// Strips tags and their attributes (eCFR's date placeholder sits in one), entities and extra spaces,
+// The named character codes legal text uses. One not listed stays as written.
+const NAMED = new Map(
+  Object.entries({
+    nbsp: ' ',
+    amp: '&',
+    lt: '<',
+    gt: '>',
+    quot: '"',
+    apos: "'",
+    sect: '§',
+    para: '¶',
+    ndash: '–',
+    mdash: '—',
+    lsquo: '‘',
+    rsquo: '’',
+    ldquo: '“',
+    rdquo: '”',
+    hellip: '…',
+    bull: '•',
+    middot: '·',
+    deg: '°',
+    cent: '¢',
+    frac12: '½',
+    frac14: '¼',
+    frac34: '¾',
+  })
+)
+
+/** "&sect;", "&#167;" and "&#xA7;" all read "§". One pass, so "&amp;sect;" stays the text "&sect;". */
+function decodeCharacters(text: string): string {
+  return text.replace(/&(?:#x([0-9a-f]+)|#(\d+)|(\w+));/gi, (whole, hex, dec, name) => {
+    if (name) return NAMED.get(name) ?? whole
+    const code = hex ? parseInt(hex, 16) : parseInt(dec, 10)
+    return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : whole
+  })
+}
+
+// Strips tags and their attributes (eCFR's date placeholder sits in one), character codes and extra spaces,
 // so a reformatting is not a change.
 export function normalizeSourceText(raw: string): string {
-  return raw
-    .replace(/<[^>]*>/g, ' ')
-    .replace(/&nbsp;/g, ' ')
-    .replace(/&amp;/g, '&')
+  return decodeCharacters(raw.replace(/<[^>]*>/g, ' '))
     .replace(/\s+/g, ' ')
     .trim()
 }

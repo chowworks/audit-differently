@@ -17,6 +17,25 @@ describe('normalizeSourceText', () => {
   })
 })
 
+describe('character codes', () => {
+  it('reads the same text however its characters are written', () => {
+    const plain = 'FIXTURE § 1 “a & b” — c'
+    for (const same of [
+      'FIXTURE&nbsp;&sect;&#32;1 &ldquo;a &amp; b&rdquo; &mdash; c',
+      'FIXTURE&#160;&#167; 1 &#8220;a &#38; b&#8221; &#8212; c',
+      'FIXTURE &#xA7; 1 &#x201c;a & b&#X201D; &#x2014; c',
+    ])
+      expect(fingerprint(same)).toBe(fingerprint(plain))
+  })
+
+  it('still tells different characters apart, and leaves an unknown code as written', () => {
+    expect(fingerprint('FIXTURE &#167; 1')).not.toBe(fingerprint('FIXTURE &#182; 1'))
+    expect(normalizeSourceText('&amp;sect; &madeup; &#0; &#99999999;')).toBe(
+      '&sect; &madeup; &#0; &#99999999;'
+    )
+  })
+})
+
 describe('judge', () => {
   it('treats the first text as a starting copy, not a change', () => {
     expect(judge(FIXTURE_V1, null).kind).toBe('first-run')
