@@ -69,7 +69,13 @@ function ProofChip({ s }: { s: ReviewSlot }) {
     )
   return (
     <Chip tone="danger" fill>
-      ✕ {s.label}
+      {s.onShow ? (
+        <button type="button" className="sr-chipbtn" onClick={s.onShow}>
+          ✕ {s.label}
+        </button>
+      ) : (
+        <>✕ {s.label}</>
+      )}
     </Chip>
   )
 }

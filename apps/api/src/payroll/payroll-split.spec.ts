@@ -64,7 +64,7 @@ describe('hoursOf: rows with no program', () => {
   const head = line(1, ['Employee', 'Client Projects', 'Salary Hours'])
   const of = (rows: string[][]) =>
     hoursOf({ lines: [head, ...rows.map((r, i) => line(i + 2, r))] }, () => '2026-09-30')
-  it('reads a subtotal as a total (after two program rows, or beside one of the same hours), and other blank rows as hours of their own', () => {
+  it('reads a subtotal after two program rows as a total, marks one beside a single row of its hours unclear, and keeps other blank rows', () => {
     expect(
       of([
         ['Jordan Sample', 'Youth Coding Pathway', '80'],
@@ -79,8 +79,11 @@ describe('hoursOf: rows with no program', () => {
       of([
         ['Jordan Sample', '', '80'],
         ['Jordan Sample', 'Youth Coding Pathway', '80'],
-      ]).map((h) => [h.program, h.hours])
-    ).toEqual([['Youth Coding Pathway', 80]])
+      ]).map((h) => [h.program, h.hours, h.unclear ?? false])
+    ).toEqual([
+      ['', 80, true],
+      ['Youth Coding Pathway', 80, false],
+    ])
     expect(
       of([
         ['Jordan Sample', '', '20'],

@@ -87,6 +87,15 @@ describe('splitByHours', () => {
     ])
     // The time report wins when it has the run's hours.
     expect(splitByHours([charge()], { staff: people, hours, typed })[0]!.byHours?.typed).toBe(false)
+    // Unless a row of it may be a total or hours of its own: then the typed hours split it, and with none it waits.
+    const unclear = [
+      { name: 'Taylor Brooks', program: '', end: '2026-09-30', hours: 80, unclear: true as const },
+      { name: 'Taylor Brooks', program: 'Youth Coding Program', end: '2026-09-30', hours: 80 },
+    ]
+    expect(
+      splitByHours([charge()], { staff: people, hours: unclear, typed })[0]!.byHours?.typed
+    ).toBe(true)
+    expect(splitByHours([charge()], { staff: people, hours: unclear })[0]!.byHours).toBeUndefined()
   })
 
   it('counts hours on no program in all the hours, so a program gets only its share', () => {

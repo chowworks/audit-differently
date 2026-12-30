@@ -277,17 +277,17 @@ export function fingerprintOf(t: Transaction, occurrence = 1): string {
 }
 
 /**
- * Each row's fingerprint, counting identical rows in file order. `group` (a books export's class) counts rows of
- * each group apart, so two rows that differ only by class keep their numbers however the export orders them.
+ * Each row's fingerprint, counting identical rows in file order. `group` (a books export's class) puts a row's class in
+ * it and counts its rows apart, so a row's fingerprint never depends on another class's rows. A row of no class keeps
+ * the plain one; a line imported before classes counted keeps its plain fingerprint, found with `fingerprintsOf(rows)`.
  */
 export function fingerprintsOf(rows: Transaction[], group?: (t: Transaction) => string): string[] {
   // Only rows that repeat are told apart by group: a row found once keeps the fingerprint it always had.
-  const count = new Map<string, number>()
-  for (const t of rows) count.set(rowKey(t), (count.get(rowKey(t)) ?? 0) + 1)
   const seen = new Map<string, number>()
   return rows.map((t) => {
     const plain = rowKey(t)
-    const key = group && count.get(plain)! > 1 ? `${plain}\u001f${group(t)}` : plain
+    const cls = group?.(t) ?? ''
+    const key = cls ? `${plain}\u001f${cls}` : plain
     const n = (seen.get(key) ?? 0) + 1
     seen.set(key, n)
     return key === plain

@@ -2627,12 +2627,28 @@ export class WorkspacePayrollService {
     const engagementOfReport = new Map(months.map((m) => [m.reportId, m.engagementId]))
     const hoursWithLines = hoursPeople.map((h) => {
       const saved = had.filter((e) => e.payrollKey!.startsWith(`staff:${h.staffId}:`))
+      // An engagement's saved lines carry its share only while Save leaves them as they are: a share that changes them
+      // (new hours on a re-match) shows as a row of its own, with the amount Save writes.
+      const mine = writes.filter((w) => w.key.startsWith(`staff:${h.staffId}:`))
+      const kept = (e: (typeof saved)[number]) =>
+        mine.some(
+          (w) =>
+            w.reportId === e.monthlyReportId &&
+            w.key === e.payrollKey &&
+            Math.abs(w.amount - Number(e.allocatedAmount ?? 0)) < 0.005
+        )
+      const byEngagement = new Map<string, (typeof saved)[number][]>()
+      for (const e of saved) {
+        const id = engagementOfReport.get(e.monthlyReportId)
+        if (id) byEngagement.set(id, [...(byEngagement.get(id) ?? []), e])
+      }
       return {
         ...h,
         lineIds: saved.map((e) => e.id),
-        savedOn: [
-          ...new Set(saved.flatMap((e) => engagementOfReport.get(e.monthlyReportId) ?? [])),
-        ],
+        savedOn: [...byEngagement.entries()].filter(([, es]) => es.every(kept)).map(([id]) => id),
+        changesOn: [...byEngagement.entries()]
+          .filter(([, es]) => !es.every(kept))
+          .map(([id]) => id),
       }
     })
     const keyOfRow = (reportId: string, key: string) => `${reportId}|${key}`

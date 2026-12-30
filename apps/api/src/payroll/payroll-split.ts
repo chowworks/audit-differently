@@ -31,6 +31,8 @@ export interface ProgramHours {
   program: string
   end: string | null
   hours: number
+  /** A row with no program that may be a total or hours of its own: the time report splits none of the run's pay. */
+  unclear?: true
 }
 
 const header = (c: string) => c.trim().toLowerCase().replace(/\s+/g, ' ')
@@ -75,30 +77,32 @@ export function hoursOf(
   }
   // A row with no program is either the person's total, printed next to two or more of their rows by program, or hours worked on no
   // program. A total keeps only what its program rows leave (hours on no program here, program ''); any other such row
-  // is kept whole as hours on no program, so the shares count every hour worked.
+  // is kept whole as hours on no program, so the shares count every hour worked. Beside one program row of exactly its
+  // hours it could be either (a total, or as many hours again on no program): it is marked unclear, and the time report
+  // splits none of that person's pay for the run, so the owner types the hours.
   const out: ProgramHours[] = []
   rows.forEach((r, i) => {
     if (r.program) return out.push(r)
-    const same = (x: ProgramHours) => x.name === r.name && x.end === r.end
-    const after: ProgramHours[] = []
-    for (const x of rows.slice(i + 1)) {
-      if (!same(x) || !x.program) break
-      after.push(x)
+    const same = (x: ProgramHours | undefined) =>
+      !!x && x.name === r.name && x.end === r.end && !!x.program
+    // The program rows right next to it, walked by index (a report may have many thousands of rows).
+    const near = (step: 1 | -1) => {
+      const b: ProgramHours[] = []
+      for (let j = i + step; same(rows[j]); j += step) b.push(rows[j]!)
+      return b
     }
-    const before: ProgramHours[] = []
-    for (const x of rows.slice(0, i).reverse()) {
-      if (!same(x) || !x.program) break
-      before.push(x)
-    }
-    // A total sums the rows by program printed right before or after it (a heading or a subtotal): two or more it covers,
-    // or one with exactly its hours. Beside one row with other hours, or none, it is hours of its own.
     const sum = (b: ProgramHours[]) => cents(b.reduce((t, x) => t + x.hours, 0))
-    const covers = (b: ProgramHours[]) =>
-      b.length > 1 ? r.hours >= sum(b) : b.length === 1 && r.hours === sum(b)
-    const block = covers(after) ? after : covers(before) ? before : []
-    const onPrograms = sum(block)
-    const total = block.length > 0
-    const rest = total ? cents(r.hours - onPrograms) : r.hours
+    const after = near(1)
+    const before = near(-1)
+    const block =
+      after.length > 1 && r.hours >= sum(after)
+        ? after
+        : before.length > 1 && r.hours >= sum(before)
+          ? before
+          : []
+    if (!block.length && [after, before].some((b) => b.length === 1 && sum(b) === r.hours))
+      return out.push({ ...r, unclear: true })
+    const rest = block.length ? cents(r.hours - sum(block)) : r.hours
     if (rest > 0) out.push({ ...r, hours: rest })
   })
   return out

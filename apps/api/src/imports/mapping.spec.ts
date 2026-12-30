@@ -223,7 +223,7 @@ describe('transactionsOf', () => {
     expect(prints[0]).toBe(fingerprintOf(row))
     expect(prints[2]).toBe(fingerprintOf(row, 2))
     expect(fingerprintsOf([row, other, row])).toEqual(prints)
-    // Repeated rows are counted by class, so reordering classes keeps each fingerprint; a row found once is unchanged.
+    // Rows are counted by class, so another class's rows (their order, or one added) never change a row's fingerprint.
     const x = { ...row, line: 1 }
     const y = { ...row, line: 2 }
     const cls = new Map([
@@ -235,7 +235,10 @@ describe('transactionsOf', () => {
     const ba = fingerprintsOf([y, x], group)
     expect(new Set(ab).size).toBe(2)
     expect([ba[1], ba[0]]).toEqual(ab)
-    expect(fingerprintsOf([other], group)).toEqual([fingerprintOf(other)])
+    expect(fingerprintsOf([x], group)).toEqual([ab[0]])
+    // A row of no class keeps the plain fingerprint.
+    const none = { ...row, line: 9 }
+    expect(fingerprintsOf([none], group)).toEqual([fingerprintOf(none)])
   })
 })
 

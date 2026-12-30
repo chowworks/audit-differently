@@ -4265,8 +4265,10 @@ export interface WorkspacePayrollPlanDto {
       shares: { engagementId: string | null; amount: number }[]
       /** Staff lines an earlier save wrote for this person and month (expense ids): they carry the shares. */
       lineIds: string[]
-      /** The engagements those lines are on: a share of another engagement still shows as a row of its own. */
+      /** The engagements those lines are on, as Save leaves them: a share of another engagement shows as a row of its own. */
       savedOn: string[]
+      /** Engagements whose saved lines Save changes (the hours changed since): their share shows as a row, with its new amount. */
+      changesOn: string[]
       engagements: { id: string; name: string }[]
       typed: StaffHoursInput | null
     }[]

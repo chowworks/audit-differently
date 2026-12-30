@@ -132,7 +132,9 @@ export function hoursRows(run: WorkspacePayrollRunDto, onOpen: (p: Person) => vo
             sh.engagementId,
             sh.amount,
             sh.engagementId
-              ? `Share of ${money(p.amount)} pay by the allocation: payroll data identifies no engagement`
+              ? p.changesOn.includes(sh.engagementId)
+                ? `Share of ${money(p.amount)} pay by the new allocation: Save changes this engagement's saved line to ${money(sh.amount)}`
+                : `Share of ${money(p.amount)} pay by the allocation: payroll data identifies no engagement`
               : `Not grant-funded: ${money(sh.amount)} of the total ${money(p.amount)} pay remains unfunded by any grant. If this is wrong, change the allocation.`,
             chip,
             sh.engagementId ? undefined : 'Remaining'

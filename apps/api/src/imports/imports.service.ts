@@ -525,11 +525,13 @@ export class ImportsService {
     })
 
     const transactions = transactionsOf(table, columns)
-    // A books export counts identical rows within each class: reordering classes never makes a row new again.
+    // A books export counts identical rows within each class: another class's rows never make a row new again. A line
+    // imported before then is found by its plain fingerprint.
     const prints = fingerprintsOf(
       transactions,
       books ? (t) => books.get(t.line)?.line?.className.trim().toLowerCase() ?? '' : undefined
     )
+    const plainPrints = books ? fingerprintsOf(transactions) : prints
     for (const [i, t] of transactions.entries()) {
       const out = (reason: string) => notImported.push(dto(t, { reason }))
       if (!t.date && !t.vendor) {
@@ -612,7 +614,7 @@ export class ImportsService {
         continue
       }
       const fingerprint = prints[i]!
-      const before = imported.get(fingerprint)
+      const before = imported.get(fingerprint) ?? imported.get(plainPrints[i]!)
       // A date in the grace period is filed in the contract's first or last month (#92). A line imported before stays
       // on the month it was saved on, even if the contract's dates have moved since: that is the month it changes.
       const period = before ? before.monthlyReport.period : filingPeriod(w, t.date)!

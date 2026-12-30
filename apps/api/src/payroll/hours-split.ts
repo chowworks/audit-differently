@@ -91,7 +91,11 @@ export function splitByHours<C extends PayrollCharge>(
           (h) => h.end === c.end && h.hours > 0 && staffOf(h.name, input.staff) === person
         )
     // The time report splits the pay only when it shows hours on a program: hours on none alone say nothing.
-    const reported = rowsOfRun.some((h) => !!h.program.trim()) ? rowsOfRun : []
+    // A row that may be a total or hours of its own leaves the split to the hours the owner types.
+    const reported =
+      rowsOfRun.some((h) => !!h.program.trim()) && !rowsOfRun.some((h) => h.unclear)
+        ? rowsOfRun
+        : []
     const month = payMonthOf({ payDate: c.date, end: c.end })
     const typed = reported.length
       ? undefined
