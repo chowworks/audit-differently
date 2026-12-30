@@ -140,6 +140,8 @@ const ADMIN = [
   'GET /api/admin/history',
   // Rule sets, for an admin in any role or none (owners and bookkeepers read GET /api/rule-sets).
   'GET /api/admin/rule-sets',
+  'GET /api/admin/source-watch',
+  'POST /api/admin/source-watch/reviewed',
 ]
 
 /** Every other route. A member of another workspace gets 404 from each; the role checks are in the specs beside each service. */

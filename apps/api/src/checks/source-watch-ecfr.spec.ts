@@ -1,13 +1,6 @@
-import { RULE_SETS, type RuleSet } from '@ad/types'
-import { join } from 'node:path'
+import { RULE_SETS } from '@ad/types'
 import { ecfrReader } from './source-watch-ecfr'
-import {
-  ALL_SOURCES,
-  isEcfrUrl,
-  MANUAL_REVIEW_DAYS,
-  manualReviewSources,
-} from './source-watch-sources'
-import { loadBaselines } from './source-watch-store'
+import { ALL_SOURCES, isEcfrUrl } from './source-watch-sources'
 
 // Every response here is FIXTURE: made up for tests, never real regulation text.
 const PAGE = 'https://www.ecfr.gov/current/title-2/section-200.475'
@@ -112,75 +105,5 @@ describe('watched sources', () => {
     )
     expect(cited.length).toBeGreaterThan(0)
     expect(cited.filter((c) => !watched.has(c))).toEqual([])
-  })
-
-  it('has a saved baseline hash and matching URL in ops/source-watch-baselines.json for every source', () => {
-    const baselinesPath = join(__dirname, '../../../../ops/source-watch-baselines.json')
-    const baselines = loadBaselines(baselinesPath)
-    const missing = ALL_SOURCES.filter((s) => {
-      const saved = baselines.sources[s.citation]
-      return !saved || saved.url !== s.url || !saved.hash || !/^[a-f0-9]{64}$/.test(saved.hash)
-    })
-    expect(missing).toEqual([])
-  })
-})
-
-describe('manualReviewSources', () => {
-  it('lists no watched source before its scheduled update date', () => {
-    expect(manualReviewSources(RULE_SETS, '2026-12-29')).toEqual([])
-  })
-
-  it('flags a source on its scheduled updateDue date', () => {
-    const manual = manualReviewSources(RULE_SETS, '2027-01-01')
-    const gsa = manual.find((m) => m.url === 'https://www.gsa.gov/mileage')
-    expect(gsa?.due).toBe(true)
-    expect(gsa?.reason).toContain('2027-01-01')
-  })
-
-  it('flags a source that was never checked or checked longer than the review window ago', () => {
-    const base: RuleSet = {
-      id: 'fixture-set',
-      number: 99,
-      name: 'FIXTURE',
-      summary: 'FIXTURE',
-      awards: 'FIXTURE',
-      loaded: true,
-      updateDue: null,
-      versions: [
-        {
-          version: 'FIXTURE',
-          effectiveFrom: '2026-01-01',
-          reviewedOn: '2026-01-01',
-          rules: [
-            {
-              id: 'fixture-1',
-              citation: 'FIXTURE 1',
-              covers: 'fixture',
-              outcome: 'allowed',
-              plain: 'FIXTURE',
-              url: 'https://example.invalid/fixture-a',
-            },
-          ],
-        },
-      ],
-    }
-
-    const fresh = manualReviewSources([base], '2026-03-01')
-    expect(fresh[0].due).toBe(false)
-
-    const stale = manualReviewSources([base], '2026-05-01')
-    expect(stale[0].due).toBe(true)
-    expect(stale[0].reason).toContain(`over ${MANUAL_REVIEW_DAYS} days ago`)
-
-    const unchecked: RuleSet = {
-      ...base,
-      id: 'fixture-set-2',
-      versions: [{ ...base.versions[0], reviewedOn: null }],
-    }
-    const shared = manualReviewSources([base, unchecked], '2026-02-01')
-    expect(shared).toHaveLength(1)
-    expect(shared[0].lastChecked).toBeNull()
-    expect(shared[0].due).toBe(true)
-    expect(shared[0].reason).toBe('never checked')
   })
 })

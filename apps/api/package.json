@@ -21,8 +21,7 @@
     "role:grant": "ts-node scripts/grant-role.ts",
     "demo:reset": "ts-node scripts/demo-reset.ts",
     "demo:seed": "ts-node scripts/demo-seed.ts",
-    "sample:payroll": "ts-node scripts/make-payroll-sample.ts",
-    "source-watch": "ts-node scripts/source-watch.ts"
+    "sample:payroll": "ts-node scripts/make-payroll-sample.ts"
   },
   "prisma": {
     "seed": "ts-node prisma/seed.ts"

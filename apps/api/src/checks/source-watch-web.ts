@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import type { WatchDeps } from './source-watch'
+import type { ReadSource } from './source-watch'
 import { download, type DownloadOptions } from './source-watch-download'
 
 // Reads the sources outside eCFR: Delaware Code sections, the U.S. Code, GSA's mileage page and Delaware's
@@ -54,10 +54,7 @@ function withoutCode(html: string): string {
 
 // One reader per run: a chapter page cited for several sections is downloaded once. A failed download is not
 // kept.
-export function webReader(
-  get: typeof fetch = fetch,
-  opts: DownloadOptions = {}
-): WatchDeps['fetchText'] {
+export function webReader(get: typeof fetch = fetch, opts: DownloadOptions = {}): ReadSource {
   const pages = new Map<string, Promise<Buffer>>()
 
   function page(url: string): Promise<Buffer> {

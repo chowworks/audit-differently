@@ -4575,6 +4575,38 @@ suite('tenant isolation', () => {
       })
       await db.query(`DELETE FROM "AdminAction"`)
     })
+
+    it('keeps the source watch: trusted work records it, a person alone replaces a saved copy', async () => {
+      const add = (citation: string) =>
+        attempt(
+          `INSERT INTO "SourceWatch" ("citation","savedHash","checkedAt","status") VALUES ('${citation}','old',now(),'unchanged')`
+        )
+      const set = (sql: string) => attempt(`UPDATE "SourceWatch" SET ${sql}`)
+      const reviewed = `"savedHash" = 'new', "newHash" = NULL, "status" = 'unchanged'`
+      // The migration's starting copies are cleared, so the counts below are the fixtures'.
+      await db.query(`DELETE FROM "SourceWatch"`)
+      await db.query(
+        `INSERT INTO "SourceWatch" ("citation","savedHash","checkedAt","status","newHash") VALUES ('FIXTURE 1','old',now(),'changed','new')`
+      )
+      await as({ system: true }, async () => {
+        expect((await add('FIXTURE 2')).rows).toBe(1)
+        expect((await set(`"checkedAt" = now()`)).rows).toBe(2)
+        expect((await set(reviewed)).error).toMatch(/marks the change reviewed/)
+        expect((await attempt(`DELETE FROM "SourceWatch"`)).rows).toBe(0)
+      })
+      await as({ workspaces: ['W1'], user: 'owner-W1' }, async () => {
+        expect(await count('SourceWatch')).toBe(0)
+        expect((await add('FIXTURE 3')).error).toMatch(/row-level security/)
+        expect((await set(`"reason" = 'x'`)).rows).toBe(0)
+      })
+      await as({ user: 'admin-1', admin: true }, async () => {
+        expect(await count('SourceWatch')).toBe(1)
+        expect((await add('FIXTURE 4')).error).toMatch(/row-level security/)
+        expect((await set(`"savedHash" = 'other'`)).error).toMatch(/marks the change reviewed/)
+        expect((await set(reviewed)).rows).toBe(1)
+      })
+      await db.query(`DELETE FROM "SourceWatch"`)
+    })
   })
 
   describe("the books' review fixes (migration 20261112000400)", () => {

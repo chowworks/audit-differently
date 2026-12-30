@@ -15,6 +15,7 @@ import { useApi, useLoad } from '@/hooks/useApi'
 import { shortDate } from '@/lib/format'
 import { HandCard } from '@/components/HandCard'
 import { AdminHow, AdminToolHead } from '@/pages/AdminPage'
+import { SourceWatchCard } from '@/pages/SourceWatchCard'
 import {
   Button,
   Card,
@@ -292,6 +293,8 @@ export function RuleSetsPage({ admin = false }: { admin?: boolean }) {
             </p>
           </HandCard>
         )}
+
+        {admin && <SourceWatchCard />}
 
         {!data && !error && <Empty>Loading rule sets…</Empty>}
 

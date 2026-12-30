@@ -1,4 +1,4 @@
-import type { WatchDeps } from './source-watch'
+import type { ReadSource } from './source-watch'
 import { download, type DownloadOptions } from './source-watch-download'
 
 // Reads a section from eCFR's web service. The rule sets link to the website page, which answers a program
@@ -13,10 +13,7 @@ interface Titles {
 
 // One reader per run: the list of dates is read once and kept once it succeeds. A failed fetch is not
 // cached, so one transient error cannot poison every remaining section.
-export function ecfrReader(
-  get: typeof fetch = fetch,
-  opts: DownloadOptions = {}
-): WatchDeps['fetchText'] {
+export function ecfrReader(get: typeof fetch = fetch, opts: DownloadOptions = {}): ReadSource {
   let titles: Promise<Titles> | undefined
 
   const read = (url: string) => download(get, url, (res) => res.text(), opts)
