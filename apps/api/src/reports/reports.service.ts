@@ -726,7 +726,17 @@ export class ReportsService {
             expenseFields(r.engagement.workspace, r.engagement.budgetLines)
           )
           if (!changes.length) throw new NothingChanged()
-          await tx.expense.update({ where: { id: expenseId }, data })
+          // An imported shared cost's split says how the books shared the cost it was imported with: an edit to what
+          // it costs or charges makes it no longer true, so it goes (the proof then explains the share as typed).
+          const resplit =
+            before.booksSplit !== null &&
+            (Number(before.totalCost) !== Number(data.totalCost) ||
+              Number(before.allocatedAmount) !== Number(data.allocatedAmount) ||
+              before.allocationType !== data.allocationType)
+          await tx.expense.update({
+            where: { id: expenseId },
+            data: resplit ? { ...data, booksSplit: Prisma.DbNull } : data,
+          })
           return { before, changes }
         },
         ({ before, changes }) => ({

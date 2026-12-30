@@ -1,5 +1,5 @@
 import { PAYROLL_BUDGET_KINDS, type PayrollBudgetKind, type PayrollSplitDto } from '@ad/types'
-import { staffOf } from './hours-split'
+import { staffOf, type HoursCharge } from './hours-split'
 import { personIn } from './match-proof'
 import { payMonthOf } from './pay-runs'
 import { engagementOfCharge, type PayrollCharge } from './payroll-details'
@@ -150,9 +150,12 @@ export function payrollLinesOf(input: {
       !!input.period && payMonthOf({ payDate: c.date, end: c.end }) !== input.period
     if (!c.wex) {
       // The person the split read (`staffOf`: exactly, else the only one it could be), else the first it could be.
+      // A share split by hours is only ever the person the split read.
       const person =
         staffOf(c.name, printedStaff)?.row ??
-        input.staff.find((s) => personIn(c.name, printedName(s.name)))
+        ((c as HoursCharge).byHours
+          ? undefined
+          : input.staff.find((s) => personIn(c.name, printedName(s.name))))
       if (!person) continue
       const { id, why } = engagementOfCharge(c, person.engagementIds, names)
       if (!id) {

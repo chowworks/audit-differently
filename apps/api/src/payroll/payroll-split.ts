@@ -73,7 +73,7 @@ export function hoursOf(
       hours: Math.round(hourCols.reduce((t, i) => t + num(cells[i]), 0) * 100) / 100,
     })
   }
-  // A row with no program is either the person's total, printed before their rows by program, or hours worked on no
+  // A row with no program is either the person's total, printed before two or more of their rows by program, or hours worked on no
   // program. A total keeps only what its program rows leave (hours on no program here, program ''); any other such row
   // is kept whole as hours on no program, so the shares count every hour worked.
   const out: ProgramHours[] = []
@@ -86,7 +86,8 @@ export function hoursOf(
       after.push(x)
     }
     const onPrograms = cents(after.reduce((t, x) => t + x.hours, 0))
-    const total = after.length > 0 && r.hours >= onPrograms
+    // A total sums two or more rows by program printed right after it; before one row, or none, it is hours of its own.
+    const total = after.length > 1 && r.hours >= onPrograms
     const rest = total ? cents(r.hours - onPrograms) : r.hours
     if (rest > 0) out.push({ ...r, hours: rest })
   })
@@ -152,7 +153,9 @@ export function splitOf(input: {
   const mixed = !byHours && theirs.some((c) => !!split(c))
   for (const c of theirs) {
     const text = (c.job ?? c.program ?? '').trim() || 'No program named'
-    const key = groupOf(text)
+    // A share of typed hours is its engagement's row, even beside another engagement of the same name.
+    const engagementId = (c as HoursCharge).engagementId
+    const key = engagementId ? `@${engagementId}` : groupOf(text)
     const row = rows.get(key) ?? { key, texts: [], amount: 0, mine: false, counted: new Set() }
     row.amount = cents(row.amount + c.amount)
     row.texts.push(text)
