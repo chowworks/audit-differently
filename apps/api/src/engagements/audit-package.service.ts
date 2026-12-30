@@ -484,9 +484,7 @@ export class AuditPackageService {
               : null
           const split =
             // By the stored split, as the viewer reads it: an imported shared cost has one but no books key.
-            d.kind === 'payroll-details'
-              ? ((e.booksSplit ?? null) as BooksSplitDto | null)
-              : null
+            d.kind === 'payroll-details' ? ((e.booksSplit ?? null) as BooksSplitDto | null) : null
           if (split) mine = splitMarks(split)
           // A shared cost's receipt or payment: its own copy opens with the note of its share (2026-12-29).
           const shared = split
