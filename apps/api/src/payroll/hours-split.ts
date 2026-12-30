@@ -23,6 +23,8 @@ export interface ByHours {
   allHours: number
   /** The hours the owner typed for the month, not a time report's. */
   typed: boolean
+  /** The owner excluded this pay: it is charged to no grant, and no hours are kept. */
+  excluded?: boolean
 }
 
 export type HoursCharge = PayrollCharge & { byHours?: ByHours }
@@ -34,6 +36,8 @@ export interface TypedHours {
   period: string
   engagements: { name: string; hours: number }[]
   allHours: number
+  /** Charged to no grant (owner's decision, 2026-12-30): `engagements` is empty and `allHours` 0. */
+  excluded?: boolean
 }
 
 /** The rest of the hours the owner typed: work on no engagement here. */
@@ -62,6 +66,16 @@ export function splitByHours<C extends PayrollCharge>(
     const typed = reported.length
       ? undefined
       : input.typed?.find((t) => t.period === month && personIn(t.name, person.printed))
+    // Excluded by the owner: the whole pay on no engagement here, so no grant is charged.
+    if (typed?.excluded)
+      return [
+        {
+          ...c,
+          job: null,
+          program: OTHER_WORK,
+          byHours: { hours: 0, allHours: 0, typed: true, excluded: true },
+        },
+      ]
     const rows = reported.length
       ? reported.map((h) => ({ program: h.program, hours: h.hours }))
       : typed

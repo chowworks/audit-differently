@@ -542,7 +542,8 @@ export class WorkspacePayrollService {
           staffId: s.id,
           name: printedName(s.name),
           period,
-          allHours: Number(r.allHours),
+          allHours: r.excluded ? 0 : Number(r.allHours),
+          ...(r.excluded ? { excluded: true } : {}),
           ids,
           engagements: ids.map((e) => ({ name: engagementNames.get(e.id)!, hours: e.hours })),
         },
@@ -1144,7 +1145,11 @@ export class WorkspacePayrollService {
             engagements: s.engagementIds
               .filter((id) => p.engagementNames.has(id))
               .map((id) => ({ id, name: p.engagementNames.get(id)! })),
-            typed: typed ? { engagements: typed.ids, allHours: typed.allHours } : null,
+            typed: typed
+              ? typed.excluded
+                ? { engagements: [], allHours: null, excluded: true }
+                : { engagements: typed.ids, allHours: typed.allHours }
+              : null,
           }
         }),
       },
@@ -1747,6 +1752,15 @@ export class WorkspacePayrollService {
       )
     if (change.stale) throw new ConflictException(SET_CHANGED)
     if (change.total > MAX) throw new BadRequestException(TOO_MANY(change.total))
+    // Pay that names no program, of a person on several engagements: allocate it or exclude it first (owner's decision,
+    // 2026-12-30). Nothing is saved while one waits.
+    const unallocated = planned.payrollLines.hoursPeople.filter((h) => h.source === 'needed')
+    if (unallocated.length)
+      throw new BadRequestException(
+        `Allocate or exclude the pay of ${unallocated
+          .map((h) => planned.staff.find((s) => s.id === h.staffId)?.name ?? 'a staff member')
+          .join(', ')} first: its Allocation Needed chip in Review staff payroll`
+      )
     const byKey = planned.byKey
     const links = Array.isArray(input?.links) ? input.links : []
     if (links.length > 2000) throw new BadRequestException('Too many links at once')
@@ -2504,9 +2518,11 @@ export class WorkspacePayrollService {
           staffId: s.id,
           source: !split
             ? ('needed' as const)
-            : split.typed
-              ? ('typed' as const)
-              : ('time-report' as const),
+            : split.excluded
+              ? ('excluded' as const)
+              : split.typed
+                ? ('typed' as const)
+                : ('time-report' as const),
           amount: Math.round(unnamed.reduce((t, c) => t + c.amount, 0) * 100) / 100,
         },
       ]

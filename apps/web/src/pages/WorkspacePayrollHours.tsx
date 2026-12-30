@@ -41,6 +41,9 @@ function AllocationWhy({ inMatch }: { inMatch: boolean }) {
           : 'if not, the owner types them in the month\u2019s payroll match, in Month End Close.'}
       </p>
       <p>
+        <b>If none of it is grant-funded,</b> exclude it: it is then charged to no grant.
+      </p>
+      <p>
         <b>Example:</b> Taylor works 160 hours in September: 80 on Youth Coding and 40 on Adult IT.
         Youth Coding gets 50% of Taylor&apos;s pay and Adult IT 25%. The other 25% (admin, training)
         is on no engagement and is not charged to any grant, so the shares don&apos;t have to add up
@@ -72,9 +75,10 @@ export function ExplainingAllocations({ inMatch = false }: { inMatch?: boolean }
 const names = (p: Person) => p.engagements.map((e) => e.name).join(' and ')
 
 /**
- * Each person whose pay is split by hours, as a row of the staff review under "Not on an engagement yet": an
- * "Allocation Needed" chip until their hours are known, then a green one (owner's rule, 2026-12-30: a row's check is a
- * chip that opens a modal to resolve it, or to see and change what made it pass).
+ * Each person whose pay is split by hours, as a row of the staff review under "Not on an engagement yet": a red
+ * "Allocation Needed" chip until it is allocated by hours or excluded (Save waits for it), then a green one (owner's
+ * rules, 2026-12-30: a row's check is a chip that opens a modal to resolve it, or to see and change what made it pass;
+ * "exclude it or you allocate it").
  */
 export function hoursRows(run: WorkspacePayrollRunDto, onOpen: (p: Person) => void): ReviewRow[] {
   return run.plan.payrollLines.hours.map((p) => {
@@ -89,22 +93,26 @@ export function hoursRows(run: WorkspacePayrollRunDto, onOpen: (p: Person) => vo
       date: periodLabel(run.period),
       amount: p.amount,
       slots: [],
-      tone: needed ? 'yellow' : 'green',
+      tone: needed ? 'red' : 'green',
       note: (
         <>
           <span className="flex flex-wrap gap-1">
-            <Chip tone={needed ? 'warn' : 'ok'} fill>
+            <Chip tone={needed ? 'danger' : 'ok'} fill>
               <button type="button" className="sr-chipbtn" onClick={() => onOpen(p)}>
-                {needed ? '⚠️ Allocation Needed' : '✓ Allocation'}
+                {needed
+                  ? '✕ Allocation Needed'
+                  : p.source === 'excluded'
+                    ? '✓ Excluded'
+                    : '✓ Allocation'}
               </button>
             </Chip>
           </span>
           {needed && (
             <ul className="sr-problems">
-              <li className="sr-amber">
+              <li className="sr-red">
                 <span className="sr-problem-words">
-                  <b>Allocation:</b> payroll names no program for this pay, so Save leaves it off
-                  every engagement until it is allocated.
+                  <b>Allocation:</b> payroll names no program for this pay. Allocate it or exclude
+                  it before Save.
                 </span>
               </li>
             </ul>
@@ -135,7 +143,7 @@ export function HoursModal({
       person.engagements.map((e) => [e.id, had.has(e.id) ? String(had.get(e.id)) : ''])
     )
   )
-  const [all, setAll] = useState(person.typed ? String(person.typed.allHours) : '')
+  const [all, setAll] = useState(person.typed?.allHours ? String(person.typed.allHours) : '')
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const num = (v: string) => (v.trim() === '' ? 0 : Number(v))
@@ -150,6 +158,18 @@ export function HoursModal({
   const month = periodLabel(run.period)
   // The time report's hours are its own; only typed hours change here, and only an owner types them.
   const editable = canChange && person.source !== 'time-report'
+  const exclude = async () => {
+    setBusy(true)
+    setError(null)
+    try {
+      const body: StaffHoursInput = { engagements: [], allHours: null, excluded: true }
+      await api.put(`/staff/${person.staffId}/hours/${run.period}`, body)
+      onSaved(await api.get<WorkspacePayrollRunDto>(`/workspace-payroll-match/${run.id}`))
+    } catch (e) {
+      setError((e as Error).message)
+      setBusy(false)
+    }
+  }
   const save = async (ev: React.FormEvent) => {
     ev.preventDefault()
     setBusy(true)
@@ -173,10 +193,12 @@ export function HoursModal({
           Payroll names no program for {person.name}&apos;s {money(person.amount)} pay, and they
           work on {names(person)}.{' '}
           {person.source === 'needed'
-            ? 'It needs an allocation before Save can charge it.'
+            ? 'Allocate it by their hours, or exclude it, before Save.'
             : person.source === 'typed'
               ? 'It is allocated by the hours below.'
-              : "It is allocated by the time report's hours by program, which this screen doesn't change."}
+              : person.source === 'excluded'
+                ? 'It is excluded: none of it is charged to any grant.'
+                : "It is allocated by the time report's hours by program, which this screen doesn't change."}
         </p>
         <details className="ss-help">
           <summary>
@@ -250,9 +272,14 @@ export function HoursModal({
           <Button type="button" kind="ghost" onClick={onClose}>
             {editable ? 'Cancel' : 'Close'}
           </Button>
+          {editable && person.source !== 'excluded' && (
+            <Button type="button" kind="ghost" disabled={busy} onClick={exclude}>
+              Exclude it (not grant-funded)
+            </Button>
+          )}
           {editable && (
             <Button type="submit" kind="navy" disabled={busy || bad}>
-              Save hours
+              {person.source === 'excluded' ? 'Allocate by these hours' : 'Allocate by hours'}
             </Button>
           )}
         </div>

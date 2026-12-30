@@ -102,7 +102,8 @@ times. Look at it in the browser at the width it will be used before showing it 
 ## 2a. A row's checks in a grid
 
 Every check on a row of a grid (the reconciliation, the match's review steps, any transaction check) shows as a
-solid chip: red when missing, yellow when it needs a look, green when it passes (owner's rule, 2026-12-30). Never a
+solid chip (owner's rule, 2026-12-30): red when it must be resolved before the work can be saved or submitted;
+yellow when it might be fine with an explanation that justifies it; green when it passes. Never a
 paragraph or a box under the grid. Clicking the chip opens a modal: red or yellow, it says what is wrong and lets the
 person resolve it there or learn more; green, it shows the data that made it pass (the file, the hours typed, the
 choice made) and offers to change it. Resolving turns the chip green.

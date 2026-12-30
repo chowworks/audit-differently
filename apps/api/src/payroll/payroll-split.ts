@@ -117,7 +117,8 @@ export function splitOf(input: {
     { key: string; texts: string[]; amount: number; mine: boolean; hours?: number }
   >()
   // Pay that named no program, split by hours (`splitByHours`): its rows carry their own hours.
-  const byHours = theirs.map((c) => (c as HoursCharge).byHours).find((h) => !!h)
+  // Pay the owner excluded is a row of its own, on no grant, and splits nothing by hours.
+  const byHours = theirs.map((c) => (c as HoursCharge).byHours).find((h) => !!h && !h.excluded)
   for (const c of theirs) {
     const text = (c.job ?? c.program ?? '').trim() || 'No program named'
     const key = groupOf(text)
@@ -127,7 +128,7 @@ export function splitOf(input: {
     if (input.mine.has(c)) row.mine = true
     const h = (c as HoursCharge).byHours
     // One run's charges (pay and holiday, say) split by the same hours: the program's hours once.
-    if (h) row.hours = h.hours
+    if (h && !h.excluded) row.hours = h.hours
     rows.set(key, row)
   }
   // The time report's project names come first: the plainest name of a program.

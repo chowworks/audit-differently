@@ -320,6 +320,37 @@ export class StaffService {
         })
       ).map((a) => a.engagementId)
     )
+    const had = await this.prisma.staffHours.findUnique({
+      where: { staffMemberId_period: { staffMemberId: s.id, period } },
+    })
+    // Excluded (owner's decision, 2026-12-30): none of that pay is charged to any grant, and no hours are kept.
+    if (input?.excluded === true) {
+      if (!had?.excluded)
+        await this.log.change(
+          caller,
+          (tx) =>
+            tx.staffHours.upsert({
+              where: { staffMemberId_period: { staffMemberId: s.id, period } },
+              create: {
+                staffMemberId: s.id,
+                period,
+                engagements: [],
+                allHours: null,
+                excluded: true,
+              },
+              update: { engagements: [], allHours: null, excluded: true },
+            }),
+          {
+            workspaceId: s.workspaceId,
+            resource: 'staff',
+            subjectId: s.id,
+            action: 'update',
+            description: `Excluded ${s.name}'s pay that names no program for ${monthName(period)}: not grant-funded`,
+            changes: [{ field: 'Allocation' }],
+          }
+        )
+      return { saved: true }
+    }
     const hours = (n: unknown) => (typeof n === 'number' && Number.isFinite(n) ? cents(n) : NaN)
     const all = hours(input?.allHours)
     const given = Array.isArray(input?.engagements) ? input.engagements : []
@@ -336,11 +367,9 @@ export class StaffService {
       throw new BadRequestException(
         `The engagements' hours (${onThem}) are more than all hours worked (${all})`
       )
-    const had = await this.prisma.staffHours.findUnique({
-      where: { staffMemberId_period: { staffMemberId: s.id, period } },
-    })
     const same =
       had &&
+      !had.excluded &&
       Number(had.allHours) === all &&
       JSON.stringify(had.engagements) === JSON.stringify(engagements)
     if (!same)
@@ -350,7 +379,7 @@ export class StaffService {
           tx.staffHours.upsert({
             where: { staffMemberId_period: { staffMemberId: s.id, period } },
             create: { staffMemberId: s.id, period, engagements, allHours: all },
-            update: { engagements, allHours: all },
+            update: { engagements, allHours: all, excluded: false },
           }),
         {
           workspaceId: s.workspaceId,

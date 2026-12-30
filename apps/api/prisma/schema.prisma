@@ -940,7 +940,10 @@ model StaffHours {
   period        String
   /// [{ engagementId, hours }]
   engagements   Json
-  allHours      Decimal     @db.Decimal(7, 2)
+  /// null when excluded
+  allHours      Decimal?    @db.Decimal(7, 2)
+  /// The pay is charged to no grant: no hours.
+  excluded      Boolean     @default(false)
   updatedAt     DateTime    @default(now()) @updatedAt
   staffMember   StaffMember @relation(fields: [staffMemberId], references: [id], onDelete: Cascade)
 

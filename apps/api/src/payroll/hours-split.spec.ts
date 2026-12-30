@@ -88,6 +88,16 @@ describe('splitByHours', () => {
     // The time report wins when it has the run's hours.
     expect(splitByHours([charge()], { staff: people, hours, typed })[0]!.byHours?.typed).toBe(false)
   })
+
+  it('charges no grant when the owner excluded the pay', () => {
+    const typed = [
+      { name: 'Taylor Brooks', period: '2026-09', engagements: [], allHours: 0, excluded: true },
+    ]
+    const out = splitByHours([charge({ amount: 800 })], { staff: people, hours: [], typed })
+    expect(out.map((c) => [c.program, c.amount, c.byHours?.excluded])).toEqual([
+      [OTHER_WORK, 800, true],
+    ])
+  })
 })
 
 describe('a split by hours on the payroll lines', () => {

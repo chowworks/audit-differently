@@ -2052,7 +2052,9 @@ function WorkspaceMatch({
                   // The match worked out again with the hours: nothing re-runs, and the owner's choices stay.
                   setTypingHours(null)
                   setRun(r)
-                  setAddedNote(`Saved ${typingHours.name}'s hours for ${periodLabel(run.period)}.`)
+                  setAddedNote(
+                    `Saved the allocation of ${typingHours.name}'s pay for ${periodLabel(run.period)}.`
+                  )
                 }}
               />
             )}

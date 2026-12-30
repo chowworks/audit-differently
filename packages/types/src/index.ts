@@ -4037,10 +4037,13 @@ export interface StaffInput {
 /**
  * PUT /workspaces/:id/staff/:staffId/hours/:period: the hours an owner typed for a person's month, when the time report
  * shows none by program. Each engagement gets this pay by its hours over all the hours worked; the rest is on none.
+ * `excluded`: none of that pay is charged to any grant ("exclude it or you allocate it", owner's decision, 2026-12-30),
+ * with no hours.
  */
 export interface StaffHoursInput {
   engagements: { id: string; hours: number }[]
-  allHours: number
+  allHours: number | null
+  excluded?: boolean
 }
 
 /** POST /workspaces/:id/staff: the paste import, every row at once. */
@@ -4256,12 +4259,13 @@ export interface WorkspacePayrollPlanDto {
     /**
      * People on several engagements whose pay this month names no program (owner's decision, 2026-12-30): split by
      * their hours on each, from the time report (`time-report`) or the hours the owner typed (`typed`); `needed` when
-     * neither gives them, and Save leaves that pay off every engagement until the owner types them.
+     * neither gives them: Save waits until the owner allocates it by hours or excludes it (`excluded`, charged to no
+     * grant; owner's decision, 2026-12-30).
      */
     hours: {
       staffId: string
       name: string
-      source: 'time-report' | 'typed' | 'needed'
+      source: 'time-report' | 'typed' | 'excluded' | 'needed'
       /** Their pay this month that names no program. */
       amount: number
       engagements: { id: string; name: string }[]

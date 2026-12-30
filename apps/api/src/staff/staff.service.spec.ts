@@ -145,7 +145,10 @@ function setup() {
       ),
     },
   }
-  const typed = new Map<string, { engagements: unknown; allHours: number }>()
+  const typed = new Map<
+    string,
+    { engagements: unknown; allHours: number | null; excluded?: boolean }
+  >()
   Object.assign(prisma, {
     staffHours: {
       findUnique: jest.fn(
@@ -165,7 +168,7 @@ function setup() {
       upsert: jest.fn(
         async (args: {
           where: { staffMemberId_period: { staffMemberId: string; period: string } }
-          create: { engagements: unknown; allHours: number }
+          create: { engagements: unknown; allHours: number | null; excluded?: boolean }
         }) => {
           const w = args.where.staffMemberId_period
           typed.set(`${w.staffMemberId}|${w.period}`, args.create)
@@ -265,6 +268,25 @@ describe('StaffService', () => {
         await expect(
           s.service.setHours(owner, 's-morgan', '2026-09', bad as never)
         ).rejects.toThrow(why)
+      // Excluded: no hours, charged to no grant; once is enough.
+      await s.service.setHours(owner, 's-morgan', '2026-10', {
+        engagements: [],
+        allHours: null,
+        excluded: true,
+      })
+      expect(s.lines.at(-1)).toEqual(
+        expect.objectContaining({
+          description:
+            "Excluded Morgan Lee's pay that names no program for October 2026: not grant-funded",
+          changes: [{ field: 'Allocation' }],
+        })
+      )
+      await s.service.setHours(owner, 's-morgan', '2026-10', {
+        engagements: [],
+        allHours: null,
+        excluded: true,
+      })
+      expect(s.log.change).toHaveBeenCalledTimes(2)
       await expect(s.service.setHours(owner, 's-morgan', '2026-9', input)).rejects.toThrow(
         /Not a month/
       )
