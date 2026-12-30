@@ -128,9 +128,16 @@
     border-radius: 999px;
     background: var(--tint);
   }
+  /* The current name on one line, cut short with an ellipsis where the circles leave too little room. */
+  .sd-current .sd-words,
+  .sd-working .sd-words {
+    min-width: 0;
+  }
   .sd-current .sd-words b,
   .sd-working .sd-words b {
     white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   .sd-step:not(.sd-current):not(.sd-working) .sd-words,
   .sd-current .sd-words span,

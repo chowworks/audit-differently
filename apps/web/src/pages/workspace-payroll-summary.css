@@ -505,6 +505,10 @@ button.wpc-leaf-name {
   .wpd-recgrid tr:has(> td:nth-child(6)) > td {
     border-bottom: 0;
   }
+  /* A long vendor, account or budget line name wraps inside its column. */
+  .wpd-recgrid tr:has(> td:nth-child(6)) > td:is(:nth-child(2), :nth-child(3)) {
+    overflow-wrap: anywhere;
+  }
   .wpd-recgrid tr:has(> td:nth-child(6)) > td:nth-child(6) {
     grid-column: 1 / 5;
     padding-top: 0;
@@ -520,7 +524,7 @@ button.wpc-leaf-name {
     > td:nth-child(6) {
     padding-left: 52px;
   }
-  /* With the headings hidden, the two amounts say which is which. */
+  /* With the headings hidden, the two amounts say which is which, each label above its amount. */
   .wpd-recgrid tr:has(> td:nth-child(6)) > td:nth-child(4)::before {
     content: 'Total ';
   }
@@ -529,6 +533,7 @@ button.wpc-leaf-name {
   }
   .wpd-recgrid tr:has(> td:nth-child(6)) > td:nth-child(4)::before,
   .wpd-recgrid tr:has(> td:nth-child(6)) > td:nth-child(5)::before {
+    display: block;
     font-size: 12px;
     font-weight: 400;
     color: var(--muted);
