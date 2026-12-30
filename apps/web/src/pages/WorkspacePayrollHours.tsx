@@ -316,6 +316,24 @@ export function HoursModal({
             )}
           </div>
         )}
+        {person.source === 'time-report' && person.shares.length > 0 && (
+          // Read only: the split the time report's hours made, by dollars, as Save writes it.
+          <div className="text-sm" data-testid="time-report-split">
+            <b>The split, from the time report&apos;s hours:</b>
+            <ul className="mt-1 grid gap-0.5">
+              {person.shares.map((sh) => (
+                <li key={sh.engagementId ?? 'none'}>
+                  {sh.engagementId
+                    ? (person.engagements.find((e) => e.id === sh.engagementId)?.name ??
+                      'Another engagement')
+                    : 'Not charged to any grant'}
+                  : {person.amount ? ((sh.amount / person.amount) * 100).toFixed(2) : '0.00'}%,{' '}
+                  {money(sh.amount)}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
         <div className="flex justify-end gap-2">
           <Button type="button" kind="ghost" onClick={onClose}>
             {editable ? 'Cancel' : 'Close'}

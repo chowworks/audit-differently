@@ -130,6 +130,43 @@ describe('splitByHours', () => {
     ).toEqual([either])
   })
 
+  it('never makes a share below zero, and the shares add up to the charge', () => {
+    const out = splitByHours([charge({ amount: 0.02 })], {
+      staff: people,
+      hours: ['A', 'B', 'C', 'D'].map((p) => ({
+        name: 'Taylor Brooks',
+        program: `Program ${p}`,
+        end: '2026-09-30',
+        hours: 10,
+      })),
+    })
+    expect(out.every((c) => c.amount >= 0)).toBe(true)
+    expect(Math.round(out.reduce((t, c) => t + c.amount, 0) * 100)).toBe(2)
+  })
+
+  it('keeps typed shares apart by engagement, even when two engagements share a name', () => {
+    const out = splitByHours([charge()], {
+      staff: people,
+      hours: [],
+      typed: [
+        {
+          name: 'Taylor Brooks',
+          period: '2026-09',
+          allHours: 160,
+          engagements: [
+            { name: 'Youth Coding', hours: 80, engagementId: 'e-1' },
+            { name: 'Youth Coding', hours: 40, engagementId: 'e-2' },
+          ],
+        },
+      ],
+    })
+    expect(out.map((c) => [c.engagementId, c.amount])).toEqual([
+      ['e-1', 2000],
+      ['e-2', 1000],
+      [undefined, 1000],
+    ])
+  })
+
   it('charges no grant when the owner excluded the pay', () => {
     const typed = [
       { name: 'Taylor Brooks', period: '2026-09', engagements: [], allHours: 0, excluded: true },

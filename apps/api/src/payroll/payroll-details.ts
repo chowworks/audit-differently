@@ -405,10 +405,15 @@ export function programIn<K>(
  * is the person's only engagement's; on several, no one's.
  */
 export function engagementOfCharge(
-  charge: { job: string | null; program?: string | null },
+  charge: { job: string | null; program?: string | null; engagementId?: string | null },
   ids: string[],
   names: Map<string, string[]>
 ): { id: string | null; why?: 'no-engagement' | 'other-program' } {
+  // A share of hours the owner typed for an engagement: that engagement, by its id (two may share a name).
+  if (charge.engagementId)
+    return ids.includes(charge.engagementId)
+      ? { id: charge.engagementId }
+      : { id: null, why: 'other-program' }
   const texts = [charge.job, charge.program ?? null].filter(
     (t): t is string => !!programKey(t ?? '')
   )

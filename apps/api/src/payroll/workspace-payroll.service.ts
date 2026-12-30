@@ -545,7 +545,11 @@ export class WorkspacePayrollService {
           allHours: r.excluded ? 0 : Number(r.allHours),
           ...(r.excluded ? { excluded: true } : {}),
           ids,
-          engagements: ids.map((e) => ({ name: engagementNames.get(e.id)!, hours: e.hours })),
+          engagements: ids.map((e) => ({
+            name: engagementNames.get(e.id)!,
+            hours: e.hours,
+            engagementId: e.id,
+          })),
         },
       ]
     })

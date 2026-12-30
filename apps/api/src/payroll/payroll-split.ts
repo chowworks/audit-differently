@@ -161,7 +161,7 @@ export function splitOf(input: {
     // One run's charges (pay and holiday, say) split by the same hours: each program name's hours once, and a program
     // the time report names two ways (Youth Coding, YCP) the hours of both.
     if (h) {
-      const name = programKey(text) || text
+      const name = (c as HoursCharge).engagementId ?? (programKey(text) || text)
       if (!row.counted.has(name)) {
         row.counted.add(name)
         row.hours = cents((row.hours ?? 0) + h.hours)

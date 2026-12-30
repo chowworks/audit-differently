@@ -4683,12 +4683,11 @@ suite('tenant isolation', () => {
     })
   })
 
-  describe("the books' split of a shared cost (migration 20261112000300)", () => {
-    it('keeps a split on a books line only, as an object', async () => {
+  describe("the books' split of a shared cost (migrations 20261112000300, 20261231000600)", () => {
+    it('keeps a split as an object, on an imported line (no books key) too', async () => {
       const split = `'{"how":"entry","rows":[],"at":[]}'`
-      await expect(
-        db.query(`UPDATE "Expense" SET "booksSplit" = ${split} WHERE "id" = 'X-W1'`)
-      ).rejects.toThrow(/Expense_booksSplit_check/)
+      await db.query(`UPDATE "Expense" SET "booksSplit" = ${split} WHERE "id" = 'X-W1'`)
+      await db.query(`UPDATE "Expense" SET "booksSplit" = NULL WHERE "id" = 'X-W1'`)
       await db.query(`UPDATE "Expense" SET "booksKey" = '2026-09:k' WHERE "id" = 'X-W1'`)
       await expect(
         db.query(`UPDATE "Expense" SET "booksSplit" = '[]' WHERE "id" = 'X-W1'`)

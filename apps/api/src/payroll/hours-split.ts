@@ -27,14 +27,16 @@ export interface ByHours {
   excluded?: boolean
 }
 
-export type HoursCharge = PayrollCharge & { byHours?: ByHours }
+/** A share of typed hours carries its engagement's id: two engagements may share a name. */
+export type HoursCharge = PayrollCharge & { byHours?: ByHours; engagementId?: string }
 
 /** Hours the owner typed for a person and a month: on each engagement (by its name), and all they worked. */
 export interface TypedHours {
   name: string
   /** yyyy-mm */
   period: string
-  engagements: { name: string; hours: number }[]
+  /** By name, with the engagement's id when known (two may share a name). */
+  engagements: { name: string; hours: number; engagementId?: string }[]
   allHours: number
   /** Charged to no grant (owner's decision, 2026-12-30): `engagements` is empty and `allHours` 0. */
   excluded?: boolean
@@ -73,7 +75,7 @@ export function splitByHours<C extends PayrollCharge>(
     /** A time report of the set could not be read: its hours are unknown, so no split is taken from time reports. */
     hoursUnread?: boolean
   }
-): (C & { byHours?: ByHours })[] {
+): (C & { byHours?: ByHours; engagementId?: string })[] {
   return charges.flatMap((c) => {
     if (c.wex || names(c) || !c.amount) return [c]
     // Ambiguous between two staff members: left unallocated, never guessed.
@@ -98,41 +100,48 @@ export function splitByHours<C extends PayrollCharge>(
           byHours: { hours: 0, allHours: 0, typed: true, excluded: true },
         },
       ]
-    const rows = reported.length
+    const rows: { program: string; hours: number; engagementId?: string }[] = reported.length
       ? // A row with no program: hours worked on no program here, counted in all the hours.
         reported.map((h) => ({ program: h.program.trim() || OTHER_WORK, hours: h.hours }))
       : typed
         ? [
-            ...typed.engagements.filter((e) => e.hours > 0),
+            ...typed.engagements.map((e) => ({
+              program: e.name,
+              hours: e.hours,
+              ...(e.engagementId ? { engagementId: e.engagementId } : {}),
+            })),
             // The rest of what they worked: on no engagement here.
             {
-              name: OTHER_WORK,
+              program: OTHER_WORK,
               hours: cents(typed.allHours - typed.engagements.reduce((t, e) => t + e.hours, 0)),
             },
-          ]
-            .filter((e) => e.hours > 0)
-            .map((e) => ({ program: e.name, hours: e.hours }))
+          ].filter((e) => e.hours > 0)
         : []
-    // One row per program, whatever rows the time report has for it.
-    const byProgram = new Map<string, { program: string; hours: number }>()
+    // One row per program (per engagement, for typed hours), whatever rows the time report has for it.
+    const byProgram = new Map<string, { program: string; hours: number; engagementId?: string }>()
     for (const r of rows) {
-      const key = programKey(r.program) || ''
+      const key = r.engagementId ?? (programKey(r.program) || '')
       const had = byProgram.get(key)
       if (had) had.hours = cents(had.hours + r.hours)
-      else byProgram.set(key, { program: r.program, hours: r.hours })
+      else byProgram.set(key, { ...r })
     }
     const groups = [...byProgram.values()]
     const allHours = cents(groups.reduce((t, g) => t + g.hours, 0))
     if (!(allHours > 0)) return [c]
-    let left = c.amount
-    return groups.map((g, i) => {
-      const amount = i === groups.length - 1 ? cents(left) : cents((c.amount * g.hours) / allHours)
-      left -= amount
+    // Each share is its running total rounded less the one before: never below zero, and they add up to the charge.
+    let before = 0
+    let hoursSoFar = 0
+    return groups.map((g) => {
+      hoursSoFar = cents(hoursSoFar + g.hours)
+      const upTo = cents((c.amount * hoursSoFar) / allHours)
+      const amount = cents(upTo - before)
+      before = upTo
       return {
         ...c,
         job: null,
         program: g.program,
         amount,
+        ...(g.engagementId ? { engagementId: g.engagementId } : {}),
         byHours: { hours: g.hours, allHours, typed: !reported.length },
       }
     })
