@@ -498,7 +498,9 @@ written in the words of the screens as they are today. Fictional data only; name
 
 ## Screens and UI
 
-Before building or changing UI, read docs/ui-design-rules.md.
+Before building or changing UI, read docs/ui-design-rules.md. **A row's checks in a grid are chips** (owner's rule,
+2026-12-30): red, yellow or green, each opening a modal that resolves it (red, yellow) or shows the data that made it
+pass and lets the person change it (green). Never a note or box under the grid for a row's problem.
 
 ## Long-running work
 
