@@ -301,6 +301,8 @@ export function NewEngagementPage() {
     preparerName: '',
     authorizerName: '',
     customValues: {},
+    // A new engagement follows the workspace's rule sets (#116) until someone gives it its own list.
+    ownRuleSets: false,
     ruleSets: [],
     awardTerms: {},
   })
@@ -376,7 +378,10 @@ export function NewEngagementPage() {
     setProcessed(false)
     setFields(null)
     setSuggestedRules(null)
-    if (aiSuggestedRules.includes('ruleSets')) set('ruleSets', [])
+    if (aiSuggestedRules.includes('ruleSets')) {
+      set('ruleSets', [])
+      set('ownRuleSets', false)
+    }
     if (aiSuggestedRules.includes('awardTerms')) set('awardTerms', {})
     setAiSuggestedRules([])
     setSources({})
@@ -459,8 +464,19 @@ export function NewEngagementPage() {
     fill('authorizerName', f.authorizerName)
     if (suggestedRules) {
       const filled: ('ruleSets' | 'awardTerms')[] = []
-      if (suggestedRules.ruleSets.length && !edited.current.has('ruleSets')) {
+      // Rule sets the documents name fill "Its own list" only when they differ from the workspace's (#116), and never
+      // over a person's own choice of list. Until the workspace's list has loaded there is nothing to compare: no fill.
+      const differs =
+        !!workspace &&
+        [...suggestedRules.ruleSets].sort().join() !== [...workspace.ruleSets].sort().join()
+      if (
+        suggestedRules.ruleSets.length &&
+        differs &&
+        !edited.current.has('ruleSets') &&
+        !edited.current.has('ownRuleSets')
+      ) {
         set('ruleSets', suggestedRules.ruleSets)
+        set('ownRuleSets', true)
         filled.push('ruleSets')
       }
       if (Object.keys(suggestedRules.awardTerms).length && !edited.current.has('awardTerms')) {
@@ -1299,6 +1315,9 @@ export function NewEngagementPage() {
               <RuleSetsField
                 ruleSets={form.ruleSets ?? []}
                 onRuleSets={(v) => edit('ruleSets', v)}
+                ownRuleSets={form.ownRuleSets ?? false}
+                onOwnRuleSets={(v) => edit('ownRuleSets', v)}
+                workspaceRuleSets={workspace?.ruleSets ?? []}
                 awardTerms={form.awardTerms ?? {}}
                 onAwardTerms={(v) => edit('awardTerms', v)}
                 showErrors
@@ -1412,9 +1431,13 @@ export function NewEngagementPage() {
               </dd>
               <dt>Rule sets</dt>
               <dd>
-                {form.ruleSets?.length
-                  ? form.ruleSets.map(ruleSetLabel).join(', ')
-                  : 'none selected yet'}
+                {form.ownRuleSets
+                  ? form.ruleSets?.length
+                    ? `Its own: ${form.ruleSets.map(ruleSetLabel).join(', ')}`
+                    : 'Its own list, none selected yet'
+                  : workspace?.ruleSets.length
+                    ? `The workspace's: ${workspace.ruleSets.map(ruleSetLabel).join(', ')}`
+                    : "The workspace's, none set yet"}
               </dd>
               <dt>Award’s own terms</dt>
               <dd>{awardTermsSummary(form.awardTerms).join(' · ') || 'none set'}</dd>

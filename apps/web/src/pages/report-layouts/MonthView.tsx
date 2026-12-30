@@ -441,6 +441,7 @@ export function MonthView({
                     noun={['expense', 'expenses']}
                     amountOf={(e) => e.allocatedAmount}
                     provedOf={(e) => !missingOf(requiredPurposes(e), e.documents).length}
+                    excludedOf={(e) => e.excludedFromGrant}
                     rowKey={(e) => e.id}
                     render={(e) => (
                       <ExpenseRow

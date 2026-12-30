@@ -261,9 +261,9 @@ export function RuleSetsPage({ admin = false }: { admin?: boolean }) {
             <p className="ad-eyebrow">Compliance reference</p>
             <h1 className="ad-h1">Rule sets</h1>
             <p className="ad-sub">
-              The shared regulations an engagement can pick from. For reference: no month check
-              reads them yet. Not legal advice: each rule says what the regulation says and links to
-              its source; a person decides.
+              The shared regulations a workspace and its engagements follow. Each month, an expense
+              a rule covers gets a Needs attention check. Not legal advice: each rule says what the
+              regulation says and links to its source; a person decides.
             </p>
           </div>
           {askButton}

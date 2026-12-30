@@ -34,6 +34,9 @@
   --yellow: #f2c418;
   --yellow-tint: #ffe27a;
   --yellow-ink: #3d3000;
+  /* A cost rule warning's chip (#116): the red "missing" chip's look in yellow, a line dark enough to see on white. */
+  --yellow-line: #c99a00;
+  --yellow-soft: #fff4c2;
   --alert: #d63a3a;
   --danger: #9b1c1c;
   --danger-tint: #fbe9e9;
@@ -47,6 +50,8 @@
     background: var(--paper);
     color: var(--ink);
     font-family: Manrope, system-ui, sans-serif;
+    /* Manrope's standard ligatures turn "(c)" into ©, which misprints citations such as 2 CFR 200.475(c). */
+    font-variant-ligatures: no-common-ligatures;
     font-size: 15px;
     line-height: 1.5;
     -webkit-font-smoothing: antialiased;
@@ -776,6 +781,19 @@
   }
   .ad-chip-missing:hover {
     background: var(--surface);
+  }
+  .ad-chip-missing.ad-chip-caution {
+    color: var(--yellow-ink);
+    border-color: var(--yellow-line);
+    background: var(--yellow-soft);
+  }
+  .ad-chip-missing.ad-chip-caution:hover {
+    background: var(--surface);
+  }
+  /* A chip that opens something (a decided cost rule check's dialog). */
+  button.ad-chip {
+    cursor: pointer;
+    font-family: inherit;
   }
 
   /* Buttons */

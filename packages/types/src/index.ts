@@ -1,7 +1,7 @@
 // Shared vocabulary for the API and the web app. Statuses and kinds are strings (not database enums) so
 // adding one needs no migration; the allowed values are listed here once.
 
-import type { AwardTerms } from './rule-sets'
+import type { AwardTerms, CostRule, SpendingKind } from './rule-sets'
 import type { AwardFunder } from './funders'
 
 // ── Monthly financial report lines ──────────────────────────────────────────
@@ -269,8 +269,9 @@ export interface PayrollRollupSaved extends PayrollRollupDto {
 // transactions and Month End Close alike. A name points at a budget line's name (so it carries to every engagement with
 // a line of that name) or is Unallowable; an engagement may override a name for itself.
 
-/** The kinds of list a name is on: QuickBooks names, and the payroll rollup (#138), whose names are the payroll kinds. */
-export const LINE_ALIAS_LISTS = ['quickbooks', 'payroll'] as const
+/** The kinds of list a name is on: QuickBooks names, the payroll rollup (#138), whose names are the payroll kinds, and
+ * the kind of spending a QuickBooks name is (#116). */
+export const LINE_ALIAS_LISTS = ['quickbooks', 'payroll', 'spending'] as const
 export type LineAliasList = (typeof LINE_ALIAS_LISTS)[number]
 
 /** The most names a workspace keeps, overrides included. */
@@ -328,6 +329,31 @@ export interface LineAliasGroupInput {
 export interface LineAliasesDto {
   aliases: LineAliasDto[]
   engagements: { id: string; name: string; budgetLines: string[] }[]
+}
+
+/**
+ * The kinds of spending people chose for QuickBooks names (#116), and the accounts on expenses whose kind is not known
+ * yet: neither their name says one nor has anyone chosen. A name not here is read by `kindFromName`.
+ */
+export interface SpendingKindsDto {
+  chosen: { name: string; kind: string; by: string | null; at: string }[]
+  /** Accounts on the workspace's expenses whose kind is not known, with how many expenses each has. */
+  unknown: { name: string; expenses: number }[]
+  /** After a save: the months checked again, and how many of those could not be (they keep their old checks). */
+  rechecked?: { months: number; failed: number }
+}
+
+/** What choosing a kind for a name changes, worked out by the same code that saves it: the months checked again. */
+export interface SpendingKindPreview {
+  name: string
+  expenses: number
+  months: {
+    engagementId: string
+    engagement: string
+    period: string
+    status: string
+    expenses: number
+  }[]
 }
 
 /** An existing name a new one may be the same as ("Is it the same as one of these?"), and where it goes. */
@@ -870,6 +896,9 @@ export const CHECK_CODES = [
   'payroll-counted-twice',
   'bills-without-receipt',
   'bills-without-payment',
+  // An expense the cost rules apply to, and one whose kind of spending is not known yet (#116).
+  'cost-rule',
+  'spending-kind-unknown',
   'line-not-explained',
 ] as const
 export type CheckCode = (typeof CHECK_CODES)[number]
@@ -1388,8 +1417,16 @@ export interface ExpenseDto extends ExpenseInput {
    * only until the payroll match covers that kind of payroll on the month. Null: an ordinary line.
    */
   payrollKind: PayrollBudgetKind | null
-  /** Whether it counts on the budget now: false for a books' payroll transaction the match has covered. */
+  /**
+   * Whether it counts on the budget now: false for a books' payroll transaction the match has covered, and for one
+   * excluded from the grant.
+   */
   counts: boolean
+  /**
+   * Excluded from the grant on its cost rule check (#116): the organization pays for it. Owners and bookkeepers see it
+   * on the month at $0 charged; it counts nowhere, and an auditor never gets it.
+   */
+  excludedFromGrant: boolean
   /**
    * Written by the month's expenses from the books (the zip's accounting export): a bill, proved by its invoice and
    * payment, whatever its budget line (a payroll fee on Fringe is no one's pay).
@@ -1411,6 +1448,108 @@ export const isPayrollLine = (e: {
   e.fromPayroll === true ||
   !!e.payrollKind
 
+/**
+ * The shared rule sets an engagement follows (#116; owner's decision, 2026-12-24): its own list when it keeps one,
+ * which replaces the workspace's, else the workspace's. Award terms stay on the engagement and win over either.
+ */
+export const ruleSetsOf = (
+  engagement: { ruleSets: string[]; ownRuleSets: boolean },
+  workspace: { ruleSets: string[] }
+): string[] => (engagement.ownRuleSets ? engagement.ruleSets : workspace.ruleSets)
+
+/** Configuration Data's Rule sets card (#116): the workspace's rule sets and which engagements follow them. */
+export interface WorkspaceRuleSetsDto {
+  ruleSets: string[]
+  /** Owners change them; a bookkeeper reads them. */
+  canEdit: boolean
+  engagements: { id: string; name: string; own: boolean; ruleSets: string[] }[]
+  /** After a save: the months checked again, and how many of those could not be (they keep their old checks). */
+  rechecked?: { months: number; failed: number }
+}
+
+/** What saving the workspace's rule sets checks again, worked out by the code that saves (#116). */
+export interface WorkspaceRuleSetsPreview {
+  /** The engagements that follow the workspace's rule sets, with how many months each has. */
+  engagements: { id: string; name: string; months: number }[]
+  /** The engagements with their own list, which the change doesn't reach. */
+  own: { id: string; name: string }[]
+}
+
+/**
+ * An expense the cost rules (#116) never look at: payroll, or any row on a pay line (staff salaries and fringe,
+ * participant wages and fringe, WEX), the books' own included. Pay is proved by the payroll match, and no cost rule
+ * (consultants, travel, equipment...) is about it. The month's checks and the "kind not known" list both use this.
+ */
+export const outsideCostRules = (e: {
+  reportLine: string
+  fromPayroll?: boolean
+  payrollKey?: string | null
+  payrollKind?: string | null
+}) =>
+  PAYROLL_REPORT_LINES.has(e.reportLine as ReportLine) ||
+  e.fromPayroll === true ||
+  !!e.payrollKey ||
+  !!e.payrollKind
+
+/**
+ * The checks a person decides, Keep it or Exclude it with a reason (Fixed it, before Fix the data), and whose decision stays on file (#116).
+ * Exclude it takes the expense off the grant: the organization pays for it (`Expense.excludedFromGrant`).
+ */
+export const DECIDED_CHECK_CODES: readonly CheckCode[] = ['cost-rule']
+// Cleared is no person's decision: the check stopped applying by itself (Fix the data), and its row keeps the green chip.
+export const CHECK_DECISIONS = ['keep', 'fix', 'exclude', 'cleared'] as const
+export type CheckDecision = (typeof CHECK_DECISIONS)[number]
+export const CHECK_DECISION_LABELS: Record<CheckDecision, string> = {
+  keep: 'Kept',
+  fix: 'Fixed',
+  exclude: 'Excluded from the grant',
+  cleared: 'Cleared',
+}
+/**
+ * The decisions a person can make now: Keep it and Exclude it, each with its reason. Fixed it is no longer one (owner's
+ * review of #245): Fix the data saves nothing, and the warning clears only when the check finds the rule no longer
+ * applies. Decisions saved as Fixed before stay on file as they were.
+ */
+export const CHOOSABLE_DECISIONS: readonly CheckDecision[] = ['keep', 'exclude']
+/** The decisions that change the expense, so only on a draft month: a locked month's expenses can't be changed. */
+export const DRAFT_ONLY_DECISIONS: readonly CheckDecision[] = ['fix', 'exclude']
+/** The longest comment on a decision. */
+export const DECISION_COMMENT_MAX = 1000
+
+/** A decided check as the month shows it: on its expense's row, never counted as a check to look at. */
+export interface CheckDecisionDto {
+  checkId: string
+  expenseId: string | null
+  code: CheckCode
+  decision: CheckDecision
+  comment: string
+  /** Who decided, by email. */
+  by: string | null
+  at: string
+  /** A cost rule check's rules, for its dialog beside the decision. */
+  cost?: CheckCostDto
+}
+
+/** What a cost rule check's dialog shows (#116): the expense's kind of spending and every rule that applies to it. */
+/** An expense whose award waives what a regulation asks of its kind (#116): the green "Allowed by the award" note. */
+export interface AwardAllowedDto {
+  expenseId: string
+  notes: string[]
+}
+
+export interface CheckCostDto {
+  kind: SpendingKind
+  /** Chosen on Map Financial Categories, or read from the QuickBooks name. */
+  kindBy: 'chosen' | 'name'
+  /** The QuickBooks name it was read from; null for a typed expense read by its budget line. */
+  account: string | null
+  rules: CostRule[]
+  /** Approvals the award waives for this kind: the green "Allowed by the award" note. */
+  waived: CostRule[]
+  /** The regulations the award's own terms replace for this kind, shown beside them and never counted. */
+  overridden?: CostRule[]
+}
+
 export interface CheckDto {
   id: string
   code: CheckCode
@@ -1421,6 +1560,8 @@ export interface CheckDto {
   expenseId: string | null
   participantId: string | null
   wexPaymentId: string | null
+  /** A cost rule check's rules (#116), for its dialog. */
+  cost?: CheckCostDto
 }
 
 /** One of the engagement's budget lines in a month: approved, spent before, spent this month, and what is left. */
@@ -1909,8 +2050,12 @@ export interface EngagementSummary {
   customValues: CustomValues
   /** The workspace's custom fields, every kind's: a page shows those of the engagement's kind. */
   customFields: CustomField[]
-  /** Which shared rule sets apply to this engagement (#14), ids from RULE_SETS. */
+  /** The shared rule sets that apply to this engagement (#14), ids from RULE_SETS: its own list or the workspace's. */
   ruleSets: string[]
+  /** It keeps its own list of rule sets, which replaces the workspace's (#116). */
+  ownRuleSets: boolean
+  /** The workspace's rule sets, which the engagement follows unless it keeps its own (#116). */
+  workspaceRuleSets: string[]
   /** The award's own terms (rule set 7, #14): waivers, caps, admin cost limit, reporting forms. */
   awardTerms: AwardTerms
 }
@@ -2049,8 +2194,10 @@ export interface EngagementInput {
   eligibilityItems?: EligibilityItemDef[]
   /** Every value of the workspace's custom fields, by field key; what it leaves out is cleared. */
   customValues?: CustomValues
-  /** Shared rule sets that apply to this engagement (#14), ids from RULE_SETS. */
+  /** Its own list of shared rule sets (#14), ids from RULE_SETS: kept only with ownRuleSets. */
   ruleSets?: string[]
+  /** Keep its own list of rule sets instead of following the workspace's (#116). */
+  ownRuleSets?: boolean
   /** The award's own terms (rule set 7, #14). */
   awardTerms?: AwardTerms | null
 }
@@ -2069,6 +2216,8 @@ export interface WorkspaceDto {
   tagTypes: TagType[]
   /** The owners' custom fields for its engagements. */
   customFields: CustomField[]
+  /** The rule sets every engagement follows unless it keeps its own (#116): a new engagement starts on these. */
+  ruleSets: string[]
   /** Owners: people, lists, settings. */
   canManage: boolean
   /** The local part of the receipts address, as the owner set it; null until then. */
@@ -2449,6 +2598,8 @@ export interface ReportDetail {
   /** Who approved the month-end closing, and when; the same person signs as "Authorized by" on the form. */
   authorizedByName: string | null
   authorizedAt: string | null
+  /** When the month's checks last ran (#116): they run by themselves after every change. Null until they next run. */
+  checksRanAt?: string | null
   comments: string | null
   /** The budget lines' confirmed explanations for this month (#115), in the budget's order: Section III prints them. */
   explanations: { line: string; text: string }[]
@@ -2519,6 +2670,10 @@ export interface ReportDetail {
   expenses: ExpenseDto[]
   wexPayments: WexPaymentDto[]
   checks: CheckDto[]
+  /** The month's decided cost rule checks (#116); none for an auditor. */
+  decisions: CheckDecisionDto[]
+  /** Expenses the award allows what a regulation would ask (a waived approval): the row's green note (#116). None for an auditor. */
+  awardAllowed?: AwardAllowedDto[]
   participants: ParticipantDto[]
   /** Every tag type of the workspace, for tagging expenses and payroll items. */
   tagTypes: TagType[]

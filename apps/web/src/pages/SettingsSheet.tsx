@@ -27,6 +27,7 @@ import { CustomFieldsCard } from '@/pages/CustomFieldsCard'
 import { PayrollRollupCard } from '@/pages/PayrollRollupCard'
 import { ProgramNamesCard } from '@/pages/ProgramNamesCard'
 import { QuickBooksNamesCard } from '@/pages/QuickBooksNamesCard'
+import { WorkspaceRuleSetsCard } from '@/pages/WorkspaceRuleSetsCard'
 import { Tags } from '@/pages/WorkspacePage'
 import './settings-sheet.css'
 
@@ -36,6 +37,7 @@ export type SettingsKey =
   | 'tags'
   | 'payroll-rollup'
   | 'financial-categories'
+  | 'rule-sets'
   | 'program-names'
   | 'custom-fields'
   | 'suggest'
@@ -80,6 +82,8 @@ const LISTS: { key: SettingsKey; name: string; owner?: boolean }[] = [
   { key: 'program-names', name: 'Map Payroll Project Names', owner: true },
   { key: 'payroll-rollup', name: 'Map Payroll Budget Line Items' },
   { key: 'financial-categories', name: 'Map Financial Categories' },
+  // The rule sets every engagement follows (#116): owners change them, bookkeepers read them.
+  { key: 'rule-sets', name: 'Define Default Rule Sets' },
 ]
 
 function Sheet({
@@ -161,6 +165,7 @@ function Sheet({
                 {part === 'financial-categories' && (
                   <QuickBooksNamesCard workspaceId={w.id} onChanged={reload} />
                 )}
+                {part === 'rule-sets' && <WorkspaceRuleSetsCard workspaceId={w.id} />}
                 {part === 'suggest' && <MoreLists w={w} onChange={reload} />}
               </div>
             </DialogPanel.Provider>
