@@ -294,7 +294,10 @@ Decided 2026-10-11 with the owner: one mental model, named from the bookkeeper's
   file in the zip's optional "Program names" folder or added in Workspace Settings (read in memory, never stored);
   a group is an engagement's by one of its names or an owner's link. A payroll details charge that names a program
   (its job, else its class column) lands only on the engagement of that program, and only if the person is on it;
-  one naming no program is the person's only engagement's. Payroll details is read by its header (amount, date,
+  one naming no program is the person's only engagement's; for a person on several, it is split by their hours on each
+  over all the hours they worked (owner's decision, 2026-12-30; `hours-split.ts`): the time report's hours of that run, else
+  the hours an owner typed for the month on the match screen (`StaffHours`, migration `20261231000500`); hours on no
+  engagement here are charged to none, and with no hours the pay stays off every engagement. Payroll details is read by its header (amount, date,
   account, class), text dates included, and balance-sheet rows (liabilities, bank) are left out. A file whose contents are already on an item, or filed on
   its engagement month (the bookkeeper's copy), is linked as that document, never as a copy; two different files as
   one proof are flagged for the owner in the plan and the reconciliation (both stay) only when they contradict each
@@ -506,7 +509,9 @@ written in the words of the screens as they are today. Fictional data only; name
 
 ## Screens and UI
 
-Before building or changing UI, read docs/ui-design-rules.md.
+Before building or changing UI, read docs/ui-design-rules.md. **A row's checks in a grid are chips** (owner's rule,
+2026-12-30): red (must be resolved), yellow (might be fine, with an explanation justifying it) or green, each opening a modal that resolves it (red, yellow) or shows the data that made it
+pass and lets the person change it (green). Never a note or box under the grid for a row's problem.
 
 ## Long-running work
 

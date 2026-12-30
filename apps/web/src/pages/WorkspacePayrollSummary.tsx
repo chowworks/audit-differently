@@ -994,8 +994,11 @@ export function GroupedRows<R extends { key: string; tone: Tone; group: string }
   row,
   foldWords,
   foldComplete = false,
+  openNone = false,
   inner,
 }: {
+  /** What is on no engagement starts open too (the match's review: it is work to do there). */
+  openNone?: boolean
   /** An engagement's shown rows laid out in budget-line sections (budget-groups.tsx); `row` still lays out the rest. */
   inner?: (group: string, shown: R[], all: R[]) => ReactNode
   /** Complete rows start folded (the match's review steps: the focus is what needs work). */
@@ -1031,7 +1034,7 @@ export function GroupedRows<R extends { key: string; tone: Tone; group: string }
       {grouped(rows, names).map((g) => {
         const mine = all.filter((r) => r.group === g.id)
         const done = mine.filter((r) => r.tone === 'green')
-        const closedFirst = !narrowed && g.id === NO_ENGAGEMENT
+        const closedFirst = !narrowed && !openNone && g.id === NO_ENGAGEMENT
         const isClosed = closedFirst !== flipped.has(g.id)
         const unfolded = narrowed || foldComplete === hid.has(g.id)
         const shown = unfolded ? g.rows : g.rows.filter((r) => r.tone !== 'green')

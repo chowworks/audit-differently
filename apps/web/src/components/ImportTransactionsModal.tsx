@@ -973,7 +973,12 @@ function RowsTable({ title, rows }: { title: string; rows: ImportRowDto[] }) {
                 <td className="ad-num">{r.line}</td>
                 <td>{r.date ? shortDate(r.date) : ''}</td>
                 <td>{r.vendor}</td>
-                <td className="ad-num">{r.amount == null ? '' : money(r.amount)}</td>
+                <td className="ad-num">
+                  {r.amount == null ? '' : money(r.amount)}
+                  {r.shareOf != null && (
+                    <small className="block text-soft">of {money(r.shareOf)}, shared</small>
+                  )}
+                </td>
                 <td>{r.reason ?? r.itemNumber}</td>
               </tr>
             ))}

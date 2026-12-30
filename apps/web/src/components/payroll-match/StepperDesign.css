@@ -721,6 +721,11 @@
 .sr-grid .sr-row-yellow > td:first-child {
   padding-left: 14px;
 }
+/* Also on no engagement, whose rows are otherwise not indented (budget-groups.css). */
+.wpd-recgrid.sr-grid tr.wpd-group-none ~ tr.sr-row-red > td:first-child,
+.wpd-recgrid.sr-grid tr.wpd-group-none ~ tr.sr-row-yellow > td:first-child {
+  padding-left: 14px;
+}
 .sr-row-red > td:first-child {
   box-shadow: inset 3px 0 0 var(--danger, #b42318);
 }
@@ -752,4 +757,15 @@
   justify-content: space-between;
   gap: 8px;
   font-size: 14px;
+}
+/* A word under a row's amount (the rest of an allocated pay). */
+.sr-amount-tag {
+  display: inline-block;
+  margin-top: 4px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--surface-2, #eef2f5);
+  color: var(--muted, #5b6b78);
+  font-size: 12px;
+  font-weight: 600;
 }

@@ -262,8 +262,12 @@ describe('AuditPackageService', () => {
         `${MONTH}/WEX Documentation/Jordan Sample (900001)/Payroll Verification/Evidence of payment - Jordan pay stub.pdf`,
       ])
     )
-    // A statement shared by two lines is filed once, not once per line.
-    expect(paths.filter((p) => p.includes('Bank Statement'))).toHaveLength(1)
+    // A statement shared by two lines is filed once, not once per line; RYS-11 is a shared cost, so it also gets its
+    // own copy, opening with the note of its share.
+    expect(paths.filter((p) => p.includes('Bank Statement'))).toEqual([
+      `${MONTH}/Proof of Purchase - Bank Statements/2026-09 Bank Statement.pdf`,
+      `${MONTH}/Shared costs/RYS-11 - Ledger & Co./Evidence of payment - 2026-09 Bank Statement.pdf`,
+    ])
     expect(paths.filter((p) => p.includes('payroll register'))).toHaveLength(1)
     expect(paths.some((p) => p.includes('Program Costs/RYS-13'))).toBe(false)
 

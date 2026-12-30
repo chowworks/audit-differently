@@ -339,6 +339,137 @@ describe('ImportsService', () => {
     })
   })
 
+  // A books export with a class column (fictional, December): read as Month End Close reads it (owner's decision,
+  // 2026-12-29), once the workspace's program names say which program this engagement is.
+  const BOOKS_FILE = {
+    originalname: 'books-split-export.csv',
+    buffer: readFileSync(join(__dirname, '../../test/fixtures/books-split-export.csv')),
+  }
+  const booksRequest = (): ImportRequest => ({
+    columns: {
+      date: 'Transaction date',
+      vendor: 'Name',
+      memo: 'Description',
+      amount: 'Amount',
+      reference: 'Transaction ID',
+      account: 'Account Name',
+      category: 'Account Name',
+    },
+    categories: {
+      'Contract services': 'contractual',
+      'Program supplies': 'supplies',
+      Training: 'participant-training',
+      Entertainment: 'skip',
+    },
+  })
+  const booksService = (programNames: object[]) => {
+    const t = service()
+    t.prisma.engagement = scoped({
+      ...engagement([AUG_SUBMITTED, SEP_DRAFT]),
+      workspace: { id: W, programNames },
+    }) as never
+    return t
+  }
+
+  it("imports a books export by its classes: this program's rows, its share of a shared cost, never another's", async () => {
+    const { s, prisma } = booksService([
+      { names: ['Youth Coding Program'], engagementId: 'e-1' },
+      { names: ['Adult IT'], engagementId: null },
+    ])
+    const p = await s.preview(member('bookkeeper'), 'e-1', BOOKS_FILE, booksRequest())
+    expect(p.rows.map((r) => [r.line, r.vendor, r.amount, r.shareOf])).toEqual([
+      [5, 'Harbor Tech Instructors', 1800, 3000],
+      [8, 'Northline Computers', 640, undefined],
+      // The allocation entry names no payee: the bill it shares out does.
+      [12, 'Ledger & Co. Bookkeeping', 540, 3000],
+    ])
+    const why = Object.fromEntries(p.notImported.map((r) => [r.line, r.reason]))
+    expect(why[6]).toBe('Another program\'s class in the books ("Adult IT")')
+    expect(why[10]).toBe(
+      'Held for sharing out ("Allocation Required"): the books\' allocation entry charges each program its share'
+    )
+    expect(why[14]).toBe('Another class in the books ("G&A"): not this program\'s')
+    expect(why[18]).toBe('Unallowable')
+
+    await s.import(member('bookkeeper'), 'e-1', BOOKS_FILE, booksRequest())
+    const data = (
+      prisma.expense.createMany.mock.calls[0]![0] as { data: Record<string, unknown>[] }
+    ).data
+    expect(data.map((d) => [d.allocatedAmount, d.totalCost, d.allocationType])).toEqual([
+      ['1800.00', '3000.00', 'books'],
+      ['640.00', '640.00', 'direct'],
+      ['540.00', '3000.00', 'books'],
+    ])
+    expect(data[2]!.allocationNote).toBe(
+      "$540.00 of $3,000.00, as the books' allocation entry 7104 shares it out"
+    )
+    expect(data[0]!.booksSplit).toMatchObject({ how: 'split', total: 3000, billed: 1800 })
+  })
+
+  it("keeps another program's payroll off this engagement by its class, as its expenses are", async () => {
+    const { s } = booksService([
+      { names: ['Youth Coding Program'], engagementId: 'e-1' },
+      { names: ['Adult IT'], engagementId: null },
+    ])
+    const withPay = {
+      originalname: 'books-split-export.csv',
+      buffer: Buffer.concat([
+        BOOKS_FILE.buffer,
+        Buffer.from(
+          [
+            ',12/15/2026,Paycheck,,Yes,Casey Demo,,DEC PAY,10000 Lakeside Checking 1234,-3500,7107',
+            ',12/15/2026,Paycheck,,Yes,Casey Demo,Adult IT,December pay,Salaries & Wages,2000,7107',
+            ',12/15/2026,Paycheck,,Yes,Casey Demo,Youth Coding Program,December pay,Salaries & Wages,1500,7107',
+            ',12/15/2026,Paycheck,,Yes,Casey Demo,,December pay,Salaries & Wages,300,7107',
+            ',12/15/2026,Paycheck,,Yes,Casey Demo,Allocation Required,December pay,Salaries & Wages,200,7107',
+            '',
+          ].join('\n')
+        ),
+      ]),
+    }
+    const p = await s.preview(member('bookkeeper'), 'e-1', withPay, booksRequest())
+    const why = Object.fromEntries(p.notImported.map((r) => [r.line, r.reason]))
+    expect(why[20]).toBe(
+      'Another program\'s class in the books ("Adult IT"): its payroll is that program\'s'
+    )
+    // This program's pay goes on to the payroll step, as before (here no budget line holds staff pay yet).
+    expect(why[21]).toBe('Payroll: no budget line has "Staff pay" ticked')
+    expect(p.payroll.map((r) => [r.line, r.amount])).toEqual([[21, 1500]])
+    // Unclassified pay, and pay held for sharing out, are charged to no program here either.
+    expect(why[22]).toBe('No class in the books: they charge it to no program')
+    expect(why[23]).toMatch(/^Held for sharing out \("Allocation Required"\)/)
+  })
+
+  it('charges no row of a books export whose class column is blank on every row', async () => {
+    const { s } = booksService([
+      { names: ['Youth Coding Program'], engagementId: 'e-1' },
+      { names: ['Adult IT'], engagementId: null },
+    ])
+    const rows = BOOKS_FILE.buffer.toString('utf8').split('\n')
+    const blank = rows
+      .map((r, i) => {
+        if (i < 3) return r
+        const cells = r.split(',')
+        if (cells.length > 6) cells[6] = ''
+        return cells.join(',')
+      })
+      .join('\n')
+    const p = await s.preview(
+      member('bookkeeper'),
+      'e-1',
+      { originalname: 'books-split-export.csv', buffer: Buffer.from(blank) },
+      booksRequest()
+    )
+    expect(p.notImported.some((r) => /No class in the books/.test(r.reason ?? ''))).toBe(true)
+  })
+
+  it('imports a books export as before when the program names do not say which program this is', async () => {
+    const { s } = booksService([{ names: ['Adult IT'], engagementId: null }])
+    const p = await s.preview(member('bookkeeper'), 'e-1', BOOKS_FILE, booksRequest())
+    expect(p.rows.some((r) => r.shareOf != null)).toBe(false)
+    expect(p.rows.some((r) => r.line === 6)).toBe(true)
+  })
+
   it('refuses rows outside the contract period and in a month whose closing is approved', async () => {
     const { s } = service([{ id: 'r-aug', period: '2026-08', status: 'closed' }, SEP_DRAFT])
     const p = await s.preview(member('owner'), 'e-1', SAMPLE, request())

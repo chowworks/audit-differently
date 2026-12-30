@@ -37,6 +37,7 @@ import {
   monthFolders,
   monthTotal,
   proofLabel,
+  proofDoc,
   proofSrc,
   quarterOf,
   quartersOf,
@@ -936,7 +937,8 @@ function ZipTree({ files }: { files: FinalReportPackageFile[] }) {
         {n.file?.document ? (
           <DocumentLink
             doc={n.file.document}
-            proofOf={n.file.proofOf ?? undefined}
+            // A file the zip holds as an item's own copy opens as that copy.
+            proofOf={n.file.proofOf ? { ...n.file.proofOf, own: true } : undefined}
             className="wpc-leaf-name"
           >
             {n.name}
@@ -1146,9 +1148,10 @@ function ReportEvidence({
   const its = cellItems(m, item.line)
   const proofs = item.documents.map((d) => ({
     title: proofLabel(d),
-    doc: d.document,
+    doc: proofDoc(item, d),
+    original: d.document,
     src: proofSrc(item, d),
-    page: pageOf(d, item.noteFirst),
+    page: pageOf(d, item),
     said: highlightOf(d),
   }))
   if (only)

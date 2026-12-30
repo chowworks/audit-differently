@@ -577,7 +577,31 @@ export class ExpensesService {
         `The books moved line ${stuck.itemNumber} out of ${monthName(stuck.monthlyReport.period)}${e ? ` of ${e.name}` : ''}, which is no longer a draft. Send that month back to a draft to save the expenses`
       )
     }
-    if (!toCreate.length && !toUpdate.length && !toRemove.length)
+    // The export a transaction is read from (the first, though two exports of the month both have it), and its rows.
+    const exportOf = new Map<string, { documentId: string }>()
+    for (const f of plan.files)
+      for (const t of f.transactions)
+        if (!exportOf.has(t.id)) exportOf.set(t.id, { documentId: f.id })
+    // A line the books share out as before, from an export filed again (the month re-matched with new files): the old
+    // export went, and its link with it, so the line's allocation worksheet is the export that holds it now.
+    const sameSplits = billed.filter(
+      (l) => l.saved === 'same' && l.split && exportOf.has(l.split.transactionId)
+    )
+    const linked = sameSplits.length
+      ? await this.prisma.expenseDocument.findMany({
+          where: {
+            // Any link of the export counts, a person's own too: linking it again would add nothing (`linkSplit`).
+            expenseId: { in: sameSplits.map((l) => byKey.get(l.key)!.id) },
+          },
+          select: { expenseId: true, documentId: true },
+        })
+      : []
+    const has = new Set(linked.map((d) => `${d.expenseId}\u0000${d.documentId}`))
+    const relink = sameSplits.filter(
+      (l) =>
+        !has.has(`${byKey.get(l.key)!.id}\u0000${exportOf.get(l.split!.transactionId)!.documentId}`)
+    )
+    if (!toCreate.length && !toUpdate.length && !toRemove.length && !relink.length)
       return {
         created: 0,
         updated: 0,
@@ -601,11 +625,6 @@ export class ExpensesService {
       booksBills: savedBills(l) as unknown as Prisma.InputJsonValue,
       booksSplit: l.split ? (l.split as unknown as Prisma.InputJsonValue) : Prisma.DbNull,
     })
-    // The export a transaction is read from (the first, though two exports of the month both have it), and its rows.
-    const exportOf = new Map<string, { documentId: string }>()
-    for (const f of plan.files)
-      for (const t of f.transactions)
-        if (!exportOf.has(t.id)) exportOf.set(t.id, { documentId: f.id })
     // The proofs a person attached to a line (`byMatch` false): Save never changes or removes them (review fix,
     // 2026-11-12), as the payroll match never does.
     const personsOf = async (tx: Prisma.TransactionClient, expenseId: string) =>
@@ -833,6 +852,11 @@ export class ExpensesService {
             await linkPayments(tx, made.id, l, null)
             await linkSplit(tx, made.id, l)
             ids.push(monthlyReportId)
+          }
+          for (const l of relink) {
+            const x = byKey.get(l.key)!
+            await linkSplit(tx, x.id, l)
+            ids.push(x.monthlyReportId)
           }
           return [...new Set(ids)]
         },
