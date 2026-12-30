@@ -8,7 +8,7 @@ import type { ProgramHours } from './payroll-split'
  * A person on several engagements whose pay names no program (owner's decision, 2026-12-30): each program gets their pay
  * by the hours they worked on it, over all the hours they worked. The hours come from the time report (its rows of that
  * run), else from the hours the owner typed for the month. Hours on no program here (admin, professional development)
- * keep their share off every engagement: not grant-funded. The shares need not add up to 100%.
+ * keep their share off every engagement here (other funding is not ours to say). The shares need not add up to 100%.
  *
  * Example: Taylor works 160 hours, 80 on Youth Coding and 40 on Adult IT. Youth Coding gets 50% of the pay and Adult IT
  * 25%; the other 25% is on no engagement.
@@ -41,7 +41,7 @@ export interface TypedHours {
 }
 
 /** The rest of the hours the owner typed: work on no engagement here. */
-export const OTHER_WORK = 'Other work (not grant-funded)'
+export const OTHER_WORK = 'Other work (on no engagement here)'
 
 const cents = (n: number) => Math.round(n * 100) / 100
 const names = (c: PayrollCharge) => !!programKey(c.job ?? '') || !!programKey(c.program ?? '')

@@ -38,9 +38,9 @@ export function splitNoteText(split: PayrollSplitDto) {
   const period = periodWords(split.start, split.end)
   const how =
     split.byHours === 'time-report'
-      ? `Payroll names no program for this pay, and ${split.who} works on several, so it is split by the hours the time report shows on each. Hours on no program here are not charged to any grant.`
+      ? `Payroll names no program for this pay, and ${split.who} works on several, so it is split by the hours the time report shows on each. Hours on no program here are charged to none of them.`
       : split.byHours === 'typed'
-        ? `Payroll names no program for this pay, and ${split.who} works on several, so it is split by the hours the owner entered for each, out of all the hours worked. Hours on no program here are not charged to any grant.`
+        ? `Payroll names no program for this pay, and ${split.who} works on several, so it is split by the hours the owner entered for each, out of all the hours worked. Hours on no program here are charged to none of them.`
         : hours
           ? 'Payroll charges it to each program by the hours worked on it.'
           : 'Payroll charges it to each program as the table shows.'
