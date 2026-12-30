@@ -360,6 +360,7 @@ export class EngagementsService {
             monthlyReportId: true,
             payrollKey: true,
             payrollKind: true,
+            excludedFromGrant: true,
           },
         },
         wexPayments: { select: { grossAmount: true } },
@@ -580,6 +581,7 @@ export class EngagementsService {
           monthlyReportId: true,
           payrollKey: true,
           payrollKind: true,
+          excludedFromGrant: true,
           account: true,
           memo: true,
         },
@@ -1481,6 +1483,7 @@ export class EngagementsService {
         monthlyReportId: string
         payrollKey: string | null
         payrollKind: string | null
+        excludedFromGrant: boolean
       }[]
       wexPayments: { grossAmount: unknown }[]
       checks: OpenCheck[]

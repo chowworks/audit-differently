@@ -500,7 +500,22 @@
   cursor: not-allowed;
 }
 
-/* The rules that apply, by rule set (each set named once), each rule a card with its outcome's colour at the left. */
+/* The cost rule check (#116): What and Why on top, then the rules grouped by what to do about them, each group one
+   container in its severity's colour holding white rule cards. */
+.ad-cost-what {
+  margin-top: 14px;
+  display: grid;
+  gap: 8px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface-alt);
+  font-size: 14px;
+}
+.ad-cost-what > div > b:first-child {
+  display: inline-block;
+  min-width: 52px;
+}
 .ad-cost-rules {
   margin-top: 16px;
   font-size: 14px;
@@ -515,47 +530,85 @@
   background: var(--surface-alt);
   color: var(--muted);
 }
-.ad-cost-set + .ad-cost-set {
-  margin-top: 12px;
-}
-.ad-cost-set h5 {
-  margin: 0 0 6px;
+.ad-cost-from {
+  margin: 2px 0 0;
   font-size: 13px;
-  font-weight: 600;
   color: var(--muted);
 }
-.ad-cost-set h5 b {
+.ad-cost-from b {
   color: var(--ink);
 }
-.ad-cost-set ul {
+.ad-cost-group {
+  margin-top: 10px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-left-width: 5px;
+  border-radius: 10px;
+  background: var(--surface-alt);
+}
+.ad-cost-group.is-not-allowed {
+  border-color: var(--danger);
+  background: var(--danger-tint);
+}
+.ad-cost-group.is-needs-approval,
+.ad-cost-group.is-needs-proof {
+  border-color: var(--yellow-line);
+  background: var(--yellow-soft);
+}
+.ad-cost-group.is-allowed {
+  border-color: var(--ok);
+  background: var(--ok-tint);
+}
+.ad-cost-group-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 10px;
+}
+.ad-cost-group-head b {
+  font-size: 15px;
+}
+.ad-cost-group.is-not-allowed .ad-cost-group-head b {
+  color: var(--danger);
+}
+.ad-cost-group.is-needs-approval .ad-cost-group-head b,
+.ad-cost-group.is-needs-proof .ad-cost-group-head b {
+  color: var(--yellow-ink);
+}
+.ad-cost-group.is-allowed .ad-cost-group-head b {
+  color: var(--ok);
+}
+.ad-cost-group-head span,
+.ad-cost-group > p {
+  font-size: 13px;
+  color: var(--muted);
+}
+.ad-cost-group > p {
+  margin: 2px 0 8px;
+}
+.ad-cost-group ul {
   display: grid;
   gap: 6px;
 }
 .ad-cost-rule {
   display: grid;
-  gap: 4px;
+  gap: 2px;
   padding: 8px 12px;
   border: 1px solid var(--line);
-  border-left: 4px solid var(--muted);
   border-radius: 8px;
   background: var(--surface);
-}
-.ad-cost-rule.is-not-allowed {
-  border-left-color: var(--danger);
-}
-.ad-cost-rule.is-needs-approval,
-.ad-cost-rule.is-needs-proof {
-  border-left-color: var(--yellow-line);
-}
-.ad-cost-rule.is-allowed {
-  border-left-color: var(--ok);
 }
 .ad-cost-rule.is-replaced {
   color: var(--muted);
 }
-.ad-cost-rule-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
+.ad-cost-rule-set {
+  font-size: 12px;
+  color: var(--muted);
+}
+/* An expense excluded from the grant (#116): on the month for the team, greyed, charged nothing. */
+.rl-row-excluded {
+  background: var(--surface-alt);
+}
+.rl-row-excluded > td:nth-child(-n + 5) {
+  color: var(--muted);
 }

@@ -29,6 +29,8 @@ export const PAYROLL_PURPOSES: DocumentPurpose[] = ['timesheet', 'register', 'pa
 
 /** The proof each expense needs (the same rule as ReportPage's ledger). */
 export function requiredPurposes(e: ExpenseDto): DocumentPurpose[] {
+  // Excluded from the grant (#116): the organization pays for it, so the grant asks no proof of it.
+  if (e.excludedFromGrant) return []
   const base: DocumentPurpose[] = isPayrollLine(e)
     ? ['timesheet', 'register', 'payment']
     : ['invoice', 'payment']
@@ -370,7 +372,11 @@ export function ExpenseRow({
   return (
     <tr
       id={`expense-${e.id}`}
-      className={highlight ? 'ad-row-flash' : undefined}
+      className={
+        [highlight && 'ad-row-flash', e.excludedFromGrant && 'rl-row-excluded']
+          .filter(Boolean)
+          .join(' ') || undefined
+      }
       data-testid={`expense-${e.itemNumber}`}
     >
       <td className="whitespace-nowrap">
@@ -383,6 +389,11 @@ export function ExpenseRow({
           {e.memo}
           {e.account ? ` · ${e.account}` : ''}
         </span>
+        {e.excludedFromGrant && (
+          <span className="ad-table-sub font-semibold">
+            Paid by the organization, not the grant
+          </span>
+        )}
         <TagChips types={r.tagTypes} tags={e.tags} />
       </td>
       <td>
@@ -395,7 +406,8 @@ export function ExpenseRow({
         )}
       </td>
       <td className="ad-num">{money(e.totalCost)}</td>
-      <td className="ad-num font-semibold">{money(e.allocatedAmount)}</td>
+      {/* Excluded from the grant (#116): charged nothing, whatever share the books gave it. */}
+      <td className="ad-num font-semibold">{money(e.excludedFromGrant ? 0 : e.allocatedAmount)}</td>
       <td>
         <ProofChips
           can={r.can.edit}

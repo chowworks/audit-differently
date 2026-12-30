@@ -3,7 +3,6 @@ import { Link } from 'react-router-dom'
 import {
   CHECK_DECISION_LABELS,
   DECISION_COMMENT_MAX,
-  RULE_OUTCOME_DESCRIPTIONS,
   RULE_OUTCOME_LABELS,
   SPENDING_KIND_LABELS,
   type CheckCostDto,
@@ -21,9 +20,10 @@ import { Button, Chip, ErrorNote, Field, Modal, inputClass, type Tone } from '@/
 import { money, shortDate } from '@/lib/format'
 
 /**
- * A cost rule check (#116): what we found, why it matters, how to clear it and every rule behind it, then Keep it or
- * Fixed it with a comment. It opens from the expense's chip on the month's grid (yellow while open, green once
- * decided); the decision stays on file, and Change decision replaces it.
+ * A cost rule check (#116): what we found and why it matters, every rule behind it grouped by what to do about it, how
+ * to clear it, then Keep it, Fixed it or Exclude it with a comment. It opens from the expense's chip on the month's grid
+ * (yellow while open, green once decided, grey once excluded); the decision stays on file, and Change decision
+ * replaces it.
  */
 
 /** Opens a cost rule check's dialog. Absent where no page shows the dialog (the month end's grid): no chip then. */
@@ -34,20 +34,62 @@ const money2 = (n: number) => money(n)
 const limitWords = (l: NonNullable<CostRule['limit']>) =>
   l.unit.startsWith('%') ? `${l.amount}${l.unit}` : `${money2(l.amount)} ${l.unit}`
 
-/** The heading that says why, worded for the strictest rule. */
-const WHY: Record<Exclude<RuleOutcome, 'allowed'>, string> = {
-  'not-allowed': 'Why it may not be allowed',
-  'needs-approval': 'Why it needs approval',
-  'needs-proof': 'Why it needs more proof',
+/** The rules by what to do about them, strictest first: each group's heading and its one line. */
+const GROUPS: { outcome: RuleOutcome; title: string; sub: string }[] = [
+  {
+    outcome: 'not-allowed',
+    title: 'Confirm it isn’t one of these',
+    sub: 'These rules name costs that can’t be charged. Check this expense isn’t one of them, and say how you know in your comment.',
+  },
+  {
+    outcome: 'needs-approval',
+    title: 'Get the funder’s approval',
+    sub: 'These need the funder’s written OK from before the money was spent. Attach that approval.',
+  },
+  {
+    outcome: 'needs-proof',
+    title: 'Attach proof for these',
+    sub: 'A receipt isn’t enough for these. Attach the record each one asks for.',
+  },
+  {
+    outcome: 'allowed',
+    title: 'These allow it',
+    sub: 'These rules allow this expense. Nothing to attach for them.',
+  },
+]
+
+/** "2 name cases that aren’t allowed": how many rules of an outcome, for the What line. */
+const COUNTED: Record<RuleOutcome, (n: number) => string> = {
+  'not-allowed': (n) =>
+    n === 1 ? '1 names a case that isn’t allowed' : `${n} name cases that aren’t allowed`,
+  'needs-approval': (n) =>
+    n === 1 ? '1 needs the funder’s approval' : `${n} need the funder’s approval`,
+  'needs-proof': (n) => (n === 1 ? '1 asks for more proof' : `${n} ask for more proof`),
+  allowed: (n) => (n === 1 ? '1 allows it' : `${n} allow it`),
 }
 
-/** What to attach, for the strictest rule. */
-const ATTACH: Record<Exclude<RuleOutcome, 'allowed'>, string> = {
-  'not-allowed':
-    'Check whether the award allows it after all. If it doesn’t, the expense can’t be charged as it stands.',
-  'needs-approval': 'Attach the funder’s written approval, given before the cost was charged.',
-  'needs-proof':
-    'Attach what shows each rule was met: the receipt or invoice, and the log, policy or record the rule names.',
+/** What happens without it, for the strictest rule (the Why line's end). */
+const AT_STAKE: Record<Exclude<RuleOutcome, 'allowed'>, (amount: string) => string> = {
+  'not-allowed': (a) =>
+    `If it is one of those cases, it can’t be charged: the funder’s auditor can question the ${a} and the funder can ask for it back.`,
+  'needs-approval': (a) =>
+    `Without that approval on file, the funder’s auditor can question the ${a} and the funder can ask for it back.`,
+  'needs-proof': (a) =>
+    `Without that proof on file, the funder’s auditor can question the ${a} and the funder can ask for it back.`,
+}
+
+const nRules = (n: number) => `${n} ${n === 1 ? 'rule' : 'rules'}`
+
+/** "a, b and c" */
+const listed = (xs: string[]) =>
+  xs.length <= 1 ? (xs[0] ?? '') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`
+
+/** A rule set's short name: its code ("2 CFR 200") and its name, or the award's own terms. */
+function setOf(from: string) {
+  if (from === 'award') return { code: null, name: 'The award’s own terms' }
+  const at = from.indexOf(': ')
+  const [code, name] = at > 0 ? [from.slice(0, at), from.slice(at + 2)] : [null, from]
+  return { code, name: name.charAt(0).toUpperCase() + name.slice(1) }
 }
 
 const TONE: Record<RuleOutcome, Tone> = {
@@ -116,12 +158,12 @@ export function CostCheckModal({
     c.rules.find((x) => x.outcome === strictest) ??
     c.rules.find((x) => labelOutcome(x) === strictest) ??
     raising[0]
-  // The "not allowed" rules that only name a case to confirm (labelOutcome): a shared rule's, a limit's, travel abroad.
-  const cases = c.rules.filter(
-    (x) => x.outcome === 'not-allowed' && labelOutcome(x) !== 'not-allowed'
-  )
-  // A closed or submitted month's expenses can't be changed until it is reopened, so Fixed it waits for that.
+  // A closed or submitted month's expenses can't be changed until it is reopened, so Fixed it and Exclude it wait for
+  // that, and so does any change away from Exclude it (it charges the expense to the grant again).
   const locked = r.status !== 'draft'
+  const wasExcluded = decided?.decision === 'exclude'
+  const waits = (v: CheckDecision) => locked && (v !== 'keep' || wasExcluded)
+  const excluded = e.excludedFromGrant
   // While a decision saves, the dialog stays put: closing or moving on would land somewhere the person didn't pick.
   const close = () => {
     if (!busy) onClose()
@@ -130,7 +172,7 @@ export function CostCheckModal({
   const kindWords = SPENDING_KIND_LABELS[c.kind].toLowerCase()
 
   const problems = {
-    decision: tried && !decision ? 'Choose Keep it or Fixed it.' : null,
+    decision: tried && !decision ? 'Choose Keep it, Fixed it or Exclude it.' : null,
     comment:
       tried && !comment.trim()
         ? 'Write a comment: it is kept with the decision.'
@@ -172,48 +214,69 @@ export function CostCheckModal({
 
   const rulesHeading =
     c.rules.length === 1 ? 'The rule that applies' : `The ${c.rules.length} rules that apply`
+  const sets = [...new Set(c.rules.map((x) => x.from))]
+  const one = sets.length === 1 ? setOf(sets[0]!) : null
+  const ruleCard = (x: CostRule, replaced = false) => {
+    const set = setOf(x.from)
+    return (
+      <li key={x.id} className={`ad-cost-rule${replaced ? ' is-replaced' : ''}`}>
+        {/* Rules from more than one rule set (or the award): each card names its own. */}
+        {!one && <span className="ad-cost-rule-set">{set.code ?? set.name}</span>}
+        <b>{x.citation}</b>
+        <span>
+          {replaced ? <s>{x.plain}</s> : x.plain}
+          {replaced && x.overriddenBy ? ` (${x.overriddenBy})` : ''}
+        </span>
+      </li>
+    )
+  }
   const rulesBody = (
     <>
       <p className="ad-cost-help">
         These are the rules set up for this engagement that apply to this expense. Some may allow
         it, some may not, and some ask for more records.{' '}
         {choosing
-          ? 'Review the rules and the expense, then choose Keep it or Fixed it below and explain why.'
+          ? 'Review the rules and the expense, then choose Keep it, Fixed it or Exclude it below and explain why.'
           : 'What was decided, and why, is above.'}
       </p>
-      {groupsOf(c).map((g) => (
-        <section key={g.from} className="ad-cost-set">
-          <h5>
-            {g.code && <b>{g.code}</b>} {g.name}
-          </h5>
-          <ul>
-            {g.rules.map((x) => (
-              <li key={x.id} className={`ad-cost-rule is-${x.outcome}`}>
-                <span className="ad-cost-rule-head">
-                  <Chip tone={TONE[x.outcome]}>{RULE_OUTCOME_LABELS[x.outcome]}</Chip>
-                  <b>{x.citation}</b>
-                </span>
-                <span>{x.plain}</span>
-              </li>
-            ))}
-            {/* The regulation the award replaces: shown beside the award's term, never counted. */}
-            {g.overridden.map((x) => (
-              <li key={x.id} className="ad-cost-rule is-replaced">
-                <span className="ad-cost-rule-head">
-                  <Chip tone="muted">Replaced by the award</Chip>
-                  <b>{x.citation}</b>
-                </span>
-                <span>
-                  <s>{x.plain}</s>
-                  {x.overriddenBy ? ` (${x.overriddenBy})` : ''}
-                </span>
-              </li>
-            ))}
-          </ul>
+      {one && (
+        <p className="ad-cost-from">
+          {one.code && <b>{one.code}</b>} {one.name}
+        </p>
+      )}
+      {GROUPS.map((g) => {
+        const rules = c.rules.filter((x) => x.outcome === g.outcome)
+        if (!rules.length) return null
+        return (
+          <section key={g.outcome} className={`ad-cost-group is-${g.outcome}`}>
+            <div className="ad-cost-group-head">
+              <b>{g.title}</b>
+              <span>{nRules(rules.length)}</span>
+            </div>
+            <p>{g.sub}</p>
+            <ul>{rules.map((x) => ruleCard(x))}</ul>
+          </section>
+        )
+      })}
+      {/* The regulation the award replaces: shown beside the award's term, never counted. */}
+      {(c.overridden ?? []).length > 0 && (
+        <section className="ad-cost-group">
+          <div className="ad-cost-group-head">
+            <b>Replaced by the award</b>
+            <span>{nRules(c.overridden!.length)}</span>
+          </div>
+          <p>The award’s own terms take the place of these, so they don’t count.</p>
+          <ul>{c.overridden!.map((x) => ruleCard(x, true))}</ul>
         </section>
-      ))}
+      )}
     </>
   )
+  const amount = money2(e.allocatedAmount)
+  const counts = GROUPS.map(
+    (g) => [g.outcome, c.rules.filter((x) => x.outcome === g.outcome).length] as const
+  )
+    .filter(([, n]) => n > 0)
+    .map(([o, n]) => COUNTED[o](n))
 
   return (
     <Modal title="Cost Rule Check" onClose={close} wide>
@@ -224,6 +287,10 @@ export function CostCheckModal({
           {choosing ? (
             <Chip tone={TONE[strictest]} fill>
               {RULE_OUTCOME_LABELS[strictest]}
+            </Chip>
+          ) : wasExcluded ? (
+            <Chip tone="muted" fill>
+              ⊘ Excluded from the grant
             </Chip>
           ) : (
             <Chip tone="ok" fill>
@@ -238,8 +305,13 @@ export function CostCheckModal({
         </h3>
         <p className="text-sm text-soft">
           <span className="ad-mono">{e.itemNumber}</span> · {e.vendor} · {shortDate(e.date)}
-          {e.budgetLineName ? ` · ${e.budgetLineName}` : ''} ·{' '}
-          <b className="text-ink">{money2(e.allocatedAmount)}</b>
+          {e.budgetLineName ? ` · ${e.budgetLineName}` : ''} · <b className="text-ink">{amount}</b>
+          {excluded && (
+            <>
+              {' · '}
+              <b className="text-ink">{money2(0)} charged to the grant</b>
+            </>
+          )}
         </p>
         {c.account && (
           <p className="text-sm text-soft">
@@ -261,19 +333,25 @@ export function CostCheckModal({
           <p className="text-sm font-bold">What was decided</p>
           <div className="ad-cost-opt is-on mt-2" data-testid="cost-decision">
             <span>
-              <b className="text-ok">
-                ✓ {CHECK_DECISION_LABELS[decided.decision]}
+              <b className={wasExcluded ? 'text-soft' : 'text-ok'}>
+                {wasExcluded ? '⊘' : '✓'} {CHECK_DECISION_LABELS[decided.decision]}
                 {decided.by ? ` · ${decided.by}` : ''} · {shortDate(decided.at)}
               </b>
               <span className="ad-table-sub">{decided.comment}</span>
             </span>
           </div>
+          {wasExcluded && (
+            <p className="mt-2 text-sm text-soft">
+              Not on the funder’s report or in anything the auditor sees. Change decision brings it
+              back to the grant.
+            </p>
+          )}
           <button
             type="button"
             className="ad-linkbtn mt-2 text-sm font-bold"
             onClick={() => {
               setChanging(true)
-              setDecision(decided.decision === 'fix' && locked ? null : decided.decision)
+              setDecision(waits(decided.decision) ? null : decided.decision)
               setComment(decided.comment)
             }}
           >
@@ -281,7 +359,31 @@ export function CostCheckModal({
           </button>
         </div>
       )}
-      {/* Choosing, the rules come first, open: step 1 is to read them. Decided, they fold away under the decision. */}
+      {/* Choosing, what we found and why come first; a decided check leads with its decision instead. */}
+      {choosing && (
+        <div className="ad-cost-what" data-testid="cost-what">
+          <div>
+            <b>What:</b> {amount} of {kindWords} on {e.vendor}
+            {e.budgetLineName ? `, charged to ${e.budgetLineName}` : ''}.{' '}
+            {c.rules.length === 1
+              ? 'One rule covers it.'
+              : `${c.rules.length} rules cover it: ${listed(counts)}.`}
+            {limited.map((x) => (
+              <span key={x.id}>
+                {' '}
+                {x.from === 'award' ? 'The award' : x.citation} sets a limit of{' '}
+                <b>{limitWords(x.limit!)}</b>.
+              </span>
+            ))}
+          </div>
+          <div>
+            <b>Why:</b> {lead?.plain} {AT_STAKE[strictest](amount)}
+            {limited.length > 0 &&
+              ' We record the amount, not the days, miles or hours, so we can’t check the limit ourselves.'}
+          </div>
+        </div>
+      )}
+      {/* Choosing, the rules are open: step 1 is to read them. Decided, they fold away under the decision. */}
       {choosing ? (
         <section className="ad-cost-rules" aria-label="The rules that apply">
           <h4 className="ad-cost-h">{rulesHeading}</h4>
@@ -298,40 +400,23 @@ export function CostCheckModal({
           ✓ Allowed by the award: {c.waived.map((w) => w.plain).join(' ')}
         </p>
       )}
-      {/* Changing a decision shows the whole explanation again; a decided check leads with its decision. */}
       {choosing && (
         <>
-          <h4 className="ad-cost-h">What we found</h4>
-          <p className="text-sm">
-            {money2(e.allocatedAmount)} of {kindWords}. {lead?.plain}
-            {cases.length > 0 &&
-              ` Also confirm it isn’t ${cases.length === 1 ? 'the case' : `one of the ${cases.length} cases`} the rules above don’t allow.`}
-            {limited.map((x) => (
-              <span key={x.id}>
-                {' '}
-                {x.from === 'award' ? 'The award' : x.citation} sets a limit of{' '}
-                <b>{limitWords(x.limit!)}</b>.
-              </span>
-            ))}
-          </p>
-          <h4 className="ad-cost-h">{WHY[strictest]}</h4>
-          <p className="text-sm">
-            {RULE_OUTCOME_DESCRIPTIONS[strictest]}
-            {limited.length > 0 &&
-              ' We record the amount, not the days, miles or hours, so we can’t check the limit ourselves.'}
-          </p>
           <h4 className="ad-cost-h">How to clear it</h4>
           <ol className="ml-5 list-decimal text-sm">
-            <li>Read each rule above.</li>
-            <li>{ATTACH[strictest]} Use the Proof column’s chips on the month.</li>
             <li>
               <b>The rules were met:</b> choose Keep it, and say in the comment what shows it.
             </li>
             <li>
-              <b>They weren’t:</b>{' '}
-              {locked
-                ? 'reopen the month and change the expense yourself (its amount or budget line), then choose Fixed it and say what you changed.'
-                : 'change the expense yourself (its amount or budget line), then choose Fixed it and say what you changed.'}
+              <b>They weren’t, and you corrected it:</b>{' '}
+              {locked ? 'reopen the month, change' : 'change'} the expense yourself (its amount or
+              budget line), then choose Fixed it and say what you changed.
+            </li>
+            <li>
+              <b>It can’t be charged to the grant:</b>{' '}
+              {locked ? 'reopen the month, then choose' : 'choose'} Exclude it and say who is paying
+              for it. It stays on this month for you, at {money2(0)} charged, and leaves the grant’s
+              totals, the funder’s report and everything the auditor sees.
             </li>
           </ol>
         </>
@@ -345,13 +430,28 @@ export function CostCheckModal({
             <div className="mt-2 grid gap-2">
               {(
                 [
-                  ['keep', 'Keep it', 'The proof shows it meets the rules'],
+                  [
+                    'keep',
+                    'Keep it',
+                    waits('keep')
+                      ? 'Reopen the month first: it charges the expense to the grant again'
+                      : 'The proof shows it meets the rules',
+                  ],
                   [
                     'fix',
                     'Fixed it',
-                    locked
+                    waits('fix')
                       ? 'Reopen the month first, then change the expense yourself'
                       : 'I changed the expense myself (its amount or budget line); the app doesn’t change it for you',
+                  ],
+                  [
+                    'exclude',
+                    'Exclude it',
+                    waits('exclude')
+                      ? r.status === 'submitted'
+                        ? 'Reopen the month first; the funder then needs a corrected report'
+                        : 'Reopen the month first'
+                      : 'Not charged to the grant: we’re paying for it ourselves. It leaves the grant’s totals and the auditor’s view.',
                   ],
                 ] as const
               ).map(([v, label, sub]) => (
@@ -360,7 +460,7 @@ export function CostCheckModal({
                     type="radio"
                     name="decision"
                     checked={decision === v}
-                    disabled={v === 'fix' && locked}
+                    disabled={waits(v)}
                     onChange={() => setDecision(v)}
                   />
                   <span>
@@ -450,43 +550,6 @@ export function RowAwardAllowed({ r, e }: { r: ReportDetail; e: ExpenseDto }) {
   )
 }
 
-/**
- * The rules by the rule set they come from, each set named once: "2 CFR 200: federal cost principles…" reads as its
- * code ("2 CFR 200") and its name, and the award's own terms come first.
- */
-function groupsOf(c: CheckCostDto) {
-  const groups = new Map<
-    string,
-    { from: string; code: string | null; name: string; rules: CostRule[]; overridden: CostRule[] }
-  >()
-  const group = (from: string) => {
-    let g = groups.get(from)
-    if (!g) {
-      const at = from.indexOf(': ')
-      const [code, name] =
-        from === 'award'
-          ? [null, 'The award’s own terms']
-          : at > 0
-            ? [from.slice(0, at), from.slice(at + 2)]
-            : [null, from]
-      g = {
-        from,
-        code,
-        name: name.charAt(0).toUpperCase() + name.slice(1),
-        rules: [],
-        overridden: [],
-      }
-      groups.set(from, g)
-    }
-    return g
-  }
-  for (const x of c.rules) group(x.from).rules.push(x)
-  for (const x of c.overridden ?? []) group(x.from).overridden.push(x)
-  return [...groups.values()].sort(
-    (a, b) => Number(b.from === 'award') - Number(a.from === 'award')
-  )
-}
-
 /** One of the month's cost rule checks, open or decided, in the order of its expense on the grid. */
 interface CostCheckItem {
   id: string
@@ -514,7 +577,8 @@ export function costChecksOf(r: ReportDetail): CostCheckItem[] {
 
 /**
  * An expense's cost rule chip, beside its proofs (#116): yellow "Cost Rule Warning" while a check is open, green "Cost
- * Rule Explained" once every one is decided. Either opens the check's dialog. None where the page shows no dialog.
+ * Rule Explained" once every one is decided, grey "Excluded from the grant" once excluded. Each opens the check's
+ * dialog. None where the page shows no dialog.
  */
 export function CostRuleChip({ r, e }: { r: ReportDetail; e: ExpenseDto }) {
   const openCost = useContext(CostCheckOpen)
@@ -533,6 +597,18 @@ export function CostRuleChip({ r, e }: { r: ReportDetail; e: ExpenseDto }) {
     )
   const done = (r.decisions ?? []).find((d) => d.code === 'cost-rule' && d.expenseId === e.id)
   if (!done) return null
+  if (done.decision === 'exclude')
+    return (
+      <button
+        type="button"
+        className="ad-chip ad-chip-muted"
+        onClick={() => openCost(done.checkId)}
+        title={`Excluded from the grant${done.by ? ` by ${done.by}` : ''}`}
+        data-testid={`cost-rule-${e.itemNumber}`}
+      >
+        ⊘ Excluded from the grant
+      </button>
+    )
   return (
     <button
       type="button"

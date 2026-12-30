@@ -286,6 +286,8 @@ export class MonthBundleService {
         engagement: { include: { workspace: true } },
         reopenings: { orderBy: { reopenedAt: 'asc' } },
         expenses: {
+          // An expense excluded from the grant (#116) is the organization's own: not in what goes with the report.
+          where: { excludedFromGrant: false },
           orderBy: [{ date: 'asc' }, { itemNumber: 'asc' }],
           include: { documents: { include: { document: true } } },
         },

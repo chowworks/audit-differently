@@ -1417,8 +1417,16 @@ export interface ExpenseDto extends ExpenseInput {
    * only until the payroll match covers that kind of payroll on the month. Null: an ordinary line.
    */
   payrollKind: PayrollBudgetKind | null
-  /** Whether it counts on the budget now: false for a books' payroll transaction the match has covered. */
+  /**
+   * Whether it counts on the budget now: false for a books' payroll transaction the match has covered, and for one
+   * excluded from the grant.
+   */
   counts: boolean
+  /**
+   * Excluded from the grant on its cost rule check (#116): the organization pays for it. Owners and bookkeepers see it
+   * on the month at $0 charged; it counts nowhere, and an auditor never gets it.
+   */
+  excludedFromGrant: boolean
   /**
    * Written by the month's expenses from the books (the zip's accounting export): a bill, proved by its invoice and
    * payment, whatever its budget line (a payroll fee on Fringe is no one's pay).
@@ -1483,11 +1491,20 @@ export const outsideCostRules = (e: {
   !!e.payrollKey ||
   !!e.payrollKind
 
-/** The checks a person decides, Keep it or Fix it with a comment, and whose decision stays on file (#116). */
+/**
+ * The checks a person decides, Keep it, Fixed it or Exclude it with a comment, and whose decision stays on file (#116).
+ * Exclude it takes the expense off the grant: the organization pays for it (`Expense.excludedFromGrant`).
+ */
 export const DECIDED_CHECK_CODES: readonly CheckCode[] = ['cost-rule']
-export const CHECK_DECISIONS = ['keep', 'fix'] as const
+export const CHECK_DECISIONS = ['keep', 'fix', 'exclude'] as const
 export type CheckDecision = (typeof CHECK_DECISIONS)[number]
-export const CHECK_DECISION_LABELS: Record<CheckDecision, string> = { keep: 'Kept', fix: 'Fixed' }
+export const CHECK_DECISION_LABELS: Record<CheckDecision, string> = {
+  keep: 'Kept',
+  fix: 'Fixed',
+  exclude: 'Excluded from the grant',
+}
+/** The decisions that change the expense, so only on a draft month: a locked month's expenses can't be changed. */
+export const DRAFT_ONLY_DECISIONS: readonly CheckDecision[] = ['fix', 'exclude']
 /** The longest comment on a decision. */
 export const DECISION_COMMENT_MAX = 1000
 

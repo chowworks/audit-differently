@@ -464,6 +464,7 @@ async function findingsOf(prisma: PrismaClient, reportId: string): Promise<Findi
         monthlyReportId: true,
         payrollKey: true,
         payrollKind: true,
+        excludedFromGrant: true,
         account: true,
         memo: true,
       },

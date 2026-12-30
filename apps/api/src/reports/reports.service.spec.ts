@@ -391,6 +391,72 @@ describe('ReportsService', () => {
       expect(check.updateMany.mock.calls[0][0].data.status).toBe('resolved')
     })
 
+    it('excludes it from the grant: the expense is charged nothing, the month is checked again, and the log keeps no amount', async () => {
+      const { service: s, check, prisma, checks, log } = deciding()
+      const expenses = prisma.expense as Record<string, jest.Mock>
+      await s.decideCheck(member('owner'), 'r-1', 'k-1', {
+        decision: 'exclude',
+        comment: 'Paid from general funds: $340 lunch.',
+      })
+      expect(check.updateMany.mock.calls[0][0].data.status).toBe('excluded')
+      expect(expenses.update).toHaveBeenCalledWith({
+        where: { id: 'x-1' },
+        data: { excludedFromGrant: true },
+      })
+      expect(checks.refresh).toHaveBeenCalledWith('r-1')
+      expect(log.entries).toEqual([
+        expect.objectContaining({
+          description:
+            'Excluded expense 2118 of September 2026 from the grant on its cost rule check',
+          changes: [{ field: 'Decision' }, { field: 'Comment' }, { field: 'Charged to the grant' }],
+        }),
+      ])
+      expectNoneOf(log.entries, ['340', 'general funds'])
+    })
+
+    it('brings an excluded expense back to the grant when the decision changes, and only then', async () => {
+      const excluded = { ...open, status: 'excluded', resolvedAt: new Date('2026-10-02') }
+      const back = deciding('draft', excluded)
+      await back.service.decideCheck(member('owner'), 'r-1', 'k-1', {
+        decision: 'keep',
+        comment: 'The funder approved it after all.',
+      })
+      expect((back.prisma.expense as Record<string, jest.Mock>).update).toHaveBeenCalledWith({
+        where: { id: 'x-1' },
+        data: { excludedFromGrant: false },
+      })
+      expect(back.log.entries[0]).toMatchObject({
+        description:
+          'Changed the decision on the cost rule check on expense 2118 of September 2026 to Kept',
+      })
+      // Kept to Fixed: the expense stays charged, nothing to write and nothing more to check.
+      const kept = { ...open, status: 'waived', resolvedAt: new Date('2026-10-02') }
+      const same = deciding('draft', kept)
+      await same.service.decideCheck(member('owner'), 'r-1', 'k-1', {
+        decision: 'fix',
+        comment: 'Charged the per diem.',
+      })
+      expect((same.prisma.expense as Record<string, jest.Mock>).update).not.toHaveBeenCalled()
+      expect(same.checks.refresh).not.toHaveBeenCalled()
+    })
+
+    it('refuses Exclude it, or undoing it, on a locked month, and says a submitted one needs a corrected report', async () => {
+      const excluded = { ...open, status: 'excluded', resolvedAt: new Date('2026-10-02') }
+      for (const [status, found, decision, words] of [
+        ['closed', open, 'exclude', 'then decide again.'],
+        ['submitted', open, 'exclude', 'The funder then needs a corrected report.'],
+        ['closed', excluded, 'keep', 'then decide again.'],
+      ] as const) {
+        const { service: s, check, prisma, log } = deciding(status, found)
+        await expect(
+          s.decideCheck(member('owner'), 'r-1', 'k-1', { decision, comment: 'Ours.' })
+        ).rejects.toThrow(words)
+        expect(check.updateMany).not.toHaveBeenCalled()
+        expect((prisma.expense as Record<string, jest.Mock>).update).not.toHaveBeenCalled()
+        expect(log.entries).toEqual([])
+      }
+    })
+
     it("finds the expense's open check when the month was checked again since the screen loaded", async () => {
       const { service: s, check } = deciding()
       check.findFirst = jest
@@ -426,7 +492,7 @@ describe('ReportsService', () => {
         const { service: s, check, log } = deciding(status)
         await expect(
           s.decideCheck(member('owner'), 'r-1', 'k-1', { decision: 'fix', comment: 'Changed it.' })
-        ).rejects.toThrow('Reopen the month to change the expense, then choose Fixed it.')
+        ).rejects.toThrow('Reopen the month to change the expense, then decide again.')
         expect(check.updateMany).not.toHaveBeenCalled()
         expect(log.entries).toEqual([])
       }
@@ -446,7 +512,7 @@ describe('ReportsService', () => {
           decision: 'fix',
           comment: 'Changed it.',
         })
-      ).rejects.toThrow('Reopen the month to change the expense, then choose Fixed it.')
+      ).rejects.toThrow('Reopen the month to change the expense, then decide again.')
       const raw = (t.prisma as unknown as { $queryRaw: jest.Mock }).$queryRaw
       expect(raw.mock.calls.some((c) => String(c[1]).startsWith('month-checks:r-1'))).toBe(true)
       expect(t.check.updateMany).not.toHaveBeenCalled()
@@ -519,7 +585,7 @@ describe('ReportsService', () => {
           decision: 'fix',
           comment: 'Changed it.',
         })
-      ).rejects.toThrow('Reopen the month to change the expense, then choose Fixed it.')
+      ).rejects.toThrow('Reopen the month to change the expense, then decide again.')
       const changed = deciding('draft', { ...open, status: 'resolved', resolvedAt: new Date() }, 0)
       await expect(
         changed.service.decideCheck(member('owner'), 'r-1', 'k-1', {

@@ -9,6 +9,7 @@ import {
   ALLOCATION_TYPE_LABELS,
   ALLOCATION_TYPES,
   CHECK_DECISION_LABELS,
+  DRAFT_ONLY_DECISIONS,
   DECIDED_CHECK_CODES,
   DECISION_COMMENT_MAX,
   DOCUMENT_PURPOSES,
@@ -374,6 +375,10 @@ export class ReportsService {
     // internal notes, of the workspace's documents only those the month cites, and of the earlier months only the
     // submitted ones in its totals (a reopened month's edits are work in progress).
     const auditor = isAuditor(caller, r.workspaceId!)
+    // An expense excluded from the grant (#116) is the organization's own: an auditor never gets it, nor the final
+    // report every member reads. Owners and bookkeepers see it on the month, at $0 charged, counted nowhere.
+    if (auditor || submittedOnly)
+      r = { ...r, expenses: r.expenses.filter((e) => !e.excludedFromGrant) }
     const earlierMonths = auditor || submittedOnly ? { status: 'submitted' } : {}
     const [spentBefore, wexBefore] = await Promise.all([
       this.prisma.expense.findMany({
@@ -388,6 +393,7 @@ export class ReportsService {
           monthlyReportId: true,
           payrollKey: true,
           payrollKind: true,
+          excludedFromGrant: true,
           account: true,
           memo: true,
         },
@@ -1424,7 +1430,7 @@ export class ReportsService {
       checkId: k.id,
       expenseId: k.expenseId,
       code: k.code as CheckDecisionDto['code'],
-      decision: k.status === 'waived' ? 'keep' : 'fix',
+      decision: k.status === 'waived' ? 'keep' : k.status === 'excluded' ? 'exclude' : 'fix',
       comment: k.resolution ?? '',
       by: k.resolvedById ? (email.get(k.resolvedById) ?? null) : null,
       at: k.resolvedAt!.toISOString(),
@@ -1433,10 +1439,12 @@ export class ReportsService {
   }
 
   /**
-   * Decides a cost rule check (#116): Keep it (the proof shows it meets the rules) or Fix it (the expense was changed),
+   * Decides a cost rule check (#116): Keep it (the proof shows it meets the rules), Fixed it (the expense was changed)
+   * or Exclude it (the organization pays for it: the expense stays on the month at $0 charged and counts nowhere),
    * always with a comment. The decision stays on file through every later check of the month, so it is made once. Any
    * month an owner or bookkeeper can open: a check is not part of the ledger, and a re-check can raise one on a closed
-   * or submitted month. Fix it only on a draft: a locked month's expense can't be changed until it is reopened.
+   * or submitted month. Fixed it, Exclude it and any change away from Exclude it only on a draft: they change the
+   * expense, which a locked month's can't be until it is reopened.
    *
    * Every change to the month checks it again, which replaces its open checks with new rows; so the check is the
    * expense's open one of that code, whatever its id is now (the id the screen loaded may be gone). A decided check
@@ -1457,8 +1465,6 @@ export class ReportsService {
     if (!comment) throw new BadRequestException('Write a comment: it is kept with the decision.')
     if (comment.length > DECISION_COMMENT_MAX)
       throw new BadRequestException(`Keep the comment to ${DECISION_COMMENT_MAX} characters.`)
-    if (input.decision === 'fix' && r.status !== 'draft')
-      throw new ConflictException('Reopen the month to change the expense, then choose Fixed it.')
     const codes = { in: [...DECIDED_CHECK_CODES] }
     const include = { expense: { select: { itemNumber: true } } }
     const k =
@@ -1482,23 +1488,30 @@ export class ReportsService {
         "This check no longer applies: the month's checks have changed. Open the month again."
       )
     const changing = k.status !== 'open'
-    const status = input.decision === 'keep' ? 'waived' : 'resolved'
+    const status = { keep: 'waived', fix: 'resolved', exclude: 'excluded' }[input.decision]
+    // Exclude it, and undoing it, change whether the expense is charged to the grant.
+    const excluding = input.decision === 'exclude'
+    const toggles = !!k.expenseId && excluding !== (k.status === 'excluded')
+    const draftOnly =
+      (DRAFT_ONLY_DECISIONS as readonly string[]).includes(input.decision) || toggles
+    const lockedWords =
+      r.status === 'submitted'
+        ? 'Reopen the month to change the expense, then decide again. The funder then needs a corrected report.'
+        : 'Reopen the month to change the expense, then decide again.'
+    if (draftOnly && r.status !== 'draft') throw new ConflictException(lockedWords)
     const item = k.expense ? `expense ${k.expense.itemNumber}` : 'a check'
     await this.log.change(
       caller,
       async (tx) => {
         // Takes turns with a check of the month (lockMonthChecks), so the month's checks don't change underneath.
         await lockMonthChecks(tx, r.id)
-        // Fix it only on a draft, as the month stands now: closed meanwhile, the expense can no longer be changed.
-        if (input.decision === 'fix') {
+        // Only on a draft, as the month stands now: closed meanwhile, the expense can no longer be changed.
+        if (draftOnly) {
           const now = await tx.monthlyReport.findFirst({
             where: { id: r.id },
             select: { status: true },
           })
-          if (now?.status !== 'draft')
-            throw new ConflictException(
-              'Reopen the month to change the expense, then choose Fixed it.'
-            )
+          if (now?.status !== 'draft') throw new ConflictException(lockedWords)
         }
         // Only while it is as the screen saw it: two people deciding at once, the second is told. An open one by the
         // expense, not the id: a check of the month running meanwhile replaces the row. A decided one keeps its row,
@@ -1522,6 +1535,11 @@ export class ReportsService {
               ? 'Someone changed this decision meanwhile. Open the month again.'
               : 'That check was already decided.'
           )
+        if (toggles)
+          await tx.expense.update({
+            where: { id: k.expenseId! },
+            data: { excludedFromGrant: excluding },
+          })
       },
       {
         workspaceId: r.workspaceId!,
@@ -1530,10 +1548,18 @@ export class ReportsService {
         action: 'update',
         description: changing
           ? `Changed the decision on the cost rule check on ${item} of ${monthName(r.period)} to ${CHECK_DECISION_LABELS[input.decision]}`
-          : `${CHECK_DECISION_LABELS[input.decision]} the cost rule check on ${item} of ${monthName(r.period)}`,
-        changes: [{ field: 'Decision' }, { field: 'Comment' }],
+          : excluding
+            ? `Excluded ${item} of ${monthName(r.period)} from the grant on its cost rule check`
+            : `${CHECK_DECISION_LABELS[input.decision]} the cost rule check on ${item} of ${monthName(r.period)}`,
+        changes: [
+          { field: 'Decision' },
+          { field: 'Comment' },
+          ...(toggles ? [{ field: 'Charged to the grant' }] : []),
+        ],
       }
     )
+    // Charged or not, the month's totals and checks (budget overrun, the admin cap) change with it.
+    if (toggles) await this.checks.refresh(r.id)
     return this.fresh(caller, r.id)
   }
 
@@ -1647,6 +1673,7 @@ export function expenseDto(
     payrollKind?: string | null
     payrollSplit?: unknown
     booksKey?: string | null
+    excludedFromGrant: boolean
     documents: {
       purpose: string
       mark?: unknown
@@ -1679,6 +1706,7 @@ export function expenseDto(
     payrollSplit: (e.payrollSplit ?? null) as PayrollSplitDto | null,
     payrollKind: (e.payrollKind as PayrollBudgetKind | null) ?? null,
     counts,
+    excludedFromGrant: e.excludedFromGrant,
     documents: e.documents.map((d) => ({
       purpose: d.purpose as DocumentPurpose,
       document: documentDto(d.document),
