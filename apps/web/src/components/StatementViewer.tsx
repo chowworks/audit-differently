@@ -53,6 +53,7 @@ export function StatementViewer({
   bytes,
   page: startPage = 1,
   mark,
+  said,
   onDraw,
   downloadName,
 }: {
@@ -64,6 +65,8 @@ export function StatementViewer({
   /** The page it opens at, scrolled to the top of the pane; the mark's page when there is a mark. */
   page?: number
   mark?: StatementMark | null
+  /** A highlight already drawn into the file (a payroll item's own copy): told to a screen reader, not drawn again. */
+  said?: { page: number; text?: string }
   onDraw?: (mark: StatementMark) => void
   /** Offers Download: the bytes on screen (a payroll item's own highlighted copy), saved under this name. */
   downloadName?: string
@@ -77,7 +80,7 @@ export function StatementViewer({
   const [error, setError] = useState<string | null>(null)
   /** The bytes as served, kept for Download: saving them fetches nothing again, so no second open is logged. */
   const kept = useRef<Blob | null>(null)
-  const open = mark?.page ?? startPage
+  const open = mark?.page ?? said?.page ?? startPage
 
   // The API client through a ref: its identity changes with Clerk's user object, and fetching again would log
   // another open of the statement.
@@ -181,6 +184,7 @@ export function StatementViewer({
               guess={first.height}
               root={pane}
               mark={mark && mark.page === n ? mark : null}
+              said={said?.page === n ? said : null}
               drawn={drawn?.page === n ? drawn.box : null}
               onDraw={
                 onDraw
@@ -207,6 +211,7 @@ function PageView({
   guess,
   root,
   mark,
+  said,
   drawn,
   onDraw,
   onError,
@@ -219,6 +224,7 @@ function PageView({
   guess: number
   root: React.RefObject<HTMLDivElement | null>
   mark: StatementMark | null
+  said: { page: number; text?: string } | null
   drawn: Box | null
   onDraw?: (box: Box, v: PageViewport) => void
   onError: (message: string) => void
@@ -245,6 +251,31 @@ function PageView({
     return () => seen.disconnect()
   }, [near, root])
 
+  // Read every page's words, near view or not, so a screen reader can read the whole document; only drawing waits.
+  useEffect(() => {
+    let cancelled = false
+    ;(async () => {
+      const p = await pdf.getPage(n).catch(() => null)
+      const words = p && (await p.getTextContent().catch(() => null))
+      if (cancelled || !words) return
+      const read: string[] = []
+      let line = ''
+      for (const it of words.items) {
+        if (!('str' in it)) continue
+        line += it.str
+        if (it.hasEOL) {
+          if (line.trim()) read.push(line.trim())
+          line = ''
+        }
+      }
+      if (line.trim()) read.push(line.trim())
+      setLines(read)
+    })()
+    return () => {
+      cancelled = true
+    }
+  }, [pdf, n])
+
   useEffect(() => {
     if (!near || !canvas.current) return
     let cancelled = false
@@ -267,20 +298,6 @@ function PageView({
         })
         await task.promise.catch(() => undefined)
         if (!cancelled) setViewport(v)
-        const words = await p.getTextContent().catch(() => null)
-        if (cancelled || !words) return
-        const read: string[] = []
-        let line = ''
-        for (const it of words.items) {
-          if (!('str' in it)) continue
-          line += it.str
-          if (it.hasEOL) {
-            if (line.trim()) read.push(line.trim())
-            line = ''
-          }
-        }
-        if (line.trim()) read.push(line.trim())
-        setLines(read)
       } catch (e) {
         // The document was closed while the page was drawing (another statement was chosen), or the page failed.
         if (!cancelled) onError(`The page could not be drawn: ${(e as Error).message}`)
@@ -337,18 +354,18 @@ function PageView({
           }}
         >
           {shown && <div className="ad-statement-mark" style={shown} />}
-          {shown && (
-            <p className="sr-only">
-              {mark?.text
-                ? `Highlighted line: ${mark.text}`
-                : 'A line on this page is highlighted.'}
-            </p>
-          )}
           {(drawing?.box ?? drawn) && (
             <div className="ad-statement-mark" style={drawing?.box ?? drawn ?? undefined} />
           )}
         </div>
       </div>
+      {(mark ?? said) && (
+        <p className="sr-only">
+          {(mark ?? said)!.text
+            ? `Highlighted line: ${(mark ?? said)!.text}`
+            : 'A line on this page is highlighted.'}
+        </p>
+      )}
       {lines.length > 0 && (
         <div className="sr-only">
           {lines.map((l, i) => (

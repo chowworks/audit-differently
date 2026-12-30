@@ -14,7 +14,7 @@ import { proofLabel, transactions } from '@/lib/final-report'
 import { localDate, money, periodLabel, shortDate } from '@/lib/format'
 import { Placeholder } from '@/components/Placeholder'
 import { Button, Card, ErrorNote, Notice, Tile } from '@/components/ui'
-import { Evidence, TransactionView, pageOf } from '../final-report/TransactionView'
+import { Evidence, TransactionView, highlightOf, pageOf } from '../final-report/TransactionView'
 import { Icon } from '@/components/icons'
 import '../final-report/final-report.css'
 import './shared.css'
@@ -477,6 +477,7 @@ function Shared({
               ? `/shared/${token}/proof/${open.item.target}/${open.item.id}/${d.document.id}`
               : `/shared/${token}/documents/${d.document.id}/file`,
             page: pageOf(d, open.item.noteFirst),
+            said: highlightOf(d, open.item.noteFirst),
           }))}
           step={open.at}
           onStep={(n) => setOpen({ item: open.item, at: n })}

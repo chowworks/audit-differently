@@ -9,6 +9,7 @@ import {
   DOCUMENT_KIND_LABELS,
   DOCUMENT_PURPOSE_LABELS,
   isPayrollLine,
+  PAYROLL_DOCUMENT_KINDS,
   type CheckDto,
   type DocumentPurpose,
   type ExpenseDto,
@@ -113,6 +114,18 @@ export function firstPage(
   return d.mark?.page ?? d.marks?.[0]?.page
 }
 
+/** The highlight a proof's copy carries, for a screen reader: the line found, else the first box. */
+export function highlightOf(
+  d: ExpenseDto['documents'][number],
+  noteFirst = false
+): { page: number; text?: string } | undefined {
+  if (noteFirst && d.document.kind === 'paystub') return undefined
+  // Only a payroll proof opens as its own copy, with its highlights drawn in.
+  if (!(PAYROLL_DOCUMENT_KINDS as readonly string[]).includes(d.document.kind)) return undefined
+  const m = d.mark ?? d.marks?.[0]
+  return m ? { page: m.page, text: d.mark?.text ?? m.text } : undefined
+}
+
 /**
  * The proof a chip shows for each needed purpose, and the rest. Evidence of payment is the pay stub whenever one is
  * attached, so every payroll line shows the same kind of proof; a bank debit attached as well is shown beside it.
@@ -161,7 +174,12 @@ export function ProofChips({
         return d ? (
           <Chip key={purpose} tone="ok" fill title={files ? d.document.fileName : undefined}>
             {files ? (
-              <DocumentLink doc={d.document} proofOf={proofOf} page={firstPage(d, noteFirst)}>
+              <DocumentLink
+                doc={d.document}
+                proofOf={proofOf}
+                page={firstPage(d, noteFirst)}
+                said={proofOf ? highlightOf(d, noteFirst) : undefined}
+              >
                 ✓ {DOCUMENT_PURPOSE_LABELS[purpose]}
               </DocumentLink>
             ) : (
@@ -196,6 +214,7 @@ export function ProofChips({
                 doc={d.document}
                 proofOf={needed.includes(d.purpose) ? proofOf : undefined}
                 page={firstPage(d, noteFirst)}
+                said={needed.includes(d.purpose) && proofOf ? highlightOf(d, noteFirst) : undefined}
               >
                 {word}
               </DocumentLink>

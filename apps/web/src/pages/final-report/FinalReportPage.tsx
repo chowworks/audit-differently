@@ -66,6 +66,7 @@ import {
   SearchHelp,
   TransactionView,
   pageOf,
+  highlightOf,
   SHORT_MONTHS,
   short,
 } from './TransactionView'
@@ -1149,6 +1150,7 @@ function ReportEvidence({
     doc: d.document,
     src: proofSrc(item, d),
     page: pageOf(d, item.noteFirst),
+    said: highlightOf(d, item.noteFirst),
   }))
   if (only)
     return (

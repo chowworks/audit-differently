@@ -445,7 +445,7 @@ export function SpendingLine({
               const at = atMonth.get(k)
               return [
                 periodLabel(addMonths(start, k - 1)),
-                at ? money(at.month) : k <= lastX ? money(0) : '',
+                at ? money(at.month) : k <= lastX ? 'Not started' : '',
                 k <= lastX ? money(cumAt(k)) : '',
                 ...(proj.length ? [k > lastX ? money(projAt(k)) : ''] : []),
               ]
