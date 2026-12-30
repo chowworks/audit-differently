@@ -525,7 +525,11 @@ export class ImportsService {
     })
 
     const transactions = transactionsOf(table, columns)
-    const prints = fingerprintsOf(transactions)
+    // A books export counts identical rows within each class: reordering classes never makes a row new again.
+    const prints = fingerprintsOf(
+      transactions,
+      books ? (t) => books.get(t.line)?.line?.className.trim().toLowerCase() ?? '' : undefined
+    )
     for (const [i, t] of transactions.entries()) {
       const out = (reason: string) => notImported.push(dto(t, { reason }))
       if (!t.date && !t.vendor) {

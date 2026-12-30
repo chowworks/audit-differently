@@ -223,6 +223,19 @@ describe('transactionsOf', () => {
     expect(prints[0]).toBe(fingerprintOf(row))
     expect(prints[2]).toBe(fingerprintOf(row, 2))
     expect(fingerprintsOf([row, other, row])).toEqual(prints)
+    // Repeated rows are counted by class, so reordering classes keeps each fingerprint; a row found once is unchanged.
+    const x = { ...row, line: 1 }
+    const y = { ...row, line: 2 }
+    const cls = new Map([
+      [1, 'Youth'],
+      [2, 'Adult'],
+    ])
+    const group = (t: { line: number }) => cls.get(t.line) ?? ''
+    const ab = fingerprintsOf([x, y], group)
+    const ba = fingerprintsOf([y, x], group)
+    expect(new Set(ab).size).toBe(2)
+    expect([ba[1], ba[0]]).toEqual(ab)
+    expect(fingerprintsOf([other], group)).toEqual([fingerprintOf(other)])
   })
 })
 

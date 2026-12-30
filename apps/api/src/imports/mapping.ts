@@ -276,13 +276,22 @@ export function fingerprintOf(t: Transaction, occurrence = 1): string {
     .digest('hex')
 }
 
-/** Each row's fingerprint, counting identical rows in file order. */
-export function fingerprintsOf(rows: Transaction[]): string[] {
+/**
+ * Each row's fingerprint, counting identical rows in file order. `group` (a books export's class) counts rows of
+ * each group apart, so two rows that differ only by class keep their numbers however the export orders them.
+ */
+export function fingerprintsOf(rows: Transaction[], group?: (t: Transaction) => string): string[] {
+  // Only rows that repeat are told apart by group: a row found once keeps the fingerprint it always had.
+  const count = new Map<string, number>()
+  for (const t of rows) count.set(rowKey(t), (count.get(rowKey(t)) ?? 0) + 1)
   const seen = new Map<string, number>()
   return rows.map((t) => {
-    const key = rowKey(t)
+    const plain = rowKey(t)
+    const key = group && count.get(plain)! > 1 ? `${plain}\u001f${group(t)}` : plain
     const n = (seen.get(key) ?? 0) + 1
     seen.set(key, n)
-    return fingerprintOf(t, n)
+    return key === plain
+      ? fingerprintOf(t, n)
+      : createHash('sha256').update(`${key}\u001f${n}`).digest('hex')
   })
 }

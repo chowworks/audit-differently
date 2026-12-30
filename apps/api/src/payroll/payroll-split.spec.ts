@@ -60,6 +60,33 @@ describe('hoursOf', () => {
   })
 })
 
+describe('hoursOf: rows with no program', () => {
+  const head = line(1, ['Employee', 'Client Projects', 'Salary Hours'])
+  const of = (rows: string[][]) =>
+    hoursOf({ lines: [head, ...rows.map((r, i) => line(i + 2, r))] }, () => '2026-09-30')
+  it('reads a subtotal after two program rows as a total, and a row beside one program row as hours of its own', () => {
+    expect(
+      of([
+        ['Jordan Sample', 'Youth Coding Pathway', '80'],
+        ['Jordan Sample', 'Adult IT Training', '80'],
+        ['Jordan Sample', '', '160'],
+      ]).map((h) => [h.program, h.hours])
+    ).toEqual([
+      ['Youth Coding Pathway', 80],
+      ['Adult IT Training', 80],
+    ])
+    expect(
+      of([
+        ['Jordan Sample', '', '80'],
+        ['Jordan Sample', 'Youth Coding Pathway', '80'],
+      ]).map((h) => [h.program, h.hours])
+    ).toEqual([
+      ['', 80],
+      ['Youth Coding Pathway', 80],
+    ])
+  })
+})
+
 describe('splitOf', () => {
   const youth = charge('Youth Coding Pathway', 1000)
   const charges = [

@@ -168,7 +168,21 @@ export function allocationSlot(
   onOpen: (p: Person) => void
 ): ReviewSlot | null {
   const p = run.plan.payrollLines.hours.find((h) => h.lineIds.includes(itemId))
-  return p ? { label: 'Allocation', state: 'ok', onShow: () => onOpen(p) } : null
+  if (!p) return null
+  // Red until every run of the month is allocated or excluded (as Save requires), green once it is.
+  return p.source === 'needed'
+    ? {
+        label: 'Allocation Needed',
+        state: 'missing',
+        problem:
+          'payroll data identifies no engagement for this pay. Allocate it or exclude it before Save.',
+        onShow: () => onOpen(p),
+      }
+    : {
+        label: p.source === 'excluded' ? 'Excluded' : 'Allocation',
+        state: 'ok',
+        onShow: () => onOpen(p),
+      }
 }
 
 export function HoursModal({
@@ -291,22 +305,19 @@ export function HoursModal({
         )}
         {person.source !== 'time-report' && allHours > 0 && onThem > 0 && (
           <div className="text-sm" data-testid="hours-preview">
-            <b>The split:</b>
+            <b>With these hours:</b>
             <ul className="mt-1 grid gap-0.5">
               {person.engagements.map((e) => {
                 const h = num(hours[e.id] ?? '')
+                // Hours and shares only: a run the time report covers keeps its own split, so dollars are Save's to show.
                 return (
                   <li key={e.id}>
-                    {e.name}: {h} of {allHours} hours, {(share(h) * 100).toFixed(2)}%,{' '}
-                    {money(Math.round(person.amount * share(h) * 100) / 100)}
+                    {e.name}: {h} of {allHours} hours, {(share(h) * 100).toFixed(2)}%
                   </li>
                 )
               })}
               {onThem < allHours && (
-                <li>
-                  Not charged to any grant: {(share(allHours - onThem) * 100).toFixed(2)}%,{' '}
-                  {money(Math.round(person.amount * share(allHours - onThem) * 100) / 100)}
-                </li>
+                <li>Not charged to any grant: {(share(allHours - onThem) * 100).toFixed(2)}%</li>
               )}
             </ul>
             {onThem > allHours && (
@@ -316,10 +327,14 @@ export function HoursModal({
             )}
           </div>
         )}
-        {person.source === 'time-report' && person.shares.length > 0 && (
-          // Read only: the split the time report's hours made, by dollars, as Save writes it.
+        {person.source !== 'needed' && person.shares.length > 0 && (
+          // Read only: the split as Save writes it, run by run (a run the time report covers keeps its hours).
           <div className="text-sm" data-testid="time-report-split">
-            <b>The split, from the time report&apos;s hours:</b>
+            <b>
+              {person.source === 'time-report'
+                ? 'The split, from the time report\u2019s hours:'
+                : 'The split as it stands:'}
+            </b>
             <ul className="mt-1 grid gap-0.5">
               {person.shares.map((sh) => (
                 <li key={sh.engagementId ?? 'none'}>

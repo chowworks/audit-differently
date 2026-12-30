@@ -73,7 +73,7 @@ export function hoursOf(
       hours: Math.round(hourCols.reduce((t, i) => t + num(cells[i]), 0) * 100) / 100,
     })
   }
-  // A row with no program is either the person's total, printed before two or more of their rows by program, or hours worked on no
+  // A row with no program is either the person's total, printed next to two or more of their rows by program, or hours worked on no
   // program. A total keeps only what its program rows leave (hours on no program here, program ''); any other such row
   // is kept whole as hours on no program, so the shares count every hour worked.
   const out: ProgramHours[] = []
@@ -85,9 +85,16 @@ export function hoursOf(
       if (!same(x) || !x.program) break
       after.push(x)
     }
-    const onPrograms = cents(after.reduce((t, x) => t + x.hours, 0))
-    // A total sums two or more rows by program printed right after it; before one row, or none, it is hours of its own.
-    const total = after.length > 1 && r.hours >= onPrograms
+    const before: ProgramHours[] = []
+    for (const x of rows.slice(0, i).reverse()) {
+      if (!same(x) || !x.program) break
+      before.push(x)
+    }
+    // A total sums two or more rows by program printed right before or after it (a heading or a subtotal); next to one
+    // row, or none, it is hours of its own.
+    const block = after.length > 1 ? after : before.length > 1 ? before : []
+    const onPrograms = cents(block.reduce((t, x) => t + x.hours, 0))
+    const total = block.length > 1 && r.hours >= onPrograms
     const rest = total ? cents(r.hours - onPrograms) : r.hours
     if (rest > 0) out.push({ ...r, hours: rest })
   })
