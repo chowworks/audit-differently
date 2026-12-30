@@ -409,12 +409,17 @@ export class ForecastService {
    * A person sets a budget line's spend plan on the burn rate (#233): what they expect to spend in each month of the
    * award, adding up to its approved amount (saved modifications included) to the cent. One row a line, changed in
    * place. Returns the page as it now stands.
+   *
+   * `seen` is what the page was opened with: the approved amount it planned against, and when the plan it loaded was
+   * saved (null: none). Either changed meanwhile, and the save is refused in words (#233 review), never a silent
+   * overwrite of someone else's plan.
    */
   async savePlan(
     caller: Caller,
     engagementId: string,
     budgetLineId: string,
-    months: Record<string, number>
+    months: Record<string, number>,
+    seen?: { total?: number; savedAt?: string | null }
   ): Promise<ForecastData> {
     const c = await this.engagement(caller, engagementId)
     const found = c.budgetLines.find((l) => l.id === budgetLineId)
@@ -425,32 +430,53 @@ export class ForecastService {
       )
     const [line] = await withCurrentAmounts(this.prisma, [found])
     const budget = cents(Number(line.amount))
+    if (seen?.total !== undefined && cents(seen.total) !== budget)
+      throw new ConflictException(
+        `The approved amount changed to $${budget.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} since you opened this plan. Open it again to plan the new amount.`
+      )
     const problem = spendPlanProblem(months, ym(c.periodStart), ym(c.periodEnd), budget)
     if (problem) throw new BadRequestException(problem)
     // Staff are named by their email, never a display name.
     const by = caller.email
     if (!by) throw new ForbiddenException('Your account has no email address to save this in.')
     const had = await this.prisma.spendPlan.findUnique({ where: { budgetLineId: line.id } })
-    await this.log.change(
-      caller,
-      async (tx) => {
-        const data = { months, total: budget, savedAt: new Date(), savedByEmail: by }
-        await tx.spendPlan.upsert({
-          where: { budgetLineId: line.id },
-          create: { budgetLineId: line.id, ...data },
-          update: data,
-        })
-        return { workspaceId: c.workspaceId! }
-      },
-      {
-        workspaceId: c.workspaceId!,
-        resource: 'engagement',
-        subjectId: c.id,
-        action: had ? 'update' : 'create',
-        description: `Set the spend plan for ${line.name} on the burn rate page`,
-        changes: [{ field: 'Spend plan' }],
-      }
+    const meanwhile = new ConflictException(
+      'Someone saved this plan meanwhile. Open it again to see theirs before changing it.'
     )
+    try {
+      await this.log.change(
+        caller,
+        async (tx) => {
+          if (seen?.savedAt !== undefined) {
+            const now = await tx.spendPlan.findUnique({
+              where: { budgetLineId: line.id },
+              select: { savedAt: true },
+            })
+            if ((now?.savedAt.toISOString() ?? null) !== seen.savedAt) throw meanwhile
+          }
+          const data = { months, total: budget, savedAt: new Date(), savedByEmail: by }
+          await tx.spendPlan.upsert({
+            where: { budgetLineId: line.id },
+            create: { budgetLineId: line.id, ...data },
+            update: data,
+          })
+          return { workspaceId: c.workspaceId! }
+        },
+        {
+          workspaceId: c.workspaceId!,
+          resource: 'engagement',
+          subjectId: c.id,
+          action: had ? 'update' : 'create',
+          description: `Set the spend plan for ${line.name} on the burn rate page`,
+          changes: [{ field: 'Spend plan' }],
+        }
+      )
+    } catch (err) {
+      // Two first plans for one line at the same moment: the second meets the one-plan-a-line rule. Not a server fault.
+      if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002')
+        throw meanwhile
+      throw err
+    }
     return this.page(c)
   }
 

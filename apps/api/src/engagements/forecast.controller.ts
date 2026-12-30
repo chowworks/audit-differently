@@ -80,12 +80,18 @@ export class ForecastController {
       !Array.isArray(months) &&
       Object.values(months).every((v) => typeof v === 'number' && Number.isFinite(v))
     if (!ok) b.problem('months', 'months must be an object of month to amount')
+    // What the page planned against (#233 review): the approved amount, and when the plan it loaded was saved.
+    const total = b.has('total') ? b.any('total') : undefined
+    if (total !== undefined && !(typeof total === 'number' && Number.isFinite(total)))
+      b.problem('total', 'total must be a number')
+    const savedAt = b.has('savedAt') ? b.string('savedAt', { nullable: true }) : undefined
     b.done()
     return this.forecasts.savePlan(
       await this.callers.load(userId),
       id,
       lineId,
-      months as Record<string, number>
+      months as Record<string, number>,
+      { total: total as number | undefined, savedAt }
     )
   }
 

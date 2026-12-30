@@ -638,6 +638,38 @@ describe('ForecastService', () => {
       expect(prisma.spendPlan.upsert).not.toHaveBeenCalled()
     })
 
+    it('refuses a plan drawn for an old approved amount, or over one saved meanwhile', async () => {
+      const { svc, prisma } = setup()
+      await expect(
+        svc.savePlan(member('owner'), 'e-1', 'b-1', months, { total: 9000 })
+      ).rejects.toThrow(/approved amount changed to \$8,000\.00/)
+      // Opened with no plan; someone saved one meanwhile.
+      prisma.spendPlan.findUnique.mockResolvedValue({ savedAt: new Date('2026-09-02') })
+      await expect(
+        svc.savePlan(member('owner'), 'e-1', 'b-1', months, { total: 8000, savedAt: null })
+      ).rejects.toBeInstanceOf(ConflictException)
+      expect(prisma.spendPlan.upsert).not.toHaveBeenCalled()
+      // Opened on that same plan: saved.
+      await svc.savePlan(member('owner'), 'e-1', 'b-1', months, {
+        total: 8000,
+        savedAt: new Date('2026-09-02').toISOString(),
+      })
+      expect(prisma.spendPlan.upsert).toHaveBeenCalledTimes(1)
+    })
+
+    it('answers two first plans saved at once with a conflict, not a server error', async () => {
+      const { svc, prisma } = setup()
+      prisma.spendPlan.upsert.mockRejectedValueOnce(
+        new Prisma.PrismaClientKnownRequestError('Unique constraint failed', {
+          code: 'P2002',
+          clientVersion: 'test',
+        })
+      )
+      await expect(svc.savePlan(member('owner'), 'e-1', 'b-1', months)).rejects.toBeInstanceOf(
+        ConflictException
+      )
+    })
+
     it('reads a saved plan into its line, and the award is measured against it', async () => {
       const { svc, prisma } = setup()
       prisma.spendPlan.findMany.mockResolvedValue([
@@ -682,6 +714,51 @@ describe('spend plan math (#233)', () => {
     expect(scalePlan({ '2026-07': 100 }, 100, '2026-07-01', '2026-07-31', 100)!.scaled).toBe(false)
     // Nothing planned inside the award: no plan.
     expect(scalePlan({ '2025-01': 100 }, 100, '2026-07-01', '2026-07-31', 100)).toBeNull()
+  })
+
+  it('never scales a month below zero, and calls a plan with a new month scaled', () => {
+    const saved = Object.fromEntries(
+      Array.from({ length: 60 }, (_, i) => [addMonths('2026-01', i), i < 59 ? 100.05 : 0.01])
+    )
+    const total = Object.values(saved).reduce((t, v) => t + v, 0)
+    const s = scalePlan(saved, total, '2026-01-01', '2030-12-31', 5000)!
+    expect(Math.min(...s.amounts)).toBeGreaterThanOrEqual(0)
+    expect(Math.round(s.amounts.reduce((t, v) => t + v, 0) * 100)).toBe(500000)
+    // Same amount, the award one month longer: the new month is planned at $0 and the plan reads scaled.
+    const longer = scalePlan({ '2026-07': 100 }, 100, '2026-07-01', '2026-08-31', 100)!
+    expect(longer.amounts).toEqual([100, 0])
+    expect(longer.scaled).toBe(true)
+  })
+
+  it('counts the first month of the plan when nothing is counted yet', () => {
+    const f = awardForecast({
+      engagement: {
+        id: 'e',
+        name: 'E',
+        workspaceId: W,
+        workspaceName: 'R',
+        periodStart: '2026-07-01',
+        periodEnd: '2026-09-30',
+      },
+      counted: [],
+      lines: [
+        {
+          id: 'a',
+          name: 'A',
+          reportLine: 'program-costs',
+          budget: 900,
+          byMonth: [],
+          plan: {
+            months: ['2026-07', '2026-08', '2026-09'],
+            amounts: [300, 300, 300],
+            scaled: false,
+            savedAt: '2026-06-30',
+            savedBy: 'x@example.org',
+          },
+        },
+      ],
+    })
+    expect(f.lines[0]).toMatchObject({ projected: 900, status: 'ok' })
   })
 
   it('takes a plan only when it reaches the approved amount to the cent', () => {

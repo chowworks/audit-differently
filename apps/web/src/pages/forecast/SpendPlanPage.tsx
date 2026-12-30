@@ -1,4 +1,4 @@
-import { useMemo, useState, type KeyboardEvent, type PointerEvent } from 'react'
+import { useEffect, useMemo, useState, type KeyboardEvent, type PointerEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import {
   SPEND_PLAN_STEP,
@@ -98,9 +98,10 @@ function PlanEditor({ d, lineId }: { d: ForecastData; lineId: string }) {
     return monthly.map((x) => (run = cents(run + x)))
   }
   const saved = line.plan
-  const [cum, setCum] = useState<number[]>(() =>
+  const [loaded] = useState<number[]>(() =>
     saved ? toDate(months.map((m) => saved.amounts[saved.months.indexOf(m)] ?? 0)) : shaped(() => 1)
   )
+  const [cum, setCum] = useState<number[]>(loaded)
   const [shape, setShape] = useState<string | null>(saved ? null : 'even')
   // The point being dragged: on the plan to date or on a month's bar, and that chart's scale when the drag began.
   const [drag, setDrag] = useState<{ on: 'plan' | 'bar'; i: number; scale: number } | null>(null)
@@ -109,17 +110,31 @@ function PlanEditor({ d, lineId }: { d: ForecastData; lineId: string }) {
   const [removing, setRemoving] = useState(false)
   // The month box being typed in, as typed: every other box shows its month's amount.
   const [typing, setTyping] = useState<{ i: number; text: string } | null>(null)
+  // Leaving with a changed plan asks first (#233 review): Cancel here, and the browser's own close or reload.
+  const [leaving, setLeaving] = useState(false)
+  const dirty = cum.some((v, i) => v !== loaded[i])
+  useEffect(() => {
+    if (!dirty || busy) return
+    const warn = (ev: BeforeUnloadEvent) => ev.preventDefault()
+    window.addEventListener('beforeunload', warn)
+    return () => window.removeEventListener('beforeunload', warn)
+  }, [dirty, busy])
 
   const monthly = cum.map((v, i) => cents(v - (i ? cum[i - 1] : 0)))
   /**
    * Sets one month's own amount, up or down: the other months keep theirs, and the plan to date follows. A month never
-   * goes below $0, and the whole plan never past the room it may be drawn in.
+   * goes below $0, and the whole plan never past the room it may be drawn in (nor a month below what it already holds
+   * because of that room: one typed past it). A drag snaps to the step (`snapIt`); the arrow keys move by the step from
+   * where the month is. Within a step of the approved amount, the plan lands on it exactly, so an amount that isn't a
+   * whole step can still be reached by dragging (#233 review).
    */
-  const setMonth = (i: number, v: number) => {
-    const others = cum[n - 1] - monthly[i]
-    const want = Math.max(0, Math.round(v / SPEND_PLAN_STEP) * SPEND_PLAN_STEP)
+  const setMonth = (i: number, v: number, snapIt = true) => {
+    const others = cents(cum[n - 1] - monthly[i])
+    let want = Math.max(0, snapIt ? Math.round(v / SPEND_PLAN_STEP) * SPEND_PLAN_STEP : cents(v))
+    if (Math.abs(others + want - budget) < SPEND_PLAN_STEP) want = Math.max(0, budget - others)
+    const room = Math.max(monthly[i], budget * DRAW_ROOM - others)
     const next = monthly.slice()
-    next[i] = cents(Math.min(want, Math.max(0, budget * DRAW_ROOM - others)))
+    next[i] = cents(Math.min(want, Math.max(0, room)))
     if (next[i] === monthly[i]) return
     setCum(toDate(next))
     setShape(null)
@@ -136,8 +151,9 @@ function PlanEditor({ d, lineId }: { d: ForecastData; lineId: string }) {
   const openIn = new Map((d.open ?? []).map((p, i) => [p, line.openByMonth?.[i] ?? 0]))
   const closed = cents(line.byMonth.reduce((t, v) => t + v, 0))
   const spentCum = toDate(months.map((m) => spentIn.get(m) ?? 0))
-  const lastCounted = last ?? start
-  const monthsLeft = Math.max(0, monthsBetween(lastCounted, end) - (last ? 1 : 0))
+  // With nothing counted yet, the forecast starts at the award's first month: counted from the month before it.
+  const lastCounted = last ?? addMonths(start, -1)
+  const monthsLeft = Math.max(0, monthsBetween(lastCounted, end) - 1)
   const open = (d.open ?? []).map((period) => ({ period, amount: openIn.get(period) ?? 0 }))
   const forecast = (perMonth?: (m: string) => number): ForecastResult =>
     forecastOf(budget, closed, d.counted.length, monthsLeft, lastCounted, open, perMonth)
@@ -233,15 +249,24 @@ function PlanEditor({ d, lineId }: { d: ForecastData; lineId: string }) {
     }
   }
   const stop = () => setDrag(null)
+  /** A point pressed: the drag follows the pointer even past the chart's edge, and a box being typed in lets go. */
+  const grab = (on: 'plan' | 'bar', i: number, scale: number) => (ev: PointerEvent<SVGElement>) => {
+    ev.preventDefault()
+    ev.currentTarget.setPointerCapture?.(ev.pointerId)
+    setTyping(null)
+    setDrag({ on, i, scale })
+  }
+  // Each point's touch area, round it: as wide as a month's room allows, up to 22 units.
+  const hitR = Math.max(10, Math.min(22, (X1 - X0) / n / 2))
   // Either chart's point, by the keyboard: the same step moves the month, and with it the plan to date.
   const key = (i: number) => (ev: KeyboardEvent) => {
     const step = ev.shiftKey ? BIG_STEP : SPEND_PLAN_STEP
     if (ev.key === 'ArrowUp' || ev.key === 'ArrowRight') {
       ev.preventDefault()
-      setMonth(i, monthly[i] + step)
+      setMonth(i, monthly[i] + step, false)
     } else if (ev.key === 'ArrowDown' || ev.key === 'ArrowLeft') {
       ev.preventDefault()
-      setMonth(i, monthly[i] - step)
+      setMonth(i, monthly[i] - step, false)
     }
   }
   const bw = Math.max(4, Math.min(20, (X1 - X0) / n / 2 - 3))
@@ -250,8 +275,11 @@ function PlanEditor({ d, lineId }: { d: ForecastData; lineId: string }) {
     setBusy(true)
     setFailed(null)
     try {
+      // What this page planned against: the server refuses the save if either changed meanwhile.
       await api.put(`/engagements/${e.id}/spend-plans/${line.id}`, {
         months: Object.fromEntries(planMap),
+        total: budget,
+        savedAt: saved?.savedAt ?? null,
       })
       navigate(back)
     } catch (err) {
@@ -287,7 +315,8 @@ function PlanEditor({ d, lineId }: { d: ForecastData; lineId: string }) {
       {saved?.scaled && (
         <Notice tone="info">
           Plan scaled to the new amount: the approved amount changed since it was saved, and each
-          month kept its share. Save it to keep it as it is now.
+          month kept its share. Save it to keep it as it is now. Once you save, this note goes away
+          and the burn rate stops saying &ldquo;Plan scaled to the new amount&rdquo;.
         </Notice>
       )}
 
@@ -375,11 +404,11 @@ function PlanEditor({ d, lineId }: { d: ForecastData; lineId: string }) {
           <svg
             className="pl-chart"
             viewBox={`0 0 ${W} ${H}`}
-            role="img"
+            role="group"
             aria-label={`${line.name}: the plan to date against what was spent`}
             onPointerMove={move}
             onPointerUp={stop}
-            onPointerLeave={stop}
+            onPointerCancel={stop}
           >
             {grid.map((v) => (
               <g key={v}>
@@ -407,6 +436,17 @@ function PlanEditor({ d, lineId }: { d: ForecastData; lineId: string }) {
             <polyline points={planPts} className="pl-plan" />
             {cum.map((v, i) => (
               <circle
+                key={`hit-${months[i]}`}
+                className="pl-hit"
+                cx={xOf(i)}
+                cy={yOf(v)}
+                r={hitR}
+                aria-hidden="true"
+                onPointerDown={grab('plan', i, topNow)}
+              />
+            ))}
+            {cum.map((v, i) => (
+              <circle
                 key={months[i]}
                 className="pl-pt"
                 cx={xOf(i)}
@@ -419,10 +459,7 @@ function PlanEditor({ d, lineId }: { d: ForecastData; lineId: string }) {
                 aria-valuemax={budget * DRAW_ROOM}
                 aria-valuenow={v}
                 aria-valuetext={money(v)}
-                onPointerDown={(ev) => {
-                  ev.preventDefault()
-                  setDrag({ on: 'plan', i, scale: topNow })
-                }}
+                onPointerDown={grab('plan', i, topNow)}
                 onKeyDown={key(i)}
               >
                 <title>{`Plan to date by the end of ${periodLabel(months[i])}: ${money(v)}`}</title>
@@ -442,7 +479,7 @@ function PlanEditor({ d, lineId }: { d: ForecastData; lineId: string }) {
             aria-label="Planned and spent by month"
             onPointerMove={move}
             onPointerUp={stop}
-            onPointerLeave={stop}
+            onPointerCancel={stop}
           >
             <line x1={X0} x2={X1} y1={BAR_BASE} y2={BAR_BASE} className="pl-grid" />
             {months.map((m, i) => {
@@ -462,6 +499,14 @@ function PlanEditor({ d, lineId }: { d: ForecastData; lineId: string }) {
                     <title>{`Planned ${money(pv)} in ${periodLabel(m)}`}</title>
                   </rect>
                   <circle
+                    className="pl-hit"
+                    cx={x + bw / 2}
+                    cy={BAR_BASE - bh(pv)}
+                    r={hitR}
+                    aria-hidden="true"
+                    onPointerDown={grab('bar', i, barScale)}
+                  />
+                  <circle
                     className="pl-pt"
                     cx={x + bw / 2}
                     cy={BAR_BASE - bh(pv)}
@@ -473,10 +518,7 @@ function PlanEditor({ d, lineId }: { d: ForecastData; lineId: string }) {
                     aria-valuemax={budget * DRAW_ROOM}
                     aria-valuenow={pv}
                     aria-valuetext={money(pv)}
-                    onPointerDown={(ev) => {
-                      ev.preventDefault()
-                      setDrag({ on: 'bar', i, scale: barScale })
-                    }}
+                    onPointerDown={grab('bar', i, barScale)}
                     onKeyDown={key(i)}
                   >
                     <title>{`Planned ${money(pv)} in ${periodLabel(m)}`}</title>
@@ -514,7 +556,8 @@ function PlanEditor({ d, lineId }: { d: ForecastData; lineId: string }) {
             keep theirs. Points snap to {money(SPEND_PLAN_STEP).replace(/\.\d\d$/, '')}, and a month
             never goes below $0. With the keyboard: Tab to a point, then the arrow keys (
             {money(SPEND_PLAN_STEP).replace(/\.\d\d$/, '')}; with Shift,{' '}
-            {money(BIG_STEP).replace(/\.\d\d$/, '')}).
+            {money(BIG_STEP).replace(/\.\d\d$/, '')}). On a small screen, typing each month in the
+            By month table below is easier.
           </p>
           <div className="fc-legend mt-1">
             <span>
@@ -630,7 +673,15 @@ function PlanEditor({ d, lineId }: { d: ForecastData; lineId: string }) {
         <Button kind="navy" disabled={!!problem || busy} onClick={() => void save()}>
           Save plan
         </Button>
-        <Link to={back} className="ad-btn-quiet pl-cancel">
+        <Link
+          to={back}
+          className="ad-btn-quiet pl-cancel"
+          onClick={(ev) => {
+            if (!dirty) return
+            ev.preventDefault()
+            setLeaving(true)
+          }}
+        >
           Cancel
         </Link>
         <span className="pl-gap" />
@@ -650,6 +701,24 @@ function PlanEditor({ d, lineId }: { d: ForecastData; lineId: string }) {
         explanations&apos; drafts and Engagements to watch. The approved budget, the funder&apos;s
         form and the month checks stay as they are.
       </p>
+
+      {leaving && (
+        <Modal title="Leave without saving?" onClose={() => setLeaving(false)}>
+          <p>Your changes to the plan for {line.name} aren&apos;t saved, and leaving drops them.</p>
+          <div className="pl-actions">
+            <Button kind="danger" onClick={() => navigate(back)}>
+              Leave without saving
+            </Button>
+            <button
+              type="button"
+              className="ad-btn-quiet pl-cancel"
+              onClick={() => setLeaving(false)}
+            >
+              Keep editing
+            </button>
+          </div>
+        </Modal>
+      )}
 
       {removing && (
         <Modal title="Use even pace?" onClose={() => setRemoving(false)}>

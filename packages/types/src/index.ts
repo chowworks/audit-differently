@@ -1525,12 +1525,14 @@ export function scalePlan(
   const scaled =
     cents(inside) !== cents(budget) ||
     cents(savedTotal) !== cents(budget) ||
-    Object.keys(saved).some((m) => !months.includes(m) && Number(saved[m]) > 0)
+    Object.keys(saved).some((m) => !months.includes(m) && Number(saved[m]) > 0) ||
+    // Months the award gained since it was saved: planned at $0 until someone saves it again.
+    months.some((m) => !(m in saved))
   const amounts = raw.map((v) => cents((v / inside) * budget))
-  const lastWithMoney = amounts.reduce((k, v, i) => (v > 0 ? i : k), -1)
-  amounts[lastWithMoney] = cents(
-    amounts[lastWithMoney] + budget - amounts.reduce((t, v) => t + v, 0)
-  )
+  // The cents rounding left over goes on the month with the most money (#233 review): on a month holding only cents
+  // it could take it below $0, and the plan could not be saved again as it stands.
+  const largest = amounts.reduce((k, v, i) => (v > amounts[k] ? i : k), 0)
+  amounts[largest] = cents(amounts[largest] + budget - amounts.reduce((t, v) => t + v, 0))
   return { months, amounts, scaled }
 }
 
@@ -1883,7 +1885,9 @@ export function awardForecast(
   const start = d.engagement.periodStart?.slice(0, 7)
   const end = d.engagement.periodEnd?.slice(0, 7)
   const n = d.counted.length
-  const last = d.counted[n - 1] ?? start ?? ''
+  // With nothing counted yet, the forecast starts at the award's first month (#233 review): counted from the month
+  // before it, so that first month is projected too.
+  const last = d.counted[n - 1] ?? (start ? addMonths(start, -1) : '')
   // An award that ends before it starts has no period to forecast over: treated as having no dates.
   // monthsBetween counts both ends: the months after the last counted one are one fewer.
   const monthsTotal = start && end ? Math.max(0, monthsBetween(start, end)) : 0

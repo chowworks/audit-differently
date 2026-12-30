@@ -270,9 +270,6 @@ model BudgetLine {
   @@index([workspaceId])
 }
 
-/// Why a budget line's spending to date stands where it does against an even pace, for one counted month (#115).
-/// Printed in Section III, Comments, of that month's funder form once confirmed. Only a closed month's rows are written
-/// (trigger BudgetLineExplanation_4_closed_month): a submitted month's stay as printed.
 /// A budget line's spend plan (#233): each month's planned spending, {"YYYY-MM": amount}, as saved against `total`,
 /// the line's approved amount then. A later modification scales it (each month keeps its share). Burn rate page only.
 model SpendPlan {
@@ -288,6 +285,9 @@ model SpendPlan {
   @@index([workspaceId])
 }
 
+/// Why a budget line's spending to date stands where it does against an even pace, for one counted month (#115).
+/// Printed in Section III, Comments, of that month's funder form once confirmed. Only a closed month's rows are written
+/// (trigger BudgetLineExplanation_4_closed_month): a submitted month's stay as printed.
 model BudgetLineExplanation {
   id               String        @id @default(uuid())
   workspaceId      String? // set by trigger

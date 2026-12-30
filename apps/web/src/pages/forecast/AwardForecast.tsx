@@ -110,7 +110,9 @@ export function AwardForecast({ id, month }: { id: string; month: string | null 
   const planOf = (l: Row) => (
     <span className="pl-line">
       {l.plan && <Chip tone="ok">Plan</Chip>}
-      {l.plan?.scaled && <span className="fc-sub">Plan scaled to the new amount</span>}
+      {l.plan?.scaled && (
+        <span className="fc-sub">Plan scaled to the new amount, until the plan is saved</span>
+      )}
       <Link
         className="fc-more fc-btn"
         to={spendPlanPath(e.id, l.id)}

@@ -678,8 +678,13 @@
   display: block;
   width: 100%;
   height: auto;
-  touch-action: none;
   user-select: none;
+}
+/* Only a point stops the page scrolling under a finger, so a swipe over the rest of a chart still scrolls. */
+.pl-hit {
+  fill: transparent;
+  cursor: ns-resize;
+  touch-action: none;
 }
 .pl-chart text {
   font-size: 12px;
@@ -734,6 +739,7 @@
   stroke-width: 3;
   cursor: ns-resize;
   outline: none;
+  touch-action: none;
 }
 .pl-chart .pl-pt:focus-visible {
   stroke: var(--navy);
