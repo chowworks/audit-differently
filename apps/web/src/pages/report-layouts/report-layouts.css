@@ -505,6 +505,9 @@
   margin-top: 16px;
   font-size: 14px;
 }
+.ad-cost-rules > summary {
+  cursor: pointer;
+}
 .ad-cost-help {
   margin: 6px 0 10px;
   padding: 10px 12px;

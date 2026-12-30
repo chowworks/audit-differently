@@ -170,6 +170,51 @@ export function CostCheckModal({
     }
   }
 
+  const rulesHeading =
+    c.rules.length === 1 ? 'The rule that applies' : `The ${c.rules.length} rules that apply`
+  const rulesBody = (
+    <>
+      <p className="ad-cost-help">
+        These are the rules set up for this engagement that apply to this expense. Some may allow
+        it, some may not, and some ask for more records.{' '}
+        {choosing
+          ? 'Review the rules and the expense, then choose Keep it or Fixed it below and explain why.'
+          : 'What was decided, and why, is above.'}
+      </p>
+      {groupsOf(c).map((g) => (
+        <section key={g.from} className="ad-cost-set">
+          <h5>
+            {g.code && <b>{g.code}</b>} {g.name}
+          </h5>
+          <ul>
+            {g.rules.map((x) => (
+              <li key={x.id} className={`ad-cost-rule is-${x.outcome}`}>
+                <span className="ad-cost-rule-head">
+                  <Chip tone={TONE[x.outcome]}>{RULE_OUTCOME_LABELS[x.outcome]}</Chip>
+                  <b>{x.citation}</b>
+                </span>
+                <span>{x.plain}</span>
+              </li>
+            ))}
+            {/* The regulation the award replaces: shown beside the award's term, never counted. */}
+            {g.overridden.map((x) => (
+              <li key={x.id} className="ad-cost-rule is-replaced">
+                <span className="ad-cost-rule-head">
+                  <Chip tone="muted">Replaced by the award</Chip>
+                  <b>{x.citation}</b>
+                </span>
+                <span>
+                  <s>{x.plain}</s>
+                  {x.overriddenBy ? ` (${x.overriddenBy})` : ''}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ))}
+    </>
+  )
+
   return (
     <Modal title="Cost Rule Check" onClose={close} wide>
       <ErrorNote message={error} />
@@ -236,51 +281,18 @@ export function CostCheckModal({
           </button>
         </div>
       )}
-      <section className="ad-cost-rules" aria-label="The rules that apply">
-        <h4 className="ad-cost-h">
-          {c.rules.length === 1
-            ? 'The rule that applies'
-            : `The ${c.rules.length} rules that apply`}
-        </h4>
-        <p className="ad-cost-help">
-          These are the rules set up for this engagement that apply to this expense. Some may allow
-          it, some may not, and some ask for more records.{' '}
-          {choosing
-            ? 'Review the rules and the expense, then choose Keep it or Fixed it below and explain why.'
-            : 'What was decided, and why, is above.'}
-        </p>
-        {groupsOf(c).map((g) => (
-          <section key={g.from} className="ad-cost-set">
-            <h5>
-              {g.code && <b>{g.code}</b>} {g.name}
-            </h5>
-            <ul>
-              {g.rules.map((x) => (
-                <li key={x.id} className={`ad-cost-rule is-${x.outcome}`}>
-                  <span className="ad-cost-rule-head">
-                    <Chip tone={TONE[x.outcome]}>{RULE_OUTCOME_LABELS[x.outcome]}</Chip>
-                    <b>{x.citation}</b>
-                  </span>
-                  <span>{x.plain}</span>
-                </li>
-              ))}
-              {/* The regulation the award replaces: shown beside the award's term, never counted. */}
-              {g.overridden.map((x) => (
-                <li key={x.id} className="ad-cost-rule is-replaced">
-                  <span className="ad-cost-rule-head">
-                    <Chip tone="muted">Replaced by the award</Chip>
-                    <b>{x.citation}</b>
-                  </span>
-                  <span>
-                    <s>{x.plain}</s>
-                    {x.overriddenBy ? ` (${x.overriddenBy})` : ''}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          </section>
-        ))}
-      </section>
+      {/* Choosing, the rules come first, open: step 1 is to read them. Decided, they fold away under the decision. */}
+      {choosing ? (
+        <section className="ad-cost-rules" aria-label="The rules that apply">
+          <h4 className="ad-cost-h">{rulesHeading}</h4>
+          {rulesBody}
+        </section>
+      ) : (
+        <details className="ad-cost-rules">
+          <summary className="ad-cost-h">{rulesHeading}</summary>
+          {rulesBody}
+        </details>
+      )}
       {c.waived.length > 0 && (
         <p className="mt-2 text-sm font-bold text-ok">
           ✓ Allowed by the award: {c.waived.map((w) => w.plain).join(' ')}
@@ -293,7 +305,7 @@ export function CostCheckModal({
           <p className="text-sm">
             {money2(e.allocatedAmount)} of {kindWords}. {lead?.plain}
             {cases.length > 0 &&
-              ` Also confirm it isn’t ${cases.length === 1 ? 'the case' : `one of the ${cases.length} cases`} the rules below don’t allow.`}
+              ` Also confirm it isn’t ${cases.length === 1 ? 'the case' : `one of the ${cases.length} cases`} the rules above don’t allow.`}
             {limited.map((x) => (
               <span key={x.id}>
                 {' '}
