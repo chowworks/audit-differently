@@ -3,6 +3,7 @@ import type { StaffHoursInput, WorkspacePayrollPlanDto, WorkspacePayrollRunDto }
 import { useApi } from '@/hooks/useApi'
 import { Button, ErrorNote, Field, Modal, inputClass } from '@/components/ui'
 import { Icon } from '@/components/icons'
+import { SettingsLink } from '@/nav/SettingsLink'
 import { money, periodLabel } from '@/lib/format'
 
 /**
@@ -24,28 +25,37 @@ export function ExplainingAllocations({ inMatch = false }: { inMatch?: boolean }
         </span>
         Explaining allocations
       </summary>
-      <ul>
-        <li>
-          Payroll usually names the program each pay is for. When it names none and the person works
-          on several engagements, their pay is split by the hours they worked on each, out of all
-          the hours they worked that month.
-        </li>
-        <li>
+      <div className="ss-help-body">
+        <p>
+          To stay compliant, the pay of a person who works on more than one engagement has to be
+          allocated across them. Here your payroll data names no program, project or code that we
+          can map to an engagement.
+        </p>
+        <p>
+          <b>If your payroll data does name one,</b> this is a mapping problem. Link that name to
+          its engagement in{' '}
+          <SettingsLink at="program-names">Map Payroll Project Names</SettingsLink>, then come back
+          to this step.
+        </p>
+        <p>
+          <b>Otherwise, define the split</b> (we call it an allocation): each engagement gets the
+          person&apos;s hours on it, out of all the hours they worked that month. When the time
+          report shows hours by program we use those;{' '}
+          {inMatch
+            ? 'if not, you type them here.'
+            : 'if not, the owner types them in the month\u2019s payroll match, in Month End Close.'}
+        </p>
+        <p>
           <b>Example:</b> Taylor works 160 hours in September: 80 on Youth Coding and 40 on Adult
           IT. Youth Coding gets 50% of Taylor&apos;s pay and Adult IT 25%. The other 25% (admin,
-          training) is on no engagement and is not charged to any grant.
-        </li>
-        <li>
-          The shares don&apos;t have to add up to 100%. The hours come from the time report when it
-          shows them by program; otherwise{' '}
-          {inMatch
-            ? 'you type them here.'
-            : 'the owner types them in the month\u2019s payroll match, in Month End Close.'}
-        </li>
-        <li>
-          The split is kept on each payroll line, and the pay stub opens with a note showing it.
-        </li>
-      </ul>
+          training) is on no engagement and is not charged to any grant, so the shares don&apos;t
+          have to add up to 100%.
+        </p>
+        <p>
+          The allocation is kept with each payroll line, and its pay stub opens with a note showing
+          it, so it is documented for your audit.
+        </p>
+      </div>
     </details>
   )
 }
@@ -73,8 +83,8 @@ export function PayByHours({
       {needed.length > 0 && (
         <p className="text-danger text-sm" role="status">
           ⚠ Payroll names no program for the pay of {plural(needed.length, 'person')} on several
-          engagements, and the time report shows no hours by program. Type their hours, or Save
-          leaves that pay off every engagement.
+          engagements, and the time report shows no hours by program. Fix the mapping or type their
+          hours (see Explaining allocations below), or Save leaves that pay off every engagement.
         </p>
       )}
       <ul className="grid gap-1 text-sm">
