@@ -1,12 +1,17 @@
-import { Injectable } from '@nestjs/common'
+import { Injectable, Logger } from '@nestjs/common'
 import type { Prisma, PrismaClient } from '@prisma/client'
 import {
   awardWindow,
+  costLabel,
+  costRulesFor,
   DEFAULT_HIGHLIGHTS,
+  effectiveRulesForEngagement,
+  ruleSetsOf,
   PAYROLL_BUDGET_KINDS,
   PAYROLL_BUDGET_KIND_LABELS,
   lineKey,
   payrollPlace,
+  type CheckCostDto,
   type DocumentPurpose,
   type HighlightField,
   type PayrollBudgetKind,
@@ -21,10 +26,66 @@ import {
   payrollCovers,
   payrollRowKind,
 } from '../reports/report-lines'
-import { booksBillsOf, runRules, type Finding, type RuleMonth, type RuleProof } from './rules'
+import {
+  booksBillsOf,
+  runRules,
+  type Finding,
+  type RuleExpense,
+  type RuleMonth,
+  type RuleProof,
+} from './rules'
+import { kindOf } from '../aliases/resolve'
 import { currentAmount, savedDeltasByLine } from '../engagements/budget-current'
 
 const isoDate = (d: Date) => d.toISOString().slice(0, 10)
+
+/**
+ * The cost rules an expense meets (#116), when its engagement has any: its kind of spending from its QuickBooks name
+ * (a person's choice on the list, else what the name says), checked against the rules in force on its date. A typed
+ * expense with no account is read by its budget line's name, and left alone when that says no kind either.
+ */
+export function costOf(
+  e: { account: string | null; date: Date },
+  engagement: { ruleSets: string[]; awardTerms: unknown },
+  lineName: string | null,
+  chosen: { name: string; spendingKind: string | null }[]
+): RuleExpense['cost'] {
+  const d = costDetailOf(e, engagement, lineName, chosen)
+  if (d === undefined || d === null)
+    return d === null ? { kind: null, account: e.account! } : undefined
+  const raising = d.rules.filter((x) => x.outcome !== 'allowed')
+  // Labelled by what its rules count as (costLabel): a shared rule set's "not allowed" is something to confirm.
+  return { kind: d.kind, strictest: costLabel(d.rules), rules: raising.length }
+}
+
+/**
+ * The same, whole: the kind, how it is known and every rule, for the check's dialog. Undefined: nothing to check
+ * (no rules on the engagement, or a typed expense whose line says no kind); null: an account whose kind is not known.
+ */
+export function costDetailOf(
+  e: { account: string | null; date: Date },
+  engagement: { ruleSets: string[]; awardTerms: unknown },
+  lineName: string | null,
+  chosen: { name: string; spendingKind: string | null }[]
+): CheckCostDto | null | undefined {
+  const rules = effectiveRulesForEngagement(
+    engagement.ruleSets,
+    engagement.awardTerms as Parameters<typeof effectiveRulesForEngagement>[1],
+    isoDate(e.date)
+  )
+  if (!rules.setRules.length && !rules.awardRules.length) return undefined
+  const k = e.account ? kindOf(e.account, chosen) : lineName ? kindOf(lineName, []) : null
+  if (!k) return e.account ? null : undefined
+  const r = costRulesFor(k.kind, rules)
+  return {
+    kind: k.kind,
+    kindBy: k.by,
+    account: e.account,
+    rules: r.rules,
+    waived: r.waived,
+    overridden: r.overridden,
+  }
+}
 
 /** The dates a month's expenses may carry: the award's, extended by its grace period (#92). */
 function allowedDates(
@@ -80,10 +141,27 @@ export async function highlightsNow(
 /** Runs the rules over a month and stores the findings as Check rows (source 'rule'). */
 @Injectable()
 export class ChecksService {
+  private readonly logger = new Logger(ChecksService.name)
   constructor(private readonly prisma: PrismaService) {}
 
   refresh(reportId: string): Promise<Finding[]> {
     return refreshChecks(this.prisma, reportId)
+  }
+
+  /**
+   * Checks many months again after a change already saved (#116: rule sets, a kind of spending). One month that fails
+   * doesn't stop the rest: it keeps its old checks until its next change, and the person is told how many failed.
+   */
+  async refreshEach(reportIds: string[]): Promise<{ months: number; failed: number }> {
+    let failed = 0
+    for (const id of reportIds)
+      try {
+        await refreshChecks(this.prisma, id)
+      } catch (err) {
+        failed++
+        this.logger.error(`Checking month ${id} again failed: ${(err as Error).message}`)
+      }
+    return { months: reportIds.length, failed }
   }
 
   /** What the rules find in the month as it stands, without storing it: to compare with what a change leaves. */
@@ -93,25 +171,92 @@ export class ChecksService {
 }
 
 /** The same, on any client: the seed uses it as the owner. */
+/**
+ * Whether a decided check already answers this finding (#116): the same expense and code, and the same subject (a cost
+ * rule check's kind of spending). One decided before subjects were kept answers any.
+ */
+export function answeredBy(
+  decided: { expenseId: string | null; code: string; subject: string | null }[],
+  f: Finding
+): boolean {
+  return decided.some(
+    (d) =>
+      d.expenseId === (f.expenseId ?? null) &&
+      d.code === f.code &&
+      (d.subject === null || d.subject === (f.subject ?? null))
+  )
+}
+
 export async function refreshChecks(prisma: PrismaClient, reportId: string): Promise<Finding[]> {
   const findings = await findingsOf(prisma, reportId)
-  await prisma.$transaction([
-    prisma.check.deleteMany({ where: { monthlyReportId: reportId, source: 'rule' } }),
-    prisma.check.createMany({
-      data: findings.map((f) => ({
+  await prisma.$transaction(async (tx) => {
+    // One at a time with a decision on the same month (lockMonthChecks): a decision saved meanwhile is read here, so
+    // its check is never raised again beside it.
+    await lockMonthChecks(tx, reportId)
+    // A decided check stays as decided, on file even once it no longer applies (#116); only open checks are replaced.
+    // Its decision answers the same question only while the expense is the same kind of spending: an expense since
+    // re-chosen as another kind is asked again. One decided before kinds were kept (no subject) answers any.
+    // A cleared check (below) is no decision: it answers nothing, and goes once its warning is back.
+    const decided = await tx.check.findMany({
+      where: { monthlyReportId: reportId, source: 'rule', status: { notIn: ['open', 'cleared'] } },
+      select: { expenseId: true, code: true, subject: true },
+    })
+    const answered = (f: Finding) => answeredBy(decided, f)
+    // A cost rule warning that no longer applies, with nothing else raised about the expense's kind of spending (Fix
+    // the data, #116), is kept as cleared, so its row shows it was dealt with: the green Cost Rule Explained chip.
+    const costed = new Set(
+      findings
+        .filter((f) => f.code === 'cost-rule' || f.code === 'spending-kind-unknown')
+        .map((f) => f.expenseId)
+    )
+    await tx.check.updateMany({
+      where: {
         monthlyReportId: reportId,
-        expenseId: f.expenseId ?? null,
-        wexPaymentId: f.wexPaymentId ?? null,
-        participantId: f.participantId ?? null,
-        code: f.code,
-        severity: f.severity,
         source: 'rule',
-        message: f.message,
-      })),
-    }),
-  ])
+        status: 'open',
+        code: 'cost-rule',
+        expenseId: { not: null, notIn: [...costed].filter((x): x is string => !!x) },
+      },
+      data: { status: 'cleared', resolvedAt: new Date(), resolution: 'No cost rules apply now.' },
+    })
+    await tx.check.deleteMany({
+      where: {
+        monthlyReportId: reportId,
+        source: 'rule',
+        OR: [
+          { status: 'open' },
+          { status: 'cleared', expenseId: { in: [...costed].filter((x): x is string => !!x) } },
+        ],
+      },
+    })
+    await tx.check.createMany({
+      data: findings
+        .filter((f) => !answered(f))
+        .map((f) => ({
+          monthlyReportId: reportId,
+          expenseId: f.expenseId ?? null,
+          wexPaymentId: f.wexPaymentId ?? null,
+          participantId: f.participantId ?? null,
+          code: f.code,
+          severity: f.severity,
+          source: 'rule',
+          message: f.message,
+          subject: f.subject ?? null,
+        })),
+    })
+    // When they ran, for the Cost Rule Check dialog. In SQL, so the month's updatedAt (the payroll plan's fingerprint)
+    // stays as it was.
+    await tx.$executeRaw`UPDATE "MonthlyReport" SET "checksRanAt" = now() WHERE "id" = ${reportId}`
+  })
   return findings
 }
+
+/**
+ * Holds a month's checks for the rest of the transaction (#116): checking the month again and deciding one of its
+ * checks take turns, so neither works from what the other is changing.
+ */
+export const lockMonthChecks = (tx: Prisma.TransactionClient, reportId: string) =>
+  tx.$queryRaw`SELECT 1 AS "locked" FROM pg_advisory_xact_lock(hashtext(${`month-checks:${reportId}`}))`
 
 type PayrollReport = {
   engagementId: string
@@ -318,7 +463,9 @@ async function findingsOf(prisma: PrismaClient, reportId: string): Promise<Findi
     const report = await prisma.monthlyReport.findUniqueOrThrow({
       where: { id: reportId },
       include: {
-        engagement: { include: { budgetLines: true, workspace: { select: { name: true } } } },
+        engagement: {
+          include: { budgetLines: true, workspace: { select: { name: true, ruleSets: true } } },
+        },
         expenses: { include: { documents: { include: { document: { select: { kind: true } } } } } },
         wexPayments: {
           include: {
@@ -345,6 +492,7 @@ async function findingsOf(prisma: PrismaClient, reportId: string): Promise<Findi
         monthlyReportId: true,
         payrollKey: true,
         payrollKind: true,
+        excludedFromGrant: true,
         account: true,
         memo: true,
       },
@@ -378,6 +526,12 @@ async function findingsOf(prisma: PrismaClient, reportId: string): Promise<Findi
     for (const e of counted)
       previouslyBilled[e.reportLine as ReportLine] =
         (previouslyBilled[e.reportLine as ReportLine] ?? 0) + Number(e.allocatedAmount)
+    // The kinds of spending people chose for QuickBooks names that say none (#116).
+    const chosen = await prisma.lineAlias.findMany({
+      where: { workspaceId: report.engagement.workspaceId, list: 'spending' },
+      select: { name: true, spendingKind: true },
+    })
+    const lineNames = new Map(report.engagement.budgetLines.map((b) => [b.id, b.name]))
     const month: RuleMonth = {
       period: report.period,
       // A month exists only once the contract period is set (engagements.service), so these are present. Its grace
@@ -426,6 +580,16 @@ async function findingsOf(prisma: PrismaClient, reportId: string): Promise<Findi
             : null,
           documents: e.documents.map((d) => d.purpose as DocumentPurpose),
           proofs: e.documents.map(proofOf),
+          cost: costOf(
+            e,
+            // The rule sets it follows (#116): its own list, or its workspace's.
+            {
+              ruleSets: ruleSetsOf(report.engagement, report.engagement.workspace),
+              awardTerms: report.engagement.awardTerms,
+            },
+            e.budgetLineId ? (lineNames.get(e.budgetLineId) ?? null) : null,
+            chosen
+          ),
         })),
       wexPayments: report.wexPayments.map((w) => ({
         id: w.id,

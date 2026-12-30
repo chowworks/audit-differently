@@ -535,6 +535,13 @@ describe('MonthBundleService', () => {
     expect(log.log).not.toHaveBeenCalled()
   })
 
+  it('asks for no expense excluded from the grant: the organization pays for it (#116)', async () => {
+    const s = await setup()
+    await s.service.make(caller('owner'), 'r-1')
+    const asked = (s.prisma.monthlyReport.findFirst as jest.Mock).mock.calls[0][0]
+    expect(asked.include.expenses.where).toEqual({ excludedFromGrant: false })
+  })
+
   it('answers 404 to a caller who is not a member of the month workspace', async () => {
     const { service } = await setup()
     const stranger: Caller = { ...caller('owner'), memberships: [], workspaceIds: [W] }

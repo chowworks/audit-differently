@@ -38,6 +38,7 @@ import { BudgetDraft } from '@/components/BudgetDraft'
 import { recheckNotice } from '@/lib/budget-recheck'
 import { DocumentMenuModal } from '@/components/DocumentMenuModal'
 import { EditEngagementModal } from '@/components/EditEngagementModal'
+import { EngagementRuleSetsModal } from '@/components/EngagementRuleSetsModal'
 import { FundersModal } from '@/components/FundersModal'
 import { Participants } from '@/components/Participants'
 import { Placeholder } from '@/components/Placeholder'
@@ -113,6 +114,7 @@ export function EngagementPage() {
   } | null>(null)
   const [record, setRecord] = useState<{ kind: DocumentKind; title: string } | null>(null)
   const [editing, setEditing] = useState<Focus | 'all' | null>(null)
+  const [editingRuleSets, setEditingRuleSets] = useState(false)
   const [editingFunders, setEditingFunders] = useState(false)
   const [addingOther, setAddingOther] = useState(false)
   // "Upload a copy" of a file an email could not read or save (#156): its name, for the dialog's title.
@@ -245,6 +247,7 @@ export function EngagementPage() {
       <Details
         c={c}
         onEdit={() => setEditing('all')}
+        onEditRuleSets={() => setEditingRuleSets(true)}
         busy={!!busy}
         onLost={(lost) =>
           void run(
@@ -603,6 +606,21 @@ export function EngagementPage() {
       {budgetDialog === 'history' && (
         <BudgetHistoryModal engagement={c} onClose={() => setBudgetDialog(null)} />
       )}
+      {editingRuleSets && (
+        <EngagementRuleSetsModal
+          engagement={c}
+          onClose={() => setEditingRuleSets(false)}
+          onSaved={(saved) => {
+            setEditingRuleSets(false)
+            setData(saved)
+            setNotice({
+              tone: 'ok',
+              text: 'Rule sets saved. Its months were checked again.',
+              fade: true,
+            })
+          }}
+        />
+      )}
       {editing && (
         <EditEngagementModal
           engagement={c}
@@ -767,11 +785,13 @@ function Fact({ label, children, note }: { label: string; children: ReactNode; n
 function Details({
   c,
   onEdit,
+  onEditRuleSets,
   busy,
   onLost,
 }: {
   c: EngagementDetail
   onEdit: () => void
+  onEditRuleSets: () => void
   busy: boolean
   onLost: (lost: boolean) => void
 }) {
@@ -878,8 +898,11 @@ function Details({
           </div>
         </div>
         <CustomFieldPills fields={c.customFields} kind={c.kind} values={c.customValues} />
-        {c.ruleSets.length > 0 && (
+        {/* Which rule sets apply, and its own dialog to change them (owner's feedback on #245). */}
+        {(c.ruleSets.length > 0 || c.canManage) && (
           <div className="mt-3 flex flex-wrap items-center gap-1.5 text-xs">
+            <span className="mr-1 text-sm font-semibold text-navy">Rule sets</span>
+            {c.ruleSets.length === 0 && <span className="text-soft">None</span>}
             {c.ruleSets.map((id) => (
               <Link
                 key={id}
@@ -890,6 +913,19 @@ function Details({
                 <Chip tone="info">{ruleSetShortLabel(id)}</Chip>
               </Link>
             ))}
+            <span className="ml-1 text-soft">
+              {c.ownRuleSets ? "Its own, not the workspace's defaults" : "The workspace's defaults"}
+            </span>
+            {c.canManage && (
+              <>
+                <span aria-hidden="true" className="text-soft">
+                  ·
+                </span>
+                <button type="button" className="ad-linkbtn text-xs" onClick={onEditRuleSets}>
+                  Edit rule sets
+                </button>
+              </>
+            )}
           </div>
         )}
         <div className="eg-more">

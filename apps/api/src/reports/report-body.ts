@@ -1,4 +1,11 @@
-import type { ClosingInput, DocumentPurpose, ExpenseInput, WexPaymentInput } from '@ad/types'
+import {
+  CHOOSABLE_DECISIONS,
+  type CheckDecision,
+  type ClosingInput,
+  type DocumentPurpose,
+  type ExpenseInput,
+  type WexPaymentInput,
+} from '@ad/types'
 import { BodyReader } from '../core/body'
 
 const optional = { optional: true, nullable: true }
@@ -75,4 +82,20 @@ export function parseCommentBody(body: unknown): string {
   const comment = r.string('comment', optional) ?? ''
   r.done()
   return comment
+}
+
+/** The body of POST /reports/:id/checks/:checkId/decision (#116): Keep it or Exclude it, and the reason kept with it. */
+export function parseDecisionBody(body: unknown): {
+  decision: CheckDecision
+  comment: string
+  expenseId?: string
+} {
+  const r = new BodyReader(body)
+  const decision = r.string('decision')
+  const comment = r.string('comment', optional) ?? ''
+  const expenseId = r.string('expenseId', optional)
+  if (!(CHOOSABLE_DECISIONS as readonly string[]).includes(decision))
+    r.problem('decision', 'must be keep or exclude')
+  r.done()
+  return { decision: decision as CheckDecision, comment, ...(expenseId ? { expenseId } : {}) }
 }

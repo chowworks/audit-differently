@@ -734,6 +734,39 @@ suite('tenant isolation', () => {
       await db.query(`DELETE FROM "LineAlias" WHERE id = 'LA-W1'`)
     })
 
+    it("keeps a QuickBooks name's kind of spending the workspace's, with a kind and nothing else (migration 20261224000100)", async () => {
+      const kind = (id: string, k: string | null, extra = '') =>
+        `INSERT INTO "LineAlias" ("id","workspaceId","list","name","key","spendingKind","changedById"${extra ? ',"engagementId"' : ''})
+         VALUES ('${id}','W1','spending','6990 Miscellaneous','6990 miscellaneous',${k === null ? 'NULL' : `'${k}'`},'book-W1'${extra ? `,'${extra}'` : ''})`
+      await as({ workspaces: ['W1'], user: 'book-W1' }, async () => {
+        expect((await attempt(kind('SK-1', 'supplies'))).rows).toBe(1)
+        // Once per name, never an engagement's own, never without a kind or with one not on the list.
+        expect((await attempt(kind('SK-dup', 'travel'))).error).toMatch(/LineAlias_name_key/)
+        await attempt(`DELETE FROM "LineAlias" WHERE id = 'SK-1'`)
+        expect((await attempt(kind('SK-own', 'supplies', 'E-W1'))).error).toMatch(
+          /LineAlias_target_check/
+        )
+        expect((await attempt(kind('SK-none', null))).error).toMatch(/LineAlias_target_check/)
+        expect((await attempt(kind('SK-odd', 'lunch'))).error).toMatch(
+          /LineAlias_spendingKind_check/
+        )
+        expect((await attempt(kind('SK-2', 'other'))).rows).toBe(1)
+        expect(
+          (await attempt(`UPDATE "LineAlias" SET "budgetLineName" = 'WEX' WHERE id = 'SK-2'`)).error
+        ).toMatch(/LineAlias_target_check/)
+        // A QuickBooks name's entry carries no kind.
+        expect(
+          (
+            await attempt(
+              `INSERT INTO "LineAlias" ("id","workspaceId","name","key","budgetLineName","spendingKind","changedById")
+               VALUES ('SK-qb','W1','6100 Supplies','6100 supplies','WEX','supplies','book-W1')`
+            )
+          ).error
+        ).toMatch(/LineAlias_target_check/)
+        expect((await attempt(`DELETE FROM "LineAlias" WHERE id = 'SK-2'`)).rows).toBe(1)
+      })
+    })
+
     it('makes an imported row once per engagement: the fingerprint is unique', async () => {
       await as({ workspaces: ['W1'], user: 'book-W1' }, async () => {
         const row = (id: string, item: string) =>
@@ -1283,6 +1316,23 @@ suite('tenant isolation', () => {
         return { error: String((e as Error).message) }
       }
     }
+
+    it('lets a check run record when it ran on a closed month, leaving its updatedAt alone (migration 20261231001000)', async () => {
+      await as({ workspaces: ['W1'], user: 'book-W1' }, async () => {
+        await db.exec(`UPDATE "MonthlyReport" SET status = 'closed' WHERE id = 'R-W1'`)
+        const before = await db.query<{ updatedAt: Date }>(
+          `SELECT "updatedAt" FROM "MonthlyReport" WHERE id = 'R-W1'`
+        )
+        expect(
+          await attempt(`UPDATE "MonthlyReport" SET "checksRanAt" = now() WHERE id = 'R-W1'`)
+        ).toEqual({ rows: 1 })
+        const after = await db.query<{ updatedAt: Date; checksRanAt: Date | null }>(
+          `SELECT "updatedAt", "checksRanAt" FROM "MonthlyReport" WHERE id = 'R-W1'`
+        )
+        expect(after.rows[0]!.checksRanAt).not.toBeNull()
+        expect(after.rows[0]!.updatedAt).toEqual(before.rows[0]!.updatedAt)
+      })
+    })
 
     for (const status of ['closed', 'submitted'])
       it(`adds, changes and removes no line, payroll item or proof in a ${status} month (migration 20261016001700)`, async () => {
@@ -4719,7 +4769,7 @@ suite('tenant isolation', () => {
     })
   })
 
-  describe('spend plans (migration 20261231000800, #233)', () => {
+  describe('spend plans (migration 20261231001100, #233)', () => {
     const plan = (id: string, line: string) =>
       `INSERT INTO "SpendPlan" ("id","budgetLineId","months","total","savedByEmail")
        VALUES ('${id}','${line}','{"2026-07": 500}',500,'book@example.org')`

@@ -213,6 +213,7 @@ export class ForecastService {
           budgetLineId: true,
           payrollKey: true,
           payrollKind: true,
+          excludedFromGrant: true,
           ...(transactions
             ? {
                 itemNumber: true,
