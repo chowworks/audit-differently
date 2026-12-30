@@ -2600,6 +2600,11 @@ export class WorkspacePayrollService {
         })
       : { writes: [], skipped: [], unbudgeted: [] }
     const had = onMonths.filter((e) => e.payrollKey)
+    // The lines an earlier save wrote for each person split by hours: their share is on those, not a row of its own.
+    const hoursWithLines = hoursPeople.map((h) => ({
+      ...h,
+      lineIds: had.filter((e) => e.payrollKey!.startsWith(`staff:${h.staffId}:`)).map((e) => e.id),
+    }))
     const keyOfRow = (reportId: string, key: string) => `${reportId}|${key}`
     const wanted = new Set(writes.map((w) => keyOfRow(w.reportId, w.key)))
     const existing = new Map(had.map((e) => [keyOfRow(e.monthlyReportId, e.payrollKey!), e]))
@@ -2684,7 +2689,7 @@ export class WorkspacePayrollService {
       remove,
       skipped,
       unbudgeted,
-      hoursPeople,
+      hoursPeople: hoursWithLines,
       /** Whether the set has payroll details: a set without them changes no payroll line, nor what was left off. */
       hasDetails: charges.length > 0,
       keep,

@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react'
-import type { ReviewRow } from '@/components/payroll-match/StaffReview'
+import type { ReviewRow, ReviewSlot } from '@/components/payroll-match/StaffReview'
 import { NO_ENGAGEMENT } from '@/pages/workspace-reconcile'
 import type { StaffHoursInput, WorkspacePayrollPlanDto, WorkspacePayrollRunDto } from '@ad/types'
 import { useApi } from '@/hooks/useApi'
@@ -119,18 +119,22 @@ export function hoursRows(run: WorkspacePayrollRunDto, onOpen: (p: Person) => vo
         note,
       }
     }
-    // Allocated: each engagement's share sits in that engagement's group; what no grant is charged stays on none.
+    // Allocated: each engagement's share sits in that engagement's group, on the staff lines an earlier save wrote when
+    // there are some (their Allocation chip, `allocationSlot`), else as a row of its own until Save writes them; what no
+    // grant is charged stays on none.
     if (p.source === 'typed' || p.source === 'time-report')
-      return p.shares.map((sh) =>
-        row(
-          sh.engagementId,
-          sh.amount,
-          sh.engagementId
-            ? `Share of ${money(p.amount)} pay that names no program, by hours`
-            : `Not grant-funded: the rest of ${money(p.amount)} pay, by hours`,
-          chip
+      return p.shares
+        .filter((sh) => !sh.engagementId || !p.lineIds.length)
+        .map((sh) =>
+          row(
+            sh.engagementId,
+            sh.amount,
+            sh.engagementId
+              ? `Share of ${money(p.amount)} pay that names no program, by hours`
+              : `Not grant-funded: the rest of ${money(p.amount)} pay, by hours`,
+            chip
+          )
         )
-      )
     return [
       row(
         null,
@@ -152,6 +156,16 @@ export function hoursRows(run: WorkspacePayrollRunDto, onOpen: (p: Person) => vo
       ),
     ]
   })
+}
+
+/** The Allocation chip on a staff line an earlier save wrote from a split by hours: it opens that person's allocation. */
+export function allocationSlot(
+  run: WorkspacePayrollRunDto,
+  itemId: string,
+  onOpen: (p: Person) => void
+): ReviewSlot | null {
+  const p = run.plan.payrollLines.hours.find((h) => h.lineIds.includes(itemId))
+  return p ? { label: 'Allocation', state: 'ok', onShow: () => onOpen(p) } : null
 }
 
 export function HoursModal({

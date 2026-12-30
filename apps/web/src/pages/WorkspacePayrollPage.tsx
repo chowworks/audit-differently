@@ -48,7 +48,12 @@ import { money, periodLabel, shortDate } from '@/lib/format'
 import { HandCard } from '@/components/HandCard'
 import { AddParticipantModal } from '@/components/AddParticipantModal'
 import { AddStaffFoundModal } from '@/pages/WorkspacePayrollAddStaff'
-import { HoursModal, hoursRows, type HoursPerson } from '@/pages/WorkspacePayrollHours'
+import {
+  HoursModal,
+  allocationSlot,
+  hoursRows,
+  type HoursPerson,
+} from '@/pages/WorkspacePayrollHours'
 import {
   AiReadBox,
   AiReadingNote,
@@ -1814,7 +1819,10 @@ function WorkspaceMatch({
       sub: subOf(i),
       date: paidWords(i),
       amount: i.amount,
-      slots: slotsOf(i).map((slot) => reviewSlot(i, slot)),
+      slots: [
+        ...slotsOf(i).map((slot) => reviewSlot(i, slot)),
+        ...(run ? [allocationSlot(run, i.id, setTypingHours)].filter((s) => !!s) : []),
+      ],
     }))
   // Pay split by hours: its people are rows of the staff review, in Needs attention until their hours are known.
   if (part === 'staff' && run) reviewRows.push(...hoursRows(run, setTypingHours))

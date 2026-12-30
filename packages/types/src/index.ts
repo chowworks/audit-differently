@@ -4270,6 +4270,8 @@ export interface WorkspacePayrollPlanDto {
       amount: number
       /** Where the allocation puts it: each engagement's share, and what no grant is charged (`engagementId` null). */
       shares: { engagementId: string | null; amount: number }[]
+      /** Staff lines an earlier save wrote for this person and month (expense ids): they carry the shares. */
+      lineIds: string[]
       engagements: { id: string; name: string }[]
       typed: StaffHoursInput | null
     }[]
