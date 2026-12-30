@@ -133,12 +133,14 @@ function setup(
       }),
     },
     expenseDocument: {
-      findMany: jest.fn(async (args: { where: { byMatch?: boolean; purpose?: string } }) =>
-        args.where.byMatch === false
-          ? (db.persons ?? [])
-          : args.where.purpose === 'allocation'
-            ? (db.allocations ?? [])
-            : []
+      findMany: jest.fn(
+        async (args: { where: { byMatch?: boolean; purpose?: string; expenseId?: unknown } }) =>
+          args.where.byMatch === false
+            ? (db.persons ?? [])
+            : // A split line's links to its export, of any purpose.
+              args.where.purpose === undefined && args.where.expenseId
+              ? (db.allocations ?? [])
+              : []
       ),
       deleteMany: jest.fn(track('expenseDocument.deleteMany', { count: 0 })),
       createMany: jest.fn(track('expenseDocument.createMany', { count: 0 })),

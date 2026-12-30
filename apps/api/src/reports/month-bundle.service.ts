@@ -730,6 +730,14 @@ export class MonthBundleService {
             '',
           ]
         : []),
+      ...(originals.size
+        ? [
+            'A FILE WITH A NOTE PAGE',
+            '  A picture or Word file whose note page is added goes in as a PDF, under the name the index gives it. One',
+            "  that can't be opened to add it goes in as uploaded instead, under its own extension (.png, .jpg, .docx).",
+            '',
+          ]
+        : []),
     ].join('\n')
 
     const files = ordered.length + earlier.length

@@ -83,16 +83,21 @@ export async function booksRowsOf(
   // This engagement's program, and whether a class is another's: a class naming no program of this one's is another's,
   // as the books plan reads an expense; no class, or a pool held for sharing out, says nothing and is read as before.
   const groups = programs.map((g, id) => ({ id, names: g.names }))
-  const linked = programs.findIndex((g) => g.engagementId === engagement.id)
-  const own =
-    linked >= 0
-      ? linked
-      : programs.findIndex(
-          (g) =>
-            !g.engagementId && g.names.some((n) => programKey(n) === programKey(engagement.name))
-        )
-  const another = (className: string) =>
-    !!className && !/\ballocat/i.test(className) && programIn(className, groups) !== own
+  // Every group that is this engagement's: the one linked to it, and any unlinked one named like it (as `known` reads it),
+  // so the payroll reasons and the expense plan never disagree on which classes are its own.
+  const own = new Set(
+    programs.flatMap((g, i) =>
+      g.engagementId === engagement.id ||
+      (!g.engagementId && g.names.some((n) => programKey(n) === programKey(engagement.name)))
+        ? [i]
+        : []
+    )
+  )
+  const another = (className: string) => {
+    if (!className || /\ballocat/i.test(className)) return false
+    const g = programIn(className, groups)
+    return typeof g !== 'number' || !own.has(g)
+  }
   const payrollOff = (className: string) =>
     !className.trim()
       ? 'No class in the books: they charge it to no program'

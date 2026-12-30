@@ -105,6 +105,7 @@ export function splitByHours<C extends PayrollCharge>(
       return [
         {
           ...c,
+          staff: person.printed,
           job: null,
           program: OTHER_WORK,
           otherWork: true as const,
@@ -156,6 +157,7 @@ export function splitByHours<C extends PayrollCharge>(
       before = upTo
       return {
         ...c,
+        staff: person.printed,
         job: null,
         program: g.program,
         amount,

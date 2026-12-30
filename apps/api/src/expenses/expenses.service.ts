@@ -590,8 +590,8 @@ export class ExpensesService {
     const linked = sameSplits.length
       ? await this.prisma.expenseDocument.findMany({
           where: {
+            // Any link of the export counts, a person's own too: linking it again would add nothing (`linkSplit`).
             expenseId: { in: sameSplits.map((l) => byKey.get(l.key)!.id) },
-            purpose: 'allocation',
           },
           select: { expenseId: true, documentId: true },
         })

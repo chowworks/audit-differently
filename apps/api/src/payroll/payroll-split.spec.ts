@@ -84,6 +84,18 @@ describe('hoursOf: rows with no program', () => {
       ['', 80, true],
       ['Youth Coding Pathway', 80, false],
     ])
+    // More than the program rows beside it: a total, or as many hours again on no program; unclear either way.
+    expect(
+      of([
+        ['Jordan Sample', 'Youth Coding Pathway', '80'],
+        ['Jordan Sample', 'Adult IT Training', '40'],
+        ['Jordan Sample', '', '160'],
+      ]).map((h) => [h.program, h.unclear ?? false])
+    ).toEqual([
+      ['Youth Coding Pathway', false],
+      ['Adult IT Training', false],
+      ['', true],
+    ])
     expect(
       of([
         ['Jordan Sample', '', '20'],

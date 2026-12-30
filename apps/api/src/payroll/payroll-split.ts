@@ -1,7 +1,7 @@
 import { programKey, type PayrollSplitDto, type StatementLine } from '@ad/types'
 import { personIn } from './match-proof'
 import { periodOn } from './pay-runs'
-import { programIn, type PayrollCharge } from './payroll-details'
+import { chargeOf, programIn, type PayrollCharge } from './payroll-details'
 import type { HoursCharge } from './hours-split'
 
 /**
@@ -75,11 +75,10 @@ export function hoursOf(
       hours: Math.round(hourCols.reduce((t, i) => t + num(cells[i]), 0) * 100) / 100,
     })
   }
-  // A row with no program is either the person's total, printed next to two or more of their rows by program, or hours worked on no
-  // program. A total keeps only what its program rows leave (hours on no program here, program ''); any other such row
-  // is kept whole as hours on no program, so the shares count every hour worked. Beside one program row of exactly its
-  // hours it could be either (a total, or as many hours again on no program): it is marked unclear, and the time report
-  // splits none of that person's pay for the run, so the owner types the hours.
+  // A row with no program is the person's total when it is exactly the hours of two or more of their program rows printed
+  // right beside it; hours worked on no program when no program row of theirs is beside it. Anything else could be
+  // either: it is marked unclear, the time report splits none of that person's pay for the run, and the owner types
+  // the hours (nothing is guessed).
   const out: ProgramHours[] = []
   rows.forEach((r, i) => {
     if (r.program) return out.push(r)
@@ -94,16 +93,12 @@ export function hoursOf(
     const sum = (b: ProgramHours[]) => cents(b.reduce((t, x) => t + x.hours, 0))
     const after = near(1)
     const before = near(-1)
-    const block =
-      after.length > 1 && r.hours >= sum(after)
-        ? after
-        : before.length > 1 && r.hours >= sum(before)
-          ? before
-          : []
-    if (!block.length && [after, before].some((b) => b.length === 1 && sum(b) === r.hours))
-      return out.push({ ...r, unclear: true })
-    const rest = block.length ? cents(r.hours - sum(block)) : r.hours
-    if (rest > 0) out.push({ ...r, hours: rest })
+    // Exactly the hours of two or more program rows beside it: their total. Beside any other program rows it could be a
+    // total or hours of its own (on no program): unclear, so the owner types the hours. On its own: hours on no program.
+    const isTotal = (b: ProgramHours[]) => b.length > 1 && sum(b) === r.hours
+    if (isTotal(after) || isTotal(before)) return
+    if (after.length || before.length) return out.push({ ...r, unclear: true })
+    out.push(r)
   })
   return out
 }
@@ -142,7 +137,7 @@ export function splitOf(input: {
     return own ?? (g ? g.names[0]! : texts[0]!)
   }
   const theirs = input.charges.filter(
-    (c) => !c.wex && c.end === input.end && c.pay === input.pay && personIn(c.name, input.printed)
+    (c) => !c.wex && c.end === input.end && c.pay === input.pay && chargeOf(c, input.printed)
   )
   const rows = new Map<
     string,
