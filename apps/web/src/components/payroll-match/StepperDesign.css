@@ -159,6 +159,18 @@
     height: 24px;
     font-size: 12px;
   }
+  /* Eight circles fit a 320px phone: tighter spacing, and the lines between them may shrink away. */
+  .sd-rail {
+    gap: 0;
+    padding: 8px 10px;
+  }
+  .sd-step {
+    gap: 3px;
+  }
+  .sd-step + .sd-step::before {
+    flex-basis: 0;
+    min-width: 0;
+  }
 }
 .sd-main {
   min-width: 0;
