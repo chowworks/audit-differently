@@ -169,6 +169,7 @@ export class WorkspacesService {
       _count: { memberships: number; engagements: number }
       bookkeepersSeeStaffPayroll?: boolean
       retentionYears?: number | null
+      ruleSets?: string[]
     }
   ): WorkspaceDto {
     return {
@@ -180,6 +181,7 @@ export class WorkspacesService {
       engagementCount: w._count.engagements,
       tagTypes: tagTypesOf(w),
       customFields: customFieldsOf(w),
+      ruleSets: w.ruleSets ?? [],
       canManage: workspaceRole(caller, w.id, ['owner']),
       receiptsAddress: w.receiptsAddress,
       receiptsEmail: receiptsEmail(w.receiptsAddress),

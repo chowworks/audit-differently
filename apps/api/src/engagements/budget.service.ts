@@ -149,6 +149,7 @@ export async function firstChangedMonth(
     select: {
       monthlyReportId: true,
       payrollKind: true,
+      excludedFromGrant: true,
       monthlyReport: { select: { period: true } },
     },
   })

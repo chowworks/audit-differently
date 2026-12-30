@@ -59,12 +59,13 @@ const engagement = () => ({
   tracks: ['proposal', 'award-letter', 'contract'],
   waivers: { 'budget-narrative': 'this funder does not use one' },
   ruleSets: [] as string[],
+  ownRuleSets: false,
   awardTerms: {},
   eligibilityItems: [
     { key: 'enrollment-form', label: 'Enrollment form', required: true },
     { key: 'proof-of-age', label: 'Proof of age', required: true },
   ],
-  workspace: { name: 'Riverbend Youth Services' },
+  workspace: { name: 'Riverbend Youth Services', ruleSets: [] as string[] },
   documents: [
     doc('d-prop', 'proposal.pdf', 'proposal'),
     doc('d-award', 'award.pdf', 'award-letter'),
@@ -404,6 +405,29 @@ describe('AuditPackageService', () => {
     ])
   })
 
+  it('leaves an expense excluded from the grant out of every package but the copy before a delete (#116)', async () => {
+    const e = engagement()
+    const [september] = e.monthlyReports
+    const excluded = {
+      ...e,
+      monthlyReports: [
+        {
+          ...september!,
+          expenses: september!.expenses.map((x) =>
+            x.itemNumber === 'RYS-16' ? { ...x, excludedFromGrant: true } : x
+          ),
+        },
+      ],
+    }
+    for (const role of ['owner', 'auditor'] as const) {
+      const { paths, text } = await build(role, excluded)
+      expect(paths.some((p) => p.includes('RYS-16') || p.includes('Northline'))).toBe(false)
+      const month = 'Months/September 2026 - $835.00'
+      expect(paths).toContain(`${month}/Ledger.csv`)
+      expect(text(`${month}/Ledger.csv`)).not.toContain('Northline')
+    }
+  })
+
   it('gives an auditor the personal records', async () => {
     const { out, paths } = await build('auditor')
     expect(out.personal).toBe(true)
@@ -718,6 +742,7 @@ describe('AuditPackageService: the full copy taken before a deletion', () => {
       ...e,
       kind: 'grant',
       ruleSets: ['federal-cost-principles'],
+      ownRuleSets: true,
       awardTerms: {
         adminCapPct: 8,
         foreignTravelAllowed: false,
@@ -822,9 +847,9 @@ describe('AuditPackageService: the full copy taken before a deletion', () => {
       })),
     }
   }
-  const run = async (role: Role, complete: boolean) => {
+  const run = async (role: Role, complete: boolean, e: object = fixture()) => {
     const prisma = {
-      engagement: { findFirst: jest.fn().mockResolvedValue(fixture()) },
+      engagement: { findFirst: jest.fn().mockResolvedValue(e) },
       budgetModificationLine: { groupBy: jest.fn().mockResolvedValue([]) },
     }
     const storage = {
@@ -887,6 +912,31 @@ describe('AuditPackageService: the full copy taken before a deletion', () => {
     expect(strFromU8(entries[`${root}/Index.csv`]!)).toContain('Unfiled records')
     expect(strFromU8(entries[`${root}/README.txt`]!)).toContain('before the engagement was deleted')
     expect(plan.subject).toBe('Coding Pathway')
+  })
+
+  it('keeps an expense excluded from the grant in the copy before a delete, marked, and out of the billed amount (#116)', async () => {
+    const f = fixture()
+    const [september] = f.monthlyReports
+    const excluded = {
+      ...f,
+      monthlyReports: [
+        {
+          ...september!,
+          expenses: september!.expenses.map((x) =>
+            x.itemNumber === 'RYS-16' ? { ...x, excludedFromGrant: true } : x
+          ),
+        },
+      ],
+    }
+    const { entries } = await run('owner', true, excluded)
+    const paths = Object.keys(entries)
+    // Billed $835.00: the $5,200 laptops are the organization's own.
+    const ledger = paths.find((p) => p.endsWith('Months/September 2026 - $835.00/Ledger.csv'))!
+    expect(ledger).toBeDefined()
+    const row = strFromU8(entries[ledger]!)
+      .split('\r\n')
+      .find((l) => l.includes('RYS-16'))
+    expect(row).toContain('Excluded from the grant: paid by the organization.')
   })
 
   it('every stored file of the engagement is in the owner copy, and the plain package is unchanged', async () => {

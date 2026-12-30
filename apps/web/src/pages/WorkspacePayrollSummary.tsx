@@ -1321,6 +1321,7 @@ export function ExpensesGrid({
                         noun={['expense', 'expenses']}
                         amountOf={(r) => (r.kind === 'month' ? r.e.allocatedAmount : 0)}
                         provedOf={(r) => r.kind === 'month' && r.missing.length === 0}
+                        excludedOf={(r) => r.kind === 'month' && r.e.excludedFromGrant}
                         rowKey={(r) => r.key}
                         render={expenseRow}
                       />

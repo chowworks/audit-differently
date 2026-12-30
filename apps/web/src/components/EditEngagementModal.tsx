@@ -82,7 +82,6 @@ export function EditEngagementModal({
     eligibilityItems: c.eligibilityItems.map((i) => ({ ...i })),
     waivers: { ...c.waivers },
     customValues: { ...c.customValues },
-    ruleSets: c.ruleSets ?? [],
     awardTerms: cleanAwardTerms(c.awardTerms),
   })
   // Set once Save found a required custom field empty: each one is then marked beside it.
@@ -346,10 +345,12 @@ export function EditEngagementModal({
         )}
         {group(
           'rules',
-          'Rule sets & award’s own terms',
+          // The rule sets have their own dialog (Edit rule sets, on Engagement details; #245).
+          'Award’s own terms',
           <RuleSetsField
-            ruleSets={form.ruleSets ?? []}
-            onRuleSets={(v) => set('ruleSets', v)}
+            ruleSets={c.ruleSets}
+            ownRuleSets={c.ownRuleSets}
+            workspaceRuleSets={c.workspaceRuleSets}
             awardTerms={form.awardTerms ?? {}}
             onAwardTerms={(v) => set('awardTerms', v)}
             showErrors={showMissing}
