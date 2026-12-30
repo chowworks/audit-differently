@@ -52,7 +52,8 @@ import { Button, ErrorNote } from '@/components/ui'
 /** The app's own addresses: signed in, each renders its page; signed out, each asks for sign-in. */
 const APP_ROUTES: { path: string; element: ReactNode }[] = [
   { path: '/overview', element: <Landing /> },
-  { path: '/rule-sets', element: <RuleSetsPage /> },
+  // Owners and bookkeepers (Chow, 2026-12-29: an auditor sees the final report, not the working tools).
+  { path: '/rule-sets', element: <NotForAuditors page={<RuleSetsPage />} /> },
   { path: '/workspaces', element: <OrLanding page={<WorkspacesPage />} /> },
   // One workspace, an address for each tab of its header (nav/places.ts).
   { path: '/workspaces/:id', element: <WorkspaceHome /> },
@@ -262,7 +263,7 @@ function SignedIn() {
           <Route path="/admin/settings" element={<AdminSettingsPage />} />
           <Route path="/admin/history" element={<AdminHistoryPage />} />
           <Route path="/admin/rule-sets" element={<RuleSetsPage admin />} />
-          <Route path="/rule-sets" element={<RuleSetsPage />} />
+          <Route path="/rule-sets" element={<Navigate to="/admin/rule-sets" replace />} />
           <Route path="/admin/highlights" element={<Navigate to="/admin/matching" replace />} />
           <Route
             path="/admin/payroll-reading"
