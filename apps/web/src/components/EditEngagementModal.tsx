@@ -16,6 +16,7 @@ import { useApi } from '@/hooks/useApi'
 import { Button, ErrorNote, Field, Modal, MoneyInput, inputClass } from '@/components/ui'
 import { TagPicker } from '@/components/Tags'
 import { GraceFields, graceError } from '@/components/AwardWindowNote'
+import { useSystemValues } from '@/hooks/useSystemValues'
 import { CustomFieldInputs, missingFieldNames, sendableValues } from '@/components/CustomFields'
 import { FundersField, fixLine, funderFieldNames } from '@/components/Funders'
 import { RuleSetsField, awardTermsFieldNames } from '@/components/RuleSetsField'
@@ -100,14 +101,23 @@ export function EditEngagementModal({
     setItems([...items, { key: '', label: newItem.trim(), required: false }])
     setNewItem('')
   }
-  // The award's dates (#92): the end on or after the start, and each grace period a whole number of days from 0 to 90.
+  // The award's dates (#92): the end on or after the start, and each grace period a whole number of days from 0 to the
+  // longest a platform admin allows (a system setting).
+  const mostGrace = useSystemValues()['max-grace-days']
   const dateErrors = {
     periodEnd:
       form.periodStart && form.periodEnd && form.periodEnd < form.periodStart
         ? 'The end date must be on or after the start date'
         : undefined,
-    graceBefore: graceError(form.graceBefore),
-    graceAfter: graceError(form.graceAfter),
+    // A value already saved stays when the setting is lowered later; the limit holds for a new value.
+    graceBefore: graceError(
+      form.graceBefore,
+      form.graceBefore === c.graceBefore ? Math.max(mostGrace, c.graceBefore) : mostGrace
+    ),
+    graceAfter: graceError(
+      form.graceAfter,
+      form.graceAfter === c.graceAfter ? Math.max(mostGrace, c.graceAfter) : mostGrace
+    ),
   }
   // Funders are checked once they, or the award several of them share, changed: an old award's may break a rule made since.
   const award = form.awardAmount || null
@@ -322,6 +332,7 @@ export function EditEngagementModal({
             <GraceFields
               form={form}
               set={set}
+              saved={{ graceBefore: c.graceBefore, graceAfter: c.graceAfter }}
               errors={
                 showMissing
                   ? {

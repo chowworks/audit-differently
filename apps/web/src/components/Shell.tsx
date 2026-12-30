@@ -45,7 +45,6 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
             </Link>
             <div className="nv-right">
               <AccountButton
-                adminOnly
                 open={open}
                 toggle={() => setOpen(!open)}
                 onClose={() => setOpen(false)}

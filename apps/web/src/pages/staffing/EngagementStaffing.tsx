@@ -1,4 +1,5 @@
 import { Icon } from '@/components/icons'
+import { ExplainingAllocations } from '@/pages/WorkspacePayrollHours'
 import { useEffect, useState } from 'react'
 import { useLocation } from 'react-router-dom'
 import type {
@@ -686,6 +687,8 @@ export function EngagementStaffing({ workspaceId: id }: { workspaceId: string })
           </ul>
         </details>
       )}
+      {/* Someone on several engagements: how their pay is split when payroll names no program (2026-12-30). */}
+      <ExplainingAllocations />
       <div className="grid gap-4">
         <ErrorNote message={actionError} />
         {notice && (

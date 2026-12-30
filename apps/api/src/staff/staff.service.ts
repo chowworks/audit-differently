@@ -8,13 +8,28 @@ import type {
   EngagementStatus,
   StaffAddInput,
   StaffInput,
+  StaffHoursInput,
   StaffInputProblem,
   StaffListDto,
 } from '@ad/types'
 import { AccessLogService } from '../core/access-log.service'
 import { allow, tenantWhere, workspaceRole, type Caller } from '../core/caller'
-import { changesOf, howMany, type Fields } from '../core/changes'
+import { changesOf, howMany, monthName, type Fields } from '../core/changes'
+import { lockPayrollMonth } from '../payroll/month-plan'
 import { PrismaService } from '../prisma/prisma.service'
+
+/** The most hours in a month (31 days of 24). */
+export const MAX_MONTH_HOURS = 744
+const cents = (n: number) => Math.round(n * 100) / 100
+/** The same hours on the same engagements, whatever order the database keeps a row's keys or its entries in. */
+const sameHours = (had: unknown, now: { engagementId: string; hours: number }[]) => {
+  if (!Array.isArray(had) || had.length !== now.length) return false
+  const key = (e: { engagementId: string; hours: unknown }) =>
+    `${e.engagementId}:${cents(Number(e.hours))}`
+  const a = (had as { engagementId: string; hours: unknown }[]).map(key).sort()
+  const b = now.map(key).sort()
+  return a.every((x, i) => x === b[i])
+}
 
 /** Pasted rows at most in one import. */
 export const MAX_STAFF_ROWS = 500
@@ -291,6 +306,107 @@ export class StaffService {
       throw e
     }
     return this.listOf(caller, s.workspaceId)
+  }
+
+  /**
+   * The hours an owner typed for a person's month (owner's decision, 2026-12-30): on each of their engagements and all
+   * they worked, for the workspace payroll match to split pay that names no program when the time report shows none.
+   * Every engagement hour counts within all hours; the rest is work on no engagement. Hours are pay detail: logged by
+   * field name alone.
+   */
+  async setHours(
+    caller: Caller,
+    staffId: string,
+    period: string,
+    input: StaffHoursInput
+  ): Promise<{ saved: true }> {
+    const s = await this.person(caller, staffId)
+    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(period ?? '')) throw new BadRequestException('Not a month')
+    const on = new Set(
+      (
+        await this.prisma.staffAssignment.findMany({
+          where: { staffMemberId: s.id },
+          select: { engagementId: true },
+        })
+      ).map((a) => a.engagementId)
+    )
+    const had = await this.prisma.staffHours.findUnique({
+      where: { staffMemberId_period: { staffMemberId: s.id, period } },
+    })
+    // Excluded (owner's decision, 2026-12-30): none of that pay is charged to any grant, and no hours are kept.
+    if (input?.excluded === true) {
+      if (!had?.excluded)
+        await this.log.change(
+          caller,
+          async (tx) => {
+            // One at a time with the month's payroll Save, which checks the hours again under this lock.
+            await lockPayrollMonth(tx, s.workspaceId!, period)
+            return tx.staffHours.upsert({
+              where: { staffMemberId_period: { staffMemberId: s.id, period } },
+              create: {
+                staffMemberId: s.id,
+                period,
+                engagements: [],
+                allHours: null,
+                excluded: true,
+              },
+              update: { engagements: [], allHours: null, excluded: true },
+            })
+          },
+          {
+            workspaceId: s.workspaceId,
+            resource: 'staff',
+            subjectId: s.id,
+            action: 'update',
+            description: `Excluded ${s.name}'s pay that names no program for ${monthName(period)}: not grant-funded`,
+            changes: [{ field: 'Allocation' }],
+          }
+        )
+      return { saved: true }
+    }
+    const hours = (n: unknown) => (typeof n === 'number' && Number.isFinite(n) ? cents(n) : NaN)
+    const all = hours(input?.allHours)
+    const given = Array.isArray(input?.engagements) ? input.engagements : []
+    const engagements = given.map((e) => ({ engagementId: e?.id, hours: hours(e?.hours) }))
+    if (!(all > 0 && all <= MAX_MONTH_HOURS))
+      throw new BadRequestException(`All hours worked is a number from 1 to ${MAX_MONTH_HOURS}`)
+    if (engagements.some((e) => !on.has(e.engagementId) || !(e.hours >= 0)))
+      throw new BadRequestException('Type hours only for the engagements they are on')
+    if (new Set(engagements.map((e) => e.engagementId)).size !== engagements.length)
+      throw new BadRequestException('Each engagement once')
+    const onThem = cents(engagements.reduce((t, e) => t + e.hours, 0))
+    if (!(onThem > 0)) throw new BadRequestException('Type the hours on at least one engagement')
+    if (onThem > all)
+      throw new BadRequestException(
+        `The engagements' hours (${onThem}) are more than all hours worked (${all})`
+      )
+    const same =
+      had &&
+      !had.excluded &&
+      Number(had.allHours) === all &&
+      sameHours(had.engagements, engagements)
+    if (!same)
+      await this.log.change(
+        caller,
+        async (tx) => {
+          // One at a time with the month's payroll Save, which checks the hours again under this lock.
+          await lockPayrollMonth(tx, s.workspaceId!, period)
+          return tx.staffHours.upsert({
+            where: { staffMemberId_period: { staffMemberId: s.id, period } },
+            create: { staffMemberId: s.id, period, engagements, allHours: all },
+            update: { engagements, allHours: all, excluded: false },
+          })
+        },
+        {
+          workspaceId: s.workspaceId,
+          resource: 'staff',
+          subjectId: s.id,
+          action: 'update',
+          description: `${had ? 'Changed' : 'Entered'} ${s.name}'s hours for ${monthName(period)}`,
+          changes: [{ field: 'Hours on each engagement' }, { field: 'All hours worked' }],
+        }
+      )
+    return { saved: true }
   }
 
   /** Tags a person to an engagement of the same workspace they work on. Already on it changes nothing. */

@@ -17,11 +17,11 @@ import {
   type FinalReport,
   type FinalReportMonth,
   type FinalReportPackageFile,
-  SHARED_LINK_DAYS,
   type SharedLinkDto,
   type ReportLine,
 } from '@ad/types'
 import { useApi, useLoad } from '@/hooks/useApi'
+import { useSystemValues } from '@/hooks/useSystemValues'
 import { useMemberships } from '@/auth/memberships'
 import { auditsIn, roleIn } from '@/lib/auditor'
 import { EngagementRetentionNote } from '@/components/Retention'
@@ -37,6 +37,7 @@ import {
   monthFolders,
   monthTotal,
   proofLabel,
+  proofDoc,
   proofSrc,
   quarterOf,
   quartersOf,
@@ -97,6 +98,7 @@ export function FinalReportPage() {
 function Report({ r }: { r: FinalReport }) {
   const api = useApi()
   const memberships = useMemberships()
+  const linkDays = useSystemValues()['shared-link-days']
   const audit = auditsIn(memberships, r.engagement.workspaceId)
   // How long its documents are kept (#238), as the owner last saved it on this page.
   const [retention, setRetention] = useState(r.engagement.retention)
@@ -374,9 +376,7 @@ function Report({ r }: { r: FinalReport }) {
             <ol className="ad-hand-steps">
               <li>Tick the transactions to share, then press Share with someone.</li>
               <li>They get a link by email, and a code each time they open it.</li>
-              <li>
-                It lasts {SHARED_LINK_DAYS} days. Extend it or turn it off under Shared links.
-              </li>
+              <li>It lasts {linkDays} days. Extend it or turn it off under Shared links.</li>
             </ol>
             {r.months.length > 0 ? (
               <p>
@@ -975,7 +975,8 @@ function ZipTree({ files }: { files: FinalReportPackageFile[] }) {
         {n.file?.document ? (
           <DocumentLink
             doc={n.file.document}
-            proofOf={n.file.proofOf ?? undefined}
+            // A file the zip holds as an item's own copy opens as that copy.
+            proofOf={n.file.proofOf ? { ...n.file.proofOf, own: true } : undefined}
             className="wpc-leaf-name"
           >
             {n.name}
@@ -1185,9 +1186,10 @@ function ReportEvidence({
   const its = cellItems(m, item.line)
   const proofs = item.documents.map((d) => ({
     title: proofLabel(d),
-    doc: d.document,
+    doc: proofDoc(item, d),
+    original: d.document,
     src: proofSrc(item, d),
-    page: pageOf(d, item.noteFirst),
+    page: pageOf(d, item),
     said: highlightOf(d),
   }))
   if (only)

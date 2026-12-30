@@ -1,0 +1,18 @@
+Riverbend Youth Services,,,,,,,,,,
+Transaction List with Splits (fictional sample),,,,,,,,,,
+,Transaction date,Transaction type,Num,Posting (Y/N),Name,Class full name,Description,Account Name,Amount,Transaction ID
+,12/03/2026,Expense,,Yes,Harbor Tech Instructors,,INSTRUCTORS DEC,10000 Lakeside Checking 1234,-3000,7101
+,12/03/2026,Expense,,Yes,Harbor Tech Instructors,Youth Coding Program,Coding instructors December,Contract services,1800,7101
+,12/03/2026,Expense,,Yes,Harbor Tech Instructors,Adult IT,Coding instructors December,Contract services,1200,7101
+,12/07/2026,Expense,,Yes,Northline Computers,,NORTHLINE XXXX1111,22000 Card:22001 Morgan Reyes - Card,-640,7102
+,12/07/2026,Expense,,Yes,Northline Computers,Youth Coding Program,Two student laptops,Program supplies,640,7102
+,12/08/2026,Bill,1208,Yes,Ledger & Co. Bookkeeping,,BILL LEDGER CO,10000 Lakeside Checking 1234,-3000,7103
+,12/08/2026,Bill,1208,Yes,Ledger & Co. Bookkeeping,Allocation Required,Monthly accounting services,Contract services,3000,7103
+,12/31/2026,Journal Entry,JE-12,Yes,,Allocation Required,Share out bookkeeping by payroll hours,Contract services,-3000,7104
+,12/31/2026,Journal Entry,JE-12,Yes,,Youth Coding Program,Share out bookkeeping by payroll hours,Contract services,540,7104
+,12/31/2026,Journal Entry,JE-12,Yes,,Adult IT,Share out bookkeeping by payroll hours,Contract services,360,7104
+,12/31/2026,Journal Entry,JE-12,Yes,,G&A,Share out bookkeeping by payroll hours,Contract services,2100,7104
+,12/14/2026,Expense,,Yes,CertVouchers Inc.,,CERTVOUCHERS,10000 Lakeside Checking 1234,-285,7105
+,12/14/2026,Expense,,Yes,CertVouchers Inc.,Adult IT,Three exam vouchers,Training,285,7105
+,12/18/2026,Expense,,Yes,Riverside Diner,,RIVERSIDE DINER,22000 Card:22001 Morgan Reyes - Card,-180,7106
+,12/18/2026,Expense,,Yes,Riverside Diner,Youth Coding Program,Staff holiday lunch,Entertainment,180,7106

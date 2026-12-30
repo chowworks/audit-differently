@@ -1428,6 +1428,25 @@ describe('ReportsService', () => {
     ])
   })
 
+  it('no longer takes "Shared, by payroll hours" on a new line, and keeps it on a line saved with it', async () => {
+    const { service: s, prisma } = service()
+    const byHours = {
+      ...expense,
+      allocationType: 'payroll' as const,
+      allocationNote: '40% of hours',
+    }
+    await expect(s.addExpense(member('bookkeeper'), 'r-1', byHours)).rejects.toThrow(
+      BadRequestException
+    )
+    await expect(s.updateExpense(member('bookkeeper'), 'x-1', byHours)).rejects.toThrow(
+      BadRequestException
+    )
+    expect(prisma.expense.create).not.toHaveBeenCalled()
+    prisma.expense.findFirst.mockResolvedValue({ ...stored, allocationType: 'payroll' })
+    await s.updateExpense(member('bookkeeper'), 'x-1', { ...byHours, allocatedAmount: 40 })
+    expect(prisma.expense.update).toHaveBeenCalled()
+  })
+
   describe('tags', () => {
     const youth = 'funding-source:youth-workforce-fund'
 

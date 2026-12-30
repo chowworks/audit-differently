@@ -1,5 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common'
-import { SHARED_CODE_MINUTES, SHARED_SESSION_MINUTES } from '@ad/types'
+import { INITIAL_SYSTEM_VALUES, minutesInWords } from '@ad/types'
 import { confirmationConfig } from '../inbound/confirmation'
 
 /** "December 29, 2026". */
@@ -132,13 +132,20 @@ export function linkEmail(e: LinkEmail): Mail {
 }
 
 /** The code, and nothing of the records. */
-export function codeEmail(code: string, workspaceName: string): Mail {
+export function codeEmail(
+  code: string,
+  workspaceName: string,
+  { codeMinutes, sessionMinutes } = {
+    codeMinutes: INITIAL_SYSTEM_VALUES['shared-code-minutes'],
+    sessionMinutes: INITIAL_SYSTEM_VALUES['shared-session-minutes'],
+  }
+): Mail {
   return {
     subject: `Your code to access ${workspaceName} shared documents`,
     text: [
       `Your code is ${code}.`,
       '',
-      `Enter it on the page you opened. It works for ${SHARED_CODE_MINUTES} minutes.`,
+      `Enter it on the page you opened. It works for ${minutesInWords(codeMinutes)}.`,
       '',
       'If you did not ask for a code, you can ignore this email: nobody can open the link without it.',
       '',
@@ -146,13 +153,13 @@ export function codeEmail(code: string, workspaceName: string): Mail {
     ].join('\n'),
     html: frame({
       // Never the code itself: the preview shows on lock screens and notifications.
-      preheader: `Your one-time code works for ${SHARED_CODE_MINUTES} minutes.`,
+      preheader: `Your one-time code works for ${minutesInWords(codeMinutes)}.`,
       eyebrow: 'Secure shared records',
       title: `Your code to access ${workspaceName} shared documents`,
       body: `
         <p style="margin:0 0 16px;font-size:15px;line-height:1.55;color:${INK};text-align:center">Enter this code on the page you opened:</p>
         <table role="presentation" cellpadding="0" cellspacing="0" border="0" align="center" style="margin:0 auto"><tr><td style="padding:14px 26px;border:2px solid ${LINE};border-radius:12px;background:#f7faf8;font-family:Menlo,Consolas,monospace;font-size:34px;font-weight:700;letter-spacing:10px;color:${NAVY}">${esc(code)}</td></tr></table>
-        <p style="margin:16px 0 0;font-size:13px;line-height:1.5;color:${SOFT};text-align:center">It works for ${SHARED_CODE_MINUTES} minutes, and opens the records for ${SHARED_SESSION_MINUTES} minutes.</p>`,
+        <p style="margin:16px 0 0;font-size:13px;line-height:1.5;color:${SOFT};text-align:center">It works for ${minutesInWords(codeMinutes)}, and opens the records for ${minutesInWords(sessionMinutes)}.</p>`,
       facts: [],
       foot: 'If you did not ask for a code, you can ignore this email: nobody can open the link without it.',
     }),

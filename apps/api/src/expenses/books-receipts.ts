@@ -34,6 +34,8 @@ export interface PlanBillChoice {
   documentId: string | null
   payment?: { documentId: string; page: number; text: string } | null
   dropped: boolean
+  /** An owner kept the bill's lines though each may duplicate a line on the month, for this reason (2026-12-30). */
+  duplicateReason?: string | null
 }
 
 export interface BillReceipt {

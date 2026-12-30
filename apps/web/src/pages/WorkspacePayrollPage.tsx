@@ -49,6 +49,12 @@ import { HandCard } from '@/components/HandCard'
 import { AddParticipantModal } from '@/components/AddParticipantModal'
 import { AddStaffFoundModal } from '@/pages/WorkspacePayrollAddStaff'
 import {
+  HoursModal,
+  allocationSlot,
+  hoursRows,
+  type HoursPerson,
+} from '@/pages/WorkspacePayrollHours'
+import {
   AiReadBox,
   AiReadingNote,
   useAiAfterUpload,
@@ -644,6 +650,8 @@ export function WorkspacePayrollPage({ part }: { part: MonthEndPart }) {
                     onDone={() => {
                       show(null)
                       setSavedNote(null)
+                      // An answer given there (a possible duplicate kept) shows on Actions and the grids.
+                      void expenses.reload()
                       window.scrollTo({ top: 0 })
                     }}
                     onBack={() => {
@@ -888,6 +896,7 @@ export function WorkspacePayrollPage({ part }: { part: MonthEndPart }) {
                   months: months.data,
                   edit: rowEditing.forMonth,
                   rowNotice,
+                  onExpenses: owner ? (x) => expenses.setData(x) : undefined,
                   onOpenExpenses: owner
                     ? () => {
                         setSavedNote(null)
@@ -1092,6 +1101,7 @@ function WorkspaceMatch({
   const [addingStub, setAddingStub] = useState<StubPayDto | null>(null)
   /** What the last add from the match screen did. */
   const [addedNote, setAddedNote] = useState<string | null>(null)
+  const [typingHours, setTypingHours] = useState<HoursPerson | null>(null)
   const [viewing, setViewing] = useState<{
     title: string
     src: string
@@ -1812,8 +1822,13 @@ function WorkspaceMatch({
       sub: subOf(i),
       date: paidWords(i),
       amount: i.amount,
-      slots: slotsOf(i).map((slot) => reviewSlot(i, slot)),
+      slots: [
+        ...slotsOf(i).map((slot) => reviewSlot(i, slot)),
+        ...(run ? [allocationSlot(run, i.id, setTypingHours)].filter((s) => !!s) : []),
+      ],
     }))
+  // Pay split by hours: its people are rows of the staff review, in Needs attention until their hours are known.
+  if (part === 'staff' && run) reviewRows.push(...hoursRows(run, setTypingHours))
   const designHead =
     step === 'Match' && run && analyzed && !waiting ? (
       part === 'staff' ? (
@@ -2004,7 +2019,7 @@ function WorkspaceMatch({
           <div className="grid gap-4">
             {ai.error && <AiReadingNote progress={null} error={ai.error} />}
             <LineCapNotes files={run.files.filter((f) => f.overLineCap)} />
-            {items.length > 0 ? (
+            {items.length > 0 || reviewRows.length > 0 ? (
               <>
                 <StaffReview key={part} rows={reviewRows} />
                 {staff?.can.change && (
@@ -2037,6 +2052,22 @@ function WorkspaceMatch({
                   payroll.
                 </Empty>
               )
+            )}
+            {typingHours && (
+              <HoursModal
+                run={run}
+                person={typingHours}
+                canChange={!!staff?.can.change}
+                onClose={() => setTypingHours(null)}
+                onSaved={(r) => {
+                  // The match worked out again with the hours: nothing re-runs, and the owner's choices stay.
+                  setTypingHours(null)
+                  setRun(r)
+                  setAddedNote(
+                    `Saved the allocation of ${typingHours.name}'s pay for ${periodLabel(run.period)}.`
+                  )
+                }}
+              />
             )}
             {addedNote && (
               <Notice tone="ok" fade>
@@ -2259,6 +2290,8 @@ function Reconciliation({
     rowNotice: { tone: 'ok' | 'danger'; text: string } | null
     /** Opens Expense matching: owners only. */
     onOpenExpenses?: () => void
+    /** Owners: a possible duplicate kept or left out, and the month's expenses worked out again. */
+    onExpenses?: (expenses: WorkspaceExpensesDto) => void
     cards: EngagementPayrollCardDto[] | null
     /** The rows an action asked for; `onFilter` clears them too. */
     only: GridOnly | null
@@ -2423,6 +2456,8 @@ function Reconciliation({
       </div>
       <div hidden={at !== 'expenses'}>
         <ExpensesGrid
+          workspaceId={workspaceId}
+          onExpenses={d.onExpenses}
           data={d.expenses}
           months={d.months}
           edit={d.edit}

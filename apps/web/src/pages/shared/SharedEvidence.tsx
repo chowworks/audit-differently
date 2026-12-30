@@ -1,5 +1,5 @@
-import { PAYROLL_DOCUMENT_KINDS, type ReportItem, type SharedReport } from '@ad/types'
-import { proofLabel } from '@/lib/final-report'
+import { opensAsOwnCopy, type ReportItem, type SharedReport } from '@ad/types'
+import { proofDoc, proofLabel } from '@/lib/final-report'
 import { money, periodLabel, shortDate } from '@/lib/format'
 import { Evidence, highlightOf, pageOf } from '../final-report/TransactionView'
 
@@ -39,11 +39,12 @@ export function SharedEvidence({
       ]}
       steps={item.documents.map((d) => ({
         title: proofLabel(d),
-        doc: d.document,
-        src: (PAYROLL_DOCUMENT_KINDS as readonly string[]).includes(d.document.kind)
+        doc: proofDoc(item, d),
+        original: d.document,
+        src: opensAsOwnCopy(d.document.kind, d.purpose, item.allocationType)
           ? `/shared/${token}/proof/${item.target}/${item.id}/${d.document.id}`
           : `/shared/${token}/documents/${d.document.id}/file`,
-        page: pageOf(d, item.noteFirst),
+        page: pageOf(d, item),
         said: highlightOf(d),
       }))}
       step={at}

@@ -12,10 +12,12 @@ Every platform-admin tool looks the same (owner's decision, 2026-10-16). A tool 
 `apps/web/src/pages/AdminPage.tsx` (its tile on `/admin`: icon, title, tile text) plus its page under `/admin/...`,
 and the page:
 
-- opens with `<AdminToolHead to="/admin/..." />`: the breadcrumb "Admin tools / <tool>", then the tile's icon, the
-  title and **one line** (`sub`) saying what to do here. No eyebrow and no paragraph of directions above the work.
+- opens with `<AdminToolHead to="/admin/..." />`: the tile's icon, the title and **one line** (`sub`) saying what to
+  do here. No breadcrumb: the app's header says "Admin tools: <tool>" and goes back to Admin tools (Chow, 2026-12-29).
+  No eyebrow and no paragraph of directions above the work. Its title is in `ADMIN_TOOLS` (`apps/web/src/nav/places.ts`).
 - puts the longer explanation (`how`) behind `<AdminHow to="/admin/..." />` ("How this works", closed until asked
-  for) at the end of its main card.
+  for) at the end of its main card, where the page needs one (System settings has none).
+- keeps no change history of its own: every admin change shows in the Admin change history (`/admin/history`).
 - uses solid controls: buttons are `kind="navy"` (the header's colour; a green `primary` only for the one creating
   action, Cancel `ghost`, never an empty outline), and status chips are solid (`<Chip … fill>`: each with a sign:
   🔄 waiting grey, ⚠️ failed amber, ⛔ refused red). The owners' own screens a tool reuses (a workspace's people and lists) keep their style.
@@ -98,6 +100,15 @@ instruction, 2026-10-16, after several plain boxes that looked bad):
 
 Keep the words short: one bold line that says the point, then steps as a list, never a paragraph that wraps three
 times. Look at it in the browser at the width it will be used before showing it to the owner.
+
+## 2a. A row's checks in a grid
+
+Every check on a row of a grid (the reconciliation, the match's review steps, any transaction check) shows as a
+solid chip (owner's rule, 2026-12-30): red when it must be resolved before the work can be saved or submitted;
+yellow when it might be fine with an explanation that justifies it; green when it passes. Never a
+paragraph or a box under the grid. Clicking the chip opens a modal: red or yellow, it says what is wrong and lets the
+person resolve it there or learn more; green, it shows the data that made it pass (the file, the hours typed, the
+choice made) and offers to change it. Resolving turns the chip green.
 
 ## 3. Waiting for a page
 

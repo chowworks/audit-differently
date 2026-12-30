@@ -31,6 +31,7 @@ const item = (key: string, date: string, documents: AttachedDocument[] = []): Re
   amount: 12.5,
   documents,
   noteFirst: false,
+  allocationType: null,
 })
 
 describe('shared link secrets', () => {
@@ -211,6 +212,17 @@ describe('a new funder link', () => {
   it('refuses no month, one twice or one that is not a month', () => {
     for (const months of [[], ['2026-07', '2026-07'], ['2026-13']])
       expect(() => parseFunderLinkBody({ ...who, months })).toThrow(BadRequestException)
+  })
+  it("lasts the system settings' days, and no longer than their most", () => {
+    const now = Date.parse('2026-12-22T12:00:00Z')
+    const day = 86_400_000
+    const limits = { 'shared-link-days': 3, 'shared-link-max-days': 10 }
+    const body = { ...who, months: ['2026-07'] }
+    expect(parseFunderLinkBody(body, now, limits).until.getTime()).toBe(now + 3 * day)
+    const late = new Date(now + 20 * day).toISOString()
+    expect(() => parseFunderLinkBody({ ...body, until: late }, now, limits)).toThrow(
+      BadRequestException
+    )
   })
   it('emails the monthly reports by number', () => {
     const m = linkEmail({

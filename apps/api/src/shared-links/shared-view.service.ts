@@ -10,13 +10,13 @@ import {
 import { randomUUID } from 'node:crypto'
 import { Prisma, type ShareLink } from '@prisma/client'
 import {
-  PAYROLL_DOCUMENT_KINDS,
+  opensAsOwnCopy,
+  ownCopyFile,
   REPORT_LINES,
   REPORT_LINE_LABELS,
-  SHARED_CODE_MINUTES,
-  SHARED_SESSION_MINUTES,
   finalReportItems,
   type FinalReportMonth,
+  minutesInWords,
   type ReportItem,
   type SharedItemSnapshot,
   type SharedLinkGate,
@@ -25,6 +25,7 @@ import {
 } from '@ad/types'
 import { AccessLogService, type LogEntry } from '../core/access-log.service'
 import type { Caller } from '../core/caller'
+import { systemValue } from '../core/system-settings.service'
 import { runAsSharedLink } from '../core/tenant-context'
 import { DocumentsService } from '../documents/documents.service'
 import { ForecastService } from '../engagements/forecast.service'
@@ -36,10 +37,11 @@ import { codeHash, emailHint, newCode, newToken, sameHash, sha256, wellFormed } 
 import { SharedLinkMail, codeEmail } from './shared-link-mail'
 
 const MINUTE = 60_000
+/** A session opened before its end was kept on the row had the hour every session had then. */
+const LEGACY_SESSION_MINUTES = 60
 /** At most this many codes an hour for one link: enough to retry, too few to flood an inbox. */
 export const CODES_PER_HOUR = 5
 /** Wrong tries on one code before it stops working. */
-export const CODE_ATTEMPTS = 5
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
 const csvCell = (c: string) => (/[",\n]/.test(c) ? `"${c.replace(/"/g, '""')}"` : c)
@@ -139,7 +141,7 @@ export class SharedViewService {
   }
 
   /**
-   * Runs `fn` with the session the bearer token names: opened by a code within SHARED_SESSION_MINUTES. Otherwise 401,
+   * Runs `fn` with the session the bearer token names: opened by a code within the system setting's minutes. Otherwise 401,
    * and the page asks for a new code.
    */
   private async withSession<T>(
@@ -153,14 +155,8 @@ export class SharedViewService {
       const a = await this.prisma.shareLinkAccess.findFirst({
         where: { linkId: l.id, sessionHash: sha256(session) },
       })
-      if (
-        !a?.sessionStartedAt ||
-        now.getTime() - a.sessionStartedAt.getTime() > SHARED_SESSION_MINUTES * MINUTE
-      )
-        throw new UnauthorizedException(
-          'This page closed after an hour. Ask for a new code to open it again.'
-        )
-      await this.prisma.shareLinkAccess.update({ where: { id: a.id }, data: { lastSeenAt: now } })
+      this.withinSession(a, now)
+      await this.prisma.shareLinkAccess.update({ where: { id: a!.id }, data: { lastSeenAt: now } })
       return fn(l, linkCaller(l, workspaceName))
     })
   }
@@ -173,6 +169,7 @@ export class SharedViewService {
       emailHint: emailHint(l.recipientEmail),
       workspaceName,
       expiresAt: l.expiresAt.toISOString(),
+      sessionMinutes: await systemValue(this.prisma, 'shared-session-minutes'),
     }))
   }
 
@@ -183,6 +180,10 @@ export class SharedViewService {
         throw new ServiceUnavailableException(
           'Codes cannot be emailed from this system right now. Ask the person who shared this link.'
         )
+      const [codeMinutes, sessionMinutes] = [
+        await systemValue(this.prisma, 'shared-code-minutes'),
+        await systemValue(this.prisma, 'shared-session-minutes'),
+      ]
       const code = newCode()
       const id = randomUUID()
       // Counted and added under a lock on the link, so requests at once cannot pass the hourly limit together.
@@ -201,23 +202,27 @@ export class SharedViewService {
             id,
             linkId: l.id,
             codeHash: codeHash(id, code),
-            codeExpiresAt: new Date(Date.now() + SHARED_CODE_MINUTES * MINUTE),
+            codeExpiresAt: new Date(Date.now() + codeMinutes * MINUTE),
           },
         })
       })
-      const sent = await this.mail.send(l.recipientEmail, codeEmail(code, workspaceName))
+      const sent = await this.mail.send(
+        l.recipientEmail,
+        codeEmail(code, workspaceName, { codeMinutes, sessionMinutes })
+      )
       if (!sent)
         throw new ServiceUnavailableException(
           'The code could not be emailed. Try again in a minute.'
         )
-      return { sent: true as const, minutes: SHARED_CODE_MINUTES }
+      return { sent: true as const, minutes: codeMinutes }
     })
   }
 
   /** The code the person typed: right, a session for the page; wrong, one fewer try. Logged once the page opens. */
-  async verify(token: string, code: string): Promise<{ session: string }> {
+  async verify(token: string, code: string): Promise<{ session: string; minutes: number }> {
     return this.withLink(token, async (l, workspaceName) => {
       const now = new Date()
+      const tries = await systemValue(this.prisma, 'shared-code-tries')
       // Only the newest code counts: once it is used, spent or expired, an earlier one never opens the page again.
       const a = await this.prisma.shareLinkAccess.findFirst({
         where: { linkId: l.id },
@@ -226,23 +231,36 @@ export class SharedViewService {
       const expired = () => new BadRequestException('That code has expired. Ask for a new one.')
       if (!a || a.sessionHash || a.codeExpiresAt <= now) throw expired()
       // A try is taken before the code is compared, in one statement: guesses sent at once each take their own, and
-      // none is compared once CODE_ATTEMPTS are used.
+      // none is compared once the tries (the system setting) are used.
       const claimed = await this.prisma.shareLinkAccess.updateMany({
         where: {
           id: a.id,
-          attempts: { lt: CODE_ATTEMPTS },
+          attempts: { lt: tries },
           sessionHash: null,
           codeExpiresAt: { gt: now },
         },
         data: { attempts: { increment: 1 } },
       })
-      if (claimed.count !== 1) throw expired()
+      if (claimed.count !== 1) {
+        // Refused as out of tries under the setting now: spent for good, so raising the setting never revives it.
+        await this.prisma.shareLinkAccess.updateMany({
+          where: { id: a.id, sessionHash: null, attempts: { gte: tries } },
+          data: { codeExpiresAt: now },
+        })
+        throw expired()
+      }
       const tried = await this.prisma.shareLinkAccess.findUnique({
         where: { id: a.id },
         select: { attempts: true },
       })
       if (!sameHash(a.codeHash, codeHash(a.id, code))) {
-        const left = CODE_ATTEMPTS - (tried?.attempts ?? CODE_ATTEMPTS)
+        const left = tries - (tried?.attempts ?? tries)
+        // Its last try spends the code for good, so raising the tries setting later never makes it work again.
+        if (left <= 0)
+          await this.prisma.shareLinkAccess.updateMany({
+            where: { id: a.id, sessionHash: null },
+            data: { codeExpiresAt: now },
+          })
         // An earlier email's code (a new one replaces it): say so, so the person looks for the newest email. It still
         // takes a try, and it opens nothing.
         const earlier = await this.prisma.shareLinkAccess.findMany({
@@ -267,12 +285,14 @@ export class SharedViewService {
         )
       }
       const session = newToken()
+      const minutes = await systemValue(this.prisma, 'shared-session-minutes')
       // The code opens one session: a second right guess at the same moment finds it spent.
       const opened = await this.prisma.shareLinkAccess.updateMany({
         where: { id: a.id, sessionHash: null },
         data: {
           sessionHash: sha256(session),
           sessionStartedAt: now,
+          sessionEndsAt: new Date(now.getTime() + minutes * MINUTE),
           lastSeenAt: now,
           codeExpiresAt: now,
         },
@@ -285,7 +305,7 @@ export class SharedViewService {
         action: 'read',
         description: `Opened the shared link with the code emailed to ${l.recipientEmail}`,
       })
-      return { session }
+      return { session, minutes }
     })
   }
 
@@ -429,14 +449,28 @@ export class SharedViewService {
     if (!l || !active(l)) throw new HttpException('This link no longer works', HttpStatus.GONE)
     const a = await this.prisma.shareLinkAccess.findFirst({
       where: { linkId, sessionHash },
-      select: { sessionStartedAt: true },
+      select: { sessionStartedAt: true, sessionEndsAt: true },
     })
-    if (
-      !a?.sessionStartedAt ||
-      Date.now() - a.sessionStartedAt.getTime() > SHARED_SESSION_MINUTES * MINUTE
-    )
+    this.withinSession(a, new Date())
+  }
+
+  /**
+   * Throws unless the session is before its end, fixed when the code opened it (the system setting's minutes then), so
+   * a later change to the setting never opens a closed page again. One opened before the end was kept had 60 minutes.
+   */
+  private withinSession(
+    a: { sessionStartedAt: Date | null; sessionEndsAt: Date | null } | null,
+    now: Date
+  ): void {
+    const startedAt = a?.sessionStartedAt
+    const ends =
+      a?.sessionEndsAt ??
+      (startedAt ? new Date(startedAt.getTime() + LEGACY_SESSION_MINUTES * MINUTE) : null)
+    const minutes =
+      startedAt && ends ? Math.round((ends.getTime() - startedAt.getTime()) / MINUTE) : 0
+    if (!startedAt || !ends || now.getTime() > ends.getTime())
       throw new UnauthorizedException(
-        'This page closed after an hour. Ask for a new code to open it again.'
+        `This page closed after ${minutesInWords(minutes)}. Ask for a new code to open it again.`
       )
   }
 
@@ -490,10 +524,13 @@ export class SharedViewService {
         const used = new Set<string>()
         for (const d of i.documents) {
           const doc = d.document
-          let name = safeName(doc.fileName)
-          for (let k = 2; used.has(name); k++) name = safeName(`${k} ${doc.fileName}`)
+          // A payroll proof, or a shared cost's receipt or payment, as this transaction's own copy (its type may change:
+          // a picture becomes a PDF, a CSV a spreadsheet).
+          const own = opensAsOwnCopy(doc.kind, d.purpose, i.allocationType)
+          const fileName = own ? ownCopyFile(doc).fileName : doc.fileName
+          let name = safeName(fileName)
+          for (let k = 2; used.has(name); k++) name = safeName(`${k} ${fileName}`)
           used.add(name)
-          const payroll = (PAYROLL_DOCUMENT_KINDS as readonly string[]).includes(doc.kind)
           entries.push([
             `${folders[n]}/${name}`,
             // Read when the zip reaches it, after this request's context is gone: so as the link again, and only while
@@ -501,10 +538,14 @@ export class SharedViewService {
             () =>
               runAsSharedLink(l.workspaceId!, l.id, async () => {
                 await this.stillOpen(l.id, opened)
-                return payroll
-                  ? (await this.payroll.proofCopy(caller, i.target, i.id, doc.id, { quiet: true }))
-                      .bytes
-                  : (await this.documents.file(caller, doc.id, { quiet: true })).bytes
+                if (!own) return (await this.documents.file(caller, doc.id, { quiet: true })).bytes
+                const copy = await this.payroll.proofCopy(caller, i.target, i.id, doc.id, {
+                  quiet: true,
+                })
+                // A copy that could not be made is the original: named as the original is.
+                return copy.fileName === fileName
+                  ? copy.bytes
+                  : { bytes: copy.bytes, name: `${folders[n]}/${asNamed(name, copy.fileName)}` }
               }),
           ])
           lines.push({
@@ -530,3 +571,7 @@ export class SharedViewService {
     })
   }
 }
+
+/** A file's name in a zip with the extension of the file it turned out to be. */
+const asNamed = (name: string, actual: string) =>
+  name.replace(/(\.[^.]+)?$/, /\.[^.]+$/.exec(actual)?.[0] ?? '')

@@ -1,5 +1,7 @@
 import {
   DOCUMENT_PURPOSE_LABELS,
+  opensAsOwnCopy,
+  ownCopyFile,
   PAYROLL_DOCUMENT_KINDS,
   REPORT_LINE_LABELS,
   REPORT_LINES,
@@ -67,11 +69,25 @@ export const allItems = (r: FinalReport) => r.months.flatMap(itemsOf)
 export const proofLabel = (d: AttachedDocument) =>
   DOCUMENT_PURPOSE_LABELS[d.purpose as keyof typeof DOCUMENT_PURPOSE_LABELS] ?? d.purpose
 
-/** Where the viewer reads a proof from: a payroll proof as this item's own highlighted copy, the rest as stored. */
-export const proofSrc = (i: Pick<ReportItem, 'target' | 'id'>, d: AttachedDocument) =>
-  (PAYROLL_DOCUMENT_KINDS as readonly string[]).includes(d.document.kind)
+/** Whether a proof opens as this item's own copy: a payroll proof, or a shared cost's receipt or payment. */
+const ownCopy = (i: Pick<ReportItem, 'allocationType'>, d: AttachedDocument) =>
+  opensAsOwnCopy(d.document.kind, d.purpose, i.allocationType)
+
+/**
+ * Where the viewer reads a proof from: a payroll proof as this item's own highlighted copy, a shared cost's receipt or
+ * payment as its own copy with the note of its share first, the rest as stored.
+ */
+export const proofSrc = (
+  i: Pick<ReportItem, 'target' | 'id' | 'allocationType'>,
+  d: AttachedDocument
+) =>
+  ownCopy(i, d)
     ? `/payroll/${i.target}/${i.id}/proof/${d.document.id}`
     : `/documents/${d.document.id}/file`
+
+/** The file the viewer shows for a proof: its own copy's type and name (a picture's copy is a PDF), else as stored. */
+export const proofDoc = (i: Pick<ReportItem, 'allocationType'>, d: AttachedDocument) =>
+  ownCopy(i, d) ? ownCopyFile(d.document) : d.document
 
 const MONTHS = [
   'january',

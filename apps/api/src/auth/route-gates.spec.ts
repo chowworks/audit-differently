@@ -116,7 +116,6 @@ const ADMIN = [
   'DELETE /api/admin/workspaces/:id/members/:userId',
   'GET /api/admin/users',
   'GET /api/admin/admins',
-  'GET /api/admin/role-changes',
   'PUT /api/admin/users/:id/role',
   // Email administration: emailed receipts that reached no workspace, or were refused or failed. Metadata only.
   'GET /api/admin/inbound',
@@ -126,10 +125,8 @@ const ADMIN = [
   'PUT /api/admin/highlights/:kind',
   'GET /api/admin/payroll-reading',
   'PUT /api/admin/payroll-reading',
-  'GET /api/admin/payroll-reading/history',
   'GET /api/admin/expense-matching',
   'PUT /api/admin/expense-matching',
-  'GET /api/admin/expense-matching/history',
   // System settings: the numbers that hold for every workspace.
   'GET /api/admin/settings',
   'PUT /api/admin/settings',
@@ -139,6 +136,10 @@ const ADMIN = [
   // current one).
   'GET /api/admin/receipts-addresses',
   'POST /api/admin/receipts-addresses/:id/release',
+  // Admin change history: every change a platform admin made (roles, File Matching, system settings, email).
+  'GET /api/admin/history',
+  // Rule sets, for an admin in any role or none (owners and bookkeepers read GET /api/rule-sets).
+  'GET /api/admin/rule-sets',
 ]
 
 /** Every other route. A member of another workspace gets 404 from each; the role checks are in the specs beside each service. */
@@ -147,6 +148,8 @@ const GATED = [
   'GET /api/me',
   'POST /api/me/terms',
   'GET /api/rule-sets',
+  // The system settings in force, the same for every workspace: no records, nothing logged.
+  'GET /api/settings',
   'GET /api/workspaces',
   'GET /api/workspaces/:id',
   'PATCH /api/workspaces/:id',
@@ -295,6 +298,7 @@ const GATED = [
   // The staff list and engagement staffing: owners change it, owners and auditors read it.
   'GET /api/workspaces/:id/staff',
   'POST /api/workspaces/:id/staff',
+  'PUT /api/staff/:staffId/hours/:period',
   'PATCH /api/staff/:staffId',
   'DELETE /api/staff/:staffId',
   'PUT /api/staff/:staffId/engagements/:engagementId',
@@ -325,6 +329,7 @@ const GATED = [
   'GET /api/workspaces/:id/emailed/:inboundId/files',
   'POST /api/workspaces/:id/emailed/:inboundId/files/:documentId/move',
   'PUT /api/workspaces/:id/expenses/bills',
+  'PUT /api/workspaces/:id/expenses/duplicates',
   'PUT /api/workspaces/:id/expenses/payments',
 ]
 

@@ -22,6 +22,8 @@ import {
   type PayrollCharge,
 } from './payroll-details'
 import { payLinesOf } from './pay-lines'
+import { hoursOf } from './payroll-split'
+import { splitByHours, type TypedHours } from './hours-split'
 import { reader } from './reading'
 import {
   amountsOn,
@@ -663,6 +665,12 @@ function personMarks(
  * month's, and is flagged (`other-month`). Matching is per run: a staff line gets the register row, timesheet and debit of the run that
  * paid it (`runsOfLine`), and a payment those of its pay stub's run.
  */
+/** Every time report's hours by person and program, each row by the run it is of. */
+export const hoursOfFiles = (files: MatchFile[], runs: PayRun[] = payRunsOf(files)) =>
+  files
+    .filter((f) => f.kind === 'timesheet')
+    .flatMap((f) => hoursOf(f, (l) => runOfLine(runs, f, l)?.end ?? periodOn(f)?.end ?? null))
+
 export function planMatch(input: {
   files: MatchFile[]
   /** The month matched, yyyy-mm; with none, every run counts. */
@@ -674,6 +682,10 @@ export function planMatch(input: {
   highlight: Record<PayrollDocumentKind, readonly HighlightField[]>
   /** Every program name the workspace knows (`ProgramNames`), besides the months' own. */
   programs?: string[]
+  /** Hours the owner typed for people on several engagements whose pay names no program (`splitByHours`). */
+  typed?: TypedHours[]
+  /** A time report of the set could not be read: no split is taken from time reports (`splitByHours`). */
+  timesheetsUnread?: boolean
 }): Plan {
   const { files, highlight } = input
   const fileById = new Map(files.map((f) => [f.id, f]))
@@ -770,8 +782,19 @@ export function planMatch(input: {
   // Payroll details (#22, section 8): each person's pay per run as the payroll company charges it, their register proof
   // of that run, and that run's debit their bank line.
   const details = files.filter((f) => f.kind === 'payroll-details' && !away.has(f.id))
+  // A person on several engagements whose pay names no program: their pay by their hours on each (as Save writes it).
+  const byHours = {
+    staff: input.staff.map((s) => ({
+      printed: printedName(s.name),
+      engagements: s.engagementIds.length,
+    })),
+    // Every file and run, as Save reads them: a run of another month only finds hours of its own.
+    hours: hoursOfFiles(files, allRuns),
+    typed: input.typed,
+    hoursUnread: input.timesheetsUnread,
+  }
   const charges: { file: MatchFile; charge: PayrollCharge }[] = details.flatMap((file) =>
-    chargesOf(file.lines).map((charge) => ({ file, charge }))
+    splitByHours(chargesOf(file.lines), byHours).map((charge) => ({ file, charge }))
   )
   // By the rules where the export's wording is known; else what AI read of its rows, when the person ticked it (✨).
   // A charge of this month (`payMonthOf`) only; `keep` narrows it further (to one engagement's program).

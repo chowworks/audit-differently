@@ -53,6 +53,8 @@ function setup() {
     })),
   })
   const tx = {
+    // The month's payroll lock a change of hours takes.
+    $queryRaw: jest.fn(async () => [{ locked: 1 }]),
     staffMember: {
       createMany: jest.fn(async ({ data }: { data: Omit<Row, 'id'>[] }) => {
         for (const d of data)
@@ -125,6 +127,13 @@ function setup() {
       ),
     },
     staffAssignment: {
+      findMany: jest.fn(async ({ where }: { where: { staffMemberId: string } }) =>
+        (staff.find((x) => x.id === where.staffMemberId)?.engagements ?? []).map(
+          (engagementId) => ({
+            engagementId,
+          })
+        )
+      ),
       findFirst: jest.fn(
         async ({ where }: { where: { staffMemberId: string; engagementId: string } }) => {
           const s = staff.find((x) => x.id === where.staffMemberId)
@@ -138,6 +147,38 @@ function setup() {
       ),
     },
   }
+  const typed = new Map<
+    string,
+    { engagements: unknown; allHours: number | null; excluded?: boolean }
+  >()
+  Object.assign(prisma, {
+    staffHours: {
+      findUnique: jest.fn(
+        async ({
+          where,
+        }: {
+          where: { staffMemberId_period: { staffMemberId: string; period: string } }
+        }) =>
+          typed.get(
+            `${where.staffMemberId_period.staffMemberId}|${where.staffMemberId_period.period}`
+          ) ?? null
+      ),
+    },
+  })
+  Object.assign(tx, {
+    staffHours: {
+      upsert: jest.fn(
+        async (args: {
+          where: { staffMemberId_period: { staffMemberId: string; period: string } }
+          create: { engagements: unknown; allHours: number | null; excluded?: boolean }
+        }) => {
+          const w = args.where.staffMemberId_period
+          typed.set(`${w.staffMemberId}|${w.period}`, args.create)
+          return args.create
+        }
+      ),
+    },
+  })
   const lines: { description: string; changes?: unknown }[] = []
   const log = {
     log: jest.fn(async (_c: unknown, e: { description: string }) => void lines.push(e)),
@@ -203,6 +244,60 @@ describe('StaffService', () => {
       await expect(s.service.assign(auditor, 's-morgan', 'e-osy')).rejects.toThrow(/Only an owner/)
       await expect(s.service.unassign(bookkeeper, 's-morgan', 'e-isy')).rejects.toThrow(/Not Found/)
       expect(s.log.change).not.toHaveBeenCalled()
+    })
+  })
+
+  describe("a person's hours for a month", () => {
+    it('keeps the hours on their engagements within all hours worked, logged by field name alone', async () => {
+      const s = setup()
+      const input = { engagements: [{ id: 'e-isy', hours: 80 }], allHours: 160 }
+      await s.service.setHours(owner, 's-morgan', '2026-09', input)
+      expect(s.lines.at(-1)).toEqual(
+        expect.objectContaining({
+          description: "Entered Morgan Lee's hours for September 2026",
+          changes: [{ field: 'Hours on each engagement' }, { field: 'All hours worked' }],
+        })
+      )
+      // The same again writes nothing.
+      await s.service.setHours(owner, 's-morgan', '2026-09', input)
+      expect(s.log.change).toHaveBeenCalledTimes(1)
+      for (const [bad, why] of [
+        [{ engagements: [{ id: 'e-osy', hours: 10 }], allHours: 160 }, /only for the engagements/],
+        [{ engagements: [{ id: 'e-isy', hours: 170 }], allHours: 160 }, /more than all hours/],
+        [{ engagements: [{ id: 'e-isy', hours: 0 }], allHours: 160 }, /at least one engagement/],
+        [{ engagements: [{ id: 'e-isy', hours: 10 }], allHours: 800 }, /from 1 to 744/],
+      ] as const)
+        await expect(
+          s.service.setHours(owner, 's-morgan', '2026-09', bad as never)
+        ).rejects.toThrow(why)
+      // Excluded: no hours, charged to no grant; once is enough.
+      await s.service.setHours(owner, 's-morgan', '2026-10', {
+        engagements: [],
+        allHours: null,
+        excluded: true,
+      })
+      expect(s.lines.at(-1)).toEqual(
+        expect.objectContaining({
+          description:
+            "Excluded Morgan Lee's pay that names no program for October 2026: not grant-funded",
+          changes: [{ field: 'Allocation' }],
+        })
+      )
+      await s.service.setHours(owner, 's-morgan', '2026-10', {
+        engagements: [],
+        allHours: null,
+        excluded: true,
+      })
+      expect(s.log.change).toHaveBeenCalledTimes(2)
+      await expect(s.service.setHours(owner, 's-morgan', '2026-9', input)).rejects.toThrow(
+        /Not a month/
+      )
+      await expect(s.service.setHours(auditor, 's-morgan', '2026-09', input)).rejects.toThrow(
+        /Only an owner/
+      )
+      await expect(s.service.setHours(bookkeeper, 's-morgan', '2026-09', input)).rejects.toThrow(
+        /Not Found/
+      )
     })
   })
 

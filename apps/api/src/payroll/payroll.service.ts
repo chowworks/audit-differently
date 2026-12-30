@@ -6,9 +6,12 @@ import {
   NotFoundException,
 } from '@nestjs/common'
 import {
+  opensAsOwnCopy,
+  ownCopyFile,
   PAYROLL_DOCUMENT_KINDS,
   PAYROLL_REPORT_LINES,
   personalRolesFor,
+  type AllocationType,
   type Role,
   type PayrollDocumentKind,
   type PayrollLineSearch,
@@ -32,8 +35,9 @@ import { describe } from '../documents/staged-file'
 import { PrismaService } from '../prisma/prisma.service'
 import { ReportsService } from '../reports/reports.service'
 import { DOCUMENT_STORAGE, type DocumentStorage } from '../storage/document-storage.interface'
-import { splitMarks } from '../expenses/books-note'
-import { COPIED_TYPES, itemCopy, servedAs } from './mark-pdf'
+import { booksNote, splitMarks } from '../expenses/books-note'
+import { shareNote } from '../expenses/share-note'
+import { itemCopy, OWN_COPY_TYPES, servedAs } from './mark-pdf'
 import { linesWithAmount, readStatement } from './statement-lines'
 
 export const MAX_PAYROLL_FILES = 20
@@ -292,7 +296,8 @@ export class PayrollService {
 
   /**
    * A payroll proof as its item's own copy: the file's own highlight notes removed and only this item's highlights
-   * drawn (its marks, or the line marked by hand), so it stands on its own for the auditor. Any member may open a
+   * drawn (its marks, or the line marked by hand), so it stands on its own for the auditor; a shared cost's receipt or
+   * payment proof too, opening with the note of its share (owner's decision, 2026-12-29). Any member may open a
    * financial proof; a pay stub opens to its roles (personalRolesFor). Each open is one read line.
    */
   async proofCopy(
@@ -325,8 +330,9 @@ export class PayrollService {
     const status =
       'expense' in link ? link.expense.monthlyReport.status : link.wexPayment.monthlyReport.status
     if (!seesMonth(caller, doc.workspaceId, status)) throw new NotFoundException()
-    if (!(PAYROLL_DOCUMENT_KINDS as readonly string[]).includes(doc.kind))
-      throw new BadRequestException('Only a payroll proof opens here')
+    const expense = 'expense' in link ? link.expense : null
+    if (!opensAsOwnCopy(doc.kind, link.purpose, expense?.allocationType as AllocationType))
+      throw new BadRequestException('Only a payroll proof or a shared cost’s proof opens here')
     if (
       doc.sensitivity === 'personal' &&
       !workspaceRole(caller, doc.workspaceId, [...personalRolesFor(doc.kind)] as Role[])
@@ -341,15 +347,23 @@ export class PayrollService {
       'expense' in link && doc.kind === 'paystub'
         ? ((link.expense.payrollSplit ?? null) as PayrollSplitDto | null)
         : null
-    // A books line's accounting export opens with how the books charge its shared cost (owner's decision, 2026-11-12).
-    const booksNote =
-      'expense' in link && doc.kind === 'payroll-details'
-        ? ((link.expense.booksSplit ?? null) as BooksSplitDto | null)
+    // A books line's accounting export opens with how the books charge its shared cost (owner's decision, 2026-11-12),
+    // its rows highlighted; a shared cost's receipt or payment with the note of its share (2026-12-29).
+    const split =
+      expense && doc.kind === 'payroll-details'
+        ? ((expense.booksSplit ?? null) as BooksSplitDto | null)
         : null
-    const drawn = booksNote ? splitMarks(booksNote) : marks
-    const copy = COPIED_TYPES.includes(doc.contentType)
-      ? await itemCopy(original, drawn, note, booksNote)
+    const shared = split
+      ? booksNote(split)
+      : expense && (link.purpose === 'invoice' || link.purpose === 'payment')
+        ? shareNote(expense, doc.kind)
+        : null
+    // Its rows are the export's the split was read from (a books line's own): an imported line's file is not kept.
+    const drawn = split && expense?.booksKey ? splitMarks(split) : marks
+    const copy = OWN_COPY_TYPES.includes(doc.contentType)
+      ? await itemCopy(original, drawn, note, shared)
       : null
+    const served = copy && !copy.asStored ? ownCopyFile(doc) : doc
     const bytes = copy?.bytes ?? original
     const subject =
       'expense' in link ? `expense ${link.expense.itemNumber}` : 'a work-experience payment'
@@ -361,7 +375,7 @@ export class PayrollService {
         action: 'read',
         description: `Opened ${describe(doc)} ${servedAs(copy)} for ${subject}`,
       })
-    return { bytes, contentType: doc.contentType, fileName: doc.fileName }
+    return { bytes, contentType: served.contentType, fileName: served.fileName }
   }
 
   /**

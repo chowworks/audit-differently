@@ -16,6 +16,7 @@ import {
   DOCUMENT_SENSITIVITY,
   REPORT_LINE_LABELS,
   REPORT_STATUS_LABELS,
+  ownCopyFile,
   type DocumentKind,
   type DocumentPurpose,
   type ReportLine,
@@ -29,6 +30,8 @@ import { keyInWorkspace } from '../documents/documents.service'
 import { csv, day, ext, money, safe } from '../engagements/audit-package.service'
 import { zipEntries, type ZipSource } from '../engagements/zip-stream'
 import { itemCopy, markPlace, NOT_DRAWN } from '../payroll/mark-pdf'
+import type { NoteText } from '../expenses/books-note'
+import { shareNote } from '../expenses/share-note'
 import { PrismaService } from '../prisma/prisma.service'
 import {
   currentSignedCopy,
@@ -149,6 +152,8 @@ interface Section {
   marks: StatementMark[]
   /** The marks that could not be drawn on the bundle's copy (all of them when the file is not in Bundle.pdf). */
   notDrawn: StatementMark[]
+  /** A shared cost's receipt or payment: its own copy opens with the note of its share (owner's decision, 2026-12-29). */
+  shared?: NoteText | null
 }
 
 export interface MonthBundle {
@@ -314,7 +319,7 @@ export class MonthBundleService {
       d: Doc,
       part: Section['part'],
       support?: Support,
-      link?: { mark?: unknown; marks?: unknown; item: string }
+      link?: { mark?: unknown; marks?: unknown; item: string; shared?: NoteText | null }
     ) => {
       if (d.workspaceId !== workspaceId || !keyInWorkspace(d)) throw new NotFoundException()
       if (isPersonal(d)) {
@@ -323,18 +328,21 @@ export class MonthBundleService {
       }
       const placed = PAYROLL_PROOF.has(d.kind) && part === 'ledger' ? 'payroll' : part
       const own = link ? marksOf(link) : []
-      const key = own.length && PAYROLL_PROOF.has(d.kind) ? `${d.id}#${link!.item}` : d.id
+      const shared = link?.shared ?? null
+      const key =
+        (own.length && PAYROLL_PROOF.has(d.kind)) || shared ? `${d.id}#${link!.item}` : d.id
       const s = sections.get(key) ?? {
         part: placed,
         doc: d,
         supports: [],
         marks: [],
         notDrawn: [],
+        shared,
       }
       sections.set(key, s)
       filedDocs.add(d.id)
       if (support) s.supports.push(support)
-      if (key !== d.id) s.marks.push(...own)
+      if (key !== d.id && PAYROLL_PROOF.has(d.kind)) s.marks.push(...own)
     }
     const lastReopenedAt = r.reopenings[r.reopenings.length - 1]?.reopenedAt
     const signed = currentSignedCopy(
@@ -359,7 +367,15 @@ export class MonthBundleService {
           ed.document,
           'ledger',
           { item: e.itemNumber, who: e.vendor, purpose: purposeLabel(ed.purpose), amount },
-          { mark: ed.mark, marks: ed.marks, item: `expense ${e.id}` }
+          {
+            mark: ed.mark,
+            marks: ed.marks,
+            item: `expense ${e.id}`,
+            shared:
+              ed.purpose === 'invoice' || ed.purpose === 'payment'
+                ? shareNote(e, ed.document.kind)
+                : null,
+          }
         )
     }
     for (const w of r.wexPayments)
@@ -401,7 +417,11 @@ export class MonthBundleService {
     const pageNo = () => pdf.getPageCount() + 1
     const title = `${c.name}${c.number ? ` (${c.number})` : ''}`
     const root = safe(`${c.name} - ${month} - bundle`)
-    const supporting: [string, string][] = []
+    // A shared cost's spreadsheet or Word file goes in as its own copy, the note of its share first, as the audit
+    // package files it (a CSV becomes a workbook, as `ownCopyFile` says).
+    const supporting: [string, string, NoteText | null][] = []
+    // A supporting copy's path named for its converted type, with the extension of the file as uploaded.
+    const originals = new Map<string, string>()
     const seen = new Set<string>()
     const supportingPath = (s: Section) => {
       const first = s.supports[0]
@@ -409,14 +429,16 @@ export class MonthBundleService {
       const name = safe(
         `${first?.item ?? 'Record'} - ${first?.purpose ?? kindLabel(s.doc.kind)} - ${base}`
       )
-      let path = `Supporting files/${name}${ext(s.doc.fileName)}`
-      for (let n = 2; seen.has(path); n++)
-        path = `Supporting files/${name} (${n})${ext(s.doc.fileName)}`
+      const fileName = s.shared ? ownCopyFile(s.doc).fileName : s.doc.fileName
+      let path = `Supporting files/${name}${ext(fileName)}`
+      for (let n = 2; seen.has(path); n++) path = `Supporting files/${name} (${n})${ext(fileName)}`
       seen.add(path)
-      supporting.push([path, s.doc.storageKey])
+      if (ext(fileName) !== ext(s.doc.fileName)) originals.set(path, ext(s.doc.fileName))
+      supporting.push([path, s.doc.storageKey, s.shared ?? null])
       return path
     }
-    const where = new Map<string, string>()
+    // Where each section went: by section, as one record can be filed twice (a shared cost's own copy and the plain one).
+    const where = new Map<Section, string>()
     const index: (string | number)[][] = [
       [
         'Section',
@@ -444,7 +466,8 @@ export class MonthBundleService {
           if (decoded != null) inPdf += decoded - (s.doc.size ?? 0)
           if (inPdf > MAX_BUNDLE_PDF_BYTES) throw tooBig(inPdf)
         }
-        if (s.doc.contentType !== 'application/pdf') {
+        // A shared cost's picture goes through its own copy below: the note's page, then the picture.
+        if (s.doc.contentType !== 'application/pdf' && !s.shared) {
           const image =
             s.doc.contentType === 'image/png'
               ? await pdf.embedPng(bytes)
@@ -461,8 +484,8 @@ export class MonthBundleService {
               .addPage(PAGE)
               .drawImage(image, { x: (PAGE[0] - w) / 2, y: (PAGE[1] - h) / 2, width: w, height: h })
         }
-        if (s.marks.length) {
-          const marked = await itemCopy(bytes, s.marks)
+        if (s.marks.length || s.shared) {
+          const marked = await itemCopy(bytes, s.marks, null, s.shared)
           bytes = marked.bytes
           s.notDrawn = marked.notDrawn
         }
@@ -526,7 +549,7 @@ export class MonthBundleService {
     if (signedSection && signedPages) {
       const from = pageNo()
       signedPages()
-      where.set(signedSection.doc.id, pagesWords(from, pageNo() - 1))
+      where.set(signedSection, pagesWords(from, pageNo() - 1))
     } else {
       const from = pageNo()
       const p = new Pager(pdf, font, bold)
@@ -535,7 +558,7 @@ export class MonthBundleService {
       p.gap(16)
       if (signedSection) {
         const path = supportingPath(signedSection)
-        where.set(signedSection.doc.id, path)
+        where.set(signedSection, path)
         p.line('The signed monthly report is on file but cannot go into this PDF.', { bold: true })
         p.line(`The original is in the zip as: ${path}`)
       } else {
@@ -602,11 +625,11 @@ export class MonthBundleService {
       const path = pages ? null : supportingPath(s)
       header(s, path)
       pages?.()
-      where.set(s.doc.id, path ?? pagesWords(from, pageNo() - 1))
+      where.set(s, path ?? pagesWords(from, pageNo() - 1))
     }
 
     for (const s of ordered) {
-      const placed = where.get(s.doc.id) ?? ''
+      const placed = where.get(s) ?? ''
       const section =
         s.part === 'signed'
           ? 'Signed report'
@@ -700,10 +723,18 @@ export class MonthBundleService {
         ? [
             'MARKED LINES NOT DRAWN',
             ...notDrawn.flatMap((s) => [
-              `  ${s.doc.fileName} (${where.get(s.doc.id) ?? ''})`,
+              `  ${s.doc.fileName} (${where.get(s) ?? ''})`,
               `    ${NOT_DRAWN}`,
               ...s.notDrawn.map((m) => `      ${markPlace(m)}`),
             ]),
+            '',
+          ]
+        : []),
+      ...(originals.size
+        ? [
+            'A FILE WITH A NOTE PAGE',
+            '  A picture or Word file whose note page is added goes in as a PDF, under the name the index gives it. One',
+            "  that can't be opened to add it goes in as uploaded instead, under its own extension (.png, .jpg, .docx).",
             '',
           ]
         : []),
@@ -730,10 +761,25 @@ export class MonthBundleService {
               ] as [string, ZipSource],
             ]
           : []),
-        ...[...supporting, ...earlier].map(([path, key]): [string, ZipSource] => [
-          `${root}/${path}`,
-          async () => new Uint8Array(await this.storage.read(key)),
-        ]),
+        ...[...supporting, ...earlier.map(([p, k]) => [p, k, null] as const)].map(
+          ([path, key, shared]): [string, ZipSource] => [
+            `${root}/${path}`,
+            async () => {
+              const bytes = new Uint8Array(await this.storage.read(key))
+              if (!shared) return bytes
+              const original = originals.get(path)
+              // A file the note cannot be added to goes in as uploaded, under its own extension, never stopping the zip.
+              const asUploaded = () =>
+                original ? { bytes, name: `${root}/${path.replace(/\.[^.]+$/, original)}` } : bytes
+              try {
+                const copy = await itemCopy(bytes, [], null, shared)
+                return copy.asStored ? asUploaded() : copy.bytes
+              } catch {
+                return asUploaded()
+              }
+            },
+          ]
+        ),
       ],
     }
   }

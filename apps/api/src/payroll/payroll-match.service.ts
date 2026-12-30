@@ -783,6 +783,7 @@ export class PayrollMatchService {
       files,
       highlight: await this.highlights.current(),
       replace: run.replace,
+      timesheetsUnread: run.files.some((f) => f.kind === 'timesheet' && f.status === 'failed'),
     })
   }
 

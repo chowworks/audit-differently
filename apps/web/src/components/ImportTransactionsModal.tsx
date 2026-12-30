@@ -12,6 +12,7 @@ import {
   type ImportColumns,
   type ImportField,
   type ImportFileDto,
+  type ImportDuplicateDto,
   type ImportPayrollRowDto,
   type ImportPreviewDto,
   type ImportRequest,
@@ -21,6 +22,11 @@ import {
 } from '@ad/types'
 import { useApi } from '@/hooks/useApi'
 import { HandCard } from '@/components/HandCard'
+import {
+  DuplicateChip,
+  DuplicateDialog,
+  IMPORT_DUPLICATE_WORDS,
+} from '@/components/PossibleDuplicate'
 import { money, periodLabel, shortDate } from '@/lib/format'
 import { Button, Chip, ErrorNote, Field, Modal, Stepper, inputClass } from '@/components/ui'
 
@@ -123,6 +129,9 @@ export function ImportTransactionsModal({
   /** "Payroll transactions confirmation": the person's answers, by line in the file (true: payroll). */
   const [payroll, setPayroll] = useState<Record<string, boolean>>({})
   const [payrollSearch, setPayrollSearch] = useState('')
+  // "Import anyway" on a possible duplicate of a line Month End Close saved, by line of the file read.
+  const [importAnyway, setImportAnyway] = useState<Record<string, string>>({})
+  const [duplicate, setDuplicate] = useState<ImportDuplicateDto | null>(null)
   const base = `/engagements/${engagementId}/imports`
 
   const run = async (fn: () => Promise<void>) => {
@@ -260,7 +269,7 @@ export function ImportTransactionsModal({
         <select
           className={inputClass}
           value={columns[f] ?? ''}
-          onChange={(e) => setColumns({ ...columns, [f]: e.target.value || undefined })}
+          onChange={(e) => changeColumns({ ...columns, [f]: e.target.value || undefined })}
         >
           <option value="">Not in this file</option>
           {info.headers.map((h) => (
@@ -273,6 +282,11 @@ export function ImportTransactionsModal({
     )
 
   // Only money paid out is imported: an older mapping's or AI's money-out column becomes the total cost.
+  // "Import anyway" answers are by line and by what the columns read there: other columns start with none.
+  const changeColumns = (c: ImportColumns) => {
+    setColumns(c)
+    setImportAnyway({})
+  }
   const outOnly = (c: ImportColumns): ImportColumns => {
     const next: ImportColumns = { ...c, amount: c.amount ?? c.debit }
     delete next.debit
@@ -282,7 +296,7 @@ export function ImportTransactionsModal({
   const applyMapping = (id: string) => {
     const m = usable.find((x) => x.id === id)
     if (!m) return
-    setColumns(outOnly(m.columns))
+    changeColumns(outOnly(m.columns))
     setCategories(m.categories)
     setSaveAs(m.name)
   }
@@ -295,6 +309,7 @@ export function ImportTransactionsModal({
       // The payroll answers are by line of the file read: a new file starts with none.
       setPayroll({})
       setPayrollSearch('')
+      setImportAnyway({})
       setColumns(outOnly(got.guess))
       const saved = got.mappings.find((m) => m.id === got.mappingId)
       setCategories(saved?.categories ?? {})
@@ -304,14 +319,20 @@ export function ImportTransactionsModal({
   const suggest = () =>
     run(async () => {
       const got = await api.upload<ImportSuggestionDto>(`${base}/suggest`, form())
-      if (got.columns) setColumns(outOnly({ ...got.columns, flipSign: columns.flipSign }))
+      if (got.columns) changeColumns(outOnly({ ...got.columns, flipSign: columns.flipSign }))
       setAiSuggested(got.columns ? 'yes' : 'nothing')
     })
   const toCategories = () =>
     run(async () => {
       const got = await api.upload<ImportPreviewDto>(
         `${base}/preview`,
-        form({ columns, categories, lines: columns.category ? undefined : rowLines, payroll })
+        form({
+          columns,
+          categories,
+          lines: columns.category ? undefined : rowLines,
+          payroll,
+          importAnyway,
+        })
       )
       // Values that name a budget line are pre-filled; the person confirms them and maps the rest.
       // Only this column's values: choices made for another column are dropped.
@@ -332,7 +353,13 @@ export function ImportTransactionsModal({
       setPreview(
         await api.upload<ImportPreviewDto>(
           `${base}/preview`,
-          form({ columns, categories, lines: columns.category ? undefined : rowLines, payroll })
+          form({
+            columns,
+            categories,
+            lines: columns.category ? undefined : rowLines,
+            payroll,
+            importAnyway,
+          })
         )
       )
       setStep('Maps to')
@@ -342,10 +369,37 @@ export function ImportTransactionsModal({
       setPreview(
         await api.upload<ImportPreviewDto>(
           `${base}/preview`,
-          form({ columns, categories, lines: columns.category ? undefined : rowLines, payroll })
+          form({
+            columns,
+            categories,
+            lines: columns.category ? undefined : rowLines,
+            payroll,
+            importAnyway,
+          })
         )
       )
       setStep('Preview')
+    })
+  /** The person's answer on a possible duplicate's dialog (a reason imports it, null skips it): the preview is worked out again with it. */
+  const chooseDuplicate = (line: number, reason: string | null) =>
+    run(async () => {
+      const next = { ...importAnyway }
+      if (reason) next[line] = reason
+      else delete next[line]
+      // Kept only once the preview worked out with it came back, so Import never saves what the preview shows skipped.
+      const fresh = await api.upload<ImportPreviewDto>(
+        `${base}/preview`,
+        form({
+          columns,
+          categories,
+          lines: columns.category ? undefined : rowLines,
+          payroll,
+          importAnyway: next,
+        })
+      )
+      setImportAnyway(next)
+      setPreview(fresh)
+      setDuplicate(null)
     })
   const doImport = () =>
     run(async () => {
@@ -356,6 +410,7 @@ export function ImportTransactionsModal({
           categories,
           lines: columns.category ? undefined : rowLines,
           payroll,
+          importAnyway,
           reportId,
           aiSuggested: aiSuggested === 'yes',
           ...(save ? { saveAs } : {}),
@@ -365,6 +420,12 @@ export function ImportTransactionsModal({
       onImported(done)
       setStep('Done')
     })
+
+  // A possible duplicate still skipped is listed once, with its chip; one imported anyway that fails another step
+  // (no budget line, Unallowable) stays under Not imported, so its reason is seen.
+  const dupLines = new Set(
+    (preview?.duplicates ?? []).filter((d) => !d.importAnyway).map((d) => d.line)
+  )
 
   return (
     <Modal title="Import transactions" onClose={onClose} wide>
@@ -479,7 +540,9 @@ export function ImportTransactionsModal({
                         <input
                           type="checkbox"
                           checked={!!columns.flipSign}
-                          onChange={(e) => setColumns({ ...columns, flipSign: e.target.checked })}
+                          onChange={(e) =>
+                            changeColumns({ ...columns, flipSign: e.target.checked })
+                          }
                         />
                         Spending shows as negative amounts
                       </label>
@@ -549,6 +612,7 @@ export function ImportTransactionsModal({
                     categories,
                     lines: columns.category ? undefined : rowLines,
                     payroll: next,
+                    importAnyway,
                   })
                 )
               )
@@ -785,6 +849,7 @@ export function ImportTransactionsModal({
 
       {step === 'Preview' && preview && (
         <div className="grid gap-4">
+          {/* A possible duplicate skipped is listed once, with its chip, not again under Not imported. */}
           {preview.months.length === 0 && preview.updates.length === 0 ? (
             <p className="ad-field-error-sum" role="status">
               No row is ready to import. Each one is listed below with why.
@@ -822,8 +887,32 @@ export function ImportTransactionsModal({
               rows={preview.updates.map((u) => ({ ...u, reason: u.change }))}
             />
           )}
-          {preview.notImported.length > 0 && (
-            <RowsTable title="Not imported" rows={preview.notImported} />
+          {preview.duplicates.length > 0 && (
+            <DuplicatesTable rows={preview.duplicates} onOpen={setDuplicate} />
+          )}
+          {preview.notImported.some((r) => !dupLines.has(r.line)) && (
+            <RowsTable
+              title="Not imported"
+              rows={preview.notImported.filter((r) => !dupLines.has(r.line))}
+            />
+          )}
+          {duplicate && (
+            <DuplicateDialog
+              row={{
+                label: `This file, line ${duplicate.line}`,
+                date: duplicate.date,
+                vendor: duplicate.vendor,
+                amount: duplicate.amount,
+                memo: duplicate.memo,
+              }}
+              saved={duplicate.saved}
+              reason={duplicate.importAnyway ? duplicate.reason : null}
+              words={IMPORT_DUPLICATE_WORDS}
+              busy={busy}
+              error={error}
+              onClose={() => setDuplicate(null)}
+              onChoose={(reason) => chooseDuplicate(duplicate.line, reason)}
+            />
           )}
           <div className="grid gap-2">
             <label className="flex items-center gap-2 text-sm">
@@ -973,7 +1062,12 @@ function RowsTable({ title, rows }: { title: string; rows: ImportRowDto[] }) {
                 <td className="ad-num">{r.line}</td>
                 <td>{r.date ? shortDate(r.date) : ''}</td>
                 <td>{r.vendor}</td>
-                <td className="ad-num">{r.amount == null ? '' : money(r.amount)}</td>
+                <td className="ad-num">
+                  {r.amount == null ? '' : money(r.amount)}
+                  {r.shareOf != null && (
+                    <small className="block text-soft">of {money(r.shareOf)}, shared</small>
+                  )}
+                </td>
                 <td>{r.reason ?? r.itemNumber}</td>
               </tr>
             ))}
@@ -983,6 +1077,61 @@ function RowsTable({ title, rows }: { title: string; rows: ImportRowDto[] }) {
       {rows.length > shown.length && (
         <p className="mt-1 text-sm text-soft">And {rows.length - shown.length} more.</p>
       )}
+    </div>
+  )
+}
+
+/**
+ * Rows that may be lines Month End Close already saved from the books (same date, amount and payee, or the books' same
+ * transaction with another amount): skipped unless the person chooses "Import anyway" on the chip's dialog, so a cost is
+ * not counted twice (2026-12-30). Each check is a chip that opens its dialog (owner's rule, 2026-12-30): yellow while
+ * skipped, green once imported anyway, to see why and change it.
+ */
+function DuplicatesTable({
+  rows,
+  onOpen,
+}: {
+  rows: ImportDuplicateDto[]
+  onOpen: (row: ImportDuplicateDto) => void
+}) {
+  return (
+    <div>
+      <p className="ad-group-title">Possible duplicates ({rows.length})</p>
+      <p className="mb-2 text-sm text-soft">
+        Month End Close already saved a line from the books with the same date and amount. These
+        rows are skipped so the cost is not counted twice. Click a chip to compare and import one
+        that is a separate purchase.
+      </p>
+      <div className="ad-tablewrap ad-import-rows">
+        <table className="ad-table">
+          <thead>
+            <tr>
+              <th className="ad-num">Line</th>
+              <th>Date</th>
+              <th>Payee</th>
+              <th className="ad-num">Amount</th>
+              <th>Check</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr key={r.line}>
+                <td className="ad-num">{r.line}</td>
+                <td>{r.date ? shortDate(r.date) : ''}</td>
+                <td>{r.vendor}</td>
+                <td className="ad-num">{r.amount == null ? '' : money(r.amount)}</td>
+                <td>
+                  <DuplicateChip
+                    kept={r.importAnyway}
+                    words={IMPORT_DUPLICATE_WORDS}
+                    onOpen={() => onOpen(r)}
+                  />
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </div>
   )
 }

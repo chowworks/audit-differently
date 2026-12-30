@@ -2,6 +2,7 @@ import { Body, Controller, Get, Param, Post, UseGuards } from '@nestjs/common'
 import type { SharedLinkCreated, SharedLinkDto } from '@ad/types'
 import { AuthenticatedGuard } from '../auth/authenticated.guard'
 import { CallerService, UserId } from '../core/caller'
+import { SystemSettingsService } from '../core/system-settings.service'
 import { parseExtendBody, parseFunderLinkBody, parseSharedLinkBody } from './shared-link-body'
 import { SharedLinksService } from './shared-links.service'
 
@@ -11,7 +12,8 @@ import { SharedLinksService } from './shared-links.service'
 export class SharedLinksController {
   constructor(
     private readonly links: SharedLinksService,
-    private readonly callers: CallerService
+    private readonly callers: CallerService,
+    private readonly settings: SystemSettingsService
   ) {}
 
   @Post('engagements/:id/shared-links')
@@ -20,7 +22,7 @@ export class SharedLinksController {
     @Param('id') id: string,
     @Body() body: unknown
   ): Promise<SharedLinkCreated> {
-    const input = parseSharedLinkBody(body)
+    const input = parseSharedLinkBody(body, Date.now(), await this.settings.values())
     return this.links.create(await this.callers.load(userId), id, input)
   }
 
@@ -31,7 +33,7 @@ export class SharedLinksController {
     @Param('id') id: string,
     @Body() body: unknown
   ): Promise<SharedLinkCreated> {
-    const input = parseFunderLinkBody(body)
+    const input = parseFunderLinkBody(body, Date.now(), await this.settings.values())
     return this.links.createForFunder(await this.callers.load(userId), id, input)
   }
 
@@ -46,7 +48,7 @@ export class SharedLinksController {
     @Param('id') id: string,
     @Body() body: unknown
   ): Promise<SharedLinkDto> {
-    const until = parseExtendBody(body)
+    const until = parseExtendBody(body, Date.now(), await this.settings.values())
     return this.links.extend(await this.callers.load(userId), id, until)
   }
 

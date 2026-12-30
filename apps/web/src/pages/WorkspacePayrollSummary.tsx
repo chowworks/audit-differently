@@ -26,6 +26,7 @@ import { SettingsLink } from '@/nav/SettingsLink'
 import { engagementPath } from '@/nav/places'
 import { ENGAGEMENT_COLORS } from '@/lib/engagement-colors'
 import { EngagementMark } from '@/components/EngagementMark'
+import { BooksDuplicate } from '@/components/PossibleDuplicate'
 import { money, periodLabel, shortDate } from '@/lib/format'
 import { Button, Card, Chip, Empty, ErrorNote } from '@/components/ui'
 import type { ExpenseAction } from '@/pages/workspace-expenses'
@@ -994,8 +995,11 @@ export function GroupedRows<R extends { key: string; tone: Tone; group: string }
   row,
   foldWords,
   foldComplete = false,
+  openNone = false,
   inner,
 }: {
+  /** What is on no engagement starts open too (the match's review: it is work to do there). */
+  openNone?: boolean
   /** An engagement's shown rows laid out in budget-line sections (budget-groups.tsx); `row` still lays out the rest. */
   inner?: (group: string, shown: R[], all: R[]) => ReactNode
   /** Complete rows start folded (the match's review steps: the focus is what needs work). */
@@ -1031,7 +1035,7 @@ export function GroupedRows<R extends { key: string; tone: Tone; group: string }
       {grouped(rows, names).map((g) => {
         const mine = all.filter((r) => r.group === g.id)
         const done = mine.filter((r) => r.tone === 'green')
-        const closedFirst = !narrowed && g.id === NO_ENGAGEMENT
+        const closedFirst = !narrowed && !openNone && g.id === NO_ENGAGEMENT
         const isClosed = closedFirst !== flipped.has(g.id)
         const unfolded = narrowed || foldComplete === hid.has(g.id)
         const shown = unfolded ? g.rows : g.rows.filter((r) => r.tone !== 'green')
@@ -1173,6 +1177,8 @@ const missingField = (purposes: DocumentPurpose[]): FieldChoices => ({
  * engagement; then the receipts matched to no bill and the books' lines on no engagement.
  */
 export function ExpensesGrid({
+  workspaceId,
+  onExpenses,
   data,
   months,
   edit,
@@ -1184,6 +1190,9 @@ export function ExpensesGrid({
   reports,
   onOpen,
 }: {
+  workspaceId: string
+  /** Owners: a possible duplicate kept or left out, and the month's expenses worked out again. */
+  onExpenses?: (expenses: WorkspaceExpensesDto) => void
   data: WorkspaceExpensesDto | null
   months: ReportDetail[] | null
   /** A month row's edit, attach and remove: the month page's own dialogs. */
@@ -1228,7 +1237,14 @@ export function ExpensesGrid({
         end={r.r.can.edit ? undefined : null}
       />
     ) : (
-      <ExpenseLine r={r} onOpen={onOpen} checks={filter === 'yellow'} />
+      <ExpenseLine
+        r={r}
+        onOpen={onOpen}
+        checks={filter === 'yellow'}
+        workspaceId={workspaceId}
+        period={data?.period ?? ''}
+        onExpenses={onExpenses}
+      />
     )
   const names = new Map<string, string>([
     ...(data?.engagements ?? []).map((e) => [e.id, e.name] as [string, string]),
@@ -1283,7 +1299,7 @@ export function ExpensesGrid({
             ) : f.shown.length === 0 ? (
               <Empty>No expense matches this filter.</Empty>
             ) : (
-              <div className="ad-tablewrap">
+              <div className="ad-tablewrap wpd-recwrap">
                 <table className="ad-table wpd-recgrid">
                   <thead>
                     <ExpenseHead actions />
@@ -1325,10 +1341,17 @@ function ExpenseLine({
   r,
   onOpen,
   checks,
+  workspaceId,
+  period,
+  onExpenses,
 }: {
   r: Exclude<ExpenseRow, { kind: 'month' }>
   onOpen?: () => void
   checks: boolean
+  workspaceId: string
+  /** The month whose books were uploaded. */
+  period: string
+  onExpenses?: (expenses: WorkspaceExpensesDto) => void
 }) {
   if (r.kind === 'receipt')
     return (
@@ -1379,7 +1402,14 @@ function ExpenseLine({
       <td className="ad-num">{money(l.amount)}</td>
       <td className="ad-num"></td>
       <td>
-        {r.tone === 'yellow' ? (
+        {l.status === 'possible-duplicate' ? (
+          <BooksDuplicate
+            workspaceId={workspaceId}
+            period={period}
+            line={l}
+            onChanged={onExpenses}
+          />
+        ) : r.tone === 'yellow' ? (
           <Alerts alerts={[BOOKS_LINE_STATUS_LABELS[l.status]]} open={checks} />
         ) : (
           <Chip tone="muted">{BOOKS_LINE_STATUS_LABELS[l.status]}</Chip>
@@ -1495,7 +1525,7 @@ export function PayrollGrid({
         ) : f.shown.length === 0 ? (
           <Empty>No payroll row matches this filter.</Empty>
         ) : (
-          <div className="ad-tablewrap">
+          <div className="ad-tablewrap wpd-recwrap">
             <table className="ad-table wpd-recgrid">
               <thead>
                 <PayrollHead actions />

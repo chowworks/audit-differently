@@ -6,7 +6,6 @@ import {
   ServiceUnavailableException,
 } from '@nestjs/common'
 import {
-  SHARED_LINK_DAYS,
   addMonths,
   finalReportItems,
   type ReportItem,
@@ -19,6 +18,7 @@ import type { Prisma, ShareLink } from '@prisma/client'
 import { AccessLogService } from '../core/access-log.service'
 import { staffName, tenantWhere, workspaceRole, type Caller } from '../core/caller'
 import { monthName } from '../core/changes'
+import { systemValue } from '../core/system-settings.service'
 import { PrismaService } from '../prisma/prisma.service'
 import { ReportsService } from '../reports/reports.service'
 import { newToken, sha256 } from './secrets'
@@ -48,7 +48,7 @@ export const personalDocumentsOf = (items: ReportItem[]) =>
 
 /**
  * Shared links (#236), the owners' side: make a link to chosen transactions of an engagement's final report for one
- * named person who is not a user, list the engagement's links, extend one by SHARED_LINK_DAYS, or turn one off. Owners
+ * named person who is not a user, list the engagement's links, extend one, or turn one off. Owners
  * only (Chow, 2026-12-22). Every change is logged with it. The link's address is answered once, when it is made: only
  * its token's hash is kept.
  */
@@ -250,7 +250,7 @@ export class SharedLinksService {
 
   /**
    * Emails the person a fresh link (Chow, 2026-12-22): a new token, so the old address stops working at once, and
-   * SHARED_LINK_DAYS from now. The person and the transactions stay as shared. The address is answered to no one: it
+   * the system setting's days from now. The person and the transactions stay as shared. The address is answered to no one: it
    * goes only in the email.
    */
   async resend(caller: Caller, id: string): Promise<{ link: SharedLinkDto; emailed: boolean }> {
@@ -260,7 +260,8 @@ export class SharedLinksService {
     const e = await this.ownedEngagement(caller, l.engagementId)
     this.mailReady()
     const token = newToken()
-    const expiresAt = new Date(Date.now() + SHARED_LINK_DAYS * DAY_MS)
+    const days = await systemValue(this.prisma, 'shared-link-days')
+    const expiresAt = new Date(Date.now() + days * DAY_MS)
     const updated = await this.log.change(
       caller,
       (tx) => tx.shareLink.update({ where: { id }, data: { tokenHash: sha256(token), expiresAt } }),
