@@ -46,8 +46,8 @@ function AllocationWhy({ inMatch }: { inMatch: boolean }) {
       <p>
         <b>Example:</b> Taylor works 160 hours in September: 80 on Youth Coding and 40 on Adult IT.
         Youth Coding gets 50% of Taylor&apos;s pay and Adult IT 25%. The other 25% (admin, training)
-        is on none of these engagements, so it is charged to none of them, and the shares don&apos;t
-        have to add up to 100%.
+        is on no engagement and is not charged to any grant, so the shares don&apos;t have to add up
+        to 100%.
       </p>
       <p>
         The allocation is kept with each payroll line, and its pay stub opens with a note showing
@@ -123,7 +123,7 @@ export function hoursRows(run: WorkspacePayrollRunDto, onOpen: (p: Person) => vo
     }
     // Allocated: each engagement's share sits in that engagement's group, on the staff lines an earlier save wrote when
     // there are some (their Allocation chip, `allocationSlot`), else as a row of its own until Save writes them; what no
-    // engagement holds stays on none.
+    // grant is charged stays on none.
     if (p.source === 'typed' || p.source === 'time-report')
       return p.shares
         .filter((sh) => !sh.engagementId || !p.lineIds.length)
@@ -133,7 +133,7 @@ export function hoursRows(run: WorkspacePayrollRunDto, onOpen: (p: Person) => vo
             sh.amount,
             sh.engagementId
               ? `Share of ${money(p.amount)} pay that names no program, by hours`
-              : `Not on an engagement: ${Math.round((sh.amount / p.amount) * 100)}% of ${money(p.amount)} pay, by hours`,
+              : `Not grant-funded: ${money(sh.amount)} of the total ${money(p.amount)} pay remains unfunded by any grant. If this is wrong, change the allocation.`,
             chip,
             sh.engagementId ? undefined : 'Remaining'
           )
@@ -304,7 +304,7 @@ export function HoursModal({
               })}
               {onThem < allHours && (
                 <li>
-                  On no engagement here: {(share(allHours - onThem) * 100).toFixed(2)}%,{' '}
+                  Not charged to any grant: {(share(allHours - onThem) * 100).toFixed(2)}%,{' '}
                   {money(Math.round(person.amount * share(allHours - onThem) * 100) / 100)}
                 </li>
               )}
