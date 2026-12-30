@@ -121,6 +121,7 @@ describe('Expenses & Proof rows on no engagement', () => {
         line('off', 'not-ours'),
         line('gap', 'unmapped'),
         line('entered', 'already-entered'),
+        { ...(line('dup', 'possible-duplicate') as object), engagementId: 'e-ycp' } as never,
       ],
       receipts: [
         {
@@ -159,6 +160,10 @@ describe('Expenses & Proof rows on no engagement', () => {
     expect(tone('o-gap')).toBe('yellow')
     // A billed line is its month's row (Actions says what is to save); one already entered is on its month too.
     expect(rows.some((r) => r.key.endsWith('billed') || r.key.endsWith('entered'))).toBe(false)
+  })
+
+  it('lists a possible duplicate on its engagement, yellow until an owner keeps it or leaves it out', () => {
+    expect(rows.find((r) => r.key === 'o-dup')).toMatchObject({ tone: 'yellow', group: 'e-ycp' })
   })
 })
 

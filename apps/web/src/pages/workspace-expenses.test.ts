@@ -8,6 +8,7 @@ import {
   lineProof,
   nothingNew,
   otherMonthLines,
+  possibleDuplicates,
   provedCount,
   notOnEngagements,
   paidWords,
@@ -44,6 +45,8 @@ const line = (over: Partial<BooksLineDto>): BooksLineDto => ({
   split: null,
   bills: [],
   saved: null,
+  duplicateOf: null,
+  duplicateReason: null,
   ...over,
   period: over.period ?? (over.date ?? '2026-09-02').slice(0, 7),
 })
@@ -57,6 +60,27 @@ describe("the month's expenses from the books, on screen", () => {
     line({ key: 'e', status: 'not-ours', engagementId: null, amount: 5.25 }),
     line({ key: 'f', status: 'no-class', engagementId: null, className: '', amount: 7 }),
   ]
+  const typed = {
+    itemNumber: 'IMP-4',
+    period: '2026-09',
+    date: '2026-09-02',
+    vendor: 'Maple',
+    memo: '',
+    amount: 100,
+  }
+
+  it('keeps a possible duplicate on its engagement, out of the total, and lists those kept too', () => {
+    const more = [
+      ...lines,
+      line({ key: 'g', status: 'possible-duplicate', duplicateOf: typed, amount: 40 }),
+      line({ key: 'h', duplicateOf: typed, duplicateReason: 'A second order', date: '2026-09-01' }),
+      line({ key: 'i', duplicateOf: typed }),
+    ]
+    expect(engagementGroups(more)[0]!.lines.map((l) => l.key)).toContain('g')
+    expect(engagementGroups(more)[0]!.total).toBe(275.5)
+    expect(notOnEngagements(more).map((n) => n.status)).toEqual(['no-class', 'not-ours'])
+    expect(possibleDuplicates(more).map((l) => l.key)).toEqual(['h', 'g'])
+  })
 
   it("groups each engagement's lines in date order, totalling those Save writes", () => {
     const [g] = engagementGroups(lines)

@@ -228,7 +228,9 @@ export function QuickBooksNamesCard({
                 <th>Financial Category</th>
                 <th>Maps to</th>
                 <th>Applies to</th>
-                <th aria-label="Edit or remove" />
+                <th>
+                  <span className="sr-only">Edit or remove</span>
+                </th>
               </tr>
             </thead>
             <tbody>

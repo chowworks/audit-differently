@@ -446,7 +446,10 @@ export function ExpenseModal({
                   set('allocationType', e.target.value as ExpenseInput['allocationType'])
                 }
               >
-                {ALLOCATION_TYPES.map((t) => (
+                {/* "Shared, by payroll hours" is no longer offered (owner's decision, 2026-12-30); a line saved with it keeps it. */}
+                {ALLOCATION_TYPES.filter(
+                  (t) => t !== 'payroll' || expense?.allocationType === 'payroll'
+                ).map((t) => (
                   <option key={t} value={t}>
                     {ALLOCATION_TYPE_LABELS[t]}
                   </option>

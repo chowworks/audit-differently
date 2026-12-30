@@ -14,7 +14,16 @@ const XLSX_TYPE = 'application/vnd.openxmlformats-officedocument.spreadsheetml.s
  * workbook opens at (a books line's note first), with Download under its own name. The bytes come through the API,
  * which logs the open; the file is read here, in the browser.
  */
-export function SheetViewer({ src, downloadName }: { src: string; downloadName: string }) {
+export function SheetViewer({
+  src,
+  downloadName,
+  bytes,
+}: {
+  src: string
+  downloadName: string
+  /** Bytes already fetched (an item's own copy, read once to tell its type): shown without fetching again. */
+  bytes?: ArrayBuffer
+}) {
   const api = useApi()
   const apiRef = useRef(api)
   apiRef.current = api
@@ -33,7 +42,7 @@ export function SheetViewer({ src, downloadName }: { src: string; downloadName: 
     setBook(null)
     ;(async () => {
       try {
-        const data = await apiRef.current.bytes(src)
+        const data = bytes ?? (await apiRef.current.bytes(src))
         if (done) return
         kept.current = new Blob([data], { type: XLSX_TYPE })
         // A workbook the size check doesn't pass is not opened here: it could freeze the tab. Download still works.
@@ -52,7 +61,7 @@ export function SheetViewer({ src, downloadName }: { src: string; downloadName: 
     return () => {
       done = true
     }
-  }, [src])
+  }, [src, bytes])
 
   // The first highlighted row in view when a sheet opens.
   useEffect(() => {

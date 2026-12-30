@@ -92,7 +92,7 @@ a.eg-step:hover {
 .is-done > .eg-step .eg-mark {
   border-color: var(--brand);
   background: var(--brand);
-  color: #fff;
+  color: var(--ink);
 }
 .is-current > .eg-step .eg-mark {
   border-color: var(--navy);

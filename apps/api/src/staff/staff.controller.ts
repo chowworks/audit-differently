@@ -1,5 +1,5 @@
 import { Body, Controller, Delete, Get, Param, Patch, Post, Put, UseGuards } from '@nestjs/common'
-import type { StaffAddInput, StaffInput, StaffListDto } from '@ad/types'
+import type { StaffAddInput, StaffHoursInput, StaffInput, StaffListDto } from '@ad/types'
 import { AuthenticatedGuard } from '../auth/authenticated.guard'
 import { CallerService, UserId } from '../core/caller'
 import { StaffService } from './staff.service'
@@ -26,6 +26,17 @@ export class StaffController {
     @Body() body: StaffAddInput
   ): Promise<StaffListDto> {
     return this.staff.add(await this.callers.load(userId), id, body)
+  }
+
+  /** The hours an owner typed for a person's month, to split pay that names no program. */
+  @Put('staff/:staffId/hours/:period')
+  async setHours(
+    @UserId() userId: string,
+    @Param('staffId') staffId: string,
+    @Param('period') period: string,
+    @Body() body: StaffHoursInput
+  ): Promise<{ saved: true }> {
+    return this.staff.setHours(await this.callers.load(userId), staffId, period, body)
   }
 
   @Patch('staff/:staffId')

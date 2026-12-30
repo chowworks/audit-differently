@@ -135,7 +135,7 @@ const lastChanged = (s: HighlightSettingDto) =>
  * whole system. One long row per proof type: its choices as chips and a preview of a fictional sample with them
  * highlighted. Each tick saves at once, kept with who made it and when.
  */
-export function HighlightsSection({ onSaved }: { onSaved: () => void }) {
+export function HighlightsSection() {
   const api = useApi()
   const { data, error, setData } = useLoad<HighlightSettingDto[]>('/admin/highlights')
   // The proof types being saved, and the last one saved, for the word beside each name.
@@ -159,7 +159,6 @@ export function HighlightsSection({ onSaved }: { onSaved: () => void }) {
       const all = await api.put<HighlightSettingDto[]>(`/admin/highlights/${s.kind}`, { fields })
       put(all.find((x) => x.kind === s.kind) ?? { ...s, fields })
       setSaved(s.kind)
-      onSaved()
     } catch (e) {
       put(s)
       setSaveError((e as Error).message)

@@ -29,6 +29,7 @@ export function OwnersOnly({ what }: { what: string }) {
     <div className="mx-auto mt-6 max-w-2xl">
       <HandCard
         icon="🔒"
+        page
         title={`${what} is for workspace owners`}
         lead={`${names || 'An owner'} runs it${w ? ` in ${w.name}` : ''}.`}
       >

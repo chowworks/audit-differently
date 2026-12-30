@@ -122,7 +122,7 @@ export function MonthSummary({
 }) {
   const load = useLoad<WorkspaceExpensesDto>(`/workspaces/${workspaceId}/expenses/${period}`)
   const [play, setPlay] = useState(0)
-  const ex = load.data?.period === period ? load.data : null
+  const ex = load.data
   const title = `Summary: ${periodLabel(period)}`
   if (load.error)
     return (

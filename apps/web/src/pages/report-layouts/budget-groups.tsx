@@ -96,20 +96,30 @@ export function LineSections<T>({
               } of ${g.all.length} proved`
         return (
           <Fragment key={g.key}>
+            {/* The whole row folds on a click; the keyboard and a screen reader use its button (#118). */}
             <tr
               className={`rl-bl-head${g.key === NO_LINE ? ' rl-bl-none' : ''}`}
-              aria-expanded={!isClosed}
               onClick={() => flip(g.key)}
             >
               <td colSpan={columns}>
-                <span className="rl-bl-caret" aria-hidden>
-                  {isClosed ? '▸' : '▾'}
-                </span>
-                <span className="rl-bl-name">{g.label}</span>
-                <span className="rl-bl-meta">
-                  {meta}
-                  {g.rows.length < g.all.length ? ` · ${g.rows.length} shown` : ''}
-                </span>
+                <button
+                  type="button"
+                  className="rl-bl-toggle"
+                  aria-expanded={!isClosed}
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    flip(g.key)
+                  }}
+                >
+                  <span className="rl-bl-caret" aria-hidden>
+                    {isClosed ? '▸' : '▾'}
+                  </span>
+                  <span className="rl-bl-name">{g.label}</span>
+                  <span className="rl-bl-meta">
+                    {meta}
+                    {g.rows.length < g.all.length ? ` · ${g.rows.length} shown` : ''}
+                  </span>
+                </button>
               </td>
             </tr>
             {!isClosed && g.rows.map((t) => <Fragment key={rowKey(t)}>{render(t)}</Fragment>)}

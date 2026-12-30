@@ -15,6 +15,14 @@ import { WorkspacePage } from '@/pages/WorkspacePage'
 import { lastWorkspace, useNav } from './NavData'
 import { engagementPath, landing, workspacePath } from './places'
 
+/**
+ * A page of its own for each workspace or engagement its address names: a dialog, a filter or a notice open on one is
+ * never carried to the next. (Its records never are: `useLoad` keeps each answer with its address.)
+ */
+export function PerId({ children }: { children: ReactNode }) {
+  return <Fragment key={useParams().id}>{children}</Fragment>
+}
+
 /** Where a person starts: the workspace this browser was last in, at their role's own page. */
 export function Landing() {
   const memberships = useMemberships()
@@ -32,8 +40,12 @@ export function WorkspaceHome() {
   const role = roleIn(useMemberships(), id)
   const { engagements, error } = useNav()
   if (!role) return <NotFoundPage />
-  // A page of its own for each workspace: one never shows another's records while it loads.
-  if (role !== 'bookkeeper') return <WorkspacePage key={id} view="home" />
+  if (role !== 'bookkeeper')
+    return (
+      <PerId>
+        <WorkspacePage view="home" />
+      </PerId>
+    )
   if (error) return <ErrorNote message={error} />
   if (!engagements) return <Placeholder />
   const to = landing(id, role, engagements)
@@ -59,8 +71,7 @@ export function WorkspaceTabPage({
   if (!role) return <NotFoundPage />
   if (owners && role !== 'owner') return <OwnersOnly what={owners} />
   if (role === 'auditor' && !auditors) return <Navigate to={workspacePath(id)} replace />
-  // A page of its own for each workspace, as the home above.
-  return <Fragment key={id}>{children}</Fragment>
+  return <PerId>{children}</PerId>
 }
 
 /** Emailed documents are on an owner's Files tab. */

@@ -19,7 +19,8 @@ import { Button, Chip, inputClass } from '@/components/ui'
 import { useRole } from '@/hooks/useRole'
 import { nextPeriod, periodLabel } from '@/lib/format'
 import { FindAnything } from './FindAnything'
-import { useNav } from './NavData'
+import { lastWorkspace, useNav } from './NavData'
+import { roleIn } from '@/lib/auditor'
 import {
   byWork,
   closingMonth,
@@ -194,13 +195,30 @@ export function Header({ hdr }: { hdr: RefObject<HTMLElement> }) {
     place.level === 1 ? place.period : null
   )
   const levels = levelsFor(memberships, place.workspaceId)
+  // Outside a workspace (Admin tools, Your workspaces) the account menu keeps the last workspace's pages.
+  const menuWorkspace =
+    place.workspaceId ??
+    memberships.find((m) => m.workspaceId === lastWorkspace.get())?.workspaceId ??
+    memberships[0]?.workspaceId ??
+    null
+  const menuRole = roleIn(memberships, menuWorkspace ?? undefined)
 
   const row = useRef<HTMLDivElement>(null)
   useFit(hdr, row, [pathname, search, engagement, workspace, compact, tabs.length])
 
   const segments: Segment[] = []
   if (place.other && !place.workspaceId)
-    segments.push({ key: 'other', label: 'Page', name: place.other })
+    segments.push({
+      key: 'other',
+      label: place.section ?? 'Page',
+      name: place.other,
+      // An admin tool's name goes back up: to Admin tools, or from a workspace to Manage workspaces.
+      to: place.section
+        ? pathname.split('/').length > 3
+          ? pathname.split('/').slice(0, 3).join('/')
+          : '/admin'
+        : undefined,
+    })
   else if (place.level === 0)
     segments.push({ key: 'top', label: 'Top level', name: 'Your workspaces' })
   else {
@@ -279,6 +297,10 @@ export function Header({ hdr }: { hdr: RefObject<HTMLElement> }) {
                     >
                       {words}
                     </button>
+                  ) : s.to ? (
+                    <Link to={s.to} className="nv-seg">
+                      {words}
+                    </Link>
                   ) : (
                     <span className="nv-seg">{words}</span>
                   )}
@@ -355,14 +377,22 @@ export function Header({ hdr }: { hdr: RefObject<HTMLElement> }) {
             open={pop === 'me'}
             toggle={() => setPop(pop === 'me' ? null : 'me')}
             onClose={shut}
-            role={role}
-            workspaceId={place.workspaceId}
-            engagements={mine}
+            role={menuRole}
+            workspaceId={menuWorkspace}
+            engagements={
+              menuWorkspace === place.workspaceId
+                ? mine
+                : all.filter((c) => c.workspaceId === menuWorkspace)
+            }
             tab={place.level === 1 ? (place.tab as WorkspaceTab) : null}
-            onSettings={() => {
-              shut()
-              openSettings('open')
-            }}
+            onSettings={
+              place.workspaceId
+                ? () => {
+                    shut()
+                    openSettings('open')
+                  }
+                : undefined
+            }
           />
         </div>
       </div>
@@ -394,6 +424,8 @@ interface Segment {
   label: string
   name: string
   list?: boolean
+  /** A plain link instead of a menu (an admin tool goes back up to Admin tools). */
+  to?: string
 }
 
 /** The month and its two arrows stay on one line; everything else in the path may wrap on a phone. */
@@ -983,7 +1015,6 @@ export function AccountButton({
   engagements,
   tab,
   onSettings,
-  adminOnly,
 }: {
   open: boolean
   toggle: () => void
@@ -993,7 +1024,6 @@ export function AccountButton({
   engagements?: EngagementSummary[]
   tab?: WorkspaceTab | null
   onSettings?: () => void
-  adminOnly?: boolean
 }) {
   const { user } = useUser()
   const { signOut } = useClerk()
@@ -1078,18 +1108,23 @@ export function AccountButton({
                   workspacePath(workspaceId, 'emailed'),
                   tab === 'emailed'
                 )}
-              <button type="button" className="nv-it" onClick={onSettings}>
-                <span className="nv-mic" aria-hidden="true">
-                  <Icon name="gear" />
-                </span>
-                <span>Settings and Configuration Data</span>
-              </button>
+              {onSettings ? (
+                <button type="button" className="nv-it" onClick={onSettings}>
+                  <span className="nv-mic" aria-hidden="true">
+                    <Icon name="gear" />
+                  </span>
+                  <span>Settings and Configuration Data</span>
+                </button>
+              ) : (
+                item(
+                  'gear',
+                  'Settings and Configuration Data',
+                  `${workspacePath(workspaceId)}?settings=open`
+                )
+              )}
             </>
           )}
-          <div className="nv-group">
-            {!adminOnly && item('book', 'Rule sets', '/rule-sets')}
-            {isAdmin && item('wrench', 'Admin tools', '/admin')}
-          </div>
+          {isAdmin && <div className="nv-group">{item('wrench', 'Admin tools', '/admin')}</div>}
           <div className="nv-foot">
             <a href="/release-notes/">Release notes</a>
             <button type="button" className="nv-lk" onClick={() => void signOut()}>

@@ -1,4 +1,4 @@
-import type { ProgramNames } from '@ad/types'
+import type { BooksLineDto, ProgramNames } from '@ad/types'
 import { booksTransactions } from './books'
 import { allocationNote, planBooks, savedBills, type PlanEngagement } from './books-plan'
 import { BOOKS, rows } from './books.testing'
@@ -282,7 +282,84 @@ describe("where each books line goes (owner's decision, 2026-11-09)", () => {
         },
       ],
     })
-    expect(typed.find((l) => l.transactionId === '9003')?.status).toBe('already-entered')
+    expect(typed.find((l) => l.transactionId === '9003')?.status).toBe('possible-duplicate')
+  })
+
+  describe('a possible duplicate of a line typed or imported on the month (2026-12-30)', () => {
+    const typedLine = {
+      id: 'typed',
+      engagementId: 'e-ycp',
+      booksKey: null,
+      date: '2026-09-05',
+      allocatedAmount: 80.01,
+      totalCost: 80.01,
+      budgetLineId: 'b-ind',
+      allocationNote: null,
+      itemNumber: 'IMP-4',
+      vendor: 'Another spelling',
+      memo: 'Typed in',
+      period: '2026-09',
+    }
+    const of = (lines: BooksLineDto[]) => lines.find((l) => l.transactionId === '9003')!
+
+    it('is left out whatever the payee, with the line it may duplicate', () => {
+      const l = of(plan({ existing: [typedLine] }))
+      expect(l.status).toBe('possible-duplicate')
+      expect(l.duplicateOf).toEqual({
+        itemNumber: 'IMP-4',
+        period: '2026-09',
+        date: '2026-09-05',
+        vendor: 'Another spelling',
+        memo: 'Typed in',
+        amount: 80.01,
+      })
+      expect(l.duplicateReason).toBeNull()
+    })
+
+    it("is billed once an owner keeps it, with the owner's reason", () => {
+      const l = of(
+        plan({
+          existing: [typedLine],
+          choices: [
+            {
+              transactionId: '9003',
+              documentId: null,
+              dropped: false,
+              duplicateReason: 'A second order',
+            },
+          ],
+        })
+      )
+      expect(l.status).toBe('billed')
+      expect(l.duplicateReason).toBe('A second order')
+      expect(l.duplicateOf?.itemNumber).toBe('IMP-4')
+    })
+
+    it('keeps a line Save wrote before the typed one, and leaves out one kept whose reason was taken back', () => {
+      const key = of(plan()).key
+      const savedLine = {
+        ...typedLine,
+        id: 'x-9003',
+        booksKey: key,
+        allocatedAmount: 80,
+        totalCost: 80,
+      }
+      expect(of(plan({ existing: [typedLine, savedLine] })).status).toBe('billed')
+      expect(
+        of(plan({ existing: [typedLine, { ...savedLine, duplicateReason: 'A second order' }] }))
+          .status
+      ).toBe('possible-duplicate')
+    })
+
+    it('leaves a line of another day or amount alone', () => {
+      expect(of(plan({ existing: [{ ...typedLine, allocatedAmount: 80.5 }] })).status).toBe(
+        'billed'
+      )
+      expect(of(plan({ existing: [{ ...typedLine, date: '2026-09-06' }] })).status).toBe('billed')
+      expect(of(plan({ existing: [{ ...typedLine, engagementId: 'e-other' }] })).status).toBe(
+        'billed'
+      )
+    })
   })
 
   it('keys each line by the month, transaction, account, class and place, so the same file gives the same keys', () => {
