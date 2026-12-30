@@ -357,6 +357,23 @@ describe('sharing months with the funder', () => {
     await service.createForFunder(caller('owner'), 'e-1', { ...input, confirmPersonal: true })
     expect(create.mock.calls[0][0].data.personalDocuments).toBe(1)
   })
+  it('logs the calendar day the owner picked, not the next day in UTC', async () => {
+    const now = Date.parse('2026-12-30T20:00:00Z')
+    for (const raw of ['2027-01-06T23:59:59-05:00', '2027-01-06T23:59:59-08:00']) {
+      const parsed = parseFunderLinkBody(
+        {
+          recipientName: 'Pat Rivera',
+          recipientEmail: 'pat@example.org',
+          months: ['2026-12'],
+          until: raw,
+        },
+        now
+      )
+      const { service, said } = setup()
+      await service.createForFunder(caller('owner'), 'e-1', parsed)
+      expect(said[0]).toContain('until 2027-01-06')
+    }
+  })
 })
 
 describe("a month's form, as a funder sees it", () => {

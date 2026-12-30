@@ -3,7 +3,12 @@ import type { SharedLinkCreated, SharedLinkDto } from '@ad/types'
 import { AuthenticatedGuard } from '../auth/authenticated.guard'
 import { CallerService, UserId } from '../core/caller'
 import { SystemSettingsService } from '../core/system-settings.service'
-import { parseExtendBody, parseFunderLinkBody, parseSharedLinkBody } from './shared-link-body'
+import {
+  dayOfUntil,
+  parseExtendBody,
+  parseFunderLinkBody,
+  parseSharedLinkBody,
+} from './shared-link-body'
 import { SharedLinksService } from './shared-links.service'
 
 /** Shared links (#236), the owners' side: make, list, extend, resend and turn off. */
@@ -49,7 +54,7 @@ export class SharedLinksController {
     @Body() body: unknown
   ): Promise<SharedLinkDto> {
     const until = parseExtendBody(body, Date.now(), await this.settings.values())
-    return this.links.extend(await this.callers.load(userId), id, until)
+    return this.links.extend(await this.callers.load(userId), id, until, dayOfUntil(body))
   }
 
   @Post('shared-links/:id/resend')

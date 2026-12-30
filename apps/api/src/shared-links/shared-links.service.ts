@@ -187,7 +187,7 @@ export class SharedLinksService {
         resource: 'engagement',
         subjectId: e.id,
         action: 'create',
-        description: `Shared ${holds.what} with ${input.recipientName} (${input.recipientEmail})${personal ? `, including ${plural(personal, 'personal document')}` : ''}, until ${expiresAt.toISOString().slice(0, 10)}`,
+        description: `Shared ${holds.what} with ${input.recipientName} (${input.recipientEmail})${personal ? `, including ${plural(personal, 'personal document')}` : ''}, until ${logDay(expiresAt, input.untilDay)}`,
       })
     )
     const url = `${this.mail.appUrl()}/shared/${token}`
@@ -230,7 +230,12 @@ export class SharedLinksService {
   }
 
   /** The link works until the day its owner chose (`parseExtendBody`): the same address keeps working. */
-  async extend(caller: Caller, id: string, expiresAt: Date): Promise<SharedLinkDto> {
+  async extend(
+    caller: Caller,
+    id: string,
+    expiresAt: Date,
+    untilDay?: string
+  ): Promise<SharedLinkDto> {
     const l = await this.ownedLink(caller, id)
     if (l.turnedOffAt)
       throw new BadRequestException('This link was turned off. To share again, send a new link.')
@@ -242,7 +247,7 @@ export class SharedLinksService {
         resource: 'engagement',
         subjectId: l.engagementId,
         action: 'update',
-        description: `Extended the link shared with ${l.recipientName} (${l.recipientEmail}) until ${expiresAt.toISOString().slice(0, 10)}`,
+        description: `Extended the link shared with ${l.recipientName} (${l.recipientEmail}) until ${logDay(expiresAt, untilDay)}`,
       }
     )
     return dto(updated, await this.lastOpened(caller, id), await this.nameOf(updated))
@@ -270,7 +275,7 @@ export class SharedLinksService {
         resource: 'engagement',
         subjectId: l.engagementId,
         action: 'update',
-        description: `Sent ${l.recipientName} (${l.recipientEmail}) a new link, until ${expiresAt.toISOString().slice(0, 10)}; the old link no longer works`,
+        description: `Sent ${l.recipientName} (${l.recipientEmail}) a new link, until ${logDay(expiresAt)}; the old link no longer works`,
       }
     )
     const emailed = await this.mail.send(
@@ -346,6 +351,10 @@ export class SharedLinksService {
     return a?.lastSeenAt ?? null
   }
 }
+
+/** The day written to the access log: the owner's own picked day when sent with an offset, else Eastern time like the email. */
+const logDay = (d: Date, picked?: string) =>
+  picked ?? d.toLocaleDateString('en-CA', { timeZone: 'America/New_York' })
 
 export function dto(
   l: ShareLink,

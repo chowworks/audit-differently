@@ -37,8 +37,16 @@ const endRange = (v: SystemValues) => {
   }
 }
 
-/** The end of that day where the owner is, as the API takes it. */
-const endOfDay = (d: string) => new Date(`${d}T23:59:59`).toISOString()
+/** The end of that day where the owner is, with their offset so the access log names the same day they picked. */
+const endOfDay = (d: string) => {
+  const local = new Date(`${d}T23:59:59`)
+  const m = -local.getTimezoneOffset()
+  const sign = m < 0 ? '-' : '+'
+  const a = Math.abs(m)
+  const hh = String(Math.floor(a / 60)).padStart(2, '0')
+  const mm = String(a % 60).padStart(2, '0')
+  return `${d}T23:59:59${sign}${hh}:${mm}`
+}
 
 /** A "Works until" field (Chow, 2026-12-22: the owner sets how long). */
 function UntilField({
@@ -163,12 +171,13 @@ export function ShareModal({
     }
   }
 
-  // The link shows once: only Done closes this, never Escape or a stray click, so it is not lost before it is copied.
+  // When no email went out the link shows once: only Done closes this, never Escape or a stray click, so it is not
+  // lost before it is copied. When it was emailed, ✕ and Escape close it normally.
   if (made)
     return (
       <Modal
         title={funder ? 'Monthly reports shared' : 'Transactions shared'}
-        onClose={() => undefined}
+        onClose={made.emailed ? onClose : undefined}
       >
         <HandCard
           title={`Shared with ${made.link.recipientName}`}

@@ -8,6 +8,8 @@ export interface SharedLinkPerson {
   confirmPersonal: boolean
   /** When the link stops working: the owner's day, or the system setting's days from now. */
   until: Date
+  /** The calendar day the owner picked in their own time zone ('YYYY-MM-DD'), when sent with an offset. */
+  untilDay?: string
 }
 
 export interface SharedLinkInput extends SharedLinkPerson {
@@ -52,6 +54,15 @@ function personOf(r: BodyReader): Omit<SharedLinkPerson, 'until'> {
   }
 }
 
+/** The calendar day in a timestamp with a local offset ('2027-01-06T23:59:59-05:00' -> '2027-01-06'). */
+export function dayOfUntil(body: unknown): string | undefined {
+  if (!body || typeof body !== 'object') return undefined
+  const raw = (body as { until?: unknown }).until
+  if (typeof raw !== 'string') return undefined
+  const m = raw.match(/^(\d{4}-\d{2}-\d{2})T.*[+-]\d{2}:\d{2}$/)
+  return m && DATE.test(m[1]) ? m[1] : undefined
+}
+
 /** The link's end: the owner's day, or the system setting's days from now. */
 const untilOf = (r: BodyReader, now: number, limits: LinkDays): Date =>
   r.has('until') ? endOf(r, now, limits) : new Date(now + limits['shared-link-days'] * DAY)
@@ -81,7 +92,8 @@ export function parseSharedLinkBody(
     r.problem('items', 'The transactions chosen are not ones this report lists')
   const until = untilOf(r, now, limits)
   r.done()
-  return { ...person, until, from, to, items }
+  const untilDay = dayOfUntil(body)
+  return { ...person, until, ...(untilDay ? { untilDay } : {}), from, to, items }
 }
 
 /** A new funder link (#237): who it is for and the months it covers. Every problem in one 400. */
@@ -103,7 +115,8 @@ export function parseFunderLinkBody(
     r.problem('months', 'The months chosen are not ones this report lists')
   const until = untilOf(r, now, limits)
   r.done()
-  return { ...person, until, months: [...months].sort() }
+  const untilDay = dayOfUntil(body)
+  return { ...person, until, ...(untilDay ? { untilDay } : {}), months: [...months].sort() }
 }
 
 /** The code the person typed: six digits. */

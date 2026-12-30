@@ -369,19 +369,31 @@ function Report({ r }: { r: FinalReport }) {
         </HandCard>
         {owner && (
           <HandCard
-            title="Option 3: Share transactions with someone"
+            title="Option 3: Share with someone"
             icon="🔗"
-            lead="Send an auditor, or anyone outside the team, a link: no account needed."
+            lead="Send a funder or auditor a link: no account needed."
           >
             <ol className="ad-hand-steps">
-              <li>Tick the transactions to share, then press Share with someone.</li>
-              <li>They get a link by email, and a code each time they open it.</li>
-              <li>It lasts {linkDays} days. Extend it or turn it off under Shared links.</li>
+              <li>
+                <b>For a funder:</b> share whole submitted months, with each month&apos;s form,
+                transactions, proof and the budget.
+              </li>
+              <li>
+                <b>For an auditor:</b> tick specific transactions below, then press Share with
+                someone.
+              </li>
+              <li>
+                They get a link by email, and a code each time they open it. It lasts {linkDays}{' '}
+                days; extend it or turn it off under Shared links.
+              </li>
             </ol>
             {r.months.length > 0 ? (
-              <p>
+              <p className="flex flex-wrap gap-2">
+                <Button kind="primary" onClick={() => setSharing('funder')}>
+                  Share with the funder
+                </Button>
                 <Button
-                  kind="primary"
+                  kind="secondary"
                   onClick={() => {
                     setOnlyLink(null)
                     setView('transactions')
