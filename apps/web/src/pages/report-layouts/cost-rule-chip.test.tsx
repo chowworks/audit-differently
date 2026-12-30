@@ -43,6 +43,12 @@ describe('the cost rule chip on an expense (#116)', () => {
     expect(html).not.toContain('Rate sheet attached.')
   })
 
+  it('stays green once Fix the data cleared it: no cost rules apply any more', () => {
+    const html = chip(month([], [{ ...decision, decision: 'cleared', by: null, comment: '' }]))
+    expect(html).toContain('Cost Rule Explained')
+    expect(html).toContain('ad-chip-ok')
+  })
+
   it('is grey once the expense is excluded from the grant', () => {
     const html = chip(month([], [{ ...decision, decision: 'exclude' }]))
     expect(html).toContain('Excluded from the grant')

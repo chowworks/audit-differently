@@ -1431,7 +1431,14 @@ export class ReportsService {
       checkId: k.id,
       expenseId: k.expenseId,
       code: k.code as CheckDecisionDto['code'],
-      decision: k.status === 'waived' ? 'keep' : k.status === 'excluded' ? 'exclude' : 'fix',
+      decision:
+        k.status === 'waived'
+          ? 'keep'
+          : k.status === 'excluded'
+            ? 'exclude'
+            : k.status === 'cleared'
+              ? 'cleared'
+              : 'fix',
       comment: k.resolution ?? '',
       by: k.resolvedById ? (email.get(k.resolvedById) ?? null) : null,
       at: k.resolvedAt!.toISOString(),
@@ -1472,7 +1479,8 @@ export class ReportsService {
     const include = { expense: { select: { itemNumber: true } } }
     const k =
       (await this.prisma.check.findFirst({
-        where: { id: checkId, monthlyReportId: r.id, code: codes },
+        // A cleared one no longer applies: nothing to decide (#116).
+        where: { id: checkId, monthlyReportId: r.id, code: codes, status: { not: 'cleared' } },
         include,
       })) ??
       (input.expenseId
@@ -1491,7 +1499,10 @@ export class ReportsService {
         "This check no longer applies: the month's checks have changed. Open the month again."
       )
     const changing = k.status !== 'open'
-    const status = { keep: 'waived', fix: 'resolved', exclude: 'excluded' }[input.decision]
+    // Cleared is never chosen (the body takes Keep it or Exclude it), only kept by a check of the month.
+    const status = { keep: 'waived', fix: 'resolved', exclude: 'excluded', cleared: 'cleared' }[
+      input.decision
+    ]
     // Exclude it, and undoing it, change whether the expense is charged to the grant.
     const excluding = input.decision === 'exclude'
     const toggles = !!k.expenseId && excluding !== (k.status === 'excluded')

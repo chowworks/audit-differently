@@ -382,6 +382,14 @@ describe('ReportsService', () => {
       expectNoneOf(log.entries, ['760'])
     })
 
+    it('finds no cleared check to decide: it no longer applies (#116)', async () => {
+      const { service: s, check } = deciding()
+      await s.decideCheck(member('owner'), 'r-1', 'k-1', { decision: 'keep', comment: 'Fine.' })
+      expect(check.findFirst.mock.calls[0][0].where).toMatchObject({
+        status: { not: 'cleared' },
+      })
+    })
+
     it('records Fix it as resolved', async () => {
       const { service: s, check } = deciding()
       await s.decideCheck(member('owner'), 'r-1', 'k-1', {

@@ -16,7 +16,7 @@ import {
   labelOutcome,
 } from '@ad/types'
 import { useApi } from '@/hooks/useApi'
-import { Button, Chip, ErrorNote, Field, Modal, inputClass, type Tone } from '@/components/ui'
+import { Button, Chip, ErrorNote, Field, Modal, inputClass } from '@/components/ui'
 import { money, shortDate } from '@/lib/format'
 
 /**
@@ -91,13 +91,6 @@ function setOf(from: string) {
   return { code, name: name.charAt(0).toUpperCase() + name.slice(1) }
 }
 
-const TONE: Record<RuleOutcome, Tone> = {
-  'not-allowed': 'danger',
-  'needs-approval': 'warn',
-  'needs-proof': 'warn',
-  allowed: 'ok',
-}
-
 /** When the month's checks last ran, in words: "today at 2:17 PM", "yesterday at 9:05 AM" or "Dec 3 at 4:40 PM". */
 export function ranWords(at: string, now = new Date()): string {
   const d = new Date(at)
@@ -139,6 +132,13 @@ export interface Rechecked {
 const clock = (at: string) =>
   new Date(at).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })
 
+/** What the open check's chip says the rules ask (#116), beside "Cost Rule - ". */
+const HEAD_WORDS: Record<Exclude<RuleOutcome, 'allowed'>, string> = {
+  'needs-proof': 'Requires Proof',
+  'needs-approval': 'Requires Approval',
+  'not-allowed': 'Not Allowed',
+}
+
 export function CostCheckModal({
   r,
   checkId,
@@ -176,32 +176,41 @@ export function CostCheckModal({
   const [error, setError] = useState<string | null>(null)
   const [checking, setChecking] = useState(false)
 
+  // Cleared: the check stopped applying by itself (Fix the data), just now through Check again or since. Its row keeps
+  // the green chip, and so does the dialog.
+  const justCleared = rechecked && !rechecked.stillKind ? rechecked : null
+  const clearedAt = justCleared?.at ?? (decided?.decision === 'cleared' ? decided.at : null)
+  const was = r.expenses.find((x) => x.id === (justCleared?.expenseId ?? check?.expenseId))
+  if (clearedAt && was) {
+    return (
+      <Modal title="Cost Rule Check" onClose={onClose}>
+        <div className="flex flex-wrap items-center gap-3">
+          <Chip tone="ok" fill>
+            ✓ Cost Rule Explained
+          </Chip>
+          <h3 className="text-lg font-extrabold">No cost rules apply now</h3>
+        </div>
+        <p className="text-sm text-soft">
+          {was.itemNumber} · {was.vendor} · {shortDate(was.date)} · {money2(was.allocatedAmount)}
+        </p>
+        <p className="mt-3 text-sm text-ok" role="status" data-testid="cost-recheck-result">
+          <b>
+            ✓{' '}
+            {justCleared
+              ? `Checked ${clock(clearedAt)}: cleared.`
+              : `Cleared ${ranWords(clearedAt)}.`}
+          </b>{' '}
+          No cost rules apply to it now; nothing to decide.
+        </p>
+        <div className="mt-4 flex justify-end">
+          <Button kind="navy" onClick={onClose}>
+            Close
+          </Button>
+        </div>
+      </Modal>
+    )
+  }
   if (!check || !e || !check.cost) {
-    const gone = rechecked && !rechecked.stillKind
-    const was = gone ? r.expenses.find((x) => x.id === rechecked.expenseId) : undefined
-    if (gone && was)
-      return (
-        <Modal title="Cost Rule Check" onClose={onClose}>
-          <div className="flex flex-wrap items-center gap-3">
-            <Chip tone="ok" fill>
-              ✓ Cleared
-            </Chip>
-            <h3 className="text-lg font-extrabold">No cost rules apply now</h3>
-          </div>
-          <p className="text-sm text-soft">
-            {was.itemNumber} · {was.vendor} · {shortDate(was.date)} · {money2(was.allocatedAmount)}
-          </p>
-          <p className="mt-3 text-sm text-ok" role="status" data-testid="cost-recheck-result">
-            <b>✓ Checked {clock(rechecked.at)}: cleared.</b> No cost rules apply to it now; nothing
-            to decide.
-          </p>
-          <div className="mt-4 flex justify-end">
-            <Button kind="navy" onClick={onClose}>
-              Close
-            </Button>
-          </div>
-        </Modal>
-      )
     return (
       <Modal title="Cost Rule Check" onClose={onClose}>
         <p className="text-sm">This check no longer applies.</p>
@@ -378,10 +387,11 @@ export function CostCheckModal({
       <div className="grid gap-1">
         <div className="flex flex-wrap items-center gap-3">
           {/* Decided, it reads as the grid's green chip: the rules' label was for the open check. */}
+          {/* Open, it reads as the grid's yellow Cost Rule Warning chip, saying what the rules ask. */}
           {choosing ? (
-            <Chip tone={TONE[strictest]} fill>
-              {RULE_OUTCOME_LABELS[strictest]}
-            </Chip>
+            <span className="ad-chip ad-chip-missing ad-chip-caution" data-testid="cost-head-chip">
+              ⚠ Cost Rule - {HEAD_WORDS[strictest]}
+            </span>
           ) : wasExcluded ? (
             <Chip tone="muted" fill>
               ⊘ Excluded from the grant

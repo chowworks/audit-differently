@@ -739,7 +739,8 @@ model Check {
   source          String        @default("rule") // 'rule' | 'ai'
   message         String
   subject         String? // what it was about: a cost rule check's kind of spending (#116)
-  status          String        @default("open") // 'open' | 'resolved' | 'waived'
+  // 'open' | 'resolved' | 'waived' | 'excluded' | 'cleared' (a cost rule check that stopped applying by itself, #116)
+  status          String        @default("open")
   resolvedById    String?
   resolvedAt      DateTime?
   resolution      String?

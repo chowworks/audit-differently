@@ -196,13 +196,38 @@ export async function refreshChecks(prisma: PrismaClient, reportId: string): Pro
     // A decided check stays as decided, on file even once it no longer applies (#116); only open checks are replaced.
     // Its decision answers the same question only while the expense is the same kind of spending: an expense since
     // re-chosen as another kind is asked again. One decided before kinds were kept (no subject) answers any.
+    // A cleared check (below) is no decision: it answers nothing, and goes once its warning is back.
     const decided = await tx.check.findMany({
-      where: { monthlyReportId: reportId, source: 'rule', NOT: { status: 'open' } },
+      where: { monthlyReportId: reportId, source: 'rule', status: { notIn: ['open', 'cleared'] } },
       select: { expenseId: true, code: true, subject: true },
     })
     const answered = (f: Finding) => answeredBy(decided, f)
+    // A cost rule warning that no longer applies, with nothing else raised about the expense's kind of spending (Fix
+    // the data, #116), is kept as cleared, so its row shows it was dealt with: the green Cost Rule Explained chip.
+    const costed = new Set(
+      findings
+        .filter((f) => f.code === 'cost-rule' || f.code === 'spending-kind-unknown')
+        .map((f) => f.expenseId)
+    )
+    await tx.check.updateMany({
+      where: {
+        monthlyReportId: reportId,
+        source: 'rule',
+        status: 'open',
+        code: 'cost-rule',
+        expenseId: { not: null, notIn: [...costed].filter((x): x is string => !!x) },
+      },
+      data: { status: 'cleared', resolvedAt: new Date(), resolution: 'No cost rules apply now.' },
+    })
     await tx.check.deleteMany({
-      where: { monthlyReportId: reportId, source: 'rule', status: 'open' },
+      where: {
+        monthlyReportId: reportId,
+        source: 'rule',
+        OR: [
+          { status: 'open' },
+          { status: 'cleared', expenseId: { in: [...costed].filter((x): x is string => !!x) } },
+        ],
+      },
     })
     await tx.check.createMany({
       data: findings

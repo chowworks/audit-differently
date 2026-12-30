@@ -1496,12 +1496,14 @@ export const outsideCostRules = (e: {
  * Exclude it takes the expense off the grant: the organization pays for it (`Expense.excludedFromGrant`).
  */
 export const DECIDED_CHECK_CODES: readonly CheckCode[] = ['cost-rule']
-export const CHECK_DECISIONS = ['keep', 'fix', 'exclude'] as const
+// Cleared is no person's decision: the check stopped applying by itself (Fix the data), and its row keeps the green chip.
+export const CHECK_DECISIONS = ['keep', 'fix', 'exclude', 'cleared'] as const
 export type CheckDecision = (typeof CHECK_DECISIONS)[number]
 export const CHECK_DECISION_LABELS: Record<CheckDecision, string> = {
   keep: 'Kept',
   fix: 'Fixed',
   exclude: 'Excluded from the grant',
+  cleared: 'Cleared',
 }
 /**
  * The decisions a person can make now: Keep it and Exclude it, each with its reason. Fixed it is no longer one (owner's
