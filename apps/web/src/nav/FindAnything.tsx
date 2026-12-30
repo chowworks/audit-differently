@@ -112,7 +112,7 @@ export function FindAnything({
       </div>
       {/* Read out by a screen reader: how many were found, then the one the arrow keys are on. */}
       <p className="sr-only" role="status">
-        {typed && !records.looking
+        {!records.looking
           ? `${hits.length} found.${hits[at] ? ` ${hits[at]!.title}, press Enter to open.` : ''}`
           : ''}
       </p>

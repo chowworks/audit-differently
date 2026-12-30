@@ -270,7 +270,8 @@ const TABBABLE = [
 /** The stops Tab makes inside a box: shown ones only, and a radio group once (at its chosen radio, else its first). */
 function tabStops(box: HTMLElement) {
   const all = [...box.querySelectorAll<HTMLElement>(TABBABLE)].filter(
-    (el) => el.getClientRects().length > 0 && !el.closest('[inert]')
+    // A field a disabled fieldset holds (while it saves) matches no [disabled] of its own, but takes no focus.
+    (el) => el.getClientRects().length > 0 && !el.closest('[inert]') && !el.matches(':disabled')
   )
   const groups = new Map<string, HTMLInputElement>()
   for (const el of all)
@@ -366,10 +367,24 @@ export function Modal({
     if (overlay) openOverlays.push(el)
     const onKey = (e: KeyboardEvent) =>
       e.key === 'Tab' && openOverlays[openOverlays.length - 1] === el && trapTab(e, el)
-    if (overlay) window.addEventListener('keydown', onKey, true)
+    // Tab inside a page frame (a Word file's pages) never reaches the listener above, so focus that lands on the page
+    // behind, past the frame, is brought back to the dialog's first stop. Another dialog (a tip over it) keeps it.
+    const onFocus = (e: FocusEvent) => {
+      const to = e.target
+      if (openOverlays[openOverlays.length - 1] !== el || !(to instanceof Element)) return
+      if (el.contains(to)) return
+      const other = to.closest<HTMLElement>('[role="dialog"]')
+      if (other && !openOverlays.includes(other)) return
+      ;(tabStops(el)[0] ?? el).focus({ preventScroll: true })
+    }
+    if (overlay) {
+      window.addEventListener('keydown', onKey, true)
+      document.addEventListener('focusin', onFocus, true)
+    }
     return () => {
       if (overlay) {
         window.removeEventListener('keydown', onKey, true)
+        document.removeEventListener('focusin', onFocus, true)
         openOverlays.splice(openOverlays.indexOf(el), 1)
       }
       const back =

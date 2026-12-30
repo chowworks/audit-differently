@@ -186,6 +186,43 @@ describe('a dialog', () => {
     })
     expect(document.activeElement).toBe(opener)
   })
+  it('brings back focus that landed on the page behind (past a page frame)', () => {
+    const el = render(<Opener autoFocus />)
+    vi.spyOn(HTMLElement.prototype, 'getClientRects').mockReturnValue([
+      {},
+    ] as unknown as DOMRectList)
+    const opener = el.querySelector('button')!
+    opener.focus()
+    act(() => opener.click())
+    const dialog = el.querySelector<HTMLElement>('[role="dialog"]')!
+    act(() => opener.focus())
+    expect(dialog.contains(document.activeElement)).toBe(true)
+  })
+
+  it('skips the fields a disabled fieldset holds', () => {
+    const el = render(
+      <main>
+        <Modal title="Saving" onClose={() => undefined}>
+          <Button kind="navy">Save</Button>
+          <fieldset disabled>
+            <Field label="Amount">
+              <input className="ad-input" />
+            </Field>
+          </fieldset>
+        </Modal>
+      </main>
+    )
+    vi.spyOn(HTMLElement.prototype, 'getClientRects').mockReturnValue([
+      {},
+    ] as unknown as DOMRectList)
+    const dialog = el.querySelector<HTMLElement>('[role="dialog"]')!
+    const save = [...dialog.querySelectorAll('button')].find((b) => b.textContent === 'Save')!
+    save.focus()
+    act(() => {
+      dialog.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true }))
+    })
+    expect(document.activeElement?.getAttribute('aria-label')).toBe('Close')
+  })
 })
 
 describe('the public pages', () => {
