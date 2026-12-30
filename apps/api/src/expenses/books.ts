@@ -218,3 +218,41 @@ export function booksTransactions(lines: StatementLine[]): BooksTransaction[] {
   }
   return [...byId.values()].filter((t) => t.lines.length > 0)
 }
+
+/** Whether the export's header has a class column, filled in or not (Import transactions filters by it). */
+export function hasClassColumn(lines: StatementLine[]): boolean {
+  const all = Array.isArray(lines) ? lines : []
+  return [...new Set(all.map((l) => l.page))].some(
+    (page) => headerOf(all.filter((l) => l.page === page))?.cols.class !== undefined
+  )
+}
+
+/** Whether the export has a transaction ID column: only then does a transaction's id name one transaction. */
+export function hasIdColumn(lines: StatementLine[]): boolean {
+  const all = Array.isArray(lines) ? lines : []
+  return [...new Set(all.map((l) => l.page))].some(
+    (page) => headerOf(all.filter((l) => l.page === page))?.cols.id !== undefined
+  )
+}
+
+/**
+ * The class of each row payroll takes (`chargesOf`), which `booksTransactions` leaves out: Import transactions keeps
+ * another program's payroll off this engagement by it (2026-12-29), as it keeps another program's expenses off.
+ */
+export function payrollRowClasses(
+  lines: StatementLine[]
+): { page: number; row: number; className: string }[] {
+  const all = Array.isArray(lines) ? lines : []
+  const payroll = new Set(chargesOf(all).map((c) => c.line))
+  const out: { page: number; row: number; className: string }[] = []
+  for (const page of [...new Set(all.map((l) => l.page))]) {
+    const onPage = all.filter((l) => l.page === page)
+    const header = headerOf(onPage)
+    const col = header?.cols.class
+    if (col === undefined) continue
+    for (const line of onPage)
+      if (payroll.has(line))
+        out.push({ page, row: line.y, className: (line.text.split(CELL)[col] ?? '').trim() })
+  }
+  return out
+}

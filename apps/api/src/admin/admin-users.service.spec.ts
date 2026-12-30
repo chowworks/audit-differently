@@ -27,6 +27,7 @@ function setup() {
   })
   const prisma = {
     platformRoleChange: { create, findMany: jest.fn().mockResolvedValue([]) },
+    systemSetting: { findFirst: jest.fn().mockResolvedValue(null) },
     $transaction: jest.fn(async (fn: (tx: unknown) => Promise<unknown>) => {
       const staged: Record<string, unknown>[] = []
       const tx = {
@@ -181,7 +182,7 @@ describe('AdminUsersService', () => {
     expect(clerk.setRole).toHaveBeenCalledWith('user_pat', 'admin')
   })
 
-  it('lists the 50 newest changes', async () => {
+  it('lists the newest changes', async () => {
     const { users, prisma } = setup()
     prisma.platformRoleChange.findMany.mockResolvedValue([
       {
@@ -211,7 +212,7 @@ describe('AdminUsersService', () => {
     ])
     expect(prisma.platformRoleChange.findMany).toHaveBeenCalledWith({
       orderBy: { at: 'desc' },
-      take: 50,
+      take: 300,
     })
   })
 

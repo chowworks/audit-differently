@@ -11,6 +11,7 @@ import {
 } from '@ad/types'
 import { useLoad } from '@/hooks/useApi'
 import { shortDate } from '@/lib/format'
+import { ChartTable } from '@/components/ChartTable'
 import { Placeholder } from '@/components/Placeholder'
 import { Card, Chip, Empty, ErrorNote, Tile, type Tone } from '@/components/ui'
 import { AdminHow } from '@/pages/AdminPage'
@@ -265,6 +266,14 @@ function LineChart({
           </div>
         )}
       </div>
+      <ChartTable
+        caption={title}
+        head={['Day', ...lines.map((l) => l.label)]}
+        rows={days.map((d, i) => [
+          shortDate(d),
+          ...lines.map((l) => (l.values[i] == null ? '—' : format(l.values[i]!))),
+        ])}
+      />
     </figure>
   )
 }

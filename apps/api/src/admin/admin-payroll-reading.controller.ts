@@ -1,5 +1,5 @@
 import { Body, Controller, Get, Put, UseGuards } from '@nestjs/common'
-import type { PayrollReadingDto, PayrollSettingChangeDto } from '@ad/types'
+import type { PayrollReadingDto } from '@ad/types'
 import { AdminGuard } from '../auth/admin.guard'
 import { AuthenticatedGuard } from '../auth/authenticated.guard'
 import { CallerService, UserId } from '../core/caller'
@@ -18,13 +18,6 @@ export class AdminPayrollReadingController {
   async get(@UserId() userId: string): Promise<PayrollReadingDto> {
     await this.callers.loadAdmin(userId)
     return this.reading.get()
-  }
-
-  /** Every save of the reading words and the proof highlighting, newest first, with what it changed. */
-  @Get('history')
-  async history(@UserId() userId: string): Promise<PayrollSettingChangeDto[]> {
-    await this.callers.loadAdmin(userId)
-    return this.reading.history()
   }
 
   @Put()

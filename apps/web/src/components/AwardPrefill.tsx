@@ -371,7 +371,12 @@ export function ReviewDetails({
         <div>
           <p className="ad-group-title !mb-2">The funder</p>
           <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="Funding organization" required error={errors.funder}>
+            <Field
+              label="Funding organization"
+              required
+              hint="More than one? Name one here and add the others later, under Edit details"
+              error={errors.funder}
+            >
               <input
                 className={inputClass}
                 value={form.funder ?? ''}

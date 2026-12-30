@@ -92,7 +92,7 @@ a.eg-step:hover {
 .is-done > .eg-step .eg-mark {
   border-color: var(--brand);
   background: var(--brand);
-  color: #fff;
+  color: var(--ink);
 }
 .is-current > .eg-step .eg-mark {
   border-color: var(--navy);
@@ -164,4 +164,21 @@ a.eg-step:hover {
     grid-column: 2;
     text-align: left;
   }
+}
+
+/* The Files tab's checklist: a finished step is one row, its title beside its number and its records under it. */
+.eg-award .ad-step {
+  scroll-margin-top: 130px;
+}
+.eg-award .ad-step-done {
+  padding: 10px 0;
+}
+.eg-award .ad-step-done .ad-step-body {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 14px;
+}
+.eg-award .ad-step-done .ad-step-blurb {
+  display: none;
 }

@@ -22,6 +22,8 @@ export interface Place {
   tab: WorkspaceTab | EngagementTab | null
   /** A page outside any workspace (rule sets, Admin tools), by its name. */
   other: string | null
+  /** What `other` is a part of: "Admin tools" on each tool's page (Chow, 2026-12-29: "Admin tools: Rule sets"). */
+  section: string | null
 }
 
 const NOWHERE: Place = {
@@ -32,6 +34,7 @@ const NOWHERE: Place = {
   reportId: null,
   tab: null,
   other: null,
+  section: null,
 }
 
 const WORKSPACE_TABS: Record<string, WorkspaceTab> = {
@@ -51,11 +54,21 @@ const ENGAGEMENT_TABS: Record<string, EngagementTab> = {
   months: 'months',
   report: 'report',
 }
+/** Admin tools' pages by address, each with the name the header and its tile give it. */
+export const ADMIN_TOOLS: [string, string][] = [
+  ['/admin/admins', 'Manage admins'],
+  ['/admin/workspaces', 'Manage workspaces'],
+  ['/admin/email', 'Email administration'],
+  ['/admin/matching', 'File Matching'],
+  ['/admin/settings', 'System settings'],
+  ['/admin/history', 'Admin change history'],
+  ['/admin/rule-sets', 'Rule sets'],
+]
+export const adminToolTitle = (to: string) => ADMIN_TOOLS.find(([p]) => p === to)?.[1] ?? to
+
 const OTHERS: [string, string][] = [
   ['/rule-sets', 'Rule sets'],
   ['/admin', 'Admin tools'],
-  ['/awards', 'Award list'],
-  ['/burn-rate', 'Burn rate, every award'],
   ['/contact', 'Contact'],
 ]
 
@@ -108,6 +121,8 @@ export function placeOf(pathname: string, search: string, engagements: Engagemen
       tab: 'months',
     }
   }
+  const tool = ADMIN_TOOLS.find(([p]) => pathname === p || pathname.startsWith(`${p}/`))
+  if (tool) return { ...NOWHERE, other: tool[1], section: 'Admin tools' }
   return { ...NOWHERE, other: OTHERS.find(([p]) => pathname.startsWith(p))?.[1] ?? null }
 }
 
@@ -315,30 +330,17 @@ export function landing(
   return workspacePath(workspaceId)
 }
 
-/** The levels this person has, outermost first: one workspace has no list of workspaces, one final report no list of reports. */
-export function levelsFor(
-  memberships: Memberships,
-  workspaceId: string | null,
-  engagements: EngagementSummary[]
-): Level[] {
+/** The levels this person has, outermost first: one workspace has no list of workspaces. */
+export function levelsFor(memberships: Memberships, workspaceId: string | null): Level[] {
   const role = memberships.find((m) => m.workspaceId === workspaceId)?.role
-  const one =
-    role === 'auditor' && engagements.filter((c) => c.workspaceId === workspaceId).length === 1
   return ([0, 1, 2, 3] as Level[]).filter(
-    (l) =>
-      !(l === 0 && memberships.length === 1) &&
-      !(l === 1 && one) &&
-      !(l === 3 && role === 'auditor')
+    (l) => !(l === 0 && memberships.length === 1) && !(l === 3 && role === 'auditor')
   )
 }
 
 /** The page one level out from here, or null at the top. */
-export function outOf(
-  p: Place,
-  memberships: Memberships,
-  engagements: EngagementSummary[]
-): string | null {
-  const levels = levelsFor(memberships, p.workspaceId, engagements)
+export function outOf(p: Place, memberships: Memberships): string | null {
+  const levels = levelsFor(memberships, p.workspaceId)
   if (p.other && !p.workspaceId) return '/overview'
   // A match in Month End Close is over the workspace, not over a month.
   const up = levels.filter((l) => l < p.level && !(l === 2 && p.level === 3 && !p.reportId)).pop()

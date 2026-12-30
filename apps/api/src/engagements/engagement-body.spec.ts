@@ -259,4 +259,21 @@ describe('engagement request bodies', () => {
       parseEngagementBody({ awardTerms: { dailyCaps: caps.slice(0, 50) } }, true)
     ).not.toThrow()
   })
+
+  it('refuses funders of the wrong type, in one answer (#96)', async () => {
+    const { controller: c, engagements } = controller()
+    expect(
+      await refusal(() =>
+        c.update('u', 'e-1', {
+          funders: [{ name: 5, percent: 'half' }, 'City Fund'],
+        })
+      )
+    ).toBe(
+      'funders[0].name must be text. funders[0].percent must be a number. funders[1] must be an object'
+    )
+    expect(
+      await refusal(() => c.update('u', 'e-1', { funders: Array.from({ length: 51 }, () => ({})) }))
+    ).toBe('At most 50 funders')
+    expect(engagements.update).not.toHaveBeenCalled()
+  })
 })

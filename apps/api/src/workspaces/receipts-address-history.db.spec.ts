@@ -1,10 +1,11 @@
 import type { PGlite } from '@electric-sql/pglite'
+import { INITIAL_SYSTEM_VALUES } from '@ad/types'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { sinceRemovalSql } from '../admin/admin-receipts-addresses.service'
 import { appRoleGrantsSql } from '../core/app-role-grants'
 import { applyMigration, dbTestsEnabled, insert, migratedDb } from '../core/testing/tenant-db'
-import { PURGE_SQL, REJECT, UNKNOWN_KEPT_DAYS } from '../inbound/inbound.service'
+import { PURGE_SQL, REJECT } from '../inbound/inbound.service'
 
 // Migration 20261017000400_receipts_address_history on real Postgres: every receipts address in use today goes into the
 // history as current, first used when its "Set the receipts address" line was written, else when its workspace was
@@ -153,7 +154,10 @@ suite('Emails refused at a previously used address', () => {
 
   it('keeps them past the clean-up while the address is held, and cleans up everything else as before', async () => {
     await as({ system: true }, () =>
-      db.query(PURGE_SQL, [new Date(now - UNKNOWN_KEPT_DAYS * day), REJECT.retired])
+      db.query(PURGE_SQL, [
+        new Date(now - INITIAL_SYSTEM_VALUES['unfiled-email-days'] * day),
+        REJECT.retired,
+      ])
     )
     expect(await left()).toEqual(['IR-a-before', 'IR-b-old', 'IR-c-new'])
   })

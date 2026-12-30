@@ -460,6 +460,7 @@ async function findingsOf(prisma: PrismaClient, reportId: string): Promise<Findi
         reportLine: true,
         budgetLineId: true,
         allocatedAmount: true,
+        duplicateReason: true,
         monthlyReportId: true,
         payrollKey: true,
         payrollKind: true,
@@ -532,6 +533,7 @@ async function findingsOf(prisma: PrismaClient, reportId: string): Promise<Findi
           date: isoDate(e.date),
           vendor: e.vendor,
           memo: e.memo,
+          duplicateReason: e.duplicateReason,
           totalCost: Number(e.totalCost),
           allocatedAmount: Number(e.allocatedAmount),
           allocationType: e.allocationType as 'direct' | 'payroll' | 'usage',
@@ -579,6 +581,7 @@ async function findingsOf(prisma: PrismaClient, reportId: string): Promise<Findi
         vendor: e.vendor,
         totalCost: Number(e.totalCost),
         date: isoDate(e.date),
+        duplicateReason: e.duplicateReason,
       })),
     }
     return runRules(month)

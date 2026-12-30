@@ -21,7 +21,11 @@ export function TagsTable({
             <th>Tag Group</th>
             <th>Applies To</th>
             <th>Values</th>
-            {canManage && <th></th>}
+            {canManage && (
+              <th>
+                <span className="sr-only">Actions</span>
+              </th>
+            )}
           </tr>
         </thead>
         <tbody>

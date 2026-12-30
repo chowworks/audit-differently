@@ -63,6 +63,8 @@ export interface RuleExpense {
    * pay counted twice, as its kind's words say ("participant pay").
    */
   countedTwice?: string | null
+  /** Imported anyway as a possible duplicate of a Month End Close line: why it is a separate purchase. */
+  duplicateReason?: string | null
   /** Purposes of the documents attached to this expense. */
   documents: DocumentPurpose[]
   /** Its payroll proofs with the words highlighted on each, for the mismatch rule; none on other lines. */
@@ -165,7 +167,7 @@ export interface RuleMonth {
    */
   unexplained?: string[]
   /** Expenses from earlier months of the same contract, for duplicate detection. */
-  earlierExpenses?: Pick<RuleExpense, 'id' | 'vendor' | 'totalCost' | 'date'>[]
+  earlierExpenses?: Pick<RuleExpense, 'id' | 'vendor' | 'totalCost' | 'date' | 'duplicateReason'>[]
 }
 
 export interface Finding {
@@ -593,19 +595,50 @@ export function runRules(month: RuleMonth): Finding[] {
   // Duplicates: same vendor, amount and date, in this month or an earlier one.
   const key = (x: Pick<RuleExpense, 'vendor' | 'totalCost' | 'date'>) =>
     `${x.vendor.trim().toLowerCase()}|${x.totalCost.toFixed(2)}|${x.date}`
-  const seen = new Map<string, string>()
-  for (const x of month.earlierExpenses ?? []) seen.set(key(x), x.id)
+  // A pair one of which was kept with its reason (2026-12-30) is explained: shown, not asked about. A reason explains
+  // one pair only: the line that carries it, or, when that line came first, the next one alike, never a third copy.
+  type Seen = Pick<RuleExpense, 'id' | 'duplicateReason'> & { spent?: boolean }
+  const seen = new Map<string, Seen>()
+  /** Lines whose reason a finding already shows, on their own row or on their twin's. */
+  const explained = new Set<string>()
+  for (const x of month.earlierExpenses ?? []) seen.set(key(x), { ...x })
   for (const e of month.expenses) {
     const k = key(e)
     const other = seen.get(k)
-    if (other && other !== e.id)
+    if (other && other.id !== e.id) {
+      const lent = !e.duplicateReason && !!other.duplicateReason && !other.spent
+      if (lent) {
+        other.spent = true
+        explained.add(other.id)
+      }
+      const why = e.duplicateReason || (lent ? other.duplicateReason : null)
       findings.push({
         code: 'duplicate-item',
-        severity: 'attention',
+        severity: why ? 'info' : 'attention',
         expenseId: e.id,
-        message: `${e.itemNumber}: same vendor, amount and date as another expense (${e.vendor}, ${money(e.totalCost)}, ${e.date}).`,
+        message: why
+          ? `${e.itemNumber}: same vendor, amount and date as another expense (${e.vendor}, ${money(e.totalCost)}, ${e.date}), kept as a separate purchase: ${why}`
+          : `${e.itemNumber}: same vendor, amount and date as another expense (${e.vendor}, ${money(e.totalCost)}, ${e.date}).`,
       })
-    else seen.set(k, e.id)
+    } else seen.set(k, { ...e })
+  }
+  // A line kept with a reason whose twin is spelled another way (the rule that flagged it ignores the payee): its reason
+  // is shown beside the line of the same day and amount, so no reader of the month misses it.
+  for (const f of findings)
+    if (f.code === 'duplicate-item' && f.expenseId) explained.add(f.expenseId)
+  const all = [...(month.earlierExpenses ?? []), ...month.expenses]
+  for (const e of month.expenses) {
+    if (!e.duplicateReason || explained.has(e.id)) continue
+    const twin = all.find(
+      (x) => x.id !== e.id && x.date === e.date && Math.abs(x.totalCost - e.totalCost) < 0.015
+    )
+    if (twin)
+      findings.push({
+        code: 'duplicate-item',
+        severity: 'info',
+        expenseId: e.id,
+        message: `${e.itemNumber}: same amount and date as another expense (${twin.vendor}, ${money(twin.totalCost)}, ${e.date}), kept as a separate purchase: ${e.duplicateReason}`,
+      })
   }
 
   if (month.submittedAt) {

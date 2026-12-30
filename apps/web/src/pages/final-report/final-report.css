@@ -413,6 +413,16 @@
 }
 
 /* Download all artifacts (#214): the card's words beside the zip's own folders, the button on what it downloads. */
+/* Brought into view under the header. */
+#fr-breakdown {
+  scroll-margin-top: 120px;
+}
+/* The two ways on beside each other for an owner: read here, or share. */
+.fr-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr));
+  gap: 16px;
+}
 .fr-dl {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
@@ -483,22 +493,6 @@
   .fr-dl {
     grid-template-columns: 1fr;
   }
-}
-/*
- * Both trees use File Management's own classes (wpc-*, Month End Close). A folder inside a folder sits on the same
- * guide line its files do.
- */
-.wpc-leaves > .wpc-folder {
-  position: relative;
-  padding-left: 14px;
-}
-.wpc-leaves > .wpc-folder::before {
-  content: '';
-  position: absolute;
-  left: 0;
-  top: 19px;
-  width: 12px;
-  border-top: 1px solid var(--line);
 }
 .fr-dl-files .wpc-tree {
   border: 0;

@@ -114,21 +114,24 @@ Decided 2026-10-11 with the owner: one mental model, named from the bookkeeper's
   books are off, not the report);
   re-importing the file is how a row's choice is changed. Which tax types count is issue #29.
 - **Navigation** (owner's decisions, 2026-12-28, #216; `apps/web/src/nav/`): one header says where you are (workspace,
-  engagement, month, each switchable) over a row of tabs; clicking something zooms into it, and Zoom out (Esc) goes back up.
-  Levels and addresses are worked out in `places.ts`, never typed into a screen. A level with one thing to pick is
-  skipped. Each role lands on its own page: an owner on the workspace's Home, a bookkeeper on the month they are working
+  engagement, month, always in that order, each only where the page has one: a workspace page names no engagement; each switchable) over a row of tabs; clicking something zooms into it, and Zoom out (Esc) goes back up.
+  Levels and addresses are worked out in `places.ts`, never typed into a screen. Signing in skips a level with
+  one thing to pick; an open engagement's menu is always there, one engagement or many, with its "See all". Each role lands on its own page: an owner on the workspace's Home, a bookkeeper on the month they are working
   on, an auditor on the final reports. A red circle counts only what waits on the person looking. Owner's workspace tabs:
-  Home, Engagements, Month End Close, Budgets, Files, People. Engagement tabs follow the eight steps: Audit readiness,
+  Home, Engagements, Month End Close, Budgets, Files, People. A bookkeeper's: Engagements,
+  Budgets (the burn rate alone), Emailed documents. Engagement tabs follow the eight steps: Audit readiness,
   Files, Budget, Participants, Monthly Monitoring, Final report. The month is one view (`report-layouts/MonthView.tsx`),
   its page and the popup over a list the same. Workspace Settings opens over the page (`?settings=<part>`) and saves as
   you go.
 - **Month End Close** (`/workspaces/:id/close`, owners only): Actions first (clicking one filters the grids below, the
   filter shown in the filter box), Approve each closing (opens the month in a popup), then the reconciliation: Expenses &
   Proof and Payroll & Proof, each grouped by engagement, every group open, what is on no engagement yet folded and last.
-  Budgets (Engagement Budget Tracking) and Files (emailed documents to file, then File Management: one tree, the payroll
-  folders and a Receipts folder, whose receipts an owner removes for good; Download zip gives every file in the payroll
-  zip's own folders; Add files lists the same folders) are their own tabs. Re-match with same files and Re-match with new
-  files are the only way to replace the set; Save returns to the page.
+  Budgets (the burn rate by engagement, then Engagement Budget Tracking, over all months until one is chosen on it) and Files (emailed documents to file, a folder for each engagement over its own
+  files, then the month's: one tree, the payroll folders and a Receipts folder, whose receipts an owner removes for
+  good; Download zip gives every file in the payroll zip's own folders; Add files lists the same folders) are their own
+  tabs. An engagement's Files has its own File Management over every file on it (`pages/EngagementFiles.tsx`): the
+  award's folders, participants, then a folder a month. Re-match with same files and Re-match with new files are the
+  only way to replace the set; Save returns to the page.
 - **The payroll zip's folders** are one list, `ZIP_FOLDER_LIST` in `packages/types` (owner's decision, 2026-11-14):
   each folder's name, older names, whether it is required, the file types it takes and whether its files are kept.
   The upload's check, the upload screens' words, File Management's tree, Add files and Download zip, and the sample
@@ -142,7 +145,7 @@ Decided 2026-10-11 with the owner: one mental model, named from the bookkeeper's
 - **Engagement** = an `Engagement` row, with `kind` (`ENGAGEMENT_KINDS`: grant, contract, cooperative
   agreement, other) and `status` (proposed, awarded, active, closed). It may start at the proposal, so the
   award and contract facts are optional columns. An optional **grace period** (#92, owner's decisions, 2026-12-10:
-  `graceBefore`, `graceAfter`, whole days, 0 to 90, `MAX_GRACE_DAYS`) only widens the dates a transaction may carry
+  `graceBefore`, `graceAfter`, whole days, 0 to the system setting, 90 until changed) only widens the dates a transaction may carry
   (`awardWindow`'s `allowedStart`/`allowedEnd`, `packages/types`): import transactions, Month End Close, emailed documents
   and the `date-outside-contract` check accept them, and one dated in the grace period is filed in the contract's first
   or last month (`filingPeriod`). It never adds a month or moves the contract's dates: months that can be started, next
@@ -156,8 +159,8 @@ Decided 2026-10-11 with the owner: one mental model, named from the bookkeeper's
   admin in no workspace lands there) an admin lists every workspace with its people, creates one for a customer
   with its first owner named by email (`POST /workspaces`, the only way a workspace is made), renames any
   workspace and manages its people and lists, reads its suggestions (`/admin/workspaces/...`), and makes or unmakes
-  other admins (`/admin/users`, `/admin/admins`; never their own role; at most 20, `MAX_PLATFORM_ADMINS`; every
-  attempt that reaches Clerk is an append-only `PlatformRoleChange` row, shown as "Admin changes"). Platform admins also see and rerun the emailed documents that went nowhere or were refused or failed, metadata
+  other admins (`/admin/users`, `/admin/admins`; never their own role; at most the system setting, 20 until changed; every
+  attempt that reaches Clerk is an append-only `PlatformRoleChange` row). Platform admins also see and rerun the emailed documents that went nowhere or were refused or failed, metadata
   only, never attachments (owner's decision, 2026-10-16; Admin tools → Email administration). Email administration also lists every documents address used, with the
   emails received since removal and when the last arrived (worked out from the refused emails), and an admin releases a
   previously used one (never a current one; no quiet period). The row keeps who released it and when (set by the
@@ -166,14 +169,33 @@ Decided 2026-10-11 with the owner: one mental model, named from the bookkeeper's
   row writes its access-log line in the same transaction, and the database refuses it without one (`app_admin_reran`,
   migration `20261016000100`). The signed-in person's own list is "Your workspaces"; Admin tools has tiles (Manage admins,
   Manage workspaces, Email administration, File Matching: the matchers' statistics, the payroll reading words and day
-  windows, proof highlighting and every change to them, on one page). Workspace level
+  windows and proof highlighting, on one page; System settings; Admin change history). The header names the tool
+  ("Admin tools: Rule sets"), with no breadcrumb. **System settings** (Chow, 2026-12-29) are the numbers that hold for
+  every workspace, one entry each in `SYSTEM_SETTINGS` (`packages/types/src/system-settings.ts`: funders on an award,
+  the longest grace period and retention, a shared link's days, code and session minutes and tries, program names,
+  platform admins, and how long unfiled emails are kept, which Email administration shows on its own page), in
+  `SystemSetting` (append-only, the newest row per key in force; the database holds each key to the same range,
+  migration `20261231000200`), on one page, each value changed with its own Save and Cancel. Pages read them from `GET /settings`
+  (`useSystemValues`); the API checks every value again. A hard-coded limit a person might want to change goes there;
+  file sizes and row ceilings that protect the server stay in code. **The Admin change history** (`/admin/history`)
+  lists every change a platform admin made, newest first: admin roles, File Matching, system settings, emails run
+  again (`AdminAction`, append-only, written in the rerun's own transaction) and documents addresses released. Admin
+  changes only: what an admin changes inside a workspace stays in that workspace's access log, and a tool page keeps no
+  history of its own. Workspace level
   only: an admin reads no engagement, record, access log or deletion summary and deletes no workspace, and where they
   are also a member they have exactly that membership's rights. An admin **may seat themself** in any workspace, in
   any role (owner's decision, 2026-10-14), and then reads its records as that member; the log line says so ("…
   (platform admin) added themself as owner"), an address that is one of the admin's own verified Clerk addresses
   seats the admin's account, never a placeholder, and every other admin line ends "(by a platform admin)". An owner
   renames their own workspace on its page.
-- **Funder** = text on the engagement (`funder`, `funderContact`). There is no funder table and no funder
+- **Funder** = text on the engagement (`funder`, `funderContact`). **An award may have several** (#96, owner's
+  decisions, 2026-12-23): `Engagement.funders` (`AwardFunder`, `packages/types/src/funders.ts`; at most the number set in Admin tools → System
+  settings, `maxFunders`, 10 until changed; lowering it removes none), each with
+  its award number, amount, percentage, indirect rate, place and contact email (how it pays is one per award, the
+  ready-made "Payment method" custom field; owner's decision, 2026-12-24). The percentages total
+  100% and the amounts the award's; one funder alone has the award's own (`fundersOf`), an empty list included. The API
+  writes `funder` and `funderContact` from the list, so every form and file names them all. A record only: one monthly
+  form, no spending split, no primary funder, no amount paid, no workspace-wide funder list. There is no funder table and no funder
   user, and the app does not record the funder's answer (owner's decision, 2026-10-15). Before a month is
   submitted, an owner records its **month-end closing** (owners only; owner's decision, 2026-12-28): the company's own approval (usually the CEO's,
   often given offline; `authorizedByName`, `authorizedAt`), or that it was sent back with a reason, which reopens
@@ -272,7 +294,10 @@ Decided 2026-10-11 with the owner: one mental model, named from the bookkeeper's
   file in the zip's optional "Program names" folder or added in Workspace Settings (read in memory, never stored);
   a group is an engagement's by one of its names or an owner's link. A payroll details charge that names a program
   (its job, else its class column) lands only on the engagement of that program, and only if the person is on it;
-  one naming no program is the person's only engagement's. Payroll details is read by its header (amount, date,
+  one naming no program is the person's only engagement's; for a person on several, it is split by their hours on each
+  over all the hours they worked (owner's decision, 2026-12-30; `hours-split.ts`): the time report's hours of that run, else
+  the hours an owner typed for the month on the match screen (`StaffHours`, migration `20261231000500`); hours on no
+  engagement here are charged to none, and with no hours the pay stays off every engagement. Payroll details is read by its header (amount, date,
   account, class), text dates included, and balance-sheet rows (liabilities, bank) are left out. A file whose contents are already on an item, or filed on
   its engagement month (the bookkeeper's copy), is linked as that document, never as a copy; two different files as
   one proof are flagged for the owner in the plan and the reconciliation (both stay) only when they contradict each
@@ -357,6 +382,11 @@ a person sees the rows of the workspaces they belong to and nothing else, and th
 what a person may do inside that line. Same two-layer model as Interview Differently, with one line instead
 of two.
 
+- **Features stay inside one workspace** (owner's hard rule, 2026-12-29): the workspace is a security boundary, so a
+  list, total, search or export covers the current workspace only, even for a person in several. What works across
+  them is a short list the owner agrees to: Your workspaces, the header's workspace switch, Admin tools.
+  Nor does a page ever show another address's records while its own load: the web app loads them with `useLoad`, which
+  keeps each answer with its address, and a route that names an id sits in `PerId` (`nav/Doors.tsx`).
 - Every table that holds engagement, report, expense, document, participant or check data carries
   `workspaceId`, set by a database trigger from the parent row and NOT NULL; application code never
   chooses it (an engagement and a document name their workspace themselves). New such table: the column
@@ -367,8 +397,8 @@ of two.
 - **Shared links** (#236; owner's decisions, 2026-12-22): an owner shares chosen transactions of the final report with
   one named person who is not a user (`ShareLink`, `ShareLinkAccess`). The link's address carries a random token (its
   SHA-256 kept, found through `share_link_find`); opening it emails a 6-digit code to the link's own email (10 minutes,
-  5 tries, 5 codes an hour); the code opens the page for 60 minutes in all (`SHARED_SESSION_MINUTES`). A link lasts 7
-  days (`SHARED_LINK_DAYS`), extended or turned off by an owner. The request opening one runs as `runAsSharedLink`: the
+  5 tries, 5 codes an hour); the code opens the page for 60 minutes in all. A link lasts 7 days, at most 30, extended
+  or turned off by an owner. Those numbers, but the codes an hour, are system settings. The request opening one runs as `runAsSharedLink`: the
   link's workspace, no person, read as an auditor would (`linkCaller`), answering only the link's transactions on
   submitted months and their documents (`apps/api/src/shared-links/shared-view.service.ts`); the database refuses its
   writes but its own `ShareLinkAccess` rows and `DataAccessLog` lines (the `app.shared_link` mark, ignored beside a
@@ -479,7 +509,9 @@ written in the words of the screens as they are today. Fictional data only; name
 
 ## Screens and UI
 
-Before building or changing UI, read docs/ui-design-rules.md.
+Before building or changing UI, read docs/ui-design-rules.md. **A row's checks in a grid are chips** (owner's rule,
+2026-12-30): red (must be resolved), yellow (might be fine, with an explanation justifying it) or green, each opening a modal that resolves it (red, yellow) or shows the data that made it
+pass and lets the person change it (green). Never a note or box under the grid for a row's problem.
 
 ## Long-running work
 

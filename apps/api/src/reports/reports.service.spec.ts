@@ -542,6 +542,22 @@ describe('ReportsService', () => {
     })
   })
 
+  it('names each funder for the printed form, one or several (#96)', async () => {
+    const funders = [
+      { id: 'f-1', name: 'Demo Workforce Board', percent: 60, amount: 75000 },
+      { id: 'f-2', name: 'Demo City Fund', percent: 40, amount: 50000 },
+    ]
+    const names = async (over: object) =>
+      (
+        await service('draft', { engagement: { ...report().engagement, ...over } }).service.get(
+          member('owner'),
+          'r-1'
+        )
+      ).engagement.funders
+    expect(await names({})).toEqual(['Demo Workforce Board'])
+    expect(await names({ funders })).toEqual(['Demo Workforce Board', 'Demo City Fund'])
+  })
+
   it('logs the open of a month as one line naming what it lists', async () => {
     const { service: s, log } = service()
     const who = member('owner')
@@ -1557,6 +1573,25 @@ describe('ReportsService', () => {
       'Signed off by phone',
       'missing a timesheet',
     ])
+  })
+
+  it('no longer takes "Shared, by payroll hours" on a new line, and keeps it on a line saved with it', async () => {
+    const { service: s, prisma } = service()
+    const byHours = {
+      ...expense,
+      allocationType: 'payroll' as const,
+      allocationNote: '40% of hours',
+    }
+    await expect(s.addExpense(member('bookkeeper'), 'r-1', byHours)).rejects.toThrow(
+      BadRequestException
+    )
+    await expect(s.updateExpense(member('bookkeeper'), 'x-1', byHours)).rejects.toThrow(
+      BadRequestException
+    )
+    expect(prisma.expense.create).not.toHaveBeenCalled()
+    prisma.expense.findFirst.mockResolvedValue({ ...stored, allocationType: 'payroll' })
+    await s.updateExpense(member('bookkeeper'), 'x-1', { ...byHours, allocatedAmount: 40 })
+    expect(prisma.expense.update).toHaveBeenCalled()
   })
 
   describe('tags', () => {

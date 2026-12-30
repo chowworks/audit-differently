@@ -207,6 +207,20 @@ export function OwnerHome({
   const press = (words: string) => <span className="ad-btn ad-btn-navy ad-btn-sm">{words}</span>
   const see = (words: string) => <span className="ad-linkbtn">{words}</span>
 
+  const left =
+    toApprove.length + unmatched.length + approved.length + working.length + also.length > 0
+  const submittedRows = (
+    <ul>
+      {done.map((x) =>
+        row(
+          x,
+          `Submitted ${shortDay(x.s.report!.submittedAt ?? '')}`,
+          <Chip tone="ok">Submitted</Chip>
+        )
+      )}
+    </ul>
+  )
+
   return (
     <>
       <div className="ad-head">
@@ -270,114 +284,141 @@ export function OwnerHome({
           ))}
       </section>
 
-      <div className="oh-cols">
-        <Card title={`${month} actions by engagement`} className="oh-list">
-          {of.length === 0 && <p className="text-sm text-soft">Nothing to do for {month}.</p>}
-          {toApprove.length > 0 && (
-            <>
-              <h3>Ready for your approval</h3>
-              <ul>
-                {toApprove.map((x) =>
-                  row(
-                    x,
-                    x.s.report!.openAttention
-                      ? `${few(x.s.report!.openAttention, 'thing')} to check`
-                      : 'Nothing left to fix',
-                    press('Review and approve')
-                  )
-                )}
-              </ul>
-            </>
-          )}
-          {unmatched.length > 0 && (
-            <>
-              <h3>Waiting on payroll</h3>
-              <ul>
-                {unmatched.map((x) =>
-                  row(x, 'Nothing else left to fix', <Chip tone="warn">Needs payroll</Chip>, true)
-                )}
-              </ul>
-            </>
-          )}
-          {approved.length > 0 && (
-            <>
-              <h3>Approved, ready to sign</h3>
-              <ul>
-                {approved.map((x) => {
-                  const m = months?.get(x.s.report!.id)
-                  return row(
-                    x,
-                    m?.signedCopy
-                      ? `Signed ${shortDay(m.signedCopy.uploadedAt)}`
-                      : m?.authorizedAt
-                        ? `Approved ${shortDay(m.authorizedAt)}`
-                        : 'Approved',
-                    press(m?.signedCopy ? 'Submit' : 'Sign & Finalize')
-                  )
-                })}
-              </ul>
-            </>
-          )}
-          {working.length > 0 && (
-            <>
-              <h3>Still being worked on</h3>
-              <ul>
-                {working.map((x) => {
-                  const n = x.s.report?.openBlockers ?? 0
-                  return row(
-                    x,
-                    !x.s.report
-                      ? 'Not started'
-                      : n
-                        ? `${n} to fix before it can be approved`
-                        : 'Nothing recorded yet',
-                    see(x.s.report ? (n ? `See ${n} to fix` : 'Open') : `Start ${month}`)
-                  )
-                })}
-              </ul>
-            </>
-          )}
-          {also.length > 0 && (
-            <>
-              <h3>For the workspace</h3>
-              <ul>
-                {also.map((a) => (
-                  <li key={a.key}>
-                    <Link to={a.href} className="oh-row">
-                      <span className="oh-who">
-                        <b>{a.title}</b>
-                        <small>{a.line}</small>
-                      </span>
-                      <span />
-                      <span />
-                      <span className="oh-act">{see(a.action)}</span>
-                    </Link>
+      <div className="oh-stack">
+        {left ? (
+          <Card title={`${month} actions by engagement`} className="oh-list">
+            {toApprove.length > 0 && (
+              <>
+                <h3>Ready for your approval</h3>
+                <ul>
+                  {toApprove.map((x) =>
+                    row(
+                      x,
+                      x.s.report!.openAttention
+                        ? `${few(x.s.report!.openAttention, 'thing')} to check`
+                        : 'Nothing left to fix',
+                      press('Review and approve')
+                    )
+                  )}
+                </ul>
+              </>
+            )}
+            {unmatched.length > 0 && (
+              <>
+                <h3>Waiting on payroll</h3>
+                <ul>
+                  {unmatched.map((x) =>
+                    row(x, 'Nothing else left to fix', <Chip tone="warn">Needs payroll</Chip>, true)
+                  )}
+                </ul>
+              </>
+            )}
+            {approved.length > 0 && (
+              <>
+                <h3>Approved, ready to sign</h3>
+                <ul>
+                  {approved.map((x) => {
+                    const m = months?.get(x.s.report!.id)
+                    return row(
+                      x,
+                      m?.signedCopy
+                        ? `Signed ${shortDay(m.signedCopy.uploadedAt)}`
+                        : m?.authorizedAt
+                          ? `Approved ${shortDay(m.authorizedAt)}`
+                          : 'Approved',
+                      press(m?.signedCopy ? 'Submit' : 'Sign & Finalize')
+                    )
+                  })}
+                </ul>
+              </>
+            )}
+            {working.length > 0 && (
+              <>
+                <h3>Still being worked on</h3>
+                <ul>
+                  {working.map((x) => {
+                    const n = x.s.report?.openBlockers ?? 0
+                    return row(
+                      x,
+                      !x.s.report
+                        ? 'Not started'
+                        : n
+                          ? `${n} to fix before it can be approved`
+                          : 'Nothing recorded yet',
+                      see(x.s.report ? (n ? `See ${n} to fix` : 'Open') : `Start ${month}`)
+                    )
+                  })}
+                </ul>
+              </>
+            )}
+            {also.length > 0 && (
+              <>
+                <h3>For the workspace</h3>
+                <ul>
+                  {also.map((a) => (
+                    <li key={a.key}>
+                      <Link to={a.href} className="oh-row">
+                        <span className="oh-who">
+                          <b>{a.title}</b>
+                          <small>{a.line}</small>
+                        </span>
+                        <span />
+                        <span />
+                        <span className="oh-act">{see(a.action)}</span>
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
+            {done.length > 0 && (
+              <Fold
+                className="oh-sent"
+                head={`${month} reports submitted to the funder`}
+                aside={String(done.length)}
+              >
+                {submittedRows}
+              </Fold>
+            )}
+          </Card>
+        ) : (
+          // Nothing left: one line, not an empty card.
+          <section className="ad-card oh-clear">
+            {done.length > 0 ? (
+              <Fold
+                head={<span className="text-ok">✓ Nothing left to do for {month}</span>}
+                aside={`${few(done.length, 'report')} submitted`}
+              >
+                {submittedRows}
+              </Fold>
+            ) : (
+              <p className="text-soft">Nothing to do for {month}.</p>
+            )}
+          </section>
+        )}
+        <div className="oh-pair">
+          <Card title="Coming up">
+            <ul className="oh-dates">
+              {[
+                ...(due && done.length < of.length
+                  ? [
+                      {
+                        on: due,
+                        text: `${month} reports due for ${few(of.length - done.length, 'engagement')}`,
+                      },
+                    ]
+                  : []),
+                ...comingUp(engagements, period, today),
+              ]
+                .sort((a, b) => a.on.localeCompare(b.on))
+                .slice(0, 3)
+                .map((d) => (
+                  <li key={d.on + d.text}>
+                    <b>{shortDay(d.on)}</b> · {d.text}
                   </li>
                 ))}
-              </ul>
-            </>
-          )}
-          {done.length > 0 && (
-            <Fold
-              className="oh-sent"
-              head={`${month} reports submitted to the funder`}
-              aside={String(done.length)}
-            >
-              <ul>
-                {done.map((x) =>
-                  row(
-                    x,
-                    `Submitted ${shortDay(x.s.report!.submittedAt ?? '')}`,
-                    <Chip tone="ok">Submitted</Chip>
-                  )
-                )}
-              </ul>
-            </Fold>
-          )}
-        </Card>
-
-        <div className="oh-side">
-          <WorkspaceSetup w={w} />
+            </ul>
+          </Card>
           <Card title="Budgets to look at">
             {watch &&
               look.length === 0 &&
@@ -411,41 +452,8 @@ export function OwnerHome({
               <Link to={workspacePath(w.id, 'budgets')}>See every budget →</Link>
             </p>
           </Card>
-          <Card title="Coming up">
-            <ul className="oh-dates">
-              {[
-                ...(due && done.length < of.length
-                  ? [
-                      {
-                        on: due,
-                        text: `${month} reports due for ${few(of.length - done.length, 'engagement')}`,
-                      },
-                    ]
-                  : []),
-                ...comingUp(engagements, period, today),
-              ]
-                .sort((a, b) => a.on.localeCompare(b.on))
-                .slice(0, 3)
-                .map((d) => (
-                  <li key={d.on + d.text}>
-                    <b>{shortDay(d.on)}</b> · {d.text}
-                  </li>
-                ))}
-            </ul>
-          </Card>
         </div>
-      </div>
-
-      <div className="mt-4 grid gap-3">
-        <EmailInBox address={w.receiptsEmail} />
-        <p className="oh-foot ad-card !px-5 !py-3">
-          <span>
-            {toFile
-              ? `${few(toFile, 'emailed document')} to file`
-              : 'Every emailed document is filed'}
-          </span>
-          <Link to={workspacePath(w.id, 'files')}>{toFile ? 'File them' : 'See them'} →</Link>
-        </p>
+        <WorkspaceSetup w={w} />
       </div>
 
       <Card
@@ -471,6 +479,18 @@ export function OwnerHome({
           watch={watch}
         />
       </Card>
+
+      <div className="mt-4 grid gap-3">
+        <EmailInBox address={w.receiptsEmail} />
+        <p className="oh-foot ad-card !px-5 !py-3">
+          <span>
+            {toFile
+              ? `${few(toFile, 'emailed document')} to file`
+              : 'Every emailed document is filed'}
+          </span>
+          <Link to={workspacePath(w.id, 'files')}>{toFile ? 'File them' : 'See them'} →</Link>
+        </p>
+      </div>
 
       <details className="ss-help !mt-5">
         <summary>

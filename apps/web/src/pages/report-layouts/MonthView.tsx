@@ -545,6 +545,16 @@ function Stages({ r, role, late }: { r: ReportDetail; role: Role | null; late: b
           aria-current={i === at ? 'step' : undefined}
         >
           {name}
+          {/* The colour says done or late; a screen reader is told in words. */}
+          <span className="sr-only">
+            {i < at
+              ? ', done'
+              : i === at && late
+                ? ', late'
+                : i === at && at === 0
+                  ? ', not complete'
+                  : ''}
+          </span>
           <small>{note}</small>
         </li>
       ))}

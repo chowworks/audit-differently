@@ -1,4 +1,4 @@
-import { SHARED_LINK_DAYS, SHARED_LINK_MAX_DAYS } from '@ad/types'
+import { INITIAL_SYSTEM_VALUES, type SystemValues } from '@ad/types'
 import { BodyReader } from '../core/body'
 
 export interface SharedLinkInput {
@@ -8,7 +8,7 @@ export interface SharedLinkInput {
   to: string
   items: string[]
   confirmPersonal: boolean
-  /** When the link stops working: the owner's day, or SHARED_LINK_DAYS from now. */
+  /** When the link stops working: the owner's day, or the system setting's days from now. */
   until: Date
 }
 
@@ -26,7 +26,11 @@ const EMAIL = /^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$/
 export const MAX_SHARED_ITEMS = 1000
 
 /** A new link: who it is for, the date range and the transactions chosen. Every problem in one 400. */
-export function parseSharedLinkBody(body: unknown, now = Date.now()): SharedLinkInput {
+export function parseSharedLinkBody(
+  body: unknown,
+  now = Date.now(),
+  limits: LinkDays = INITIAL_SYSTEM_VALUES
+): SharedLinkInput {
   const r = new BodyReader(body)
   const recipientName = (r.string('recipientName', { optional: true }) ?? '').trim()
   const recipientEmail = (r.string('recipientEmail', { optional: true }) ?? '').trim().toLowerCase()
@@ -51,7 +55,9 @@ export function parseSharedLinkBody(body: unknown, now = Date.now()): SharedLink
     items.some((k) => !/^(expense|wex):[\w-]{1,64}$/.test(k))
   )
     r.problem('items', 'The transactions chosen are not ones this report lists')
-  const until = r.has('until') ? endOf(r, now) : new Date(now + SHARED_LINK_DAYS * DAY)
+  const until = r.has('until')
+    ? endOf(r, now, limits)
+    : new Date(now + limits['shared-link-days'] * DAY)
   r.done()
   return { recipientName, recipientEmail, from, to, items, confirmPersonal, until }
 }
@@ -67,26 +73,34 @@ export function parseCodeBody(body: unknown): string {
 
 const DAY = 86_400_000
 
+/** How long a new link lasts and how far ahead one may end: the system settings (Admin tools → System settings). */
+export type LinkDays = Pick<SystemValues, 'shared-link-days' | 'shared-link-max-days'>
+
 /**
  * The moment a link stops working, as the owner chose it (the end of the day they picked, in their own time zone):
- * after now and at most SHARED_LINK_MAX_DAYS ahead. A problem is noted on `until`.
+ * after now and at most the system setting's days ahead. A problem is noted on `until`.
  */
-function endOf(r: BodyReader, now: number): Date {
+function endOf(r: BodyReader, now: number, limits: LinkDays): Date {
+  const most = limits['shared-link-max-days']
   const raw = r.string('until', { optional: true })
   const until = raw ? new Date(raw) : null
   if (!until || Number.isNaN(until.getTime()))
     r.problem('until', 'Choose the day the link stops working')
   else if (until.getTime() <= now) r.problem('until', 'Choose a day after today')
   // A day's grace on the limit, for the end of the chosen day in any time zone.
-  else if (until.getTime() > now + (SHARED_LINK_MAX_DAYS + 1) * DAY)
-    r.problem('until', `Choose a day at most ${SHARED_LINK_MAX_DAYS} days from today`)
+  else if (until.getTime() > now + (most + 1) * DAY)
+    r.problem('until', `Choose a day at most ${most} days from today`)
   return until ?? new Date(now)
 }
 
 /** The new end of a link the owner extends (`endOf`). */
-export function parseExtendBody(body: unknown, now = Date.now()): Date {
+export function parseExtendBody(
+  body: unknown,
+  now = Date.now(),
+  limits: LinkDays = INITIAL_SYSTEM_VALUES
+): Date {
   const r = new BodyReader(body ?? {})
-  const until = endOf(r, now)
+  const until = endOf(r, now, limits)
   r.done()
   return until
 }

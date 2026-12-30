@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useParams } from 'react-router-dom'
 import {
-  PAYROLL_DOCUMENT_KINDS,
-  SHARED_SESSION_MINUTES,
+  minutesInWords,
+  opensAsOwnCopy,
   type ReportItem,
   type ReportLine,
   type SharedLinkGate,
@@ -10,19 +10,22 @@ import {
 } from '@ad/types'
 import { ApiTokenProvider } from '@/hooks/useApi'
 import { ApiError, apiDownload, apiFetch } from '@/services/api'
-import { proofLabel, transactions } from '@/lib/final-report'
+import { proofDoc, proofLabel, transactions } from '@/lib/final-report'
 import { localDate, money, periodLabel, shortDate } from '@/lib/format'
 import { Placeholder } from '@/components/Placeholder'
 import { Button, Card, ErrorNote, Notice, Tile } from '@/components/ui'
-import { Evidence, TransactionView, pageOf } from '../final-report/TransactionView'
+import { Evidence, TransactionView, highlightOf, pageOf } from '../final-report/TransactionView'
 import { Icon } from '@/components/icons'
 import '../final-report/final-report.css'
 import './shared.css'
 
+/** A session opened before its own minutes were kept: the hour every session had then. */
+const LEGACY_SESSION_MINUTES = 60
+
 /**
  * A shared link's page (#236), for one named person with no account. It asks for a code emailed to them, then shows
  * the transactions the owner chose, today's rows, each with its documents in the app's viewer, and a zip of it all.
- * The session the code opened lives in this tab only, for SHARED_SESSION_MINUTES; then the page asks for a new code.
+ * The session the code opened lives in this tab only, for the minutes it was opened with (a system setting then); then the page asks for a new code.
  */
 export function SharedPage() {
   const { token = '' } = useParams()
@@ -45,22 +48,29 @@ export function SharedPage() {
     (message: string) => {
       sessionStorage.removeItem(key)
       sessionStorage.removeItem(`${key}:at`)
+      sessionStorage.removeItem(`${key}:minutes`)
       setSession(null)
       setLocked(message)
     },
     [key]
   )
 
-  // The hour a code opens the page for, from when it was entered: then back to the code step.
+  // The time a code opens the page for, from when it was entered: then back to the code step. The minutes this session was opened with (fixed then, as the server keeps them); one opened before they were kept
+  // had the hour every session had then, as the server counts it too.
+  const kept = Number(sessionStorage.getItem(`${key}:minutes`)) || LEGACY_SESSION_MINUTES
+  const minutes = session ? kept : undefined
   useEffect(() => {
-    if (!session) return
+    if (!session || minutes === undefined) return
     const started = Number(sessionStorage.getItem(`${key}:at`) ?? Date.now())
     const t = setTimeout(
-      () => lock('This page closed after an hour. Ask for a new code to open it again.'),
-      Math.max(started + SHARED_SESSION_MINUTES * 60_000 - Date.now(), 0)
+      () =>
+        lock(
+          `This page closed after ${minutesInWords(minutes)}. Ask for a new code to open it again.`
+        ),
+      Math.max(started + minutes * 60_000 - Date.now(), 0)
     )
     return () => clearTimeout(t)
-  }, [session, key, lock])
+  }, [session, key, lock, minutes])
 
   // A link turned off, resent or past its day closes an open page too: asked again each minute and on return to the
   // tab (the link's own check, which reads no records and logs nothing), and at the link's end.
@@ -90,8 +100,9 @@ export function SharedPage() {
     }
   }, [session, token, gate, lock])
 
-  const open = (s: string) => {
+  const open = (s: string, sessionMinutes: number) => {
     sessionStorage.setItem(`${key}:at`, String(Date.now()))
+    sessionStorage.setItem(`${key}:minutes`, String(sessionMinutes))
     sessionStorage.setItem(key, s)
     setLocked(null)
     setSession(s)
@@ -175,7 +186,7 @@ function CodeStep({
   token: string
   gate: SharedLinkGate
   locked: string | null
-  onOpen: (session: string) => void
+  onOpen: (session: string, minutes: number) => void
 }) {
   const [sent, setSent] = useState(false)
   const [code, setCode] = useState('')
@@ -208,11 +219,15 @@ function CodeStep({
     setBusy(true)
     setCodeError(null)
     try {
-      const r = await apiFetch<{ session: string }>(`/shared/${token}/session`, null, {
-        method: 'POST',
-        body: JSON.stringify({ code: code.replace(/\s/g, '') }),
-      })
-      onOpen(r.session)
+      const r = await apiFetch<{ session: string; minutes: number }>(
+        `/shared/${token}/session`,
+        null,
+        {
+          method: 'POST',
+          body: JSON.stringify({ code: code.replace(/\s/g, '') }),
+        }
+      )
+      onOpen(r.session, r.minutes)
     } catch (e) {
       setCodeError((e as Error).message)
     } finally {
@@ -324,7 +339,7 @@ function CodeStep({
             This link works until {localDate(gate.expiresAt)}
           </li>
           <li>
-            <Icon name="key" size={15} />A code opens it for {SHARED_SESSION_MINUTES} minutes
+            <Icon name="key" size={15} />A code opens it for {minutesInWords(gate.sessionMinutes)}
           </li>
           <li>
             <Icon name="shield" size={15} />
@@ -472,11 +487,13 @@ function Shared({
           ]}
           steps={open.item.documents.map((d) => ({
             title: proofLabel(d),
-            doc: d.document,
-            src: (PAYROLL_DOCUMENT_KINDS as readonly string[]).includes(d.document.kind)
+            doc: proofDoc(open.item, d),
+            original: d.document,
+            src: opensAsOwnCopy(d.document.kind, d.purpose, open.item.allocationType)
               ? `/shared/${token}/proof/${open.item.target}/${open.item.id}/${d.document.id}`
               : `/shared/${token}/documents/${d.document.id}/file`,
-            page: pageOf(d, open.item.noteFirst),
+            page: pageOf(d, open.item),
+            said: highlightOf(d),
           }))}
           step={open.at}
           onStep={(n) => setOpen({ item: open.item, at: n })}

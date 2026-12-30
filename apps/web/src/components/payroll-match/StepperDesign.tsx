@@ -3,7 +3,7 @@
  * bookkeeper's payroll proof: each step says what was done and what was found, with an animated "Analyzing and
  * reconciling" step, and every footer is Back, Cancel and Next.
  */
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import {
   SHEET_TOO_LARGE,
   SHEET_UNREADABLE,
@@ -24,22 +24,14 @@ export interface RailStep {
 
 /** The steps down the side, the step's own screen beside them. */
 export function StepRail({ steps, children }: { steps: RailStep[]; children: ReactNode }) {
-  // Below 1100px the rail is a strip that scrolls sideways: it keeps the step you're on in view.
-  const rail = useRef<HTMLOListElement>(null)
-  const at = steps.findIndex((s) => s.state === 'current' || s.state === 'working')
-  useEffect(() => {
-    const el = rail.current
-    const step = el?.children[at] as HTMLElement | undefined
-    if (!el || !step || el.scrollWidth <= el.clientWidth) return
-    el.scrollLeft = step.offsetLeft - el.offsetLeft - (el.clientWidth - step.offsetWidth) / 2
-  }, [at])
   return (
     <div className="sd-layout">
-      <ol ref={rail} className="sd-rail" aria-label="Steps">
+      <ol className="sd-rail" aria-label="Steps">
         {steps.map((s, i) => (
           <li
             key={s.label}
             className={`sd-step sd-${s.state}`}
+            title={s.label}
             aria-current={s.state === 'current' || s.state === 'working' ? 'step' : undefined}
           >
             <span className="sd-mark" aria-hidden="true">

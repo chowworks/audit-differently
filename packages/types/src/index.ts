@@ -2,6 +2,7 @@
 // adding one needs no migration; the allowed values are listed here once.
 
 import type { AwardTerms, CostRule, SpendingKind } from './rule-sets'
+import type { AwardFunder } from './funders'
 
 // ── Monthly financial report lines ──────────────────────────────────────────
 // The seven lines of the agency's monthly financial report, in the order they appear on the form.
@@ -450,6 +451,49 @@ export const ALLOCATION_TYPE_LABELS: Record<AllocationType, string> = {
   books: 'Shared, as the books allocate it',
 }
 
+/**
+ * Whether an item's proof opens as that item's own copy (owner's decision, 2026-12-29: the pay stub's note page is the
+ * model): a payroll proof, highlighted for it alone; and a shared cost's receipt or payment proof, which shows the whole
+ * bill, so its copy opens with a note of this line's share.
+ */
+export const opensAsOwnCopy = (
+  kind: string,
+  purpose: string,
+  allocationType?: AllocationType | null
+) =>
+  (PAYROLL_DOCUMENT_KINDS as readonly string[]).includes(kind) ||
+  (!!allocationType &&
+    allocationType !== 'direct' &&
+    (purpose === 'invoice' || purpose === 'payment'))
+
+/** Whether this proof's own copy opens with a note page or sheet: a split pay stub, or a shared cost's receipt or payment. */
+export const copyOpensWithNote = (
+  kind: string,
+  purpose: string,
+  item: { allocationType?: AllocationType | null; payrollSplit?: unknown }
+) =>
+  (kind === 'paystub' && !!item.payrollSplit) ||
+  (!!item.allocationType &&
+    item.allocationType !== 'direct' &&
+    (purpose === 'invoice' || purpose === 'payment'))
+
+const SHEET_TYPE = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+/**
+ * How an item's own copy is served: a picture becomes a PDF (the note its first page) and a CSV a spreadsheet (the
+ * note its first sheet, its rows highlighted); the rest keep their type. The stored file is never changed.
+ */
+export function ownCopyFile<F extends { fileName: string; contentType: string }>(f: F): F {
+  const to =
+    f.contentType === 'image/png' || f.contentType === 'image/jpeg'
+      ? { type: 'application/pdf', ext: '.pdf' }
+      : f.contentType === 'text/csv'
+        ? { type: SHEET_TYPE, ext: '.xlsx' }
+        : null
+  return to
+    ? { ...f, contentType: to.type, fileName: f.fileName.replace(/(\.[^.]+)?$/, to.ext) }
+    : f
+}
+
 export const DOCUMENT_KINDS = [
   'invoice',
   'receipt',
@@ -739,57 +783,12 @@ export const ENGAGEMENT_STATUSES = ['proposed', 'awarded', 'active', 'closed', '
 export type EngagementStatus = (typeof ENGAGEMENT_STATUSES)[number]
 
 /**
- * The portfolio's states (#89, owner's decisions, 2026-12-16): in application (proposed), awarded, active, expired
- * (its end date has passed, or closed) and lost. Expired is never chosen: it follows the end date.
- */
-export const AWARD_STATES = ['application', 'awarded', 'active', 'expired', 'lost'] as const
-export type AwardState = (typeof AWARD_STATES)[number]
-export const AWARD_STATE_LABELS: Record<AwardState, string> = {
-  application: 'In application',
-  awarded: 'Awarded',
-  active: 'Active',
-  expired: 'Expired',
-  lost: 'Lost',
-}
-
-/** An award's state on the portfolio, on `today` ('YYYY-MM-DD'). */
-export function awardState(
-  c: { status: EngagementStatus; periodEnd: string | null },
-  today: string
-): AwardState {
-  if (c.status === 'lost') return 'lost'
-  if (c.status === 'closed' || (c.periodEnd && c.periodEnd.slice(0, 10) < today)) return 'expired'
-  if (c.status === 'proposed') return 'application'
-  return c.status
-}
-
-/** A person's own saved view of the award list (#89): its name and the list's settings. */
-export interface SavedAwardView {
-  id: string
-  name: string
-  settings: AwardListSettings
-}
-
-/** The award list's settings a view keeps: the tab it starts from, the search, column filters and sort. */
-export interface AwardListSettings {
-  /** The rows a view starts from, as the tab it was saved on: every award, the active ones, or a tile's (#89). */
-  tab?: string
-  /** A tile's view: the tile, and the award picked. */
-  tile?: string
-  award?: string
-  search?: string
-  /** Column key to the values kept, as the list shows them, e.g. { state: ['Active'] }. */
-  filters?: Record<string, string[]>
-  sort?: { key: string; desc: boolean }
-}
-
-/**
- * An award's optional grace period (#92): days before its start date and after its end date, 0 to MAX_GRACE_DAYS each
+ * An award's optional grace period (#92): days before its start date and after its end date, 0 to the system setting each
  * (owner's decisions, 2026-12-10). It only widens the dates a transaction, receipt or proof may carry and still be
  * the award's; it never adds a month or moves the contract's dates (months, reports, due dates and the funder's form
  * keep the contract's own).
  */
-export const MAX_GRACE_DAYS = 90
+// The longest grace period is a system setting ('max-grace-days', SYSTEM_SETTINGS; Chow, 2026-12-29).
 
 /** The award's dates as an engagement holds them: YYYY-MM-DD (or a full ISO time), and its grace period in days. */
 export interface AwardDates {
@@ -1355,6 +1354,11 @@ export interface DocumentDto {
 export interface PayrollSplitDto {
   /** pay: the person's pay itself; taxes: the employer's taxes and benefits on it. */
   kind: 'pay' | 'taxes'
+  /**
+   * Payroll named no program for this pay and the person is on several engagements: it is split by their hours on each,
+   * from the time report or as the owner typed them (owner's decision, 2026-12-30). Left out for a split payroll names.
+   */
+  byHours?: 'time-report' | 'typed'
   /** The person, as the line names them. */
   who: string
   /** The run's pay period, yyyy-mm-dd. */
@@ -1761,14 +1765,15 @@ export interface ForecastResult {
 }
 
 /**
- * An award on the burn rate's Every award view (#90): its approved budget and what each counted month spent on it,
- * counted as the burn rate counts them (closed and submitted months, every budget line added up).
+ * An award on a workspace's Budgets tab (#90): its approved budget and what each counted month spent on it, counted as the burn rate counts them (closed and submitted months, every budget line added up).
  */
 export interface AwardFunds {
   engagementId: string
   name: string
   /** The funder's contract number, once there is one. */
   number: string | null
+  /** Closed: its spending still shows, but it has no pace to keep. */
+  closed: boolean
   periodStart: string | null
   periodEnd: string | null
   /** The approved budget, saved modifications included. */
@@ -1780,6 +1785,8 @@ export interface AwardFunds {
   /** The months still open, 'YYYY-MM', and what each has charged so far. */
   open?: string[]
   openSpent?: number[]
+  /** Its budget lines over every month so far, the open ones included. */
+  lines: { id: string; name: string; budget: number; spent: number }[]
 }
 
 /** An engagement on the Overview's "Forecasts to watch": its whole award, and the line that runs out first. */
@@ -2031,6 +2038,10 @@ export interface EngagementSummary {
 export interface EngagementDetail extends EngagementSummary {
   /** How long its documents are kept, and whether that time is up (#238): the Danger zone says so. */
   retention: EngagementRetention
+  /** Its funders, each with its share (#96); `funder` is their names in words. */
+  funders: AwardFunder[]
+  /** The most it may have, as a platform admin set it for every workspace. */
+  maxFunders: number
   funderContact: string | null
   solicitation: string | null
   proposalSubmittedOn: string | null
@@ -2129,6 +2140,8 @@ export interface EngagementInput {
   tracks?: EngagementTrack[]
   funder?: string | null
   funderContact?: string | null
+  /** The whole list of funders (#96); it sets `funder` and `funderContact` too. */
+  funders?: AwardFunder[]
   solicitation?: string | null
   requestedAmount?: number | null
   /** YYYY-MM-DD */
@@ -2139,7 +2152,7 @@ export interface EngagementInput {
   code?: string | null
   periodStart?: string | null
   periodEnd?: string | null
-  /** The grace period (#92): days before the start and after the end, 0 to MAX_GRACE_DAYS each. */
+  /** The grace period (#92): days before the start and after the end, 0 to the system setting each. */
   graceBefore?: number
   graceAfter?: number
   /** Tags of the types that apply to engagements, from the workspace's list. */
@@ -2221,8 +2234,7 @@ export const DELETE_PHRASE = 'delete permanently'
 /** How long we keep our own copy of the full export taken before a deletion (an R2 lifecycle rule expires it). */
 export const RETAINED_COPY_DAYS = 30
 
-/** The longest retention period an owner may set, in years (#238). */
-export const MAX_RETENTION_YEARS = 50
+// The longest retention period an owner may set is a system setting ('max-retention-years', SYSTEM_SETTINGS).
 
 /**
  * How long an engagement's documents are kept (#238): the workspace's setting, or the engagement's own, counted from
@@ -2244,16 +2256,11 @@ export interface EngagementRetention {
   ended: boolean
 }
 
-/** Whole years in 1..MAX_RETENTION_YEARS, or null (indefinitely); anything else is not a retention period. */
-export function retentionError(years: unknown): string | null {
+/** Whole years in 1..`most` (the system setting), or null (indefinitely); anything else is not a retention period. */
+export function retentionError(years: unknown, most: number): string | null {
   if (years === null) return null
-  if (
-    typeof years !== 'number' ||
-    !Number.isInteger(years) ||
-    years < 1 ||
-    years > MAX_RETENTION_YEARS
-  )
-    return `Enter whole years, 1 to ${MAX_RETENTION_YEARS}`
+  if (typeof years !== 'number' || !Number.isInteger(years) || years < 1 || years > most)
+    return `Enter whole years, 1 to ${most}`
   return null
 }
 
@@ -2437,8 +2444,7 @@ export interface AdminListDto {
   complete: boolean
 }
 
-/** At most this many platform admins at once (owner's decision, 2026-10-14). */
-export const MAX_PLATFORM_ADMINS = 20
+// The most platform admins at once is a system setting ('max-platform-admins', SYSTEM_SETTINGS).
 
 /** One attempt to make or unmake a platform admin, as the Admin tools page lists them (PlatformRoleChange). */
 export interface PlatformRoleChangeDto {
@@ -2604,6 +2610,8 @@ export interface ReportDetail {
     /** The short code an emailed receipt's subject names to land in this engagement (e.g. "RYS26"). */
     code?: string | null
     funder: string | null
+    /** Each funder's name (#96), for the printed form: several are listed on it, not joined into its title. */
+    funders?: string[]
     periodStart: string | null
     periodEnd: string | null
     graceBefore: number
@@ -2763,6 +2771,37 @@ export interface ImportRequest {
    * found.
    */
   payroll?: Record<string, boolean>
+  /**
+   * "Import anyway", by line in the file, with why it is a separate purchase (at most 500 characters): a possible
+   * duplicate of a line Month End Close saved (same date, amount and payee) is imported after all, its reason kept on the
+   * line. A row with no reason stays skipped; a row the books show is that same line is never imported.
+   */
+  importAnyway?: Record<string, string>
+}
+
+/**
+ * A saved expense line a new one may duplicate (2026-12-30): the same day and amount, whatever the payee. Import
+ * transactions and Month End Close each compare with what the other saved, by one rule (`possible-duplicate.ts`).
+ */
+export interface SavedLineDto {
+  itemNumber: string
+  /** yyyy-mm: the month it is on. */
+  period: string
+  date: string
+  vendor: string
+  memo: string
+  amount: number
+}
+
+/** The longest reason a person gives for keeping a possible duplicate. */
+export const DUPLICATE_REASON_MAX = 500
+
+/** A row that may be a line Month End Close saved from the books, and that line. */
+export type ImportDuplicateDto = ImportRowDto & {
+  saved: SavedLineDto
+  /** The person chose "Import anyway" and said why: the row is imported, the reason kept on its line. */
+  importAnyway: boolean
+  reason: string | null
 }
 
 /** A row on "Payroll transactions confirmation": found as payroll (or not), and the budget line it goes to if it is. */
@@ -2794,6 +2833,8 @@ export interface ImportRowDto {
   itemNumber?: string
   reportLine?: ReportLine
   reason?: string
+  /** A books export's shared cost: the whole the books share out, of which this row is the program's share. */
+  shareOf?: number
 }
 
 export interface ImportPreviewDto {
@@ -2822,6 +2863,11 @@ export interface ImportPreviewDto {
    * and the budget line that follows) instead of skipping them. `change` says how, in the screen's words.
    */
   updates: (ImportRowDto & { change: string })[]
+  /**
+   * Possible duplicates of lines Month End Close saved: skipped (and listed in `notImported` too) unless the person
+   * chose "Import anyway" (then in `rows` too).
+   */
+  duplicates: ImportDuplicateDto[]
 }
 
 export interface ImportResultDto {
@@ -4145,6 +4191,18 @@ export interface StaffInput {
   role?: string | null
 }
 
+/**
+ * PUT /workspaces/:id/staff/:staffId/hours/:period: the hours an owner typed for a person's month, when the time report
+ * shows none by program. Each engagement gets this pay by its hours over all the hours worked; the rest is on none.
+ * `excluded`: none of that pay is charged to any grant ("exclude it or you allocate it", owner's decision, 2026-12-30),
+ * with no hours.
+ */
+export interface StaffHoursInput {
+  engagements: { id: string; hours: number }[]
+  allHours: number | null
+  excluded?: boolean
+}
+
 /** POST /workspaces/:id/staff: the paste import, every row at once. */
 export interface StaffAddInput {
   staff: StaffInput[]
@@ -4355,6 +4413,31 @@ export interface WorkspacePayrollPlanDto {
       kind: PayrollBudgetKind
       amount: number
     }[]
+    /**
+     * People on several engagements whose pay this month names no program (owner's decision, 2026-12-30): split by
+     * their hours on each, from the time report (`time-report`) or the hours the owner typed (`typed`); `needed` when
+     * neither gives them: Save waits until the owner allocates it by hours or excludes it (`excluded`, charged to no
+     * grant; owner's decision, 2026-12-30).
+     */
+    hours: {
+      staffId: string
+      name: string
+      source: 'time-report' | 'typed' | 'excluded' | 'needed'
+      /** Their pay this month that names no program. */
+      amount: number
+      /** Where the allocation puts it: each engagement's share, and what no grant is charged (`engagementId` null). */
+      shares: { engagementId: string | null; amount: number }[]
+      /** Staff lines an earlier save wrote for this person and month (expense ids): they carry the shares. */
+      lineIds: string[]
+      /** The engagements those lines are on, as Save leaves them: a share of another engagement shows as a row of its own. */
+      savedOn: string[]
+      /** Saved lines Save changes or removes (the allocation changed since): their chip says so. */
+      changedLineIds: string[]
+      /** Engagements whose saved lines Save changes (the hours changed since): their share shows as a row, with its new amount. */
+      changesOn: string[]
+      engagements: { id: string; name: string }[]
+      typed: StaffHoursInput | null
+    }[]
   }
   /** The owner's decisions Save drops, because their file changed or leaves the set. */
   dropped: DroppedDecisionDto[]
@@ -4469,7 +4552,7 @@ export const NOT_OURS = 'none'
 
 /** At most this many programs, this many names each, this long each. */
 export const MAX_PROGRAMS = 500
-export const MAX_PROGRAM_NAMES = 20
+// The most names each is a system setting ('max-program-names', SYSTEM_SETTINGS).
 export const MAX_PROGRAM_NAME_LENGTH = 200
 
 /** A name as it is compared: lower case, letters and digits, single spaces ("Board/WIB (In-School…" → "board wib in school…"). */
@@ -4565,6 +4648,7 @@ export const namesOfEngagement = (
 export const BOOKS_LINE_STATUSES = [
   'billed',
   'already-entered',
+  'possible-duplicate',
   'allocation-pool',
   'no-class',
   'no-program',
@@ -4583,6 +4667,7 @@ export type BooksLineStatus = (typeof BOOKS_LINE_STATUSES)[number]
 export const BOOKS_LINE_STATUS_LABELS: Record<BooksLineStatus, string> = {
   billed: 'On the engagement',
   'already-entered': 'Already on the month',
+  'possible-duplicate': 'Possible duplicate',
   'allocation-pool': 'Shared out by an allocation entry',
   'no-class': 'No class',
   'no-program': 'Class not in the program names',
@@ -4733,6 +4818,20 @@ export interface BooksLineDto {
   bills: BooksBillDto[]
   /** A line Save wrote before: unchanged, or changed since. Null: new. */
   saved: 'same' | 'changed' | null
+  /**
+   * A line already on the month with the same day and amount, typed or imported (2026-12-30): the line is a possible
+   * duplicate of it, left out until an owner keeps it with a reason. Null when there is none.
+   */
+  duplicateOf: SavedLineDto | null
+  /** Why an owner kept it as a separate purchase; Save writes it on the line. */
+  duplicateReason: string | null
+}
+
+/** An owner's word on a possible duplicate: kept with a reason, or left out again (null). */
+export interface BooksDuplicateInput {
+  period: string
+  transactionId: string
+  reason: string | null
 }
 
 export interface WorkspaceExpensesDto {
@@ -4805,6 +4904,8 @@ export interface ReportItem {
   documents: AttachedDocument[]
   /** A split staff pay line: its pay stub's copy opens with the note of the split first (as on the month page). */
   noteFirst: boolean
+  /** An expense's share: a shared cost's receipt and payment open as its own copy, the note of its share first. */
+  allocationType: AllocationType | null
 }
 
 /** Every item of a month, expenses then participants' pay, each on the form line it counts on. */
@@ -4823,6 +4924,7 @@ export function finalReportItems(m: FinalReportMonth): ReportItem[] {
       amount: e.allocatedAmount,
       documents: e.documents,
       noteFirst: !!e.payrollSplit,
+      allocationType: e.allocationType,
     })),
     ...(m.participantPayLine
       ? m.wexPayments.map((w) => ({
@@ -4838,20 +4940,14 @@ export function finalReportItems(m: FinalReportMonth): ReportItem[] {
           amount: w.grossAmount,
           documents: w.documents,
           noteFirst: false,
+          allocationType: null,
         }))
       : []),
   ]
 }
 
-/** How long a shared link lasts from when it is made or sent again (Chow, 2026-12-22). */
-export const SHARED_LINK_DAYS = 7
-
-/** How far ahead an owner may set a shared link's end, from today (Chow, 2026-12-22: the owner sets how long). */
-export const SHARED_LINK_MAX_DAYS = 30
-/** An emailed code works for this long. */
-export const SHARED_CODE_MINUTES = 10
-/** A code opens the shared page for this long in all (Chow, 2026-12-22); then the page asks for a new code. */
-export const SHARED_SESSION_MINUTES = 60
+// How long a shared link lasts, how far ahead it may end, and how long a code and the page it opens last are system
+// settings (SYSTEM_SETTINGS, 'shared-link-days' and the rest; Chow, 2026-12-29).
 
 /** A transaction as it was when the link was made: kept on the link as the record of what was shared. */
 export interface SharedItemSnapshot {
@@ -4901,6 +4997,8 @@ export interface SharedLinkGate {
   emailHint: string
   workspaceName: string
   expiresAt: string
+  /** How long a code opens the page for (the system setting). */
+  sessionMinutes: number
 }
 
 /**
@@ -4968,3 +5066,5 @@ export interface FindResult {
 }
 
 export * from './rule-sets'
+export * from './funders'
+export * from './system-settings'

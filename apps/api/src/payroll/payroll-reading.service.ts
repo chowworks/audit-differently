@@ -100,16 +100,16 @@ export class PayrollReadingService {
    * against the save before, the first against the defaults), and each proof type's highlighting. The rows are the
    * history: nothing else is kept, and nothing here is ever changed.
    */
-  async history(): Promise<PayrollSettingChangeDto[]> {
+  async history(limit = HISTORY): Promise<PayrollSettingChangeDto[]> {
     const [readings, highlights] = await Promise.all([
       this.prisma.payrollReadingSetting.findMany({
         orderBy: { changedAt: 'desc' },
-        take: HISTORY + 1,
+        take: limit + 1,
       }),
-      this.prisma.highlightSetting.findMany({ orderBy: { changedAt: 'desc' }, take: HISTORY * 4 }),
+      this.prisma.highlightSetting.findMany({ orderBy: { changedAt: 'desc' }, take: limit * 4 }),
     ])
     const out: PayrollSettingChangeDto[] = []
-    readings.slice(0, HISTORY).forEach((row, i) => {
+    readings.slice(0, limit).forEach((row, i) => {
       const before = { ...DEFAULT_PAYROLL_READING, ...((readings[i + 1]?.reading ?? {}) as object) }
       const after = { ...DEFAULT_PAYROLL_READING, ...(row.reading as object) }
       out.push({
@@ -141,7 +141,7 @@ export class PayrollReadingService {
         ],
       })
     })
-    return out.sort((a, b) => b.changedAt.localeCompare(a.changedAt)).slice(0, HISTORY)
+    return out.sort((a, b) => b.changedAt.localeCompare(a.changedAt)).slice(0, limit)
   }
 
   /** A platform admin saves every list and number at once, in their own name; refused whole with every problem. */

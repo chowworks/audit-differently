@@ -64,3 +64,15 @@
   padding-top: 8px;
   padding-bottom: 8px;
 }
+
+/* The fold's button (#118): looks like the row it sits in. */
+.rl-bl-toggle {
+  all: unset;
+  display: inline;
+  cursor: pointer;
+}
+.rl-bl-toggle:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 3px;
+  border-radius: 4px;
+}

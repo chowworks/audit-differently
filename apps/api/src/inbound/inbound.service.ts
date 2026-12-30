@@ -43,6 +43,7 @@ import {
 } from '../core/caller'
 import { changesOf, monthName, type Fields } from '../core/changes'
 import { MatchStatsService } from '../core/match-stats.service'
+import { systemValue } from '../core/system-settings.service'
 import { identifyCaller, runAsSystem, withTenantContext } from '../core/tenant-context'
 import {
   DocumentsService,
@@ -152,8 +153,8 @@ export const MIN_IMAGE_BYTES = 10 * 1024
 /** Minutes to wait after the 1st, 2nd, 3rd and 4th failed attempt; the 5th failure is final. */
 export const BACKOFF_MINUTES = [1, 5, 15, 60]
 export const MAX_ATTEMPTS = BACKOFF_MINUTES.length + 1
-/** A row nobody's (no workspace), or refused or failed for good, is removed after this many days. */
-export const UNKNOWN_KEPT_DAYS = 30
+// A row nobody's (no workspace), or refused or failed for good, is removed after the days a platform admin set on
+// Email administration ('unfiled-email-days', SYSTEM_SETTINGS; at least 7, so a mistyped number can't empty the list).
 /** How long a claim (or a hand filing) holds a row; renewed before each attachment. */
 const LEASE_MS = 15 * 60_000
 /** Why a row was given up when its last lease ran out with nobody finishing it, in the inbox's words. */
@@ -523,13 +524,14 @@ export class InboundService {
   }
 
   /**
-   * Removes, after UNKNOWN_KEPT_DAYS, the rows nobody needs: those that never named a workspace (an unknown address, a
+   * Removes, after the days set on Email administration, the rows nobody needs: those that never named a workspace (an unknown address, a
    * sender not verified, someone not a member) and those refused or failed for good. Except an email refused at a
    * previously used address (kept by enqueue with no sender): kept while that address is held and not released, so
    * Admin tools counts it; releasing the address removes it (trigger ReceiptsAddress_4_release).
    */
   async purgeOld(now = new Date()): Promise<void> {
-    const before = new Date(now.getTime() - UNKNOWN_KEPT_DAYS * 86_400_000)
+    const days = await systemValue(this.prisma, 'unfiled-email-days')
+    const before = new Date(now.getTime() - days * 86_400_000)
     // Trusted work: only it sees a row with no workspace, and only it removes a row (migration 20261015001200).
     await runAsSystem(() => this.prisma.$executeRawUnsafe(PURGE_SQL, before, REJECT.retired))
   }

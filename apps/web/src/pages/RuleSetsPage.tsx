@@ -164,7 +164,7 @@ export function RuleSetsPage({ admin = false }: { admin?: boolean }) {
   const api = useApi()
   // The set an engagement's chip links to (/rule-sets#<id>) opens, once the list is in.
   const { hash } = useLocation()
-  const { data, error } = useLoad<RuleSetsResponse>('/rule-sets')
+  const { data, error } = useLoad<RuleSetsResponse>(admin ? '/admin/rule-sets' : '/rule-sets')
   const { data: workspaces } = useLoad<WorkspaceDto[]>('/workspaces')
   useEffect(() => {
     const row = data && hash ? document.getElementById(hash.slice(1)) : null
