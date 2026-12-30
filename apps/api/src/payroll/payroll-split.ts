@@ -158,7 +158,7 @@ export function splitOf(input: {
   }
   // By hours only when every charge is: a run with pay that names its program beside pay split by hours is shown by
   // its dollars, since the hours don't say how its dollars were shared.
-  const byHours = theirs.every((c) => !!split(c)) ? split(theirs[0]!) : undefined
+  const byHours = theirs.length && theirs.every((c) => !!split(c)) ? split(theirs[0]!) : undefined
   const mixed = !byHours && theirs.some((c) => !!split(c))
   for (const c of theirs) {
     const text = (c.job ?? c.program ?? '').trim() || 'No program named'

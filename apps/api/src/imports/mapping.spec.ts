@@ -12,6 +12,7 @@ import {
   dateOf,
   fingerprintOf,
   fingerprintsOf,
+  plainPrintsOf,
   guessColumns,
   transactionsOf,
 } from './mapping'
@@ -239,6 +240,11 @@ describe('transactionsOf', () => {
     // A row of no class keeps the plain fingerprint.
     const none = { ...row, line: 9 }
     expect(fingerprintsOf([none], group)).toEqual([fingerprintOf(none)])
+    // Before classes counted, an identical row could have been any of their places: each is offered.
+    expect(plainPrintsOf([x, y])).toEqual([
+      [fingerprintOf(x), fingerprintOf(x, 2)],
+      [fingerprintOf(y), fingerprintOf(y, 2)],
+    ])
   })
 })
 

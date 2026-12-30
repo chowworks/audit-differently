@@ -277,6 +277,19 @@ export function fingerprintOf(t: Transaction, occurrence = 1): string {
 }
 
 /**
+ * Every plain fingerprint a row could have had in an import made before classes counted: one for each place among the
+ * identical rows of this file (`fingerprintOf` numbered 1 to their count), since an earlier file may have ordered them
+ * otherwise or held only some of them.
+ */
+export function plainPrintsOf(rows: Transaction[]): string[][] {
+  const count = new Map<string, number>()
+  for (const t of rows) count.set(rowKey(t), (count.get(rowKey(t)) ?? 0) + 1)
+  return rows.map((t) =>
+    Array.from({ length: count.get(rowKey(t))! }, (_, n) => fingerprintOf(t, n + 1))
+  )
+}
+
+/**
  * Each row's fingerprint, counting identical rows in file order. `group` (a books export's class) puts a row's class in
  * it and counts its rows apart, so a row's fingerprint never depends on another class's rows. A row of no class keeps
  * the plain one; a line imported before classes counted keeps its plain fingerprint, found with `fingerprintsOf(rows)`.

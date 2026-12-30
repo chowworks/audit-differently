@@ -49,6 +49,7 @@ import {
   cleanLines,
   matchItem,
   fingerprintsOf,
+  plainPrintsOf,
   guessColumns,
   transactionsOf,
   type Transaction,
@@ -541,7 +542,9 @@ export class ImportsService {
       transactions,
       classes ? (t) => (classes.get(t.line) ?? '').trim().toLowerCase() : undefined
     )
-    const plainPrints = classes ? fingerprintsOf(transactions) : prints
+    const plainPrints = classes ? plainPrintsOf(transactions) : null
+    // Each saved line is matched by one row at most.
+    const claimed = new Set<unknown>()
     for (const [i, t] of transactions.entries()) {
       const out = (reason: string) => notImported.push(dto(t, { reason }))
       if (!t.date && !t.vendor) {
@@ -624,7 +627,12 @@ export class ImportsService {
         continue
       }
       const fingerprint = prints[i]!
-      const before = imported.get(fingerprint) ?? imported.get(plainPrints[i]!)
+      const own = imported.get(fingerprint)
+      const before =
+        own && !claimed.has(own)
+          ? own
+          : plainPrints?.[i]!.map((p) => imported.get(p)).find((e) => e && !claimed.has(e))
+      if (before) claimed.add(before)
       // A date in the grace period is filed in the contract's first or last month (#92). A line imported before stays
       // on the month it was saved on, even if the contract's dates have moved since: that is the month it changes.
       const period = before ? before.monthlyReport.period : filingPeriod(w, t.date)!
