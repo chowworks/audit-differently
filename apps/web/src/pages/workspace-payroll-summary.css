@@ -514,8 +514,9 @@ button.wpc-leaf-name {
     white-space: normal;
     overflow-wrap: anywhere;
   }
-  /* A long vendor, account or budget line name wraps inside its column. */
-  .wpd-recgrid tr:has(> td:nth-child(6)) > td:is(:nth-child(2), :nth-child(3)) {
+  /* A long item number, vendor, account or budget line name wraps inside its column. */
+  .wpd-recgrid tr:has(> td:nth-child(6)) > td:is(:nth-child(1), :nth-child(2), :nth-child(3)) {
+    white-space: normal;
     overflow-wrap: anywhere;
   }
   .wpd-recgrid tr:has(> td:nth-child(6)) > td:nth-child(6) {
