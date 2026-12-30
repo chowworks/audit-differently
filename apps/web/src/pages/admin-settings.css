@@ -35,3 +35,13 @@
   font-weight: 600;
   white-space: normal;
 }
+/* Fixed widths, so opening a value doesn't move the columns. */
+.ad-table.ast-table th:nth-child(2) {
+  width: 170px;
+}
+.ad-table.ast-table th:nth-child(3) {
+  width: 230px;
+}
+.ad-table.ast-table th:nth-child(4) {
+  width: 170px;
+}
