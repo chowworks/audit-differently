@@ -405,10 +405,17 @@ export function programIn<K>(
  * is the person's only engagement's; on several, no one's.
  */
 export function engagementOfCharge(
-  charge: { job: string | null; program?: string | null; engagementId?: string | null },
+  charge: {
+    job: string | null
+    program?: string | null
+    engagementId?: string | null
+    otherWork?: true
+  },
   ids: string[],
   names: Map<string, string[]>
 ): { id: string | null; why?: 'no-engagement' | 'other-program' } {
+  // Hours on no engagement here, or pay the owner excluded: never any engagement's, whatever a program is called.
+  if (charge.otherWork) return { id: null, why: 'other-program' }
   // A share of hours the owner typed for an engagement: that engagement, by its id (two may share a name).
   if (charge.engagementId)
     return ids.includes(charge.engagementId)

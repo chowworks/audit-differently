@@ -28,7 +28,11 @@ export interface ByHours {
 }
 
 /** A share of typed hours carries its engagement's id: two engagements may share a name. */
-export type HoursCharge = PayrollCharge & { byHours?: ByHours; engagementId?: string }
+export type HoursCharge = PayrollCharge & {
+  byHours?: ByHours
+  engagementId?: string
+  otherWork?: true
+}
 
 /** Hours the owner typed for a person and a month: on each engagement (by its name), and all they worked. */
 export interface TypedHours {
@@ -75,7 +79,7 @@ export function splitByHours<C extends PayrollCharge>(
     /** A time report of the set could not be read: its hours are unknown, so no split is taken from time reports. */
     hoursUnread?: boolean
   }
-): (C & { byHours?: ByHours; engagementId?: string })[] {
+): (C & { byHours?: ByHours; engagementId?: string; otherWork?: true })[] {
   return charges.flatMap((c) => {
     if (c.wex || names(c) || !c.amount) return [c]
     // Ambiguous between two staff members: left unallocated, never guessed.
@@ -99,12 +103,18 @@ export function splitByHours<C extends PayrollCharge>(
           ...c,
           job: null,
           program: OTHER_WORK,
+          otherWork: true as const,
           byHours: { hours: 0, allHours: 0, typed: true, excluded: true },
         },
       ]
-    const rows: { program: string; hours: number; engagementId?: string }[] = reported.length
+    type Row = { program: string; hours: number; engagementId?: string; otherWork?: true }
+    const rows: Row[] = reported.length
       ? // A row with no program: hours worked on no program here, counted in all the hours.
-        reported.map((h) => ({ program: h.program.trim() || OTHER_WORK, hours: h.hours }))
+        reported.map((h) =>
+          h.program.trim()
+            ? { program: h.program.trim(), hours: h.hours }
+            : { program: OTHER_WORK, hours: h.hours, otherWork: true as const }
+        )
       : typed
         ? [
             ...typed.engagements.map((e) => ({
@@ -116,13 +126,15 @@ export function splitByHours<C extends PayrollCharge>(
             {
               program: OTHER_WORK,
               hours: cents(typed.allHours - typed.engagements.reduce((t, e) => t + e.hours, 0)),
+              otherWork: true as const,
             },
           ].filter((e) => e.hours > 0)
         : []
     // One row per program (per engagement, for typed hours), whatever rows the time report has for it.
-    const byProgram = new Map<string, { program: string; hours: number; engagementId?: string }>()
+    const byProgram = new Map<string, Row>()
     for (const r of rows) {
-      const key = r.engagementId ?? (programKey(r.program) || '')
+      // Work on no engagement has a key of its own, so no program's name can ever claim it.
+      const key = r.otherWork ? '\u0000other' : (r.engagementId ?? (programKey(r.program) || ''))
       const had = byProgram.get(key)
       if (had) had.hours = cents(had.hours + r.hours)
       else byProgram.set(key, { ...r })
@@ -144,6 +156,7 @@ export function splitByHours<C extends PayrollCharge>(
         program: g.program,
         amount,
         ...(g.engagementId ? { engagementId: g.engagementId } : {}),
+        ...(g.otherWork ? { otherWork: true as const } : {}),
         byHours: { hours: g.hours, allHours, typed: !reported.length },
       }
     })

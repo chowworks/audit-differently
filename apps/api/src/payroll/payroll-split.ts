@@ -90,11 +90,14 @@ export function hoursOf(
       if (!same(x) || !x.program) break
       before.push(x)
     }
-    // A total sums two or more rows by program printed right before or after it (a heading or a subtotal); next to one
-    // row, or none, it is hours of its own.
-    const block = after.length > 1 ? after : before.length > 1 ? before : []
-    const onPrograms = cents(block.reduce((t, x) => t + x.hours, 0))
-    const total = block.length > 1 && r.hours >= onPrograms
+    // A total sums the rows by program printed right before or after it (a heading or a subtotal): two or more it covers,
+    // or one with exactly its hours. Beside one row with other hours, or none, it is hours of its own.
+    const sum = (b: ProgramHours[]) => cents(b.reduce((t, x) => t + x.hours, 0))
+    const covers = (b: ProgramHours[]) =>
+      b.length > 1 ? r.hours >= sum(b) : b.length === 1 && r.hours === sum(b)
+    const block = covers(after) ? after : covers(before) ? before : []
+    const onPrograms = sum(block)
+    const total = block.length > 0
     const rest = total ? cents(r.hours - onPrograms) : r.hours
     if (rest > 0) out.push({ ...r, hours: rest })
   })
