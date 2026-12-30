@@ -38,8 +38,9 @@ function setup(opts: { documents?: string[] } = {}) {
     Object.entries(w).every(([k, v]) => {
       const have = (r as unknown as Record<string, unknown>)[k]
       if (v && typeof v === 'object' && !(v instanceof Date)) {
-        const o = v as { gt?: Date; lt?: number; not?: string }
+        const o = v as { gt?: Date; lt?: number; gte?: number; not?: string }
         if (o.gt !== undefined) return (have as Date) > o.gt
+        if (o.gte !== undefined) return (have as number) >= o.gte
         if (o.lt !== undefined) return (have as number) < o.lt
         if (o.not !== undefined) return have !== o.not
       }
@@ -161,6 +162,14 @@ describe('a shared link code', () => {
     const { service, add, prisma } = setup()
     add('222222', Date.now() - MIN, { attempts: 4 })
     await expect(service.verify(token, '111111')).rejects.toThrow('no longer works')
+    prisma.systemSetting.findFirst.mockResolvedValue({ value: 10 })
+    await expect(service.verify(token, '222222')).rejects.toThrow('expired')
+  })
+  it('spends a code refused as out of tries after the setting was lowered, for good', async () => {
+    const { service, add, prisma } = setup()
+    add('222222', Date.now() - MIN, { attempts: 4 })
+    prisma.systemSetting.findFirst.mockResolvedValue({ value: 3 })
+    await expect(service.verify(token, '222222')).rejects.toThrow('expired')
     prisma.systemSetting.findFirst.mockResolvedValue({ value: 10 })
     await expect(service.verify(token, '222222')).rejects.toThrow('expired')
   })

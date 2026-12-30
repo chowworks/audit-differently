@@ -227,7 +227,14 @@ export class SharedViewService {
         },
         data: { attempts: { increment: 1 } },
       })
-      if (claimed.count !== 1) throw expired()
+      if (claimed.count !== 1) {
+        // Refused as out of tries under the setting now: spent for good, so raising the setting never revives it.
+        await this.prisma.shareLinkAccess.updateMany({
+          where: { id: a.id, sessionHash: null, attempts: { gte: tries } },
+          data: { codeExpiresAt: now },
+        })
+        throw expired()
+      }
       const tried = await this.prisma.shareLinkAccess.findUnique({
         where: { id: a.id },
         select: { attempts: true },
