@@ -483,7 +483,8 @@ export class AuditPackageService {
               ? ((e.payrollSplit ?? null) as PayrollSplitDto | null)
               : null
           const split =
-            d.kind === 'payroll-details' && e.booksKey
+            // By the stored split, as the viewer reads it: an imported shared cost has one but no books key.
+            d.kind === 'payroll-details'
               ? ((e.booksSplit ?? null) as BooksSplitDto | null)
               : null
           if (split) mine = splitMarks(split)

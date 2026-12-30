@@ -41,7 +41,8 @@ const num = (c: string | undefined) => {
 
 /**
  * A time report's hours by person and program: its header row names a program column and one or more columns of hours
- * ("Salary Hours", "Holiday Hours Hours"; never "… Amount"), and each row with a program adds up its hours. None for a
+ * ("Salary Hours", "Holiday Hours Hours"; never "… Amount"), and each row adds up its hours (a row with no program as
+ * program ''). None for a
  * file without such a header (a PDF, a register).
  */
 export function hoursOf(
@@ -60,19 +61,35 @@ export function hoursOf(
   const named = keys.findIndex((k) => NAME_HEADERS.has(k))
   const name = named >= 0 ? named : 0
   const hourCols = keys.flatMap((k, i) => (/\bhours$/.test(k) ? [i] : []))
-  const out: ProgramHours[] = []
+  const rows: ProgramHours[] = []
   for (const l of lines.slice(at + 1)) {
     const cells = l.text.split(CELL)
-    const p = (cells[program] ?? '').trim()
     const who = (cells[name] ?? '').trim()
-    if (!p || !who) continue
-    out.push({
+    if (!who) continue
+    rows.push({
       name: who,
-      program: p,
+      program: (cells[program] ?? '').trim(),
       end: endOf(l),
       hours: Math.round(hourCols.reduce((t, i) => t + num(cells[i]), 0) * 100) / 100,
     })
   }
+  // A row with no program is either the person's total, printed before their rows by program, or hours worked on no
+  // program. A total keeps only what its program rows leave (hours on no program here, program ''); any other such row
+  // is kept whole as hours on no program, so the shares count every hour worked.
+  const out: ProgramHours[] = []
+  rows.forEach((r, i) => {
+    if (r.program) return out.push(r)
+    const same = (x: ProgramHours) => x.name === r.name && x.end === r.end
+    const after: ProgramHours[] = []
+    for (const x of rows.slice(i + 1)) {
+      if (!same(x) || !x.program) break
+      after.push(x)
+    }
+    const onPrograms = cents(after.reduce((t, x) => t + x.hours, 0))
+    const total = after.length > 0 && r.hours >= onPrograms
+    const rest = total ? cents(r.hours - onPrograms) : r.hours
+    if (rest > 0) out.push({ ...r, hours: rest })
+  })
   return out
 }
 
@@ -114,21 +131,42 @@ export function splitOf(input: {
   )
   const rows = new Map<
     string,
-    { key: string; texts: string[]; amount: number; mine: boolean; hours?: number }
+    {
+      key: string
+      texts: string[]
+      amount: number
+      mine: boolean
+      hours?: number
+      counted: Set<string>
+    }
   >()
   // Pay that named no program, split by hours (`splitByHours`): its rows carry their own hours.
   // Pay the owner excluded is a row of its own, on no grant, and splits nothing by hours.
-  const byHours = theirs.map((c) => (c as HoursCharge).byHours).find((h) => !!h && !h.excluded)
+  const split = (c: PayrollCharge) => {
+    const h = (c as HoursCharge).byHours
+    return h && !h.excluded ? h : undefined
+  }
+  // By hours only when every charge is: a run with pay that names its program beside pay split by hours is shown by
+  // its dollars, since the hours don't say how its dollars were shared.
+  const byHours = theirs.every((c) => !!split(c)) ? split(theirs[0]!) : undefined
+  const mixed = !byHours && theirs.some((c) => !!split(c))
   for (const c of theirs) {
     const text = (c.job ?? c.program ?? '').trim() || 'No program named'
     const key = groupOf(text)
-    const row = rows.get(key) ?? { key, texts: [], amount: 0, mine: false }
+    const row = rows.get(key) ?? { key, texts: [], amount: 0, mine: false, counted: new Set() }
     row.amount = cents(row.amount + c.amount)
     row.texts.push(text)
     if (input.mine.has(c)) row.mine = true
-    const h = (c as HoursCharge).byHours
-    // One run's charges (pay and holiday, say) split by the same hours: the program's hours once.
-    if (h && !h.excluded) row.hours = h.hours
+    const h = split(c)
+    // One run's charges (pay and holiday, say) split by the same hours: each program name's hours once, and a program
+    // the time report names two ways (Youth Coding, YCP) the hours of both.
+    if (h) {
+      const name = programKey(text) || text
+      if (!row.counted.has(name)) {
+        row.counted.add(name)
+        row.hours = cents((row.hours ?? 0) + h.hours)
+      }
+    }
     rows.set(key, row)
   }
   // The time report's project names come first: the plainest name of a program.
@@ -149,7 +187,7 @@ export function splitOf(input: {
     )
     return found.length ? cents(found.reduce((t, h) => t + h.hours, 0)) : null
   }
-  const hours = list.map((r) => (byHours ? (r.hours ?? null) : hoursOfRow(r.key)))
+  const hours = list.map((r) => (mixed ? null : byHours ? (r.hours ?? null) : hoursOfRow(r.key)))
   // Hours on every row, or on none: a split shown by hours must add up.
   const shown = hours.every((h) => h !== null && h > 0)
   return {

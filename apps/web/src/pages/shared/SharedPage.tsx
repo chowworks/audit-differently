@@ -473,6 +473,7 @@ function Shared({
           steps={open.item.documents.map((d) => ({
             title: proofLabel(d),
             doc: proofDoc(open.item, d),
+            original: d.document,
             src: opensAsOwnCopy(d.document.kind, d.purpose, open.item.allocationType)
               ? `/shared/${token}/proof/${open.item.target}/${open.item.id}/${d.document.id}`
               : `/shared/${token}/documents/${d.document.id}/file`,

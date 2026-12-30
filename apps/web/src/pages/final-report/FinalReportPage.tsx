@@ -1149,6 +1149,7 @@ function ReportEvidence({
   const proofs = item.documents.map((d) => ({
     title: proofLabel(d),
     doc: proofDoc(item, d),
+    original: d.document,
     src: proofSrc(item, d),
     page: pageOf(d, item),
   }))

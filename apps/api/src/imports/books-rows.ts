@@ -1,6 +1,6 @@
 import { programKey, type BooksLineDto, type BooksSplitDto, type ProgramNames } from '@ad/types'
 import type { AliasRow } from '../aliases/resolve'
-import { booksTransactions, payrollRowClasses } from '../expenses/books'
+import { booksTransactions, hasClassColumn, payrollRowClasses } from '../expenses/books'
 import { allocationNote, planBooks } from '../expenses/books-plan'
 import { csvLines, programIn, sheetLines } from '../payroll/payroll-details'
 
@@ -41,17 +41,18 @@ export async function booksRowsOf(
   let transactions
   let payrollRows
   try {
-    const lines = /\.xlsx$/i.test(fileName) ? await sheetLines(buffer) : csvLines(buffer)
+    // The first worksheet only, as the import's own table reads it (`xlsxGrid`): another sheet's rows are not imported,
+    // so they must not join a transaction of this one.
+    const lines = (/\.xlsx$/i.test(fileName) ? await sheetLines(buffer) : csvLines(buffer)).filter(
+      (l) => l.page === 1
+    )
+    // A class column, even one left blank on every row: an unclassified row is then not this program's to charge.
+    if (!hasClassColumn(lines)) return null
     transactions = booksTransactions(lines)
     payrollRows = payrollRowClasses(lines)
   } catch {
     return null
   }
-  if (
-    !transactions.some((t) => t.lines.some((l) => l.className.trim())) &&
-    !payrollRows.some((r) => r.className)
-  )
-    return null
   // This engagement's program, and whether a class is another's: a class naming no program of this one's is another's,
   // as the books plan reads an expense; no class, or a pool held for sharing out, says nothing and is read as before.
   const groups = programs.map((g, id) => ({ id, names: g.names }))

@@ -44,6 +44,23 @@ export interface TypedHours {
 export const OTHER_WORK = 'Other work (not grant-funded)'
 
 const cents = (n: number) => Math.round(n * 100) / 100
+const plain = (n: string) =>
+  n
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim()
+
+/**
+ * The one staff member a printed name is: the one whose name it is exactly, else the only one it could be. Null when
+ * two could be (Morgan Lee and Morgan J Lee for "Morgan Lee" both match loosely): nothing is guessed.
+ */
+export function staffOf<S extends { printed: string }>(name: string, staff: S[]): S | null {
+  const exact = staff.filter((s) => plain(s.printed) === plain(name))
+  if (exact.length) return exact.length === 1 ? exact[0]! : null
+  const loose = staff.filter((s) => personIn(name, s.printed))
+  return loose.length === 1 ? loose[0]! : null
+}
+
 const names = (c: PayrollCharge) => !!programKey(c.job ?? '') || !!programKey(c.program ?? '')
 
 export function splitByHours<C extends PayrollCharge>(
@@ -53,19 +70,24 @@ export function splitByHours<C extends PayrollCharge>(
     staff: { printed: string; engagements: number }[]
     hours: ProgramHours[]
     typed?: TypedHours[]
+    /** A time report of the set could not be read: its hours are unknown, so no split is taken from time reports. */
+    hoursUnread?: boolean
   }
 ): (C & { byHours?: ByHours })[] {
   return charges.flatMap((c) => {
     if (c.wex || names(c) || !c.amount) return [c]
-    const person = input.staff.find((s) => personIn(c.name, s.printed))
+    // Ambiguous between two staff members: left unallocated, never guessed.
+    const person = staffOf(c.name, input.staff)
     if (!person || person.engagements < 2) return [c]
-    const reported = input.hours.filter(
-      (h) => h.end === c.end && h.hours > 0 && personIn(h.name, person.printed)
-    )
+    const reported = input.hoursUnread
+      ? []
+      : input.hours.filter(
+          (h) => h.end === c.end && h.hours > 0 && staffOf(h.name, input.staff) === person
+        )
     const month = payMonthOf({ payDate: c.date, end: c.end })
     const typed = reported.length
       ? undefined
-      : input.typed?.find((t) => t.period === month && personIn(t.name, person.printed))
+      : input.typed?.find((t) => t.period === month && staffOf(t.name, input.staff) === person)
     // Excluded by the owner: the whole pay on no engagement here, so no grant is charged.
     if (typed?.excluded)
       return [
@@ -77,7 +99,8 @@ export function splitByHours<C extends PayrollCharge>(
         },
       ]
     const rows = reported.length
-      ? reported.map((h) => ({ program: h.program, hours: h.hours }))
+      ? // A row with no program: hours worked on no program here, counted in all the hours.
+        reported.map((h) => ({ program: h.program.trim() || OTHER_WORK, hours: h.hours }))
       : typed
         ? [
             ...typed.engagements.filter((e) => e.hours > 0),

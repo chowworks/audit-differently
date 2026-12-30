@@ -435,6 +435,29 @@ describe('ImportsService', () => {
     expect(p.payroll.map((r) => [r.line, r.amount])).toEqual([[21, 1500]])
   })
 
+  it('charges no row of a books export whose class column is blank on every row', async () => {
+    const { s } = booksService([
+      { names: ['Youth Coding Program'], engagementId: 'e-1' },
+      { names: ['Adult IT'], engagementId: null },
+    ])
+    const rows = BOOKS_FILE.buffer.toString('utf8').split('\n')
+    const blank = rows
+      .map((r, i) => {
+        if (i < 3) return r
+        const cells = r.split(',')
+        if (cells.length > 6) cells[6] = ''
+        return cells.join(',')
+      })
+      .join('\n')
+    const p = await s.preview(
+      member('bookkeeper'),
+      'e-1',
+      { originalname: 'books-split-export.csv', buffer: Buffer.from(blank) },
+      booksRequest()
+    )
+    expect(p.notImported.some((r) => /No class in the books/.test(r.reason ?? ''))).toBe(true)
+  })
+
   it('imports a books export as before when the program names do not say which program this is', async () => {
     const { s } = booksService([{ names: ['Adult IT'], engagementId: null }])
     const p = await s.preview(member('bookkeeper'), 'e-1', BOOKS_FILE, booksRequest())

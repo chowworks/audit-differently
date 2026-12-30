@@ -89,6 +89,47 @@ describe('splitByHours', () => {
     expect(splitByHours([charge()], { staff: people, hours, typed })[0]!.byHours?.typed).toBe(false)
   })
 
+  it('counts hours on no program in all the hours, so a program gets only its share', () => {
+    const out = splitByHours([charge()], {
+      staff: people,
+      hours: [
+        { name: 'Taylor Brooks', program: 'Youth Coding Program', end: '2026-09-30', hours: 80 },
+        { name: 'Taylor Brooks', program: '', end: '2026-09-30', hours: 80 },
+      ],
+    })
+    expect(out.map((c) => [c.program, c.amount])).toEqual([
+      ['Youth Coding Program', 2000],
+      [OTHER_WORK, 2000],
+    ])
+  })
+
+  it("splits nothing from time reports when one couldn't be read, and never guesses between two staff", () => {
+    const c = charge()
+    expect(splitByHours([c], { staff: people, hours, hoursUnread: true })).toEqual([c])
+    // Morgan Lee and Morgan J Lee: Morgan Lee's pay takes Morgan Lee's hours only.
+    const two = [
+      { printed: 'Morgan Lee', engagements: 2 },
+      { printed: 'Morgan J Lee', engagements: 2 },
+    ]
+    const morgan = charge({ name: 'Morgan Lee' })
+    const out = splitByHours([morgan], {
+      staff: two,
+      hours: [
+        { name: 'Morgan Lee', program: 'Adult IT', end: '2026-09-30', hours: 40 },
+        { name: 'Morgan J Lee', program: 'Youth Coding Program', end: '2026-09-30', hours: 120 },
+      ],
+    })
+    expect(out.map((x) => [x.program, x.amount])).toEqual([['Adult IT', 4000]])
+    // A name that could be either is left unallocated.
+    const either = charge({ name: 'Lee, Morgan' })
+    expect(
+      splitByHours([either], {
+        staff: [...two, { printed: 'Morgan K Lee', engagements: 2 }],
+        hours,
+      })
+    ).toEqual([either])
+  })
+
   it('charges no grant when the owner excluded the pay', () => {
     const typed = [
       { name: 'Taylor Brooks', period: '2026-09', engagements: [], allHours: 0, excluded: true },

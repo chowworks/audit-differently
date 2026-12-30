@@ -219,6 +219,14 @@ export function booksTransactions(lines: StatementLine[]): BooksTransaction[] {
   return [...byId.values()].filter((t) => t.lines.length > 0)
 }
 
+/** Whether the export's header has a class column, filled in or not (Import transactions filters by it). */
+export function hasClassColumn(lines: StatementLine[]): boolean {
+  const all = Array.isArray(lines) ? lines : []
+  return [...new Set(all.map((l) => l.page))].some(
+    (page) => headerOf(all.filter((l) => l.page === page))?.cols.class !== undefined
+  )
+}
+
 /**
  * The class of each row payroll takes (`chargesOf`), which `booksTransactions` leaves out: Import transactions keeps
  * another program's payroll off this engagement by it (2026-12-29), as it keeps another program's expenses off.

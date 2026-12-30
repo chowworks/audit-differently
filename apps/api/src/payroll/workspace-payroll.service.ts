@@ -142,7 +142,7 @@ import {
   type LineMonth,
   type PayrollLineWrite,
 } from './payroll-lines'
-import { splitByHours, type HoursCharge, type TypedHours } from './hours-split'
+import { splitByHours, staffOf, type HoursCharge, type TypedHours } from './hours-split'
 import { readStatement, type PageItem } from './statement-lines'
 import { payrollLists } from './month-plan'
 import { twoDiffer } from './two-proofs'
@@ -599,6 +599,9 @@ export class WorkspacePayrollService {
       highlight,
       programs: programs.flatMap((g) => g.names),
       typed,
+      timesheetsUnread: change.matching.some(
+        (f) => f.kind === 'timesheet' && f.status === 'failed'
+      ),
     })
     const docOf = new Map(change.matching.map((f) => [f.id, f.documentId]))
     const byKey = new Map(items.map((i) => [`${i.target}-${i.id}`, i]))
@@ -848,7 +851,8 @@ export class WorkspacePayrollService {
       programs.map((g) => g.names),
       // A payroll details file the reader gave up on charges nothing: its lines are not "no longer charged".
       change.matching.some((f) => f.kind === 'payroll-details' && f.status === 'failed'),
-      typed
+      typed,
+      change.matching.some((f) => f.kind === 'timesheet' && f.status === 'failed')
     )
     // The files proving the payroll lines reach those lines' months, as a link to any other item does.
     const asFile = new Map(files.map((f) => [f.id, f.id] as const))
@@ -2476,7 +2480,9 @@ export class WorkspacePayrollService {
     /** A payroll details file of the set could not be read: the set counts as having none (see `charges`). */
     detailsUnread = false,
     /** Hours the owner typed for the month (`splitByHours`). */
-    typed: TypedHours[] = []
+    typed: TypedHours[] = [],
+    /** A time report of the set could not be read: no split is taken from time reports (`splitByHours`). */
+    hoursUnread = false
   ) {
     const runs = payRunsOf(files)
     const hours = hoursOfFiles(files, runs)
@@ -2489,6 +2495,7 @@ export class WorkspacePayrollService {
       })),
       hours,
       typed,
+      hoursUnread,
     }
     // A payroll details file of the set that could not be read makes the set incomplete: it counts as none, so the
     // saved lines, what was left off and a pending re-match all stay as they are until every file can be read.
@@ -2501,25 +2508,37 @@ export class WorkspacePayrollService {
     )
     // Who is split by hours this month, and from what; or needs the owner's hours: their pay names no program and
     // neither the time report nor the owner gives their hours.
+    const printedStaff = staff.map((s) => ({ id: s.id, printed: printedName(s.name) }))
     const hoursPeople = staff.flatMap((s) => {
       if (s.engagementIds.length < 2) return []
-      const printed = printedName(s.name)
+      // The person a charge is, as `splitByHours` reads it: exactly, else the only one it could be.
       const theirs = (cs: HoursCharge[]) =>
         cs.filter(
           (c) =>
             !c.wex &&
-            personIn(c.name, printed) &&
+            staffOf(c.name, printedStaff)?.id === s.id &&
             payMonthOf({ payDate: c.date, end: c.end }) === period
         )
       const unnamed = theirs(raw).filter(
         (c) => !programKey(c.job ?? '') && !programKey(c.program ?? '')
       )
       if (!unnamed.length) return []
-      const split = theirs(charges).find((c) => c.byHours)?.byHours
+      // Every run's unnamed pay must be split: one run the time report covers and another it doesn't still needs hours.
+      const splitCharges = theirs(charges).filter((c) => c.byHours)
+      const amountOf = (cs: HoursCharge[]) =>
+        Math.round(cs.reduce((t, c) => t + c.amount, 0) * 100) / 100
+      const whole = amountOf(splitCharges) >= amountOf(unnamed) - 0.005
+      const split = !whole
+        ? undefined
+        : (
+            splitCharges.find((c) => c.byHours!.excluded) ??
+            splitCharges.find((c) => c.byHours!.typed) ??
+            splitCharges[0]
+          )?.byHours
       // Where the split puts it: each engagement's share, and what is charged to none (null), as Save will write it.
       const shares = new Map<string | null, number>()
       if (split)
-        for (const c of theirs(charges).filter((x) => x.byHours)) {
+        for (const c of splitCharges) {
           const id = engagementOfCharge(c, s.engagementIds, monthNames).id
           shares.set(id, Math.round(((shares.get(id) ?? 0) + c.amount) * 100) / 100)
         }

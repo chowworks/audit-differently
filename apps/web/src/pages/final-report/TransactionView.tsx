@@ -304,6 +304,8 @@ export function DocChips({
 export interface EvidenceStep {
   title: string
   doc: DocumentDto | null
+  /** The document as stored, when `doc` is its own copy's type and name: Download falls back to it by name. */
+  original?: DocumentDto
   src: string | null
   page?: number
 }
@@ -452,7 +454,7 @@ export function Evidence({
                     <DocumentViewer
                       key={at.src}
                       file={at.doc}
-                      doc={at.doc}
+                      doc={at.original ?? at.doc}
                       src={at.src}
                       page={at.page}
                     />
@@ -491,7 +493,7 @@ export function Evidence({
           full
           className="fr-doc-modal"
         >
-          <DocumentViewer key={at.src} file={at.doc} doc={at.doc} src={at.src} page={at.page} />
+          <DocumentViewer key={at.src} file={at.doc} doc={at.original ?? at.doc} src={at.src} page={at.page} />
         </Modal>
       )}
     </>

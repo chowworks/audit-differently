@@ -684,6 +684,8 @@ export function planMatch(input: {
   programs?: string[]
   /** Hours the owner typed for people on several engagements whose pay names no program (`splitByHours`). */
   typed?: TypedHours[]
+  /** A time report of the set could not be read: no split is taken from time reports (`splitByHours`). */
+  timesheetsUnread?: boolean
 }): Plan {
   const { files, highlight } = input
   const fileById = new Map(files.map((f) => [f.id, f]))
@@ -791,6 +793,7 @@ export function planMatch(input: {
       runs
     ),
     typed: input.typed,
+    hoursUnread: input.timesheetsUnread,
   }
   const charges: { file: MatchFile; charge: PayrollCharge }[] = details.flatMap((file) =>
     splitByHours(chargesOf(file.lines), byHours).map((charge) => ({ file, charge }))
