@@ -3923,7 +3923,8 @@ export class WorkspacePayrollService {
     cleanProgramNames(
       programs,
       new Set(now.engagements.map((e) => e.id)),
-      await systemValue(this.prisma, 'max-program-names')
+      await systemValue(this.prisma, 'max-program-names'),
+      now.programs
     )
     const out = await this.writeProgramNames(
       caller,
@@ -3946,7 +3947,8 @@ export class WorkspacePayrollService {
     const programs = cleanProgramNames(
       given,
       new Set(now.engagements.map((e) => e.id)),
-      await systemValue(this.prisma, 'max-program-names')
+      await systemValue(this.prisma, 'max-program-names'),
+      now.programs
     )
     return this.writeProgramNames(caller, workspaceId, now, programs, 'Changed the program names')
   }

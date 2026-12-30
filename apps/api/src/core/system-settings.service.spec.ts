@@ -77,6 +77,7 @@ describe('the system settings', () => {
       data: {
         key: 'max-funders',
         value: 15,
+        changedAt: expect.any(Date),
         changedById: admin.userId,
         changedByEmail: admin.email,
       },

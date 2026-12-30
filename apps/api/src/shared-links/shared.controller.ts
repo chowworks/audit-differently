@@ -36,7 +36,10 @@ export class SharedController {
 
   @Throttle({ default: { limit: 10, ttl: 600_000 } })
   @Post('session')
-  verify(@Param('token') token: string, @Body() body: unknown): Promise<{ session: string }> {
+  verify(
+    @Param('token') token: string,
+    @Body() body: unknown
+  ): Promise<{ session: string; minutes: number }> {
     return this.view.verify(token, parseCodeBody(body))
   }
 

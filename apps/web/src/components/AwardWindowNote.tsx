@@ -1,4 +1,10 @@
-import { awardWindow, graceWords, type AwardDates, type EngagementInput } from '@ad/types'
+import {
+  SYSTEM_SETTINGS,
+  awardWindow,
+  graceWords,
+  type AwardDates,
+  type EngagementInput,
+} from '@ad/types'
 import { useSystemValues } from '@/hooks/useSystemValues'
 import { periodLabel, shortDate } from '@/lib/format'
 import { Field, inputClass } from '@/components/ui'
@@ -19,8 +25,9 @@ export function AwardWindowNote({
   className?: string
 }) {
   // A grace value out of range (typed past the field's max) is shown beside its field; working out dates from it
-  // could throw, so nothing is shown until it is fixed.
-  const most = useSystemValues()['max-grace-days']
+  // could throw, so nothing is shown until it is fixed. Against the highest the setting allows, not the setting in force:
+  // a value saved before the setting was lowered is still the award's.
+  const most = SYSTEM_SETTINGS['max-grace-days'].max
   if (graceError(dates.graceBefore, most) || graceError(dates.graceAfter, most)) return null
   const w = awardWindow(dates)
   if (!w || w.end < w.start) return null

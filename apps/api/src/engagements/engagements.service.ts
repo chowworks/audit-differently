@@ -829,7 +829,12 @@ export class EngagementsService {
   }
 
   /** The columns an input may set, validated. `partial` leaves out what the input does not mention. */
-  private data(input: Partial<EngagementInput>, partial: boolean, maxGrace: number) {
+  private data(
+    input: Partial<EngagementInput>,
+    partial: boolean,
+    maxGrace: number,
+    saved?: { graceBefore: number; graceAfter: number }
+  ) {
     const bad = (m: string) => new BadRequestException(m)
     const out: Prisma.EngagementUncheckedUpdateInput = {}
     const has = (k: keyof EngagementInput) => !partial || k in input
@@ -927,11 +932,12 @@ export class EngagementsService {
     day('awardedOn')
     day('periodStart')
     day('periodEnd')
-    // The grace period (#92): whole days, 0 to the system setting each side.
+    // The grace period (#92): whole days, 0 to the system setting each side. A value already saved stays as it is
+    // when the setting is lowered later: the limit holds for a new value only, so other edits still save.
     for (const k of ['graceBefore', 'graceAfter'] as const) {
       if (!has(k)) continue
       const n = input[k] == null || input[k] === ('' as unknown) ? 0 : Number(input[k])
-      if (!Number.isInteger(n) || n < 0 || n > maxGrace)
+      if (!Number.isInteger(n) || n < 0 || (n > maxGrace && n !== saved?.[k]))
         throw bad(`A grace period is a whole number of days from 0 to ${maxGrace}`)
       out[k] = n
     }
@@ -1077,7 +1083,7 @@ export class EngagementsService {
     })
     if (!c) throw new NotFoundException()
     allow(workspaceRole(caller, c.workspaceId, WRITE_ROLES), 'Only an owner or bookkeeper edits it')
-    const data = this.data(input, true, await systemValue(this.prisma, 'max-grace-days'))
+    const data = this.data(input, true, await systemValue(this.prisma, 'max-grace-days'), c)
     if ('tags' in input) data.tags = cleanTags(input.tags, c.workspace, 'engagement', c.tags)
     // A Save of the details (it sends the kind) or of the custom values checks every required field of the kind it
     // leaves the engagement as; a change of anything else alone (a record kept, a waiver) does not (#95).

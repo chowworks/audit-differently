@@ -44,8 +44,14 @@ export async function programNameRows(buffer: Buffer, fileName: string): Promise
 export function cleanProgramNames(
   given: unknown,
   engagementIds: Set<string>,
-  mostNames = INITIAL_SYSTEM_VALUES['max-program-names']
+  mostNames = INITIAL_SYSTEM_VALUES['max-program-names'],
+  saved: ProgramNames[] = []
 ): ProgramNames[] {
+  // A program already saved keeps its names when the setting is lowered later (the same names or fewer): the limit
+  // holds for a new or longer list only, so changes to other programs still save.
+  const kept = saved.map((g) => new Set(g.names.map(programKey)))
+  const wasSaved = (names: unknown[]) =>
+    kept.some((k) => names.every((n) => typeof n === 'string' && k.has(programKey(n))))
   if (!Array.isArray(given)) throw new BadRequestException('Send the list of programs')
   if (given.length > MAX_PROGRAMS)
     throw new BadRequestException(`A workspace keeps up to ${MAX_PROGRAMS} programs`)
@@ -53,7 +59,7 @@ export function cleanProgramNames(
     const o = (g && typeof g === 'object' ? g : {}) as Record<string, unknown>
     const names = Array.isArray(o.names) ? o.names : []
     if (!names.length) throw new BadRequestException('Each program has at least one name')
-    if (names.length > mostNames)
+    if (names.length > mostNames && !wasSaved(names))
       throw new BadRequestException(
         `"${String(names[0]).slice(0, 60)}" has ${names.length} names: a program keeps up to ${mostNames}. Rows that share a name are one program.`
       )

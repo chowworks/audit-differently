@@ -87,10 +87,20 @@ export class SystemSettingsService {
         return p ? [`${SYSTEM_SETTINGS[k].label}: ${p}`] : []
       })
       if (problems.length) throw new BadRequestException(problems.join('. '))
+      // Stamped after the lock, later than every row saved, so the newest row is always the last save (the database's
+      // own time is when the transaction began, which a save that waited on the lock would put first).
+      const last = await tx.systemSetting.findFirst({ where: {}, orderBy: { changedAt: 'desc' } })
+      const changedAt = new Date(Math.max(Date.now(), (last?.changedAt.getTime() ?? 0) + 1))
       for (const key of SYSTEM_SETTING_KEYS)
         if (key in changes && next[key] !== now[key])
           await tx.systemSetting.create({
-            data: { key, value: next[key], changedById: admin.userId, changedByEmail: admin.email },
+            data: {
+              key,
+              value: next[key],
+              changedAt,
+              changedById: admin.userId,
+              changedByEmail: admin.email,
+            },
           })
     })
     return this.get()

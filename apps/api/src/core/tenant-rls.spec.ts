@@ -3307,6 +3307,13 @@ suite('tenant isolation', () => {
           WHERE id = 'SA-1' AND "attempts" < 5 AND "sessionHash" IS NULL AND "codeExpiresAt" > now()`
         for (let n = 0; n < 4; n++) expect((await attempt(claim)).rows).toBe(1)
         expect((await attempt(claim)).rows).toBe(0)
+        // Tries for each code is a system setting of up to 10: a sixth to tenth try is held, an eleventh refused.
+        expect(
+          (await attempt(`UPDATE "ShareLinkAccess" SET "attempts" = 10 WHERE id = 'SA-1'`)).rows
+        ).toBe(1)
+        expect(
+          (await attempt(`UPDATE "ShareLinkAccess" SET "attempts" = 11 WHERE id = 'SA-1'`)).error
+        ).toMatch(/attempts_check/)
         expect(
           await one(`SELECT 1 AS "locked" FROM pg_advisory_xact_lock(hashtext('share-code:SL-W1'))`)
         ).toEqual({ locked: 1 })

@@ -45,6 +45,7 @@ export function SharedPage() {
     (message: string) => {
       sessionStorage.removeItem(key)
       sessionStorage.removeItem(`${key}:at`)
+      sessionStorage.removeItem(`${key}:minutes`)
       setSession(null)
       setLocked(message)
     },
@@ -52,8 +53,10 @@ export function SharedPage() {
   )
 
   // The time a code opens the page for, from when it was entered: then back to the code step.
-  // Not before the link's own answer: a session started under a longer setting must not be closed by the default.
-  const minutes = gate?.sessionMinutes
+  // The minutes this session was opened with (fixed then, as the server keeps them); for one opened before they were
+  // kept, the link's own answer, never a default that could close a longer session early.
+  const kept = Number(sessionStorage.getItem(`${key}:minutes`)) || undefined
+  const minutes = session ? (kept ?? gate?.sessionMinutes) : undefined
   useEffect(() => {
     if (!session || minutes === undefined) return
     const started = Number(sessionStorage.getItem(`${key}:at`) ?? Date.now())
@@ -95,8 +98,9 @@ export function SharedPage() {
     }
   }, [session, token, gate, lock])
 
-  const open = (s: string) => {
+  const open = (s: string, sessionMinutes: number) => {
     sessionStorage.setItem(`${key}:at`, String(Date.now()))
+    sessionStorage.setItem(`${key}:minutes`, String(sessionMinutes))
     sessionStorage.setItem(key, s)
     setLocked(null)
     setSession(s)
@@ -180,7 +184,7 @@ function CodeStep({
   token: string
   gate: SharedLinkGate
   locked: string | null
-  onOpen: (session: string) => void
+  onOpen: (session: string, minutes: number) => void
 }) {
   const [sent, setSent] = useState(false)
   const [code, setCode] = useState('')
@@ -213,11 +217,15 @@ function CodeStep({
     setBusy(true)
     setCodeError(null)
     try {
-      const r = await apiFetch<{ session: string }>(`/shared/${token}/session`, null, {
-        method: 'POST',
-        body: JSON.stringify({ code: code.replace(/\s/g, '') }),
-      })
-      onOpen(r.session)
+      const r = await apiFetch<{ session: string; minutes: number }>(
+        `/shared/${token}/session`,
+        null,
+        {
+          method: 'POST',
+          body: JSON.stringify({ code: code.replace(/\s/g, '') }),
+        }
+      )
+      onOpen(r.session, r.minutes)
     } catch (e) {
       setCodeError((e as Error).message)
     } finally {

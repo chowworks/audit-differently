@@ -1158,6 +1158,7 @@ model ShareLinkAccess {
   createdAt        DateTime  @default(now())
   sessionHash      String?   @unique // SHA-256 of the session token the browser holds once the code is entered
   sessionStartedAt DateTime?
+  sessionEndsAt    DateTime? // fixed when the code opens the session (the setting's minutes then)
   lastSeenAt       DateTime?
   link             ShareLink @relation(fields: [linkId], references: [id], onDelete: Cascade)
 

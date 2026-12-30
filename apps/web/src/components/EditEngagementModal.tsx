@@ -109,8 +109,15 @@ export function EditEngagementModal({
       form.periodStart && form.periodEnd && form.periodEnd < form.periodStart
         ? 'The end date must be on or after the start date'
         : undefined,
-    graceBefore: graceError(form.graceBefore, mostGrace),
-    graceAfter: graceError(form.graceAfter, mostGrace),
+    // A value already saved stays when the setting is lowered later; the limit holds for a new value.
+    graceBefore: graceError(
+      form.graceBefore,
+      form.graceBefore === c.graceBefore ? Math.max(mostGrace, c.graceBefore) : mostGrace
+    ),
+    graceAfter: graceError(
+      form.graceAfter,
+      form.graceAfter === c.graceAfter ? Math.max(mostGrace, c.graceAfter) : mostGrace
+    ),
   }
   // Funders are checked once they, or the award several of them share, changed: an old award's may break a rule made since.
   const award = form.awardAmount || null

@@ -33,6 +33,8 @@ import { codeHash, emailHint, newCode, newToken, sameHash, sha256, wellFormed } 
 import { SharedLinkMail, codeEmail } from './shared-link-mail'
 
 const MINUTE = 60_000
+/** A session opened before its end was kept on the row had the hour every session had then. */
+const LEGACY_SESSION_MINUTES = 60
 /** At most this many codes an hour for one link: enough to retry, too few to flood an inbox. */
 export const CODES_PER_HOUR = 5
 /** Wrong tries on one code before it stops working. */
@@ -140,7 +142,7 @@ export class SharedViewService {
       const a = await this.prisma.shareLinkAccess.findFirst({
         where: { linkId: l.id, sessionHash: sha256(session) },
       })
-      await this.withinSession(a?.sessionStartedAt ?? null, now)
+      this.withinSession(a, now)
       await this.prisma.shareLinkAccess.update({ where: { id: a!.id }, data: { lastSeenAt: now } })
       return fn(l, linkCaller(l, workspaceName))
     })
@@ -203,7 +205,7 @@ export class SharedViewService {
   }
 
   /** The code the person typed: right, a session for the page; wrong, one fewer try. Logged once the page opens. */
-  async verify(token: string, code: string): Promise<{ session: string }> {
+  async verify(token: string, code: string): Promise<{ session: string; minutes: number }> {
     return this.withLink(token, async (l, workspaceName) => {
       const now = new Date()
       const tries = await systemValue(this.prisma, 'shared-code-tries')
@@ -256,12 +258,14 @@ export class SharedViewService {
         )
       }
       const session = newToken()
+      const minutes = await systemValue(this.prisma, 'shared-session-minutes')
       // The code opens one session: a second right guess at the same moment finds it spent.
       const opened = await this.prisma.shareLinkAccess.updateMany({
         where: { id: a.id, sessionHash: null },
         data: {
           sessionHash: sha256(session),
           sessionStartedAt: now,
+          sessionEndsAt: new Date(now.getTime() + minutes * MINUTE),
           lastSeenAt: now,
           codeExpiresAt: now,
         },
@@ -274,7 +278,7 @@ export class SharedViewService {
         action: 'read',
         description: `Opened the shared link with the code emailed to ${l.recipientEmail}`,
       })
-      return { session }
+      return { session, minutes }
     })
   }
 
@@ -396,15 +400,26 @@ export class SharedViewService {
     if (!l || !active(l)) throw new HttpException('This link no longer works', HttpStatus.GONE)
     const a = await this.prisma.shareLinkAccess.findFirst({
       where: { linkId, sessionHash },
-      select: { sessionStartedAt: true },
+      select: { sessionStartedAt: true, sessionEndsAt: true },
     })
-    await this.withinSession(a?.sessionStartedAt ?? null, new Date())
+    this.withinSession(a, new Date())
   }
 
-  /** Throws unless a session started within the minutes a code opens the page for (the system setting). */
-  private async withinSession(startedAt: Date | null, now: Date): Promise<void> {
-    const minutes = await systemValue(this.prisma, 'shared-session-minutes')
-    if (!startedAt || now.getTime() - startedAt.getTime() > minutes * MINUTE)
+  /**
+   * Throws unless the session is before its end, fixed when the code opened it (the system setting's minutes then), so
+   * a later change to the setting never opens a closed page again. One opened before the end was kept had 60 minutes.
+   */
+  private withinSession(
+    a: { sessionStartedAt: Date | null; sessionEndsAt: Date | null } | null,
+    now: Date
+  ): void {
+    const startedAt = a?.sessionStartedAt
+    const ends =
+      a?.sessionEndsAt ??
+      (startedAt ? new Date(startedAt.getTime() + LEGACY_SESSION_MINUTES * MINUTE) : null)
+    const minutes =
+      startedAt && ends ? Math.round((ends.getTime() - startedAt.getTime()) / MINUTE) : 0
+    if (!startedAt || !ends || now.getTime() > ends.getTime())
       throw new UnauthorizedException(
         `This page closed after ${minutesInWords(minutes)}. Ask for a new code to open it again.`
       )

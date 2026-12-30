@@ -70,7 +70,15 @@ export function SettingsForm({ keys }: { keys: SystemSettingKey[] }) {
                     onOpen={() => setOpen(k)}
                     onClose={() => setOpen(null)}
                     onSaved={(d) => {
-                      setData(d)
+                      // Only this setting from the answer: a later save of another may have answered first.
+                      setData((prev) =>
+                        prev
+                          ? {
+                              values: { ...prev.values, [k]: d.values[k] },
+                              lastChange: { ...prev.lastChange, [k]: d.lastChange[k] },
+                            }
+                          : d
+                      )
                       // Only this row: another may have been opened while this one saved.
                       setOpen((o) => (o === k ? null : o))
                     }}
