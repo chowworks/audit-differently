@@ -629,6 +629,11 @@
   .sr-grid tr[class^='sr-row-'] > td:first-child {
     overflow-wrap: anywhere;
   }
+  .sr-grid .ad-tagchip {
+    max-width: 100%;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
   .sr-grid .sr-row-red > td:nth-child(4),
   .sr-grid .sr-row-yellow > td:nth-child(4) {
     padding-left: 14px;

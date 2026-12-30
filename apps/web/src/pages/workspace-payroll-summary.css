@@ -505,6 +505,15 @@ button.wpc-leaf-name {
   .wpd-recgrid tr:has(> td:nth-child(6)) > td {
     border-bottom: 0;
   }
+  /* A long tag wraps inside its column instead of running into the next one. */
+  .wpd-recgrid .ad-tagchips {
+    max-width: 100%;
+  }
+  .wpd-recgrid .ad-tagchip {
+    max-width: 100%;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
   /* A long vendor, account or budget line name wraps inside its column. */
   .wpd-recgrid tr:has(> td:nth-child(6)) > td:is(:nth-child(2), :nth-child(3)) {
     overflow-wrap: anywhere;
