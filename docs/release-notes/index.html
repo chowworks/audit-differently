@@ -112,7 +112,7 @@
         font-family: Manrope, system-ui, sans-serif;
         color: var(--ink);
       }
-      header.page {
+      .page {
         padding-top: 28px;
       }
       h1 {
@@ -154,7 +154,6 @@
       }
       .chips button span {
         font-weight: 500;
-        opacity: 0.8;
       }
       .chips button[aria-pressed='true'] {
         background: var(--accent);
@@ -448,7 +447,7 @@
     </style>
   </head>
   <body>
-    <div class="top">
+    <header class="top">
       <div class="wrap bar">
         <a class="brand" href="/">
           <svg width="34" height="34" viewBox="0 0 40 40" aria-hidden="true" focusable="false">
@@ -500,18 +499,18 @@
         </a>
         <nav aria-label="Main"><a href="/overview">Back to the app</a></nav>
       </div>
-    </div>
+    </header>
 
-    <header class="wrap page">
-      <h1>Release notes</h1>
+    <section class="wrap page" aria-labelledby="notes-title">
+      <h1 id="notes-title">Release notes</h1>
       <p class="lede">
         What changed in Audit Differently, newest first, in plain words. All data shown is
         fictional.
       </p>
       <div class="find" role="search" aria-label="Find an update">
         <div class="chips" role="group" aria-label="Show areas">
-          <button type="button" data-area="all" aria-pressed="true">All <span>41</span></button>
-          <button type="button" data-area="award" aria-pressed="false">Award <span>4</span></button>
+          <button type="button" data-area="all" aria-pressed="true">All <span>43</span></button>
+          <button type="button" data-area="award" aria-pressed="false">Award <span>5</span></button>
           <button type="button" data-area="budgets" aria-pressed="false">
             Budgets <span>6</span>
           </button>
@@ -549,13 +548,59 @@
           </nav>
         </div>
       </div>
-    </header>
+    </section>
 
     <main id="entries" class="wrap">
       <p class="empty-note" id="none" hidden>No updates match. Clear the search or choose All.</p>
 
       <section class="month" id="2026-12" aria-labelledby="2026-12-h">
         <h2 id="2026-12-h">December 2026</h2>
+        <article class="entry" id="award-funders" data-area="award" data-kind="new">
+          <div class="when"><time datetime="2026-12-29">Dec 29</time><span>2026</span></div>
+          <div class="card">
+            <div class="text">
+              <div class="tags">
+                <span class="tag kind-new">New</span><span class="tag area">Award</span>
+              </div>
+              <h3>Several funders on one award</h3>
+              <p class="pitch">
+                Record who pays for what, like 60% from a state agency and 40% from a city
+                foundation on one $250,000 award.
+              </p>
+              <h4>How it works</h4>
+              <ul>
+                <li>
+                  Give each funder its share, as a percentage or an amount, and the other is worked
+                  out. With two funders, the second fills in with what is left.
+                </li>
+                <li>
+                  More details holds each funder's own award number, indirect rate, place and
+                  contact.
+                </li>
+                <li>The shares must add up to 100% and to the award amount before you can save.</li>
+                <li>The funder's monthly form lists every funder it is submitted to.</li>
+              </ul>
+              <p class="where">
+                <strong>Where to find it</strong> <span>An engagement</span>
+                <span aria-hidden="true">›</span> <span>Files</span>
+                <span aria-hidden="true">›</span> <span>Award letter</span>
+                <span aria-hidden="true">›</span> <span>Edit funders</span>
+              </p>
+            </div>
+            <figure class="shot">
+              <a href="../screenshots/award-funders/release-note.png"
+                ><span class="frame"
+                  ><img
+                    src="../screenshots/award-funders/release-note.png"
+                    alt="Two funders of one award, with the share each one committed"
+                    loading="lazy"
+                    width="1600"
+                    height="1000" /></span
+              ></a>
+              <figcaption>Two funders of one award, with the share each one committed</figcaption>
+            </figure>
+          </div>
+        </article>
         <article class="entry" id="new-navigation" data-area="platform" data-kind="improved">
           <div class="when"><time datetime="2026-12-29">Dec 29</time><span>2026</span></div>
           <div class="card">
@@ -723,44 +768,38 @@
               <div class="tags">
                 <span class="tag kind-new">New</span><span class="tag area">Workspace</span>
               </div>
-              <h3>The burn rate across every award</h3>
+              <h3>The burn rate across every engagement</h3>
               <p class="pitch">
-                See every award's spending in one place, like $4,200 left on Summer Youth
-                Employment, then click an award to see its own burn rate.
+                See every engagement's spending in one place, like $4,200 left on Summer Youth
+                Employment, then click it to see its own burn rate.
               </p>
               <h4>How it works</h4>
               <ul>
                 <li>
-                  Every award shows each award's spending against its approved budget, where an even
-                  pace would be, and what is left or over.
+                  Budgets shows each engagement's spending against its approved budget, where an
+                  even pace would be, and what is left or over.
                 </li>
                 <li>
-                  Awards to watch counts the awards over budget, ahead of pace or behind pace. Pace
-                  is measured on closed and submitted months.
+                  Engagements to watch counts the ones ahead of pace or behind it. Pace is measured
+                  on closed and submitted months.
                 </li>
-                <li>
-                  Click an award, on a chart or in the table, to see its burn rate. The Award Name
-                  list at the top switches between awards and Every award.
-                </li>
+                <li>Click an engagement, on a chart or in the table, to see its burn rate.</li>
                 <li>Owners and bookkeepers see it; auditors don't.</li>
               </ul>
-              <p class="where">
-                <strong>Where to find it</strong> <span>Engagements</span>
-                <span aria-hidden="true">›</span> <span>Burn rate, every award</span>
-              </p>
+              <p class="where"><strong>Where to find it</strong> <span>Budgets</span></p>
             </div>
             <figure class="shot">
               <a href="../screenshots/burn-rate-every-award/release-note.png"
                 ><span class="frame"
                   ><img
                     src="../screenshots/burn-rate-every-award/release-note.png"
-                    alt="Every award's spending against its approved budget, with the awards to watch"
+                    alt="Every engagement's spending against its approved budget, with the ones to watch"
                     loading="lazy"
                     width="1600"
                     height="1000" /></span
               ></a>
               <figcaption>
-                Every award's spending against its approved budget, with the awards to watch
+                Every engagement's spending against its approved budget, with the ones to watch
               </figcaption>
             </figure>
           </div>
@@ -813,46 +852,6 @@
                     height="1000" /></span
               ></a>
               <figcaption>Budget Breakdown by Year, by quarter, on the final report</figcaption>
-            </figure>
-          </div>
-        </article>
-        <article class="entry" id="portfolio-award-list" data-area="workspace" data-kind="new">
-          <div class="when"><time datetime="2026-12-16">Dec 16</time><span>2026</span></div>
-          <div class="card">
-            <div class="text">
-              <div class="tags">
-                <span class="tag kind-new">New</span><span class="tag area">Workspace</span>
-              </div>
-              <h3>The award list</h3>
-              <p class="pitch">
-                Every award in one table, like the 3 that end this spring, sorted and filtered your
-                way.
-              </p>
-              <h4>How it works</h4>
-              <ul>
-                <li>
-                  Each award shows its status, funder, dates and amount: search, sort and filter
-                  them.
-                </li>
-                <li>Save a view you use often, or export the list to Excel.</li>
-                <li>Owners and bookkeepers see it; auditors don't.</li>
-              </ul>
-              <p class="where">
-                <strong>Where to find it</strong> <span>Engagements</span>
-                <span aria-hidden="true">›</span> <span>Award list</span>
-              </p>
-            </div>
-            <figure class="shot">
-              <a href="../screenshots/portfolio-award-list/release-note.png"
-                ><span class="frame"
-                  ><img
-                    src="../screenshots/portfolio-award-list/release-note.png"
-                    alt="The Award list, with every award's status, dates and amount"
-                    loading="lazy"
-                    width="1600"
-                    height="1000" /></span
-              ></a>
-              <figcaption>The Award list, with every award's status, dates and amount</figcaption>
             </figure>
           </div>
         </article>

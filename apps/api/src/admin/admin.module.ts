@@ -10,6 +10,7 @@ import { AdminMatchStatsService } from './admin-match-stats.service'
 import { AdminPayrollReadingController } from './admin-payroll-reading.controller'
 import { AdminReceiptsAddressesController } from './admin-receipts-addresses.controller'
 import { AdminReceiptsAddressesService } from './admin-receipts-addresses.service'
+import { AdminSettingsController } from './admin-settings.controller'
 import { AdminUsersController } from './admin-users.controller'
 import { AdminUsersService } from './admin-users.service'
 
@@ -23,6 +24,7 @@ import { AdminUsersService } from './admin-users.service'
     AdminExpenseMatchingController,
     AdminMatchStatsController,
     AdminReceiptsAddressesController,
+    AdminSettingsController,
   ],
   providers: [
     AdminUsersService,

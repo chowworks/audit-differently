@@ -2,6 +2,7 @@
 // adding one needs no migration; the allowed values are listed here once.
 
 import type { AwardTerms } from './rule-sets'
+import type { AwardFunder } from './funders'
 
 // ── Monthly financial report lines ──────────────────────────────────────────
 // The seven lines of the agency's monthly financial report, in the order they appear on the form.
@@ -711,51 +712,6 @@ export const inUseWords = (e: EngagementInUse) =>
  */
 export const ENGAGEMENT_STATUSES = ['proposed', 'awarded', 'active', 'closed', 'lost'] as const
 export type EngagementStatus = (typeof ENGAGEMENT_STATUSES)[number]
-
-/**
- * The portfolio's states (#89, owner's decisions, 2026-12-16): in application (proposed), awarded, active, expired
- * (its end date has passed, or closed) and lost. Expired is never chosen: it follows the end date.
- */
-export const AWARD_STATES = ['application', 'awarded', 'active', 'expired', 'lost'] as const
-export type AwardState = (typeof AWARD_STATES)[number]
-export const AWARD_STATE_LABELS: Record<AwardState, string> = {
-  application: 'In application',
-  awarded: 'Awarded',
-  active: 'Active',
-  expired: 'Expired',
-  lost: 'Lost',
-}
-
-/** An award's state on the portfolio, on `today` ('YYYY-MM-DD'). */
-export function awardState(
-  c: { status: EngagementStatus; periodEnd: string | null },
-  today: string
-): AwardState {
-  if (c.status === 'lost') return 'lost'
-  if (c.status === 'closed' || (c.periodEnd && c.periodEnd.slice(0, 10) < today)) return 'expired'
-  if (c.status === 'proposed') return 'application'
-  return c.status
-}
-
-/** A person's own saved view of the award list (#89): its name and the list's settings. */
-export interface SavedAwardView {
-  id: string
-  name: string
-  settings: AwardListSettings
-}
-
-/** The award list's settings a view keeps: the tab it starts from, the search, column filters and sort. */
-export interface AwardListSettings {
-  /** The rows a view starts from, as the tab it was saved on: every award, the active ones, or a tile's (#89). */
-  tab?: string
-  /** A tile's view: the tile, and the award picked. */
-  tile?: string
-  award?: string
-  search?: string
-  /** Column key to the values kept, as the list shows them, e.g. { state: ['Active'] }. */
-  filters?: Record<string, string[]>
-  sort?: { key: string; desc: boolean }
-}
 
 /**
  * An award's optional grace period (#92): days before its start date and after its end date, 0 to MAX_GRACE_DAYS each
@@ -1645,14 +1601,15 @@ export interface ForecastResult {
 }
 
 /**
- * An award on the burn rate's Every award view (#90): its approved budget and what each counted month spent on it,
- * counted as the burn rate counts them (closed and submitted months, every budget line added up).
+ * An award on a workspace's Budgets tab (#90): its approved budget and what each counted month spent on it, counted as the burn rate counts them (closed and submitted months, every budget line added up).
  */
 export interface AwardFunds {
   engagementId: string
   name: string
   /** The funder's contract number, once there is one. */
   number: string | null
+  /** Closed: its spending still shows, but it has no pace to keep. */
+  closed: boolean
   periodStart: string | null
   periodEnd: string | null
   /** The approved budget, saved modifications included. */
@@ -1664,6 +1621,8 @@ export interface AwardFunds {
   /** The months still open, 'YYYY-MM', and what each has charged so far. */
   open?: string[]
   openSpent?: number[]
+  /** Its budget lines over every month so far, the open ones included. */
+  lines: { id: string; name: string; budget: number; spent: number }[]
 }
 
 /** An engagement on the Overview's "Forecasts to watch": its whole award, and the line that runs out first. */
@@ -1911,6 +1870,10 @@ export interface EngagementSummary {
 export interface EngagementDetail extends EngagementSummary {
   /** How long its documents are kept, and whether that time is up (#238): the Danger zone says so. */
   retention: EngagementRetention
+  /** Its funders, each with its share (#96); `funder` is their names in words. */
+  funders: AwardFunder[]
+  /** The most it may have, as a platform admin set it for every workspace. */
+  maxFunders: number
   funderContact: string | null
   solicitation: string | null
   proposalSubmittedOn: string | null
@@ -2009,6 +1972,8 @@ export interface EngagementInput {
   tracks?: EngagementTrack[]
   funder?: string | null
   funderContact?: string | null
+  /** The whole list of funders (#96); it sets `funder` and `funderContact` too. */
+  funders?: AwardFunder[]
   solicitation?: string | null
   requestedAmount?: number | null
   /** YYYY-MM-DD */
@@ -2398,6 +2363,7 @@ export interface ReportForm extends Pick<
     | 'name'
     | 'number'
     | 'funder'
+    | 'funders'
     | 'periodStart'
     | 'periodEnd'
     | 'tags'
@@ -2514,6 +2480,8 @@ export interface ReportDetail {
     /** The short code an emailed receipt's subject names to land in this engagement (e.g. "RYS26"). */
     code?: string | null
     funder: string | null
+    /** Each funder's name (#96), for the printed form: several are listed on it, not joined into its title. */
+    funders?: string[]
     periodStart: string | null
     periodEnd: string | null
     graceBefore: number
@@ -4897,3 +4865,4 @@ export interface FindResult {
 }
 
 export * from './rule-sets'
+export * from './funders'

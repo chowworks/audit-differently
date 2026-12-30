@@ -14,8 +14,6 @@ import { BudgetService } from './budget.service'
 import { BudgetModificationService } from './budget-modification.service'
 import { ForecastController } from './forecast.controller'
 import { ForecastService } from './forecast.service'
-import { PortfolioController } from './portfolio.controller'
-import { PortfolioService } from './portfolio.service'
 import { PayrollRollupService } from './payroll-rollup.service'
 import { EngagementsController } from './engagements.controller'
 import { EngagementsService } from './engagements.service'
@@ -28,7 +26,6 @@ import { EngagementsService } from './engagements.service'
     BudgetModificationController,
     PayrollRollupController,
     ForecastController,
-    PortfolioController,
   ],
   providers: [
     EngagementsService,
@@ -37,7 +34,6 @@ import { EngagementsService } from './engagements.service'
     BudgetModificationService,
     PayrollRollupService,
     ForecastService,
-    PortfolioService,
   ],
   exports: [EngagementsService, AuditPackageService, BudgetService, ForecastService],
 })

@@ -130,6 +130,9 @@ const ADMIN = [
   'GET /api/admin/expense-matching',
   'PUT /api/admin/expense-matching',
   'GET /api/admin/expense-matching/history',
+  // System settings: the numbers that hold for every workspace.
+  'GET /api/admin/settings',
+  'PUT /api/admin/settings',
   // Matching statistics: counts, sizes and durations of finished match runs, across workspaces.
   'GET /api/admin/match-stats',
   // Email administration → Receipts addresses: every address used, and releasing a previously used one (never a
@@ -181,13 +184,9 @@ const GATED = [
   'GET /api/engagements/:id/forecast',
   'PUT /api/engagements/:id/explanations/:lineId',
   'GET /api/forecasts',
-  'GET /api/forecasts/funds',
+  'GET /api/workspaces/:id/funds',
   'POST /api/engagements/:id/lost',
   'PATCH /api/engagements/:id/retention',
-  'GET /api/award-views',
-  'POST /api/award-views',
-  'DELETE /api/award-views/:id',
-  'GET /api/award-list/export',
   'GET /api/engagements/:id/budget-modifications',
   'POST /api/engagements/:id/budget-modifications',
   'POST /api/engagements/:id/budget-modifications/read',

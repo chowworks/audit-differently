@@ -34,6 +34,7 @@ export function DocumentViewer({
   src,
   page,
   mark,
+  said,
 }: {
   file: Viewable
   /** What the statement viewer needs of the document. */
@@ -42,6 +43,8 @@ export function DocumentViewer({
   page?: number
   /** A PDF's line highlighted by the viewer itself. */
   mark?: StatementMark
+  /** What a payroll proof was matched to: told to a screen reader. */
+  said?: string
 }) {
   const name = file.fileName
   return (
@@ -60,6 +63,7 @@ export function DocumentViewer({
           src={src}
           page={page}
           mark={mark}
+          said={said}
           downloadName={name || undefined}
         />
       )}

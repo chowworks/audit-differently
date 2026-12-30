@@ -1,7 +1,7 @@
 import { PAYROLL_DOCUMENT_KINDS, type ReportItem, type SharedReport } from '@ad/types'
 import { proofLabel } from '@/lib/final-report'
 import { money, periodLabel, shortDate } from '@/lib/format'
-import { Evidence, pageOf } from '../final-report/TransactionView'
+import { Evidence, highlightOf, pageOf } from '../final-report/TransactionView'
 
 /** The transaction open in the drawer, and which of its documents. */
 export interface OpenItem {
@@ -44,6 +44,7 @@ export function SharedEvidence({
           ? `/shared/${token}/proof/${item.target}/${item.id}/${d.document.id}`
           : `/shared/${token}/documents/${d.document.id}/file`,
         page: pageOf(d, item.noteFirst),
+        said: highlightOf(d),
       }))}
       step={at}
       onStep={(n) => setOpen({ item, at: n })}

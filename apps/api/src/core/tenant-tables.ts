@@ -46,7 +46,8 @@ export const TENANT_TABLES: ReadonlySet<string> = new Set([
   'InboundReceipt',
   'DeletionRecord',
   'TermsAcceptance',
-  // No workspace: a person's own saved views of the award list (migration 20261216000100, #89). Its policies read app.user_id.
+  // No workspace: a person's saved views of the award list, removed 2026-12-29 (migration 20261216000100, #89).
+  // No longer read; its policies read app.user_id.
   'SavedAwardView',
   // No workspace: who made or unmade a platform admin. It is here because its policies read the request's context
   // (app.admin, app.user_id), so a query on it must set that context like any other.
@@ -80,6 +81,9 @@ export const TENANT_TABLES: ReadonlySet<string> = new Set([
   // No workspace: the day windows a platform admin set for matching the books' bills to their proof (migration
   // 20261112000200). Its insert policy reads app.admin and app.user_id.
   'ExpenseMatchingSetting',
+  // No workspace: the numbers a platform admin set for every one (migration 20261231000100). Its insert policy reads
+  // app.admin and app.user_id.
+  'SystemSetting',
 ])
 
 type Fields = Map<string, string> // relation field name -> the model it points at

@@ -12,10 +12,12 @@ import { NavProvider } from '@/nav/NavData'
 import {
   Emailed,
   Landing,
+  Budgets,
   NotForAuditors,
   OldClose,
   OldForecast,
   OrLanding,
+  PerId,
   ToEngagement,
   WorkspaceHome,
   WorkspaceTabPage,
@@ -24,10 +26,8 @@ import { SiteFooter } from '@/components/SiteFooter'
 import { WorkspacesPage } from '@/pages/WorkspacesPage'
 import { WorkspacePage } from '@/pages/WorkspacePage'
 import { EngagementMonthsPage, EngagementPage } from '@/pages/EngagementPage'
-import { BurnRatePage } from '@/pages/forecast/BurnRatePage'
 import { FinalReportPage } from '@/pages/final-report/FinalReportPage'
 import { NewEngagementPage } from '@/pages/NewEngagementPage'
-import { AwardsPage } from '@/pages/AwardsPage'
 import { ReportPage } from '@/pages/ReportPage'
 import { ReportFormPage } from '@/pages/ReportFormPage'
 import { HomePage } from '@/home/HomePage'
@@ -40,6 +40,7 @@ import { AdminWorkspacesPage } from '@/pages/AdminWorkspacesPage'
 import { AdminAdminsPage } from '@/pages/AdminAdminsPage'
 import { AdminEmailPage } from '@/pages/AdminEmailPage'
 import { AdminMatchingPage } from '@/pages/AdminMatchingPage'
+import { AdminSettingsPage } from '@/pages/AdminSettingsPage'
 import { useRole } from '@/hooks/useRole'
 import { Mark } from '@/components/Mark'
 import { WorkspacePayrollPage } from '@/pages/WorkspacePayrollPage'
@@ -73,8 +74,8 @@ const APP_ROUTES: { path: string; element: ReactNode }[] = [
   {
     path: '/workspaces/:id/budgets',
     element: (
-      <WorkspaceTabPage owners="Budgets">
-        <WorkspacePayrollPage key="budgets" part="budgets" />
+      <WorkspaceTabPage>
+        <Budgets />
       </WorkspaceTabPage>
     ),
   },
@@ -104,15 +105,40 @@ const APP_ROUTES: { path: string; element: ReactNode }[] = [
   },
   { path: '/workspaces/:id/payroll', element: <OldClose /> },
   { path: '/engagements/new', element: <NotForAuditors page={<NewEngagementPage />} /> },
-  { path: '/awards', element: <NotForAuditors page={<AwardsPage />} /> },
-  // The burn rate across every award (#90), owners and bookkeepers only, as the burn rate is.
-  { path: '/burn-rate', element: <NotForAuditors page={<BurnRatePage />} /> },
-  { path: '/engagements/:id/months', element: <EngagementMonthsPage /> },
-  { path: '/engagements/:id/report', element: <FinalReportPage /> },
+  {
+    path: '/engagements/:id/months',
+    element: (
+      <PerId>
+        <EngagementMonthsPage />
+      </PerId>
+    ),
+  },
+  {
+    path: '/engagements/:id/report',
+    element: (
+      <PerId>
+        <FinalReportPage />
+      </PerId>
+    ),
+  },
   { path: '/engagements/:id/forecast', element: <OldForecast /> },
-  { path: '/engagements/:id/:tab?', element: <EngagementPage /> },
+  {
+    path: '/engagements/:id/:tab?',
+    element: (
+      <PerId>
+        <EngagementPage />
+      </PerId>
+    ),
+  },
   { path: '/reports/:id', element: <ReportPage /> },
-  { path: '/reports/:id/form', element: <ReportFormPage /> },
+  {
+    path: '/reports/:id/form',
+    element: (
+      <PerId>
+        <ReportFormPage />
+      </PerId>
+    ),
+  },
   // The platform admin's (Admin tools); anyone else is shown "not found" there.
   { path: '/admin', element: <AdminOnly page={<AdminPage />} /> },
   { path: '/admin/admins', element: <AdminOnly page={<AdminAdminsPage />} /> },
@@ -120,6 +146,7 @@ const APP_ROUTES: { path: string; element: ReactNode }[] = [
   { path: '/admin/workspaces/:id', element: <AdminOnly page={<AdminWorkspacePage />} /> },
   { path: '/admin/email', element: <AdminOnly page={<AdminEmailPage />} /> },
   { path: '/admin/matching', element: <AdminOnly page={<AdminMatchingPage />} /> },
+  { path: '/admin/settings', element: <AdminOnly page={<AdminSettingsPage />} /> },
   { path: '/admin/rule-sets', element: <AdminOnly page={<RuleSetsPage admin />} /> },
   // The tools File Matching took the place of (2026-10-19): their old addresses open it.
   { path: '/admin/highlights', element: <Navigate to="/admin/matching" replace /> },
@@ -153,7 +180,7 @@ export default function App() {
           path="/sign-in/*"
           element={
             <div className="min-h-screen flex flex-col">
-              <div className="flex flex-1 items-center justify-center p-6">
+              <main className="flex flex-1 items-center justify-center p-6">
                 {/* One form for everyone (#180): an email or Google account with no account yet makes
                     it here, under /sign-in/create, instead of being handed to a sign-up page we don't
                     have. */}
@@ -164,7 +191,7 @@ export default function App() {
                   signUpFallbackRedirectUrl="/overview"
                   withSignUp
                 />
-              </div>
+              </main>
               <SiteFooter />
             </div>
           }
@@ -230,6 +257,7 @@ function SignedIn() {
           <Route path="/admin/workspaces/:id" element={<AdminWorkspacePage />} />
           <Route path="/admin/email" element={<AdminEmailPage />} />
           <Route path="/admin/matching" element={<AdminMatchingPage />} />
+          <Route path="/admin/settings" element={<AdminSettingsPage />} />
           <Route path="/admin/rule-sets" element={<RuleSetsPage admin />} />
           <Route path="/rule-sets" element={<RuleSetsPage />} />
           <Route path="/admin/highlights" element={<Navigate to="/admin/matching" replace />} />

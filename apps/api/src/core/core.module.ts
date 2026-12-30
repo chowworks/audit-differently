@@ -5,6 +5,7 @@ import { CallerService } from './caller'
 import { MatchStatsService } from './match-stats.service'
 import { ServerErrorFilter } from './server-error.filter'
 import { ServiceFailureLog } from './service-failure-log'
+import { SystemSettingsService } from './system-settings.service'
 
 @Global()
 @Module({
@@ -13,9 +14,16 @@ import { ServiceFailureLog } from './service-failure-log'
     AccessLogService,
     MatchStatsService,
     ServiceFailureLog,
+    SystemSettingsService,
     // counts every 5xx for the server-errors health check (health.controller.ts)
     { provide: APP_FILTER, useClass: ServerErrorFilter },
   ],
-  exports: [CallerService, AccessLogService, MatchStatsService, ServiceFailureLog],
+  exports: [
+    CallerService,
+    AccessLogService,
+    MatchStatsService,
+    ServiceFailureLog,
+    SystemSettingsService,
+  ],
 })
 export class CoreModule {}

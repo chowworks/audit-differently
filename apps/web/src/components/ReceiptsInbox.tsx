@@ -395,7 +395,7 @@ export function EmailInBox({
       <CopyPill label="Email" value={address} />
       <div className={steps ? 'ad-hand-two' : undefined}>
         <div className="ad-hand-q">
-          <h4>Emailing receipts?</h4>
+          <h3>Emailing receipts?</h3>
           <p className="ad-hand-address">
             <span className="ad-hand-address-label">Subject</span>
             <span className="ad-mono">&lt;word&gt; &lt;month&gt;</span>
@@ -419,7 +419,7 @@ export function EmailInBox({
           </HowItWorks>
         </div>
         <div className="ad-hand-q">
-          <h4>Emailing documents to start an engagement?</h4>
+          <h3>Emailing documents to start an engagement?</h3>
           <p className="ad-hand-address">
             <span className="ad-hand-address-label">Subject</span>
             <span className="ad-mono">award &lt;engagement name&gt;</span>
@@ -464,7 +464,7 @@ export function ReceiptsInbox({
   engagements: EngagementSummary[]
   /** Lists only the documents of this engagement: its Files tab. */
   engagementId?: string
-  /** After a receipt is filed, dismissed or run again: the page's owner actions count it again. */
+  /** After a receipt is filed, moved, dismissed or run again: the page's owner actions count it again. */
   onChange?: () => void
 }) {
   const api = useApi()
@@ -513,7 +513,11 @@ export function ReceiptsInbox({
             <th>Subject</th>
             <th>Status</th>
             <th>What happened</th>
-            {data.canManage && <th></th>}
+            {data.canManage && (
+              <th>
+                <span className="sr-only">Actions</span>
+              </th>
+            )}
           </tr>
         </thead>
         <tbody>
@@ -630,6 +634,7 @@ export function ReceiptsInbox({
           onMoved={(note) => {
             setMoved(note)
             setMoving(null)
+            onChange?.()
           }}
         />
       )}

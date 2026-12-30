@@ -153,7 +153,9 @@ export function BudgetDraftReview({
               <th>Budget line</th>
               <th>Monthly report line</th>
               <th className="ad-num">Amount</th>
-              <th />
+              <th>
+                <span className="sr-only">Actions</span>
+              </th>
             </tr>
           </thead>
           <tbody>

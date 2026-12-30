@@ -33,6 +33,7 @@ import {
   DOCUMENT_PURPOSE_LABELS,
   WRITE_ROLES,
   retentionOf,
+  fundersOf,
 } from '@ad/types'
 import { Prisma, type MonthlyReport } from '@prisma/client'
 import { ChecksService } from '../checks/checks.service'
@@ -183,6 +184,7 @@ export function formOf(
       name: e.name,
       number: e.number,
       funder: e.funder,
+      funders: e.funders,
       periodStart: e.periodStart,
       periodEnd: e.periodEnd,
       tags: e.tags.filter((tag) => tagTypes.some((t) => tag.startsWith(`${t.key}:`))),
@@ -574,6 +576,9 @@ export class ReportsService {
         number: c.number,
         code: c.code,
         funder: c.funder,
+        funders: fundersOf(c)
+          .map((f) => f.name)
+          .filter(Boolean),
         periodStart: c.periodStart ? iso(c.periodStart) : null,
         periodEnd: c.periodEnd ? iso(c.periodEnd) : null,
         graceBefore: c.graceBefore,

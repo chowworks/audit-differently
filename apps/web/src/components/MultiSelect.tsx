@@ -180,6 +180,7 @@ export function MultiSelect({
       {open && at && (
         // A click in the list is no click on a <label> the picker sits in (a Field): the browser would pass it on to the
         // trigger, which closes the list after every tick.
+        // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions -- the search box takes the keys
         <div className="ad-ms-pop" style={at} onClick={(e) => e.preventDefault()}>
           <input
             ref={search}
@@ -198,6 +199,8 @@ export function MultiSelect({
           />
           <ul id={`${id}-list`} role="listbox" aria-multiselectable="true" aria-label={label}>
             {shown.map((o, n) => (
+              // The arrow keys and Enter in the search box choose an option (aria-activedescendant), as a listbox does.
+              // eslint-disable-next-line jsx-a11y/click-events-have-key-events
               <li
                 key={o.value}
                 id={`${id}-${n}`}

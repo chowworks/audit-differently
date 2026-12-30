@@ -450,7 +450,8 @@
 }
 .sd-ledger-saved .sd-ledger-state {
   background: #27b35e;
-  color: #ffffff;
+  /* Dark text on this green: white is 2.7 to 1 (#118). */
+  color: var(--ink);
   animation: sd-stampin 0.35s ease-out both;
   animation-delay: calc(var(--i) * 0.18s);
 }

@@ -731,6 +731,8 @@ describe('AuditPackageService: the full copy taken before a deletion', () => {
           },
         ],
       },
+      funderContact: 'Lee Park <lee@example.org>',
+      indirectTerms: '10% de minimis',
       // The workspace's own facts on it (#95): one filled in, one left empty.
       workspace: {
         ...e.workspace,
@@ -859,6 +861,11 @@ describe('AuditPackageService: the full copy taken before a deletion', () => {
       '"Field","Type","Applies to","Value"',
       '"Program officer","Text","Grant","Dana Reyes"',
       '"Insured","Checkbox","Grant","No"',
+    ])
+    // Every fact of the funders, not their shares alone (#96).
+    expect(strFromU8(entries[`${root}/Funders.csv`]!).split('\r\n')).toEqual([
+      '"Funding organization","Award number","Amount committed","Percentage of the award","Indirect rate","City","State","Country","Contact name","Contact email"',
+      '"Demo Workforce Board","DEMO-1","125000.00","100","10% de minimis","","","","Lee Park","lee@example.org"',
     ])
     // Every award term, not a summary: this copy is all that is left after a deletion (#14).
     const rules = strFromU8(entries[`${root}/Rule sets and award terms.csv`]!).split('\r\n')

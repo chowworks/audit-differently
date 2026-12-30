@@ -5,6 +5,7 @@ import { Fragment, useEffect, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import {
   BOOKS_LINE_STATUS_LABELS,
+  cents,
   DOCUMENT_PURPOSE_LABELS,
   type DocumentPurpose,
   type ReportDetail,
@@ -20,6 +21,7 @@ import {
   type WorkspacePayrollOutputDto,
 } from '@ad/types'
 import { useLoad } from '@/hooks/useApi'
+import type { Funds } from '@/hooks/useFunds'
 import { SettingsLink } from '@/nav/SettingsLink'
 import { engagementPath } from '@/nav/places'
 import { ENGAGEMENT_COLORS } from '@/lib/engagement-colors'
@@ -28,6 +30,7 @@ import { money, periodLabel, shortDate } from '@/lib/format'
 import { Button, Card, Chip, Empty, ErrorNote } from '@/components/ui'
 import type { ExpenseAction } from '@/pages/workspace-expenses'
 import { SLOT_LABEL } from '@/components/payroll-match/why'
+import { Placeholder, PlaceholderRows } from '@/components/Placeholder'
 import { kindWord } from '@/pages/workspace-payroll-plan'
 import {
   FilterBar,
@@ -107,7 +110,7 @@ export function useCards(workspaceId: string, period: string, version: number, e
   useEffect(() => {
     if (version) void reload()
   }, [version, reload])
-  return { cards: data?.period === period ? data.engagements : null, error }
+  return { cards: data?.engagements ?? null, error }
 }
 
 /** Each engagement's colour, as on the staffing page. */
@@ -454,16 +457,109 @@ function UsedBar({
   )
 }
 
+/** The tracking over every month so far: one card per engagement, each budget line's whole spending (open months too). */
+export function AllMonthsTracking({
+  funds: { data, error },
+  pick,
+  colors,
+}: {
+  funds: Funds
+  pick: ReactNode
+  colors: Map<string, string>
+}) {
+  return (
+    <section className="grid gap-3" aria-label="Engagement Budget Tracking">
+      <div className="wpd-month">
+        <h2 className="ad-card-title">Engagement Budget Tracking</h2>
+        {pick}
+      </div>
+      <ErrorNote message={error} />
+      {!data && !error && <Placeholder title={false} />}
+      {data?.length === 0 && <Empty>No engagement with an approved budget yet.</Empty>}
+      <div className="wpd-cards">
+        {(data ?? []).map((f) => {
+          const color = colorOf(colors, f.engagementId)
+          const used = f.lines.filter((l) => l.budget > 0 || l.spent !== 0)
+          const lines = used.length ? used : f.lines
+          const spent = cents(lines.reduce((t, l) => t + l.spent, 0))
+          const row = (l: { budget: number; spent: number }) => (
+            <>
+              <td className="ad-num">{money(l.budget)}</td>
+              <td className="ad-num">{money(l.spent)}</td>
+              <td className={`ad-num ${l.spent > l.budget ? 'wps-over' : ''}`}>
+                {money(cents(l.budget - l.spent))}
+              </td>
+              <td>
+                <UsedBar before={0} now={l.spent} budget={l.budget} color={color} />
+              </td>
+            </>
+          )
+          return (
+            <section
+              key={f.engagementId}
+              className="ad-card wps-card"
+              style={{ borderTopColor: color }}
+            >
+              <header className="wps-card-head">
+                <span className="wps-name">
+                  <EngagementMark color={color} />
+                  {f.name}
+                </span>
+                {f.closed && <Chip tone="muted">Closed</Chip>}
+              </header>
+              <div className="ad-tablewrap">
+                <table className="ad-table wpd-table">
+                  <thead>
+                    <tr>
+                      <th>Budget line</th>
+                      <th className="ad-num">Approved</th>
+                      <th className="ad-num">Spent</th>
+                      <th className="ad-num">Left</th>
+                      <th>Used to date</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {lines.map((l) => (
+                      <tr key={l.id}>
+                        <td>
+                          <span className="font-semibold">{l.name}</span>
+                        </td>
+                        {row(l)}
+                      </tr>
+                    ))}
+                  </tbody>
+                  {lines.length > 1 && (
+                    <tfoot>
+                      <tr className="font-bold">
+                        <td>Total</td>
+                        {row({ budget: f.budget, spent })}
+                      </tr>
+                    </tfoot>
+                  )}
+                </table>
+              </div>
+              <Link to={engagementPath(f.engagementId, 'budget')} className="wpd-more">
+                See its budget →
+              </Link>
+            </section>
+          )
+        })}
+      </div>
+    </section>
+  )
+}
+
 /** One card per engagement: the month page's budget table, each line with its bar, and the way to the month. */
 export function BudgetTracking({
-  period,
+  pick,
   cards,
   error,
   watch,
   colors,
   onMatchAgain,
 }: {
-  period: string
+  /** The control that chooses the month, beside its name. */
+  pick: ReactNode
   cards: EngagementPayrollCardDto[] | null
   error: string | null
   /** Every open engagement's whole budget: the ones that have not started the month show by it. */
@@ -474,7 +570,10 @@ export function BudgetTracking({
 }) {
   return (
     <section className="grid gap-3" aria-label="Engagement Budget Tracking">
-      <h2 className="ad-card-title">Engagement Budget Tracking: {periodLabel(period)}</h2>
+      <div className="wpd-month">
+        <h2 className="ad-card-title">Engagement Budget Tracking</h2>
+        {pick}
+      </div>
       {/* The key to Used to date's two shades (owner's decision, 2026-10-20). */}
       <p className="wpd-key">
         <span>
@@ -485,7 +584,7 @@ export function BudgetTracking({
         </span>
       </p>
       {error && <p className="text-danger">{error}</p>}
-      {!cards && !error && <Empty>Loading the engagements…</Empty>}
+      {!cards && !error && <Placeholder title={false} />}
       <div className="wpd-cards">
         {(cards ?? []).map((c) => {
           const color = colorOf(colors, c.engagementId)
@@ -940,9 +1039,9 @@ export function GroupedRows<R extends { key: string; tone: Tone; group: string }
         const report = reports.get(g.id)
         return (
           <Fragment key={g.id || 'none'}>
+            {/* The row folds on a click; the keyboard and a screen reader use the name's button (#118). */}
             <tr
               className={`wpd-group${g.id === NO_ENGAGEMENT ? ' wpd-group-none' : ''}`}
-              aria-expanded={!isClosed}
               onClick={(e) => {
                 // A click on the row folds the group; its link still opens the month.
                 if ((e.target as HTMLElement).closest('a')) return
@@ -961,7 +1060,15 @@ export function GroupedRows<R extends { key: string; tone: Tone; group: string }
                     ) : null}
                   </span>
                 )}
-                <span className="wpd-group-name">
+                <button
+                  type="button"
+                  className="wpd-group-name"
+                  aria-expanded={!isClosed}
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    setFlipped(flip(flipped, g.id))
+                  }}
+                >
                   <span className="wpd-group-caret" aria-hidden>
                     {isClosed ? '▸' : '▾'}
                   </span>
@@ -974,7 +1081,7 @@ export function GroupedRows<R extends { key: string; tone: Tone; group: string }
                       ? `${done.length} of ${mine.length} complete`
                       : `${mine.length} ${mine.length === 1 ? 'row' : 'rows'}`}
                   </span>
-                </span>
+                </button>
               </td>
             </tr>
             {!isClosed &&
@@ -1149,7 +1256,7 @@ export function ExpensesGrid({
           expense.
         </p>
         {!months ? (
-          <Empty>Loading the month&apos;s expenses…</Empty>
+          <PlaceholderRows />
         ) : (
           <>
             <FilterBar

@@ -9,6 +9,7 @@ import {
   DOCUMENT_KIND_LABELS,
   DOCUMENT_PURPOSE_LABELS,
   isPayrollLine,
+  PAYROLL_DOCUMENT_KINDS,
   type CheckDto,
   type DocumentPurpose,
   type ExpenseDto,
@@ -113,6 +114,13 @@ export function firstPage(
   return d.mark?.page ?? d.marks?.[0]?.page
 }
 
+/** What a payroll proof was matched to, for a screen reader: its first saved box's words, else the found line's. */
+export function highlightOf(d: ExpenseDto['documents'][number]): string | undefined {
+  // Only a payroll proof opens as its own copy, drawn from its saved boxes (the found line when it has none).
+  if (!(PAYROLL_DOCUMENT_KINDS as readonly string[]).includes(d.document.kind)) return undefined
+  return (d.marks?.length ? d.marks[0]!.text : d.mark?.text) || undefined
+}
+
 /**
  * The proof a chip shows for each needed purpose, and the rest. Evidence of payment is the pay stub whenever one is
  * attached, so every payroll line shows the same kind of proof; a bank debit attached as well is shown beside it.
@@ -161,7 +169,12 @@ export function ProofChips({
         return d ? (
           <Chip key={purpose} tone="ok" fill title={files ? d.document.fileName : undefined}>
             {files ? (
-              <DocumentLink doc={d.document} proofOf={proofOf} page={firstPage(d, noteFirst)}>
+              <DocumentLink
+                doc={d.document}
+                proofOf={proofOf}
+                page={firstPage(d, noteFirst)}
+                said={proofOf ? highlightOf(d) : undefined}
+              >
                 ✓ {DOCUMENT_PURPOSE_LABELS[purpose]}
               </DocumentLink>
             ) : (
@@ -196,6 +209,7 @@ export function ProofChips({
                 doc={d.document}
                 proofOf={needed.includes(d.purpose) ? proofOf : undefined}
                 page={firstPage(d, noteFirst)}
+                said={needed.includes(d.purpose) && proofOf ? highlightOf(d) : undefined}
               >
                 {word}
               </DocumentLink>
@@ -282,7 +296,11 @@ export function ExpenseHead({ actions }: { actions: boolean }) {
       <th className="ad-num">Total</th>
       <th className="ad-num">Charged</th>
       <th className="rl-c-proofcol">Proof</th>
-      {actions && <th></th>}
+      {actions && (
+        <th>
+          <span className="sr-only">Actions</span>
+        </th>
+      )}
     </tr>
   )
 }
@@ -388,7 +406,11 @@ export function PayrollHead({ actions }: { actions: boolean }) {
       <th>Date</th>
       <th className="ad-num">Amount</th>
       <th className="rl-c-proofcol">Proof</th>
-      {actions && <th></th>}
+      {actions && (
+        <th>
+          <span className="sr-only">Actions</span>
+        </th>
+      )}
     </tr>
   )
 }

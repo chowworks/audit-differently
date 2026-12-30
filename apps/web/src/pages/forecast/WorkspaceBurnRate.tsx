@@ -1,15 +1,14 @@
 import { Placeholder } from '@/components/Placeholder'
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { cents, type AwardFunds } from '@ad/types'
-import { useLoad } from '@/hooks/useApi'
+import { cents } from '@ad/types'
+import type { Funds } from '@/hooks/useFunds'
 import { Empty, ErrorNote, Tile } from '@/components/ui'
 import { ProgressBars } from '@/components/ProgressBars'
 import { SpendingLine } from '@/components/SpendingLine'
 import { money } from '@/lib/format'
 import { chipMoney } from '@/lib/forecast'
 import { awardRows, awardTotals, lineSeries, watchCounts, type AwardRow } from '@/lib/funds'
-import { BurnRateHead } from './BurnRateHead'
 import './forecast.css'
 
 /** How many awards over budget show as chips before the rest fold behind Show N more. */
@@ -26,22 +25,21 @@ function paceWords(r: AwardRow): string {
 }
 
 /**
- * The burn rate across every award (#90, replacing Funds and budgets): each award drawn as the burn rate draws a
+ * The burn rate across a workspace's awards (#90), on its Budgets tab: each award drawn as the burn rate draws a
  * budget line, spent against approved with an even pace marked, and no forecast. Clicking an award opens its own burn
- * rate, picked in the same switcher. Owners and bookkeepers only, as the burn rate is.
+ * rate. An engagement that is closed has no pace to keep, so it is only in the tracking. This workspace only (owner's hard rule, 2026-12-29); owners and bookkeepers, as the burn rate is.
  */
-export function BurnRatePage() {
+export function WorkspaceBurnRate({ funds }: { funds: Funds }) {
   const navigate = useNavigate()
   const burnRateOf = (id: string) => `/engagements/${id}/budget`
-  const funds = useLoad<AwardFunds[]>('/forecasts/funds')
   const [view, setView] = useState<'progress' | 'line'>('progress')
   // Awards over budget past the first few are folded until asked for.
   const [allOver, setAllOver] = useState(false)
-  const rows = awardRows(funds.data ?? [])
+  const rows = awardRows((funds.data ?? []).filter((f) => !f.closed))
   const watch = watchCounts(rows)
   const totals = awardTotals(rows)
   const { series, undated } = lineSeries(rows)
-  // The line chart's Every award line, said as the tiles say it: left and over apart, over its dated awards only.
+  // The line chart's Every engagement line, said as the tiles say it: left and over apart, over its dated awards only.
   const dated = awardTotals(rows.filter((r) => r.f.periodStart && r.f.periodEnd))
   const open = (id: string) => navigate(burnRateOf(id))
   const watchNote = [
@@ -52,17 +50,13 @@ export function BurnRatePage() {
     .join(' · ')
 
   return (
-    <div>
-      <BurnRateHead
-        sub={`Every award · ${plural(rows.length, 'award')} with an approved budget`}
-        awards={funds.data ?? []}
-        onRefresh={funds.reload}
-      />
+    <section className="fc-workspace" aria-label="Burn rate by engagement">
+      <h2 className="ad-card-title">Burn rate by engagement</h2>
       <ErrorNote message={funds.error} />
       {!funds.data ? (
         !funds.error && <Placeholder title={false} />
       ) : rows.length === 0 ? (
-        <Empty>No award with an approved budget yet.</Empty>
+        <Empty>No engagement with an approved budget yet.</Empty>
       ) : (
         <>
           <div className="fc-tiles three">
@@ -72,12 +66,12 @@ export function BurnRatePage() {
               note={`of ${money(totals.budget)} approved`}
             />
             <Tile
-              label="Total award funds remaining"
+              label="Total funds remaining"
               value={money(totals.remaining)}
-              note={`on ${plural(rows.filter((r) => r.left > 0).length, 'award')} under budget`}
+              note={`on ${plural(rows.filter((r) => r.left > 0).length, 'engagement')} under budget`}
             />
             <Tile
-              label="Awards to watch"
+              label="Engagements to watch"
               value={watch.total}
               note={
                 watchNote ||
@@ -90,7 +84,7 @@ export function BurnRatePage() {
             {totals.overRows.length > 0 && (
               <div className="ad-tile ad-tile-warn fc-over-band">
                 <b className="fc-left over">
-                  ⚠️ {plural(totals.overRows.length, 'award')} over budget
+                  ⚠️ {plural(totals.overRows.length, 'engagement')} over budget
                 </b>
                 {(allOver ? totals.overRows : totals.overRows.slice(0, OVER_SHOWN)).map((r) => (
                   <Link
@@ -148,7 +142,7 @@ export function BurnRatePage() {
                         strokeLinecap="round"
                       />
                     </svg>
-                    Click an award to see its burn rate.
+                    Click an engagement to see its burn rate.
                   </p>
                   <ProgressBars
                     rows={rows.map((r) => ({
@@ -204,10 +198,11 @@ export function BurnRatePage() {
                 />
               )}
               <p className="text-soft mt-3">
-                Open months count as spent. Pace is measured at each award&apos;s last closed month.
+                Open months count as spent. Pace is measured at each engagement&apos;s last closed
+                month.
                 {undated > 0 &&
                   view === 'line' &&
-                  ` ${plural(undated, 'award')} with no start or end date left out of the line chart.`}
+                  ` ${plural(undated, 'engagement')} with no start or end date left out of the line chart.`}
               </p>
               <details className="fc-table-toggle mt-3">
                 <summary>Show as a table</summary>
@@ -215,7 +210,7 @@ export function BurnRatePage() {
                   <table className="ad-table">
                     <thead>
                       <tr>
-                        <th>Award</th>
+                        <th>Engagement</th>
                         <th className="ad-num">Approved</th>
                         <th className="ad-num">Spent to date</th>
                         <th className="ad-num">Left</th>
@@ -251,6 +246,6 @@ export function BurnRatePage() {
           </section>
         </>
       )}
-    </div>
+    </section>
   )
 }

@@ -327,6 +327,22 @@ describe('ReportsService', () => {
     expect(log.entries).toEqual([])
   })
 
+  it('names each funder for the printed form, one or several (#96)', async () => {
+    const funders = [
+      { id: 'f-1', name: 'Demo Workforce Board', percent: 60, amount: 75000 },
+      { id: 'f-2', name: 'Demo City Fund', percent: 40, amount: 50000 },
+    ]
+    const names = async (over: object) =>
+      (
+        await service('draft', { engagement: { ...report().engagement, ...over } }).service.get(
+          member('owner'),
+          'r-1'
+        )
+      ).engagement.funders
+    expect(await names({})).toEqual(['Demo Workforce Board'])
+    expect(await names({ funders })).toEqual(['Demo Workforce Board', 'Demo City Fund'])
+  })
+
   it('logs the open of a month as one line naming what it lists', async () => {
     const { service: s, log } = service()
     const who = member('owner')
@@ -663,6 +679,27 @@ describe('ReportsService', () => {
       ])
       const [plain] = (await s.service.finalReport(funder, 'e-1')).months
       expect(plain).not.toHaveProperty('form')
+    })
+
+    // Several funders are listed by name under the form's title (#96); their shares and contacts are the team's.
+    it("names each funder on a funder link's form, and nothing else of them (#237)", async () => {
+      const funders = [
+        {
+          id: 'f-1',
+          name: 'Demo Workforce Board',
+          percent: 60,
+          amount: 75000,
+          contactEmail: 'board@example.org',
+        },
+        { id: 'f-2', name: 'Demo City Fund', percent: 40, amount: 50000 },
+      ]
+      const s = service('submitted', {
+        engagement: { ...report().engagement, funders, funderContact: 'board@example.org' },
+      })
+      ;(s.prisma as Record<string, unknown>).engagement = scoped(engagement)
+      const [month] = (await s.service.finalReport(member('owner'), 'e-1', { forms: true })).months
+      expect(month.form!.engagement.funders).toEqual(['Demo Workforce Board', 'Demo City Fund'])
+      expect(JSON.stringify(month.form)).not.toMatch(/board@example\.org|75000|"percent"/)
     })
 
     it('leaves out a month reopened while the report was being built', async () => {

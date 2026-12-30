@@ -114,21 +114,24 @@ Decided 2026-10-11 with the owner: one mental model, named from the bookkeeper's
   books are off, not the report);
   re-importing the file is how a row's choice is changed. Which tax types count is issue #29.
 - **Navigation** (owner's decisions, 2026-12-28, #216; `apps/web/src/nav/`): one header says where you are (workspace,
-  engagement, month, each switchable) over a row of tabs; clicking something zooms into it, and Zoom out (Esc) goes back up.
-  Levels and addresses are worked out in `places.ts`, never typed into a screen. A level with one thing to pick is
-  skipped. Each role lands on its own page: an owner on the workspace's Home, a bookkeeper on the month they are working
+  engagement, month, always in that order, each only where the page has one: a workspace page names no engagement; each switchable) over a row of tabs; clicking something zooms into it, and Zoom out (Esc) goes back up.
+  Levels and addresses are worked out in `places.ts`, never typed into a screen. Signing in skips a level with
+  one thing to pick; an open engagement's menu is always there, one engagement or many, with its "See all". Each role lands on its own page: an owner on the workspace's Home, a bookkeeper on the month they are working
   on, an auditor on the final reports. A red circle counts only what waits on the person looking. Owner's workspace tabs:
-  Home, Engagements, Month End Close, Budgets, Files, People. Engagement tabs follow the eight steps: Audit readiness,
+  Home, Engagements, Month End Close, Budgets, Files, People. A bookkeeper's: Engagements,
+  Budgets (the burn rate alone), Emailed documents. Engagement tabs follow the eight steps: Audit readiness,
   Files, Budget, Participants, Monthly Monitoring, Final report. The month is one view (`report-layouts/MonthView.tsx`),
   its page and the popup over a list the same. Workspace Settings opens over the page (`?settings=<part>`) and saves as
   you go.
 - **Month End Close** (`/workspaces/:id/close`, owners only): Actions first (clicking one filters the grids below, the
   filter shown in the filter box), Approve each closing (opens the month in a popup), then the reconciliation: Expenses &
   Proof and Payroll & Proof, each grouped by engagement, every group open, what is on no engagement yet folded and last.
-  Budgets (Engagement Budget Tracking) and Files (emailed documents to file, then File Management: one tree, the payroll
-  folders and a Receipts folder, whose receipts an owner removes for good; Download zip gives every file in the payroll
-  zip's own folders; Add files lists the same folders) are their own tabs. Re-match with same files and Re-match with new
-  files are the only way to replace the set; Save returns to the page.
+  Budgets (the burn rate by engagement, then Engagement Budget Tracking, over all months until one is chosen on it) and Files (emailed documents to file, a folder for each engagement over its own
+  files, then the month's: one tree, the payroll folders and a Receipts folder, whose receipts an owner removes for
+  good; Download zip gives every file in the payroll zip's own folders; Add files lists the same folders) are their own
+  tabs. An engagement's Files has its own File Management over every file on it (`pages/EngagementFiles.tsx`): the
+  award's folders, participants, then a folder a month. Re-match with same files and Re-match with new files are the
+  only way to replace the set; Save returns to the page.
 - **The payroll zip's folders** are one list, `ZIP_FOLDER_LIST` in `packages/types` (owner's decision, 2026-11-14):
   each folder's name, older names, whether it is required, the file types it takes and whether its files are kept.
   The upload's check, the upload screens' words, File Management's tree, Add files and Download zip, and the sample
@@ -166,14 +169,22 @@ Decided 2026-10-11 with the owner: one mental model, named from the bookkeeper's
   row writes its access-log line in the same transaction, and the database refuses it without one (`app_admin_reran`,
   migration `20261016000100`). The signed-in person's own list is "Your workspaces"; Admin tools has tiles (Manage admins,
   Manage workspaces, Email administration, File Matching: the matchers' statistics, the payroll reading words and day
-  windows, proof highlighting and every change to them, on one page). Workspace level
+  windows, proof highlighting and every change to them, on one page; System settings: the numbers that hold for every
+  workspace, `SystemSetting`, append-only, migration `20261231000100`). Workspace level
   only: an admin reads no engagement, record, access log or deletion summary and deletes no workspace, and where they
   are also a member they have exactly that membership's rights. An admin **may seat themself** in any workspace, in
   any role (owner's decision, 2026-10-14), and then reads its records as that member; the log line says so ("…
   (platform admin) added themself as owner"), an address that is one of the admin's own verified Clerk addresses
   seats the admin's account, never a placeholder, and every other admin line ends "(by a platform admin)". An owner
   renames their own workspace on its page.
-- **Funder** = text on the engagement (`funder`, `funderContact`). There is no funder table and no funder
+- **Funder** = text on the engagement (`funder`, `funderContact`). **An award may have several** (#96, owner's
+  decisions, 2026-12-23): `Engagement.funders` (`AwardFunder`, `packages/types/src/funders.ts`; at most the number set in Admin tools → System
+  settings, `maxFunders`, 10 until changed; lowering it removes none), each with
+  its award number, amount, percentage, indirect rate, place and contact email (how it pays is one per award, the
+  ready-made "Payment method" custom field; owner's decision, 2026-12-24). The percentages total
+  100% and the amounts the award's; one funder alone has the award's own (`fundersOf`), an empty list included. The API
+  writes `funder` and `funderContact` from the list, so every form and file names them all. A record only: one monthly
+  form, no spending split, no primary funder, no amount paid, no workspace-wide funder list. There is no funder table and no funder
   user, and the app does not record the funder's answer (owner's decision, 2026-10-15). Before a month is
   submitted, an owner records its **month-end closing** (owners only; owner's decision, 2026-12-28): the company's own approval (usually the CEO's,
   often given offline; `authorizedByName`, `authorizedAt`), or that it was sent back with a reason, which reopens
@@ -357,6 +368,11 @@ a person sees the rows of the workspaces they belong to and nothing else, and th
 what a person may do inside that line. Same two-layer model as Interview Differently, with one line instead
 of two.
 
+- **Features stay inside one workspace** (owner's hard rule, 2026-12-29): the workspace is a security boundary, so a
+  list, total, search or export covers the current workspace only, even for a person in several. What works across
+  them is a short list the owner agrees to: Your workspaces, the header's workspace switch, Admin tools.
+  Nor does a page ever show another address's records while its own load: the web app loads them with `useLoad`, which
+  keeps each answer with its address, and a route that names an id sits in `PerId` (`nav/Doors.tsx`).
 - Every table that holds engagement, report, expense, document, participant or check data carries
   `workspaceId`, set by a database trigger from the parent row and NOT NULL; application code never
   chooses it (an engagement and a document name their workspace themselves). New such table: the column

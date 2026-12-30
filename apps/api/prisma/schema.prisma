@@ -169,6 +169,9 @@ model Engagement {
   name                   String // the program or project, as the team calls it
   funder                 String? // who awards and audits it, e.g. a state workforce board
   funderContact          String? // the funder's contact for this engagement, as written on the award letter
+  // The award's funders (#96, AwardFunder in packages/types), each with its share. `funder` and `funderContact` hold
+  // their names and contacts in words; empty is the one funder those two name.
+  funders                Json                 @default("[]")
   solicitation           String? // the request for proposals this answered, by name or number
   requestedAmount        Decimal?             @db.Decimal(12, 2)
   proposalSubmittedOn    DateTime?
@@ -1078,7 +1081,20 @@ model ExpenseMatchingSetting {
   @@index([changedAt])
 }
 
-/// A person's own saved view of the award list (#89): its name and the list's settings. Never shared; no workspace.
+// The numbers a platform admin sets for every workspace in Admin tools → System settings (migration 20261231000100).
+// Append-only: the newest row per key is in force; a key with none uses its default (DEFAULT_MAX_FUNDERS).
+model SystemSetting {
+  id             String   @id @default(uuid())
+  key            String
+  value          Int
+  changedById    String
+  changedByEmail String?
+  changedAt      DateTime @default(now())
+
+  @@index([key, changedAt])
+}
+
+/// No longer read or written: the award list (#89) was removed (2026-12-29); the saved views stay undropped.
 model SavedAwardView {
   id        String   @id @default(uuid())
   userId    String

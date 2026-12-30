@@ -48,6 +48,14 @@ const TOOLS: {
     how: 'Statistics count every payroll and receipt match. The configuration holds for every workspace, and every change is kept in its history.',
   },
   {
+    to: '/admin/settings',
+    icon: 'sliders',
+    title: 'System settings',
+    text: 'Set the limits every workspace works within, like how many funders one award can have.',
+    sub: 'The limits every workspace works within.',
+    how: 'A change holds for every workspace from its next save. Lowering a limit removes nothing: an award that already has more funders keeps them and can still be edited, but no more can be added. Every change is kept in the history.',
+  },
+  {
     to: '/admin/rule-sets',
     icon: 'clipboard',
     title: 'Rule sets',

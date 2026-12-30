@@ -54,8 +54,6 @@ const ENGAGEMENT_TABS: Record<string, EngagementTab> = {
 const OTHERS: [string, string][] = [
   ['/rule-sets', 'Rule sets'],
   ['/admin', 'Admin tools'],
-  ['/awards', 'Award list'],
-  ['/burn-rate', 'Burn rate, every award'],
   ['/contact', 'Contact'],
 ]
 
@@ -315,30 +313,17 @@ export function landing(
   return workspacePath(workspaceId)
 }
 
-/** The levels this person has, outermost first: one workspace has no list of workspaces, one final report no list of reports. */
-export function levelsFor(
-  memberships: Memberships,
-  workspaceId: string | null,
-  engagements: EngagementSummary[]
-): Level[] {
+/** The levels this person has, outermost first: one workspace has no list of workspaces. */
+export function levelsFor(memberships: Memberships, workspaceId: string | null): Level[] {
   const role = memberships.find((m) => m.workspaceId === workspaceId)?.role
-  const one =
-    role === 'auditor' && engagements.filter((c) => c.workspaceId === workspaceId).length === 1
   return ([0, 1, 2, 3] as Level[]).filter(
-    (l) =>
-      !(l === 0 && memberships.length === 1) &&
-      !(l === 1 && one) &&
-      !(l === 3 && role === 'auditor')
+    (l) => !(l === 0 && memberships.length === 1) && !(l === 3 && role === 'auditor')
   )
 }
 
 /** The page one level out from here, or null at the top. */
-export function outOf(
-  p: Place,
-  memberships: Memberships,
-  engagements: EngagementSummary[]
-): string | null {
-  const levels = levelsFor(memberships, p.workspaceId, engagements)
+export function outOf(p: Place, memberships: Memberships): string | null {
+  const levels = levelsFor(memberships, p.workspaceId)
   if (p.other && !p.workspaceId) return '/overview'
   // A match in Month End Close is over the workspace, not over a month.
   const up = levels.filter((l) => l < p.level && !(l === 2 && p.level === 3 && !p.reportId)).pop()
