@@ -4268,6 +4268,8 @@ export interface WorkspacePayrollPlanDto {
       source: 'time-report' | 'typed' | 'excluded' | 'needed'
       /** Their pay this month that names no program. */
       amount: number
+      /** Where the allocation puts it: each engagement's share, and what no grant is charged (`engagementId` null). */
+      shares: { engagementId: string | null; amount: number }[]
       engagements: { id: string; name: string }[]
       typed: StaffHoursInput | null
     }[]

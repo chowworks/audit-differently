@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import type { ReviewRow } from '@/components/payroll-match/StaffReview'
 import { NO_ENGAGEMENT } from '@/pages/workspace-reconcile'
 import type { StaffHoursInput, WorkspacePayrollPlanDto, WorkspacePayrollRunDto } from '@ad/types'
@@ -75,38 +75,69 @@ export function ExplainingAllocations({ inMatch = false }: { inMatch?: boolean }
 const names = (p: Person) => p.engagements.map((e) => e.name).join(' and ')
 
 /**
- * Each person whose pay is split by hours, as a row of the staff review under "Not on an engagement yet": a red
- * "Allocation Needed" chip until it is allocated by hours or excluded (Save waits for it), then a green one (owner's
+ * Each person whose pay names no program, as rows of the staff review: under "Not on an engagement yet" with a red
+ * "Allocation Needed" chip until it is allocated by hours or excluded (Save waits for it); once allocated, each share
+ * in its engagement's group (what no grant is charged stays on none), with a green chip (owner's
  * rules, 2026-12-30: a row's check is a chip that opens a modal to resolve it, or to see and change what made it pass;
  * "exclude it or you allocate it").
  */
 export function hoursRows(run: WorkspacePayrollRunDto, onOpen: (p: Person) => void): ReviewRow[] {
-  return run.plan.payrollLines.hours.map((p) => {
+  const reportOf = new Map(run.months.map((m) => [m.engagementId, m.reportId]))
+  return run.plan.payrollLines.hours.flatMap((p) => {
     const needed = p.source === 'needed'
-    return {
-      key: `hours:${p.staffId}`,
-      engagementId: NO_ENGAGEMENT,
-      engagementName: 'Not on an engagement yet',
-      reportId: '',
-      title: p.name,
-      sub: `Pay that names no program · on ${names(p)}`,
-      date: periodLabel(run.period),
-      amount: p.amount,
-      slots: [],
-      tone: needed ? 'red' : 'green',
-      note: (
+    const chip = (
+      <span className="flex flex-wrap gap-1">
+        <Chip tone={needed ? 'danger' : 'ok'} fill>
+          <button type="button" className="sr-chipbtn" onClick={() => onOpen(p)}>
+            {needed
+              ? '✕ Allocation Needed'
+              : p.source === 'excluded'
+                ? '✓ Excluded'
+                : '✓ Allocation'}
+          </button>
+        </Chip>
+      </span>
+    )
+    const row = (
+      engagementId: string | null,
+      amount: number,
+      sub: string,
+      note: ReactNode
+    ): ReviewRow => {
+      const e = p.engagements.find((x) => x.id === engagementId)
+      return {
+        key: `hours:${p.staffId}:${engagementId ?? 'none'}`,
+        engagementId: e ? e.id : NO_ENGAGEMENT,
+        engagementName: e ? e.name : 'Not on an engagement yet',
+        reportId: (e && reportOf.get(e.id)) ?? '',
+        title: p.name,
+        sub,
+        date: periodLabel(run.period),
+        amount,
+        slots: [],
+        tone: needed ? 'red' : 'green',
+        note,
+      }
+    }
+    // Allocated: each engagement's share sits in that engagement's group; what no grant is charged stays on none.
+    if (p.source === 'typed' || p.source === 'time-report')
+      return p.shares.map((sh) =>
+        row(
+          sh.engagementId,
+          sh.amount,
+          sh.engagementId
+            ? `Share of ${money(p.amount)} pay that names no program, by hours`
+            : `Not grant-funded: the rest of ${money(p.amount)} pay, by hours`,
+          chip
+        )
+      )
+    return [
+      row(
+        null,
+        p.amount,
+        `Pay that names no program · on ${names(p)}`,
         <>
-          <span className="flex flex-wrap gap-1">
-            <Chip tone={needed ? 'danger' : 'ok'} fill>
-              <button type="button" className="sr-chipbtn" onClick={() => onOpen(p)}>
-                {needed
-                  ? '✕ Allocation Needed'
-                  : p.source === 'excluded'
-                    ? '✓ Excluded'
-                    : '✓ Allocation'}
-              </button>
-            </Chip>
-          </span>
+          {chip}
           {needed && (
             <ul className="sr-problems">
               <li className="sr-red">
@@ -119,7 +150,7 @@ export function hoursRows(run: WorkspacePayrollRunDto, onOpen: (p: Person) => vo
           )}
         </>
       ),
-    }
+    ]
   })
 }
 

@@ -133,7 +133,7 @@ import {
 } from './staff-match'
 import { payMonthOf, payRunsOf, runOfLine, suggestedRuns } from './pay-runs'
 import { payFactsOf, type PayFacts } from './pay-facts'
-import { chargesOf } from './payroll-details'
+import { chargesOf, engagementOfCharge } from './payroll-details'
 import { cleanProgramNames, programNameRows, programNamesIn } from './program-names'
 import {
   leftOffByMonth,
@@ -2496,6 +2496,9 @@ export class WorkspacePayrollService {
       ? []
       : files.filter((f) => f.kind === 'payroll-details').flatMap((f) => chargesOf(f.lines))
     const charges = splitByHours(raw, byHours)
+    const monthNames = new Map(
+      months.map((m) => [m.engagementId, [m.engagementName, ...(m.names ?? [])]])
+    )
     // Who is split by hours this month, and from what; or needs the owner's hours: their pay names no program and
     // neither the time report nor the owner gives their hours.
     const hoursPeople = staff.flatMap((s) => {
@@ -2513,6 +2516,13 @@ export class WorkspacePayrollService {
       )
       if (!unnamed.length) return []
       const split = theirs(charges).find((c) => c.byHours)?.byHours
+      // Where the split puts it: each engagement's share, and what is charged to none (null), as Save will write it.
+      const shares = new Map<string | null, number>()
+      if (split)
+        for (const c of theirs(charges).filter((x) => x.byHours)) {
+          const id = engagementOfCharge(c, s.engagementIds, monthNames).id
+          shares.set(id, Math.round(((shares.get(id) ?? 0) + c.amount) * 100) / 100)
+        }
       return [
         {
           staffId: s.id,
@@ -2524,6 +2534,7 @@ export class WorkspacePayrollService {
                 ? ('typed' as const)
                 : ('time-report' as const),
           amount: Math.round(unnamed.reduce((t, c) => t + c.amount, 0) * 100) / 100,
+          shares: [...shares].map(([engagementId, amount]) => ({ engagementId, amount })),
         },
       ]
     })
