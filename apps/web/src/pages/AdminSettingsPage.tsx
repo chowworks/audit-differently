@@ -1,150 +1,217 @@
 import { useState } from 'react'
-import { DEFAULT_MAX_FUNDERS, MAX_FUNDERS_RANGE, type SystemSettingsDto } from '@ad/types'
+import {
+  EMAIL_PAGE_SETTINGS,
+  SYSTEM_SETTINGS,
+  SYSTEM_SETTING_KEYS,
+  systemSettingProblem,
+  type SystemSettingKey,
+  type SystemSettingsDto,
+} from '@ad/types'
 import { useApi, useLoad } from '@/hooks/useApi'
 import { shortDate } from '@/lib/format'
 import { Placeholder } from '@/components/Placeholder'
-import { Button, Card, Empty, ErrorNote, inputClass } from '@/components/ui'
-import { AdminHow, AdminToolHead } from '@/pages/AdminPage'
-import './admin-highlights.css'
+import { Button, Card, ErrorNote, inputClass } from '@/components/ui'
+import { AdminToolHead } from '@/pages/AdminPage'
+import './admin-settings.css'
 
-/** Admin tools → System settings (#96): the numbers that hold for every workspace, and every change to them. */
+/**
+ * Admin tools → System settings (#96; Chow, 2026-12-29): the numbers that hold for every workspace, in one table that
+ * reads as plain values. Change opens one value with its own Save and Cancel. Every change goes to the Admin change
+ * history. Email administration keeps its own on its page.
+ */
 export function AdminSettingsPage() {
-  const { data, error, setData } = useLoad<SystemSettingsDto>('/admin/settings')
+  const keys = SYSTEM_SETTING_KEYS.filter((k) => !EMAIL_PAGE_SETTINGS.includes(k))
   return (
     <>
       <AdminToolHead to="/admin/settings" />
-      <ErrorNote message={error} />
-      {!data && !error && <Placeholder />}
-      {data && (
-        <div className="grid gap-6">
-          <Limits data={data} onSaved={setData} />
-          <History data={data} />
-        </div>
-      )}
+      <SettingsForm keys={keys} />
     </>
   )
 }
 
-function Limits({
-  data,
-  onSaved,
-}: {
-  data: SystemSettingsDto
-  onSaved: (d: SystemSettingsDto) => void
-}) {
-  const api = useApi()
-  const [typed, setTyped] = useState(String(data.maxFunders))
-  const [busy, setBusy] = useState(false)
-  const [saved, setSaved] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  const { min, max } = MAX_FUNDERS_RANGE
-  const last = data.history[0]
-  const save = async (ev: React.FormEvent) => {
-    ev.preventDefault()
-    setBusy(true)
-    setSaved(false)
-    setError(null)
-    try {
-      const now = await api.put<SystemSettingsDto>('/admin/settings', { maxFunders: Number(typed) })
-      onSaved(now)
-      setTyped(String(now.maxFunders))
-      setSaved(true)
-    } catch (e) {
-      setError((e as Error).message)
-    } finally {
-      setBusy(false)
-    }
-  }
+/**
+ * The settings `keys` names as one table, a heading row per group. A value is read as text; Change opens it in place
+ * with Save and Cancel, checked beside the box before it can be saved (the API checks it again).
+ */
+export function SettingsForm({ keys }: { keys: SystemSettingKey[] }) {
+  const { data, error, setData } = useLoad<SystemSettingsDto>('/admin/settings')
+  const [open, setOpen] = useState<SystemSettingKey | null>(null)
+  if (error) return <ErrorNote message={error} />
+  if (!data) return <Placeholder />
+
+  const groups = [...new Set(keys.map((k) => SYSTEM_SETTINGS[k].group))]
   return (
-    <Card title="Limits">
-      <form className="ad-pr-row" onSubmit={save}>
-        <div className="ad-hl-head">
-          <b>Funders on one award</b>
-          <span className="text-xs text-soft">
-            The most funders an award can have, from {min} to {max}.
-          </span>
-          <span className="text-xs text-soft" role="status">
-            {busy
-              ? 'Saving…'
-              : saved
-                ? '✓ Saved'
-                : last
-                  ? `Changed by ${last.changedByEmail ?? 'an admin'}, ${shortDate(last.changedAt)}`
-                  : `Default: ${DEFAULT_MAX_FUNDERS}`}
-          </span>
-        </div>
-        <div className="grid gap-1">
-          <div className="flex items-center gap-2 text-sm">
-            <span className="ad-pr-days">
-              <input
-                type="number"
-                required
-                min={min}
-                max={max}
-                className={inputClass}
-                value={typed}
-                aria-label="Funders on one award"
-                onChange={(e) => {
-                  setTyped(e.target.value)
-                  setSaved(false)
-                }}
-              />
-            </span>
-            funders
-            <Button
-              type="submit"
-              kind="navy"
-              size="sm"
-              disabled={busy || typed === String(data.maxFunders)}
-            >
-              Save
-            </Button>
-          </div>
-          {error && <p className="text-sm font-semibold text-danger">{error}</p>}
-        </div>
-      </form>
-      <AdminHow to="/admin/settings" />
+    <Card>
+      <div className="ad-tablewrap">
+        <table className="ad-table ast-table">
+          <thead>
+            <tr>
+              <th>Setting</th>
+              <th>Value</th>
+              <th>Last change</th>
+              <th />
+            </tr>
+          </thead>
+          {groups.map((g) => (
+            <tbody key={g}>
+              <tr className="ad-table-group">
+                <th colSpan={4} scope="colgroup">
+                  {g}
+                </th>
+              </tr>
+              {keys
+                .filter((k) => SYSTEM_SETTINGS[k].group === g)
+                .map((k) => (
+                  <SettingRow
+                    key={k}
+                    k={k}
+                    data={data}
+                    editing={open === k}
+                    onOpen={() => setOpen(k)}
+                    onClose={() => setOpen(null)}
+                    onSaved={(d) => {
+                      // Only this setting from the answer: a later save of another may have answered first.
+                      setData((prev) =>
+                        prev
+                          ? {
+                              values: { ...prev.values, [k]: d.values[k] },
+                              lastChange: { ...prev.lastChange, [k]: d.lastChange[k] },
+                            }
+                          : d
+                      )
+                      // Only this row: another may have been opened while this one saved.
+                      setOpen((o) => (o === k ? null : o))
+                    }}
+                  />
+                ))}
+            </tbody>
+          ))}
+        </table>
+      </div>
     </Card>
   )
 }
 
-function History({ data }: { data: SystemSettingsDto }) {
+function SettingRow({
+  k,
+  data,
+  editing,
+  onOpen,
+  onClose,
+  onSaved,
+}: {
+  k: SystemSettingKey
+  data: SystemSettingsDto
+  editing: boolean
+  onOpen: () => void
+  onClose: () => void
+  onSaved: (d: SystemSettingsDto) => void
+}) {
+  const api = useApi()
+  const s = SYSTEM_SETTINGS[k]
+  const last = data.lastChange[k]
+  const [typed, setTyped] = useState(String(data.values[k]))
+  const [busy, setBusy] = useState(false)
+  const [failed, setFailed] = useState<string | null>(null)
+  const value = typed.trim() === '' ? NaN : Number(typed)
+  const changed = value !== data.values[k]
+  const problem = changed ? systemSettingProblem(k, value, { ...data.values, [k]: value }) : null
+
+  const close = () => {
+    setTyped(String(data.values[k]))
+    setFailed(null)
+    onClose()
+  }
+  const save = async () => {
+    if (!changed || problem) return
+    setBusy(true)
+    setFailed(null)
+    try {
+      onSaved(await api.put<SystemSettingsDto>('/admin/settings', { values: { [k]: value } }))
+    } catch (e) {
+      setFailed((e as Error).message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
   return (
-    <Card title="Change history">
-      {data.history.length === 0 ? (
-        <Empty>Nothing changed yet: every setting is as the app ships it.</Empty>
-      ) : (
-        <div className="ad-tablewrap">
-          <table className="ad-table">
-            <thead>
-              <tr>
-                <th>When</th>
-                <th>Who</th>
-                <th>What changed</th>
-              </tr>
-            </thead>
-            <tbody>
-              {data.history.map((c) => (
-                <tr key={c.changedAt}>
-                  <td className="whitespace-nowrap">
-                    {shortDate(c.changedAt)}
-                    <span className="ad-table-sub">
-                      {new Date(c.changedAt).toLocaleTimeString([], {
-                        hour: 'numeric',
-                        minute: '2-digit',
-                      })}
-                    </span>
-                  </td>
-                  <td>{c.changedByEmail ?? 'An admin'}</td>
-                  <td>
-                    Funders on one award: {c.before} → {c.after}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-    </Card>
+    <tr className={editing ? 'ast-editing' : undefined}>
+      <td>
+        <label htmlFor={`setting-${k}`}>
+          <b>{s.label}</b>
+        </label>
+        <span className="block text-sm text-soft">{s.hint}</span>
+      </td>
+      <td className="whitespace-nowrap">
+        {editing ? (
+          <>
+            <span className="ast-value">
+              <input
+                id={`setting-${k}`}
+                type="number"
+                required
+                min={s.min}
+                max={s.max}
+                step={1}
+                inputMode="numeric"
+                autoFocus
+                className={`${inputClass} ad-input-sm`}
+                value={typed}
+                aria-invalid={!!problem}
+                onChange={(e) => setTyped(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') void save()
+                  if (e.key === 'Escape') close()
+                }}
+              />
+              {s.unit}
+            </span>
+            <span className="block text-xs text-soft">
+              {s.min} to {s.max}
+            </span>
+            {problem && <p className="ast-problem">{problem}</p>}
+          </>
+        ) : (
+          <span className="ast-read">
+            {data.values[k]} {s.unit}
+          </span>
+        )}
+      </td>
+      <td className="text-sm text-soft">
+        {last
+          ? `${last.changedByEmail ?? 'An admin'}, ${shortDate(last.changedAt)}`
+          : 'Not changed yet'}
+      </td>
+      <td className="text-right">
+        {editing ? (
+          <span className="ast-actions">
+            <Button
+              size="sm"
+              kind="navy"
+              disabled={busy || !changed || !!problem}
+              onClick={() => void save()}
+            >
+              {busy ? 'Saving…' : 'Save'}
+            </Button>
+            <Button size="sm" kind="ghost" onClick={close} disabled={busy}>
+              Cancel
+            </Button>
+          </span>
+        ) : (
+          <button
+            type="button"
+            className="ad-btn-quiet"
+            onClick={() => {
+              setTyped(String(data.values[k]))
+              onOpen()
+            }}
+          >
+            Change
+          </button>
+        )}
+        {failed && <ErrorNote message={failed} />}
+      </td>
+    </tr>
   )
 }

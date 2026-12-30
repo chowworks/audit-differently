@@ -63,12 +63,12 @@ export class ExpenseMatchingService {
   }
 
   /** Every save, newest first, with what it changed against the save before (the first against the defaults). */
-  async history(): Promise<ExpenseMatchingChangeDto[]> {
+  async history(limit = HISTORY): Promise<ExpenseMatchingChangeDto[]> {
     const rows = await this.prisma.expenseMatchingSetting.findMany({
       orderBy: { changedAt: 'desc' },
-      take: HISTORY + 1,
+      take: limit + 1,
     })
-    return rows.slice(0, HISTORY).map((row, i) => ({
+    return rows.slice(0, limit).map((row, i) => ({
       changedAt: row.changedAt.toISOString(),
       changedByEmail: row.changedByEmail,
       part: 'expenses' as const,

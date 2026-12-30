@@ -1082,7 +1082,7 @@ model ExpenseMatchingSetting {
 }
 
 // The numbers a platform admin sets for every workspace in Admin tools → System settings (migration 20261231000100).
-// Append-only: the newest row per key is in force; a key with none uses its default (DEFAULT_MAX_FUNDERS).
+// Append-only: the newest row per key is in force; a key with none uses its `initial` (SYSTEM_SETTINGS).
 model SystemSetting {
   id             String   @id @default(uuid())
   key            String
@@ -1092,6 +1092,20 @@ model SystemSetting {
   changedAt      DateTime @default(now())
 
   @@index([key, changedAt])
+}
+
+// What a platform admin did that has no history of its own (migration 20261231000200): today an email run again.
+// Append-only, no workspace and no foreign keys; only the admin's mark reads it or adds to it, in their own name.
+model AdminAction {
+  id         String   @id @default(uuid())
+  at         DateTime @default(now())
+  actorId    String
+  actorEmail String?
+  kind       String // 'email-run-again'
+  subject    String
+  detail     String
+
+  @@index([at])
 }
 
 /// No longer read or written: the award list (#89) was removed (2026-12-29); the saved views stay undropped.
@@ -1144,6 +1158,7 @@ model ShareLinkAccess {
   createdAt        DateTime  @default(now())
   sessionHash      String?   @unique // SHA-256 of the session token the browser holds once the code is entered
   sessionStartedAt DateTime?
+  sessionEndsAt    DateTime? // fixed when the code opens the session (the setting's minutes then)
   lastSeenAt       DateTime?
   link             ShareLink @relation(fields: [linkId], references: [id], onDelete: Cascade)
 

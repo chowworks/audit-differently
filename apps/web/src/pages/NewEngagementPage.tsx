@@ -39,6 +39,7 @@ import {
 } from '@/components/ui'
 import { HandCard } from '@/components/HandCard'
 import { GraceFields, graceError } from '@/components/AwardWindowNote'
+import { useSystemValues } from '@/hooks/useSystemValues'
 // #113 prefill — the read-my-documents path's components.
 import {
   ClassifyDocs,
@@ -277,6 +278,7 @@ export function NewEngagementPage() {
   const [tracks, setTracks] = useState<EngagementTrack[]>([...ENGAGEMENT_TRACKS])
   const [kind, setKind] = useState<EngagementKind | null>(null)
   const [at, setAt] = useState(0) // index into the active steps
+  const mostGrace = useSystemValues()['max-grace-days']
   const [form, setForm] = useState<EngagementInput>({
     workspaceId: params.get('workspace') ?? '',
     kind: 'grant',
@@ -597,8 +599,8 @@ export function NewEngagementPage() {
   else if ((stepKey === 'contract' || stepKey === 'review-docs') && inUse)
     problems.push('a contract number no other engagement uses')
   const graceErrors = {
-    graceBefore: graceError(form.graceBefore),
-    graceAfter: graceError(form.graceAfter),
+    graceBefore: graceError(form.graceBefore, mostGrace),
+    graceAfter: graceError(form.graceAfter, mostGrace),
   }
   if (
     (stepKey === 'contract' || stepKey === 'review-docs') &&

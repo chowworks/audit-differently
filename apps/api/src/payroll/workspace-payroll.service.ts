@@ -68,6 +68,7 @@ import { AccessLogService, type LogEntry } from '../core/access-log.service'
 import { allow, staffName, tenantWhere, workspaceRole, type Caller } from '../core/caller'
 import { changesOf, howMany, monthName, type Fields } from '../core/changes'
 import { MatchStatsService } from '../core/match-stats.service'
+import { systemValue } from '../core/system-settings.service'
 import {
   DocumentsService,
   keyInWorkspace,
@@ -3919,7 +3920,12 @@ export class WorkspacePayrollService {
     const now = await this.readProgramNames(caller, workspaceId)
     const { programs, conflicts } = mergeProgramNames(now.programs, rows)
     // The merged list keeps the limits an owner's own list does.
-    cleanProgramNames(programs, new Set(now.engagements.map((e) => e.id)))
+    cleanProgramNames(
+      programs,
+      new Set(now.engagements.map((e) => e.id)),
+      await systemValue(this.prisma, 'max-program-names'),
+      now.programs
+    )
     const out = await this.writeProgramNames(
       caller,
       workspaceId,
@@ -3938,7 +3944,12 @@ export class WorkspacePayrollService {
   ): Promise<ProgramNamesDto> {
     this.ownerOfNames(caller, workspaceId)
     const now = await this.readProgramNames(caller, workspaceId)
-    const programs = cleanProgramNames(given, new Set(now.engagements.map((e) => e.id)))
+    const programs = cleanProgramNames(
+      given,
+      new Set(now.engagements.map((e) => e.id)),
+      await systemValue(this.prisma, 'max-program-names'),
+      now.programs
+    )
     return this.writeProgramNames(caller, workspaceId, now, programs, 'Changed the program names')
   }
 

@@ -41,6 +41,7 @@ import { AdminAdminsPage } from '@/pages/AdminAdminsPage'
 import { AdminEmailPage } from '@/pages/AdminEmailPage'
 import { AdminMatchingPage } from '@/pages/AdminMatchingPage'
 import { AdminSettingsPage } from '@/pages/AdminSettingsPage'
+import { AdminHistoryPage } from '@/pages/AdminHistoryPage'
 import { useRole } from '@/hooks/useRole'
 import { Mark } from '@/components/Mark'
 import { WorkspacePayrollPage } from '@/pages/WorkspacePayrollPage'
@@ -51,7 +52,8 @@ import { Button, ErrorNote } from '@/components/ui'
 /** The app's own addresses: signed in, each renders its page; signed out, each asks for sign-in. */
 const APP_ROUTES: { path: string; element: ReactNode }[] = [
   { path: '/overview', element: <Landing /> },
-  { path: '/rule-sets', element: <RuleSetsPage /> },
+  // Owners and bookkeepers (Chow, 2026-12-29: an auditor sees the final report, not the working tools).
+  { path: '/rule-sets', element: <NotForAuditors page={<RuleSetsPage />} /> },
   { path: '/workspaces', element: <OrLanding page={<WorkspacesPage />} /> },
   // One workspace, an address for each tab of its header (nav/places.ts).
   { path: '/workspaces/:id', element: <WorkspaceHome /> },
@@ -147,6 +149,7 @@ const APP_ROUTES: { path: string; element: ReactNode }[] = [
   { path: '/admin/email', element: <AdminOnly page={<AdminEmailPage />} /> },
   { path: '/admin/matching', element: <AdminOnly page={<AdminMatchingPage />} /> },
   { path: '/admin/settings', element: <AdminOnly page={<AdminSettingsPage />} /> },
+  { path: '/admin/history', element: <AdminOnly page={<AdminHistoryPage />} /> },
   { path: '/admin/rule-sets', element: <AdminOnly page={<RuleSetsPage admin />} /> },
   // The tools File Matching took the place of (2026-10-19): their old addresses open it.
   { path: '/admin/highlights', element: <Navigate to="/admin/matching" replace /> },
@@ -258,8 +261,9 @@ function SignedIn() {
           <Route path="/admin/email" element={<AdminEmailPage />} />
           <Route path="/admin/matching" element={<AdminMatchingPage />} />
           <Route path="/admin/settings" element={<AdminSettingsPage />} />
+          <Route path="/admin/history" element={<AdminHistoryPage />} />
           <Route path="/admin/rule-sets" element={<RuleSetsPage admin />} />
-          <Route path="/rule-sets" element={<RuleSetsPage />} />
+          <Route path="/rule-sets" element={<Navigate to="/admin/rule-sets" replace />} />
           <Route path="/admin/highlights" element={<Navigate to="/admin/matching" replace />} />
           <Route
             path="/admin/payroll-reading"
