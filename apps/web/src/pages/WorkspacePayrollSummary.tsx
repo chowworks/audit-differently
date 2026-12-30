@@ -1286,7 +1286,7 @@ export function ExpensesGrid({
             ) : f.shown.length === 0 ? (
               <Empty>No expense matches this filter.</Empty>
             ) : (
-              <div className="ad-tablewrap">
+              <div className="ad-tablewrap wpd-recwrap">
                 <table className="ad-table wpd-recgrid">
                   <thead>
                     <ExpenseHead actions />
@@ -1498,7 +1498,7 @@ export function PayrollGrid({
         ) : f.shown.length === 0 ? (
           <Empty>No payroll row matches this filter.</Empty>
         ) : (
-          <div className="ad-tablewrap">
+          <div className="ad-tablewrap wpd-recwrap">
             <table className="ad-table wpd-recgrid">
               <thead>
                 <PayrollHead actions />
