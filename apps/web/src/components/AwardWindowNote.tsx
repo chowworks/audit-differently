@@ -76,10 +76,13 @@ export function GraceFields({
   form,
   set,
   errors = {},
+  saved,
 }: {
   form: AwardDates
   set: <K extends keyof EngagementInput>(k: K, v: EngagementInput[K]) => void
   errors?: Partial<Record<GraceKey, string>>
+  /** The award's saved values: one above a limit lowered since is still allowed, so the form still saves. */
+  saved?: Partial<Record<GraceKey, number>>
 }) {
   const most = useSystemValues()['max-grace-days']
   const field = (k: GraceKey, label: string) => (
@@ -91,7 +94,7 @@ export function GraceFields({
       <input
         type="number"
         min="0"
-        max={most}
+        max={Math.max(most, saved?.[k] ?? 0)}
         className={inputClass}
         value={form[k] ?? 0}
         onChange={(e) => set(k, e.target.value === '' ? 0 : Number(e.target.value))}

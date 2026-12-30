@@ -332,6 +332,7 @@ export function EditEngagementModal({
             <GraceFields
               form={form}
               set={set}
+              saved={{ graceBefore: c.graceBefore, graceAfter: c.graceAfter }}
               errors={
                 showMissing
                   ? {
