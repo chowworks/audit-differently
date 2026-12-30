@@ -63,7 +63,7 @@ export const TENANT_TABLES: ReadonlySet<string> = new Set([
   'StaffMember',
   'StaffAssignment',
   'StaffPayProof',
-  // Hours an owner typed for a person's month, to split pay that names no program (migration 20261231000300).
+  // Hours an owner typed for a person's month, to split pay that names no program (migration 20261231000500).
   'StaffHours',
   // Owners' decisions dropped because their file changed or left a month's payroll files (migration 20261018000400).
   'PayrollDroppedDecision',

@@ -4019,7 +4019,7 @@ suite('tenant isolation', () => {
       }
     })
 
-    it("keeps the hours an owner typed for a person's month, for owners to change and owners and auditors to read (migration 20261231000300)", async () => {
+    it("keeps the hours an owner typed for a person's month, for owners to change and owners and auditors to read (migration 20261231000500)", async () => {
       const typed = (id: string, who: string, period = '2026-07', all = 160) =>
         `INSERT INTO "StaffHours" (id, "staffMemberId", period, engagements, "allHours") VALUES ('${id}', '${who}', '${period}', '[{"engagementId":"E-W1","hours":80}]', ${all})`
       try {

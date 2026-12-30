@@ -3,18 +3,26 @@
 -- come first; these are for a month whose time report shows no program. One row per person and month: the hours on each
 -- engagement (by its id, at most 50) and all the hours worked. The workspace payroll match reads them; Save keeps the
 -- split, hours included, on the lines it writes. Owners change them, owners and auditors read them, as the staff list.
--- Add-only.
+-- A person's pay that names no program is allocated by hours or excluded ("exclude it or you allocate it"): an excluded
+-- month keeps no hours, and none of that pay is charged to any grant.
+-- Add-only. The DROP only clears the dev database, which applied an earlier draft of this table under migration names
+-- that clashed with another branch's (20261231000300/0400); no other database has the table.
+DROP TABLE IF EXISTS "StaffHours" CASCADE;
 CREATE TABLE "StaffHours" (
     "id" TEXT NOT NULL,
     "workspaceId" TEXT NOT NULL,
     "staffMemberId" TEXT NOT NULL,
     "period" TEXT NOT NULL,
     "engagements" JSONB NOT NULL,
-    "allHours" DECIMAL(7, 2) NOT NULL,
+    "allHours" DECIMAL(7, 2),
+    "excluded" BOOLEAN NOT NULL DEFAULT false,
     "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT "StaffHours_pkey" PRIMARY KEY ("id"),
     CONSTRAINT "StaffHours_period_check" CHECK ("period" ~ '^[0-9]{4}-(0[1-9]|1[0-2])$'),
-    CONSTRAINT "StaffHours_allHours_check" CHECK ("allHours" > 0 AND "allHours" <= 744),
+    CONSTRAINT "StaffHours_allHours_check" CHECK (
+      ("excluded" AND "allHours" IS NULL AND jsonb_array_length("engagements") = 0)
+      OR (NOT "excluded" AND "allHours" > 0 AND "allHours" <= 744)
+    ),
     CONSTRAINT "StaffHours_engagements_check"
       CHECK (jsonb_typeof("engagements") = 'array' AND jsonb_array_length("engagements") <= 50)
 );
