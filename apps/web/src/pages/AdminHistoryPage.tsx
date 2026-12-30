@@ -100,7 +100,7 @@ export function AdminHistoryPage() {
   return (
     <>
       <AdminToolHead to="/admin/history" />
-      <Card icon="history" title="Every change">
+      <Card>
         <ErrorNote message={error} />
         {!data && !error && <Placeholder />}
         {data?.length === 0 && <Empty>No admin has changed anything yet.</Empty>}
