@@ -66,7 +66,19 @@ describe('the cross-check chips on an expense (#204)', () => {
     expect(chips(month([openCheck], []), null)).toBe('')
   })
 
+  it('leaves one already explained when it came in to its message (Import anyway)', () => {
+    expect(chips(month([{ ...openCheck, severity: 'info' }], []))).toBe('')
+  })
+
+  it('opens the newest decision of a check, never an older one kept on file', () => {
+    const newer = { ...decision, checkId: 'k5', at: '2026-12-30T10:00:00Z' }
+    expect(crossChecksOf(month([], [decision, newer])).map((k) => k.id)).toEqual(['k5'])
+  })
+
   it('lets the dialog step through open and decided checks alike', () => {
-    expect(crossChecksOf(month([openCheck], [decision])).map((k) => k.id)).toEqual(['k1', 'k0'])
+    const amount = { ...decision, checkId: 'k0', code: 'receipt-amount' }
+    expect(crossChecksOf(month([openCheck], [amount])).map((k) => k.id)).toEqual(['k1', 'k0'])
+    // The same check open again: its older decision is on file, not one to step through.
+    expect(crossChecksOf(month([openCheck], [decision])).map((k) => k.id)).toEqual(['k1'])
   })
 })

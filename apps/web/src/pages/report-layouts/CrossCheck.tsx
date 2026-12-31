@@ -55,8 +55,31 @@ const NAMES: Partial<Record<CheckCode, string>> = {
 const CROSS_UPDATES = 'the expenses, receipts or shares it names'
 
 /** Whether a check opens this dialog. */
-export const isCrossCheck = (k: { code: CheckCode; records?: CheckRecordsDto | null }) =>
-  CROSS_CHECK_CODES.includes(k.code) && !!k.records
+export const isCrossCheck = (k: {
+  code: CheckCode
+  records?: CheckRecordsDto | null
+  severity?: CheckDto['severity']
+}) =>
+  // One already explained when it came in (Import anyway's reason) is information, not a check to decide: it keeps
+  // its message under "see checks".
+  CROSS_CHECK_CODES.includes(k.code) && !!k.records && k.severity !== 'info'
+
+/**
+ * The month's cross-check decisions in force: the newest of each expense and check (a changed receipt or share raises
+ * a new check, and the older decision stays on file), and none where the same check is open again.
+ */
+function decisionsInForce(r: ReportDetail): CheckDecisionDto[] {
+  const key = (k: { expenseId?: string | null; code: CheckCode }) =>
+    `${k.expenseId ?? ''}|${k.code}`
+  const open = new Set(r.checks.filter(isCrossCheck).map(key))
+  const newest = new Map<string, CheckDecisionDto>()
+  for (const d of r.decisions ?? []) {
+    if (!isCrossCheck(d) || open.has(key(d))) continue
+    const was = newest.get(key(d))
+    if (!was || d.at > was.at) newest.set(key(d), d)
+  }
+  return [...newest.values()]
+}
 
 /** One of the month's cross-checks, open or decided, in the order of its expense on the grid. */
 interface CrossCheckItem {
@@ -82,7 +105,7 @@ export function crossChecksOf(r: ReportDetail): CrossCheckItem[] {
       records: k.records!,
       decided: null,
     })),
-    ...(r.decisions ?? []).filter(isCrossCheck).map((d) => ({
+    ...decisionsInForce(r).map((d) => ({
       id: d.checkId,
       code: d.code,
       expenseId: d.expenseId,
@@ -836,7 +859,7 @@ export function CrossCheckChips({ r, e }: { r: ReportDetail; e: ExpenseDto }) {
   const mine = (k: { code: CheckCode; expenseId?: string | null }) =>
     k.expenseId === e.id && CROSS_CHECK_CODES.includes(k.code)
   const open = r.checks.filter((k) => mine(k) && isCrossCheck(k))
-  const done = (r.decisions ?? []).filter((d) => mine(d) && isCrossCheck(d))
+  const done = decisionsInForce(r).filter(mine)
   const costExcluded = (r.decisions ?? []).some(
     (d) => d.code === 'cost-rule' && d.expenseId === e.id && d.decision === 'exclude'
   )

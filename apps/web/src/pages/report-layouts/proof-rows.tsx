@@ -499,6 +499,10 @@ export function PayrollRow({
   end?: ReactNode
 }) {
   const f = payFacts(r, row)
+  // A check that compares records (#204) is its own chip beside the proofs where the page opens its dialog, as on the
+  // expenses grid.
+  const openCheck = useContext(CostCheckOpen)
+  const checks = f.checks.filter((k) => !(openCheck && isCrossCheck(k)))
   // "Bookkeepers see staff payroll" off: the same rows, but no proof opens its file (the screen only).
   const files = r.can.seeStaffPayroll !== false
   return (
@@ -543,9 +547,10 @@ export function PayrollRow({
           }}
           files={files}
           noteFirst={row.kind === 'expense' && !!row.e.payrollSplit}
+          after={row.kind === 'expense' ? <CrossCheckChips r={r} e={row.e} /> : undefined}
         />
-        <SeeChecks checks={f.checks} open={checksOpen} onToggle={onToggleChecks} />
-        <RowChecks checks={f.checks} open={checksOpen} />
+        <SeeChecks checks={checks} open={checksOpen} onToggle={onToggleChecks} />
+        <RowChecks checks={checks} open={checksOpen} />
       </td>
       {actions && (
         <td className="aud-num whitespace-nowrap">

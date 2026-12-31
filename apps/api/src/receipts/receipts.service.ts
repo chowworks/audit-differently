@@ -446,20 +446,27 @@ export class ReceiptsService {
       where: { id: documentId, ...tenantWhere(caller) },
     })
     if (!doc) throw new NotFoundException()
-    if (doc.engagementId) return this.changeable(caller, documentId)
+    const provesOn = async () => {
+      const proves = await this.prisma.expenseDocument.findFirst({
+        where: { documentId, expense: { monthlyReportId: reportId } },
+        select: { expenseId: true },
+      })
+      if (!proves) throw new BadRequestException('This receipt is not proof on this month')
+      return this.reports.editable(caller, reportId)
+    }
+    // One filed on an engagement keeps its own rules (its month a draft); corrected from another month it proves, that
+    // month answers.
+    if (doc.engagementId) {
+      const own = await this.changeable(caller, documentId)
+      return own.r.id === reportId ? own : { doc: own.doc, r: await provesOn() }
+    }
     allow(
       workspaceRole(caller, doc.workspaceId, WRITE_ROLES),
       'Only an owner or bookkeeper matches receipts'
     )
     if (doc.sensitivity !== 'financial' || !isReceiptKind(doc.kind))
       throw new BadRequestException('Only receipts and invoices are matched here')
-    const proves = await this.prisma.expenseDocument.findFirst({
-      where: { documentId, expense: { monthlyReportId: reportId } },
-      select: { expenseId: true },
-    })
-    if (!proves) throw new BadRequestException('This receipt is not proof on this month')
-    const r = await this.reports.editable(caller, reportId)
-    return { doc, r }
+    return { doc, r: await provesOn() }
   }
 
   async edit(caller: Caller, documentId: string, input: ReceiptInput): Promise<ReportDetail> {

@@ -274,13 +274,22 @@ export async function refreshChecks(
             code: { in: [...CROSS_MONTH_CHECK_CODES] },
             subject: { in: twins.map((f) => f.subject!) },
           },
-          select: { code: true, subject: true },
+          select: {
+            code: true,
+            subject: true,
+            resolution: true,
+            resolvedById: true,
+            resolvedAt: true,
+          },
+          orderBy: { resolvedAt: 'desc' },
         })
       : []
-    const answered = (f: Finding) =>
-      answeredBy(decided, f) ||
-      (CROSS_MONTH_CHECK_CODES.includes(f.code) &&
-        decidedTwins.some((d) => d.code === f.code && d.subject === f.subject))
+    // Kept on another month and not yet here: saved here as kept too, with that explanation, who and when, so its row
+    // shows the green chip and the dialog what was decided (the newest decision when several months kept it).
+    const keptElsewhere = (f: Finding) =>
+      CROSS_MONTH_CHECK_CODES.includes(f.code)
+        ? decidedTwins.find((d) => d.code === f.code && d.subject === f.subject)
+        : undefined
     // A cost rule warning that no longer applies, with nothing else raised about the expense's kind of spending (Fix
     // the data, #116), is kept as cleared, so its row shows it was dealt with: the green Cost Rule Explained chip.
     const costed = new Set(
@@ -353,8 +362,17 @@ export async function refreshChecks(
     })
     await tx.check.createMany({
       data: findings
-        .filter((f) => !answered(f))
+        .filter((f) => !answeredBy(decided, f))
         .map((f) => ({
+          ...((d) =>
+            d
+              ? {
+                  status: 'waived',
+                  resolution: d.resolution,
+                  resolvedById: d.resolvedById,
+                  resolvedAt: d.resolvedAt,
+                }
+              : {})(keptElsewhere(f)),
           monthlyReportId: reportId,
           expenseId: f.expenseId ?? null,
           wexPaymentId: f.wexPaymentId ?? null,

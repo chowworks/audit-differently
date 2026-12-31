@@ -1539,7 +1539,9 @@ export class ReportsService {
     if (comment.length > DECISION_COMMENT_MAX)
       throw new BadRequestException(`Keep the explanation to ${DECISION_COMMENT_MAX} characters.`)
     const codes = { in: [...DECIDED_CHECK_CODES] }
-    const include = { expense: { select: { itemNumber: true } } }
+    const include = { expense: { select: { itemNumber: true, excludedFromGrant: true } } }
+    // A screen that names no code is the cost rule check's (#116), the one decided check before #204.
+    const code = input.code ?? 'cost-rule'
     const k =
       (await this.prisma.check.findFirst({
         // A cleared one no longer applies: nothing to decide (#116).
@@ -1548,14 +1550,12 @@ export class ReportsService {
       })) ??
       // The month was checked since the screen loaded: the same check, by its code and what it is about, never another
       // check of the expense; one whose records changed is not the one the person read, and is told to look again.
-      (input.expenseId &&
-      input.code &&
-      (DECIDED_CHECK_CODES as readonly string[]).includes(input.code)
+      (input.expenseId && (DECIDED_CHECK_CODES as readonly string[]).includes(code)
         ? await this.prisma.check.findFirst({
             where: {
               monthlyReportId: r.id,
               expenseId: input.expenseId,
-              code: input.code,
+              code,
               ...(input.subject !== undefined ? { subject: input.subject } : {}),
               status: 'open',
             },
@@ -1571,9 +1571,21 @@ export class ReportsService {
     const status = { keep: 'waived', fix: 'resolved', exclude: 'excluded', cleared: 'cleared' }[
       input.decision
     ]
-    // Exclude it, and undoing it, change whether the expense is charged to the grant.
+    // Exclude it, and undoing it, change whether the expense is charged to the grant. It stays excluded while any of its
+    // checks on the month says Exclude it: undoing one leaves it off the grant when another still excludes it.
     const excluding = input.decision === 'exclude'
-    const toggles = !!k.expenseId && excluding !== (k.status === 'excluded')
+    const othersExclude =
+      !!k.expenseId &&
+      (await this.prisma.check.count({
+        where: {
+          monthlyReportId: r.id,
+          expenseId: k.expenseId,
+          status: 'excluded',
+          id: { not: k.id },
+        },
+      })) > 0
+    const excluded = excluding || othersExclude
+    const toggles = !!k.expense && excluded !== k.expense.excludedFromGrant
     const draftOnly =
       (DRAFT_ONLY_DECISIONS as readonly string[]).includes(input.decision) || toggles
     const lockedWords =
@@ -1584,10 +1596,10 @@ export class ReportsService {
     const item = k.expense ? `expense ${k.expense.itemNumber}` : 'a check'
     const name = CHECK_DECISION_NAMES[k.code as CheckCode] ?? 'cost rule'
     // A check about other months' expenses shows on each of them (#204): one Keep it answers them all, this month's
-    // other open copies included. Exclude it takes only this expense off the grant; the months it named are checked
-    // again after, as every change to an expense does.
+    // other open copies included, and a changed Keep it (a new explanation) replaces it on the copies it kept. Exclude
+    // it takes only this expense off the grant, and never undoes another copy's; the months it named are checked again
+    // after, as every change to an expense does.
     const twin =
-      !changing &&
       input.decision === 'keep' &&
       CROSS_MONTH_CHECK_CODES.includes(k.code as CheckCode) &&
       k.subject
@@ -1596,7 +1608,7 @@ export class ReportsService {
           workspaceId: r.workspaceId!,
           code: k.code,
           subject: k.subject,
-          status: 'open',
+          status: changing ? { in: ['open', 'waived'] } : 'open',
           source: 'rule',
         }
       : null
@@ -1657,7 +1669,7 @@ export class ReportsService {
         if (toggles)
           await tx.expense.update({
             where: { id: k.expenseId! },
-            data: { excludedFromGrant: excluding },
+            data: { excludedFromGrant: excluded },
           })
         if (!twinWhere || !twinMonths.length) return 0
         // Only on the months locked above: a copy raised on another month since is decided when that month is

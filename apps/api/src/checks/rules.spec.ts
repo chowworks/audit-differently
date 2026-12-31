@@ -414,7 +414,7 @@ describe('runRules', () => {
         expect.objectContaining({
           code: 'duplicate-item',
           severity: 'attention',
-          subject: 'dup:e1,x1',
+          subject: 'dup:e1,x1|100.00/100.00,480.00/100.00|abc',
           message:
             'T-1: charged twice. The same file, d1.pdf, is the proof on R-7 (Adult Reentry Workforce, June 2026).',
         })
@@ -599,12 +599,21 @@ describe('runRules', () => {
           ],
         })
       )
-      expect(fromA).toBe('dup:a,b,c')
+      expect(fromA).toMatch(/^dup:a,b,c\|/)
       expect(fromB).toBe(fromA)
       const withD = subjectOf(
         month({ here, expenses: [a], others: [other({ id: 'b' }), other({ id: 'd' })] })
       )
-      expect(withD).toBe('dup:a,b,d')
+      expect(withD).toMatch(/^dup:a,b,d\|/)
+      // What makes them one bill is part of it too: a changed amount asks again.
+      const cheaper = subjectOf(
+        month({
+          here,
+          expenses: [a],
+          others: [other({ id: 'b', allocatedAmount: 60 }), other({ id: 'd' })],
+        })
+      )
+      expect(cheaper).not.toBe(withD)
     })
 
     it('never pairs two lines of one books transaction: one bill spread over accounts', () => {
@@ -683,6 +692,29 @@ describe('runRules', () => {
       expect(f!.records!.documents).toEqual([
         expect.objectContaining({ id: 'd1', amount: 186.4, ledger: 168.4 }),
       ])
+    })
+
+    it('compares the total of a books line saved before its bills were kept (#204)', () => {
+      const found = (extra: object) =>
+        runRules(
+          month({
+            here,
+            expenses: [
+              expense({
+                fromBooks: true,
+                totalCost: 168.4,
+                allocatedAmount: 168.4,
+                files: [file('d1', 186.4)],
+                ...extra,
+              }),
+            ],
+          })
+        ).some((f) => f.code === 'receipt-amount')
+      expect(found({})).toBe(true)
+      // Its bills kept, each is compared with its own receipt, never the total.
+      expect(
+        found({ billReceipts: [{ transactionId: 'T1', amount: 186.4, documentId: 'd1' }] })
+      ).toBe(false)
     })
 
     it('asks again when either side of a kept receipt comparison changes (#204)', () => {

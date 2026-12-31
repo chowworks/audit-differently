@@ -722,7 +722,8 @@ export function crossChecks(month: RuleMonth): Finding[] {
         const f = read.find((x) => x.id === b.documentId)
         if (f && !near(f.amount!, b.amount)) off.push(doc(f, b.amount))
       }
-    } else if (!e.fromBooks) {
+    } else if (!e.fromBooks || !e.billReceipts) {
+      // Any other line, and a books line saved before its bills were kept (no bills to compare one by one): its total.
       const sum = read.reduce((t, f) => t + f.amount!, 0)
       // One receipt that shows the total, or several that add up to it, agree.
       if (!read.some((f) => near(f.amount!, e.totalCost)) && !near(sum, e.totalCost))
@@ -841,11 +842,9 @@ export function crossChecks(month: RuleMonth): Finding[] {
         : file
           ? `${e.itemNumber}: charged twice. The same file, ${file.fileName}, is the proof on ${named}.`
           : `${e.itemNumber}: charged twice. The same vendor, amount and date as ${named} (${e.vendor}, ${money(e.totalCost)}, ${e.date}).`,
-      // The group, the same on each of its expenses' checks.
-      subject: `dup:${[...group]
-        .map((j) => pool[j]!.record.id)
-        .sort()
-        .join(',')}`,
+      // The group and what makes it one bill (each one's total and charge, and the files they share), the same on each
+      // of its expenses' checks: a changed amount, or another shared invoice, asks again.
+      subject: dupSubject([...group].map((j) => pool[j]!)),
       records: {
         expenses: [record(e), ...rest],
         documents: file
@@ -913,4 +912,25 @@ export function crossChecks(month: RuleMonth): Finding[] {
     })
   }
   return out
+}
+
+/** A charged twice check's subject (#204): its expenses, each one's total and charge, and the files two of them share. */
+function dupSubject(
+  group: { record: CheckRecordExpense; files: { sha256: string }[]; payroll: boolean }[]
+) {
+  const nodes = [...group].sort((a, b) => (a.record.id < b.record.id ? -1 : 1))
+  const seen = new Map<string, number>()
+  for (const n of nodes)
+    if (!n.payroll)
+      for (const sha of new Set(n.files.map((f) => f.sha256)))
+        seen.set(sha, (seen.get(sha) ?? 0) + 1)
+  const shared = [...seen]
+    .filter(([, c]) => c > 1)
+    .map(([sha]) => sha)
+    .sort()
+  const ids = nodes.map((n) => n.record.id).join(',')
+  const amounts = nodes
+    .map((n) => `${n.record.totalCost.toFixed(2)}/${n.record.allocatedAmount.toFixed(2)}`)
+    .join(',')
+  return `dup:${ids}|${amounts}${shared.length ? `|${shared.join(',')}` : ''}`
 }

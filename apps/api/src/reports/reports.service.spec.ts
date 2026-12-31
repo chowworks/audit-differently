@@ -339,13 +339,15 @@ describe('ReportsService', () => {
       code: 'cost-rule',
       subject: 'travel',
       status: 'open',
-      expense: { itemNumber: '2118' },
+      expense: { itemNumber: '2118', excludedFromGrant: false },
     }
     function deciding(status = 'draft', found: object | null = open, updated = 1) {
       const t = service(status)
       const check = t.prisma.check as Record<string, jest.Mock>
       check.findFirst = jest.fn().mockResolvedValue(found)
       check.updateMany = jest.fn().mockResolvedValue({ count: updated })
+      // No other check of the expense excludes it, unless a test says so.
+      check.count = jest.fn().mockResolvedValue(0)
       ;(t.prisma as Record<string, unknown>).user = { findMany: jest.fn().mockResolvedValue([]) }
       return { ...t, check }
     }
@@ -443,6 +445,32 @@ describe('ReportsService', () => {
       expect(check.updateMany).toHaveBeenCalledTimes(1)
     })
 
+    it('carries a changed Keep it to the copies it kept, never to an excluded one (#204)', async () => {
+      const kept = {
+        ...open,
+        code: 'duplicate-item',
+        subject: 'dup:x-1,x-9',
+        status: 'waived',
+        resolvedAt: new Date('2026-10-02'),
+      }
+      const t = deciding('closed', kept)
+      t.check.findMany = jest.fn().mockResolvedValue([{ monthlyReportId: 'r-2' }])
+      await t.service.decideCheck(member('owner'), 'r-1', 'k-1', {
+        decision: 'keep',
+        comment: 'Two printings: both invoices attached.',
+      })
+      expect(t.check.findMany.mock.calls[0][0].where).toMatchObject({
+        code: 'duplicate-item',
+        subject: 'dup:x-1,x-9',
+        status: { in: ['open', 'waived'] },
+      })
+      expect(t.check.updateMany).toHaveBeenCalledTimes(2)
+      expect(t.check.updateMany.mock.calls[1][0].data).toMatchObject({
+        status: 'waived',
+        resolution: 'Two printings: both invoices attached.',
+      })
+    })
+
     it('keeps the copies on closed and submitted months too (#204)', async () => {
       const { check, decide } = twins('draft', ['r-1', 'r-2'])
       await decide()
@@ -490,7 +518,12 @@ describe('ReportsService', () => {
     })
 
     it('brings an excluded expense back to the grant when the decision changes, and only then', async () => {
-      const excluded = { ...open, status: 'excluded', resolvedAt: new Date('2026-10-02') }
+      const excluded = {
+        ...open,
+        status: 'excluded',
+        resolvedAt: new Date('2026-10-02'),
+        expense: { itemNumber: '2118', excludedFromGrant: true },
+      }
       const back = deciding('draft', excluded)
       await back.service.decideCheck(member('owner'), 'r-1', 'k-1', {
         decision: 'keep',
@@ -516,7 +549,12 @@ describe('ReportsService', () => {
     })
 
     it('refuses Exclude it, or undoing it, on a locked month, and says a submitted one needs a corrected report', async () => {
-      const excluded = { ...open, status: 'excluded', resolvedAt: new Date('2026-10-02') }
+      const excluded = {
+        ...open,
+        status: 'excluded',
+        resolvedAt: new Date('2026-10-02'),
+        expense: { itemNumber: '2118', excludedFromGrant: true },
+      }
       for (const [status, found, decision, words] of [
         ['closed', open, 'exclude', 'then decide again.'],
         ['submitted', open, 'exclude', 'The funder then needs a corrected report.'],
@@ -566,8 +604,9 @@ describe('ReportsService', () => {
           expenseId: 'x-1',
         })
       ).rejects.toThrow('This check no longer applies')
-      // Without the check's code, only its id is looked for.
-      expect(check.findFirst).toHaveBeenCalledTimes(1)
+      // Without the check's code, the cost rule check's screen: looked for as the expense's cost rule check (#116).
+      expect(check.findFirst).toHaveBeenCalledTimes(2)
+      expect(check.findFirst.mock.calls[1][0].where).toMatchObject({ code: 'cost-rule' })
       await expect(
         s.decideCheck(member('owner'), 'r-1', 'k-1', {
           decision: 'keep',
@@ -576,7 +615,26 @@ describe('ReportsService', () => {
           code: 'budget-overrun',
         })
       ).rejects.toThrow('This check no longer applies')
-      expect(check.findFirst).toHaveBeenCalledTimes(2)
+      // A code no one decides: only its id is looked for.
+      expect(check.findFirst).toHaveBeenCalledTimes(3)
+    })
+
+    it('keeps the expense off the grant while another of its checks still excludes it (#204)', async () => {
+      const excluded = {
+        ...open,
+        code: 'receipt-amount',
+        status: 'excluded',
+        resolvedAt: new Date('2026-10-02'),
+        expense: { itemNumber: '2118', excludedFromGrant: true },
+      }
+      const t = deciding('draft', excluded)
+      t.check.count = jest.fn().mockResolvedValue(1)
+      await t.service.decideCheck(member('owner'), 'r-1', 'k-1', {
+        decision: 'keep',
+        comment: 'The amounts are right.',
+      })
+      expect((t.prisma.expense as Record<string, jest.Mock>).update).not.toHaveBeenCalled()
+      expect(t.checks.refresh).not.toHaveBeenCalled()
     })
 
     it('says in plain words when the check no longer applies', async () => {
