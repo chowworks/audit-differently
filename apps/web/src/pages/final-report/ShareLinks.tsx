@@ -1,17 +1,23 @@
 import { useState } from 'react'
 import {
+  type FinalReportMonth,
   type ReportItem,
+  finalReportItems,
+  monthsBetween,
   type SharedLinkCreated,
   type SharedLinkDto,
   type SystemValues,
 } from '@ad/types'
 import { useApi, useLoad } from '@/hooks/useApi'
 import { useSystemValues } from '@/hooks/useSystemValues'
-import { localDate, money, shortDate, shortTime } from '@/lib/format'
+import { localDate, money, periodLabel, shortDate, shortTime } from '@/lib/format'
 import { Button, Card, ErrorNote, Field, Modal, Notice, inputClass } from '@/components/ui'
 import { HandCard } from '@/components/HandCard'
+import { short } from './TransactionView'
+import { MultiSelect } from '@/components/MultiSelect'
 
-const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+// The API's own pattern (`shared-link-body.ts`), so a refusal shows beside the field.
+const EMAIL = /^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$/
 
 /**
  * Share chosen transactions with one named person who has no account (#236): their name and email, a warning, and a
@@ -31,8 +37,16 @@ const endRange = (v: SystemValues) => {
   }
 }
 
-/** The end of that day where the owner is, as the API takes it. */
-const endOfDay = (d: string) => new Date(`${d}T23:59:59`).toISOString()
+/** The end of that day where the owner is, with their offset so the access log names the same day they picked. */
+const endOfDay = (d: string) => {
+  const local = new Date(`${d}T23:59:59`)
+  const m = -local.getTimezoneOffset()
+  const sign = m < 0 ? '-' : '+'
+  const a = Math.abs(m)
+  const hh = String(Math.floor(a / 60)).padStart(2, '0')
+  const mm = String(a % 60).padStart(2, '0')
+  return `${d}T23:59:59${sign}${hh}:${mm}`
+}
 
 /** A "Works until" field (Chow, 2026-12-22: the owner sets how long). */
 function UntilField({
@@ -64,9 +78,17 @@ function UntilField({
   )
 }
 
+/** The email address in a free-text contact, without the sentence's own full stop. */
+export const emailIn = (contact: string | null | undefined) =>
+  contact?.match(/[^\s@<>(),;:]+@[^\s@<>(),;:.]+(?:\.[^\s@<>(),;:.]+)+/)?.[0]
+
+/**
+ * With `funder` (#237), the link holds the months picked here, each with the funder's form, instead of `items`.
+ */
 export function ShareModal({
   engagementId,
-  items,
+  items: ticked,
+  funder,
   from,
   to,
   onClose,
@@ -74,6 +96,8 @@ export function ShareModal({
 }: {
   engagementId: string
   items: ReportItem[]
+  /** The submitted months, and the funder's contact as the award names it. */
+  funder?: { months: FinalReportMonth[]; contact: string | null }
   from: string
   to: string
   onClose: () => void
@@ -92,9 +116,16 @@ export function ShareModal({
   const [failed, setFailed] = useState<string | null>(null)
   const [made, setMade] = useState<SharedLinkCreated | null>(null)
   const [copied, setCopied] = useState<'yes' | 'no' | null>(null)
+  const [months, setMonths] = useState<string[]>([])
+  const items = funder
+    ? funder.months.filter((m) => months.includes(m.period)).flatMap(finalReportItems)
+    : ticked
+  // The award's contact is free text: offered only when an email address is in it.
+  const contactEmail = emailIn(funder?.contact)
   const total = items.reduce((t, i) => t + i.amount, 0)
   const person = name.trim() || 'this person'
   const problems = {
+    months: funder && !months.length ? 'Choose at least one month' : null,
     name: !name.trim() ? 'Enter their name' : null,
     email: !EMAIL.test(email.trim())
       ? 'Enter their email: the code to open the link goes there'
@@ -114,15 +145,23 @@ export function ShareModal({
     setBusy(true)
     setFailed(null)
     try {
-      const r = await api.post<SharedLinkCreated>(`/engagements/${engagementId}/shared-links`, {
+      const person = {
         recipientName: name.trim(),
         recipientEmail: email.trim(),
-        from,
-        to,
-        items: items.map((i) => i.key),
         confirmPersonal: confirm,
         until: endOfDay(until),
-      })
+      }
+      const r = funder
+        ? await api.post<SharedLinkCreated>(`/engagements/${engagementId}/funder-links`, {
+            ...person,
+            months,
+          })
+        : await api.post<SharedLinkCreated>(`/engagements/${engagementId}/shared-links`, {
+            ...person,
+            from,
+            to,
+            items: items.map((i) => i.key),
+          })
       setMade(r)
       onShared(r.link)
     } catch (e) {
@@ -132,10 +171,14 @@ export function ShareModal({
     }
   }
 
-  // The link shows once: only Done closes this, never Escape or a stray click, so it is not lost before it is copied.
+  // When no email went out the link shows once: only Done closes this, never Escape or a stray click, so it is not
+  // lost before it is copied. When it was emailed, ✕ and Escape close it normally.
   if (made)
     return (
-      <Modal title="Transactions shared" onClose={() => undefined}>
+      <Modal
+        title={funder ? 'Monthly reports shared' : 'Transactions shared'}
+        onClose={made.emailed ? onClose : undefined}
+      >
         <HandCard
           title={`Shared with ${made.link.recipientName}`}
           icon="🔗"
@@ -207,12 +250,13 @@ export function ShareModal({
     )
 
   return (
-    <Modal title="Share these transactions" onClose={onClose}>
+    <Modal title={funder ? 'Share with the funder' : 'Share these transactions'} onClose={onClose}>
       <form onSubmit={share} noValidate>
         <ErrorNote message={failed} />
         {tried && missing > 0 && (
           <ErrorNote
             message={`Still to fix: ${[
+              problems.months && 'the months',
               problems.name && 'their name',
               problems.email && 'their email',
               problems.until && 'the end date',
@@ -222,12 +266,42 @@ export function ShareModal({
               .join(', ')}.`}
           />
         )}
-        <p className="mb-3 text-sm">
-          <b>
-            {items.length} transaction{items.length === 1 ? '' : 's'}, {money(total)}
-          </b>{' '}
-          from {shortDate(from)} to {shortDate(to)}, with their documents. They see nothing else.
-        </p>
+        {funder && (
+          <div className="mb-3">
+            <Field
+              label="Months"
+              hint="Only submitted months can be shared."
+              error={tried ? problems.months : null}
+              required
+            >
+              <MultiSelect
+                label="Months"
+                placeholder="Choose the months"
+                options={[...funder.months]
+                  .reverse()
+                  .map((m) => ({ value: m.period, label: periodLabel(m.period) }))}
+                value={months}
+                onChange={setMonths}
+              />
+            </Field>
+            <p className="mt-2 text-sm">
+              They see each month's form and signed copy, with{' '}
+              <b>
+                {items.length} transaction{items.length === 1 ? '' : 's'}, {money(total)}
+              </b>
+              , and their documents. They also see spending against the budget and the forecast,
+              from <b>every</b> submitted month.
+            </p>
+          </div>
+        )}
+        {!funder && (
+          <p className="mb-3 text-sm">
+            <b>
+              {items.length} transaction{items.length === 1 ? '' : 's'}, {money(total)}
+            </b>{' '}
+            from {shortDate(from)} to {shortDate(to)}, with their documents. They see nothing else.
+          </p>
+        )}
         <div className="grid gap-3">
           <Field label="Their name" error={tried ? problems.name : null} required>
             <input className={inputClass} value={name} onChange={(e) => setName(e.target.value)} />
@@ -245,6 +319,15 @@ export function ShareModal({
               onChange={(e) => setEmail(e.target.value)}
             />
           </Field>
+          {contactEmail && email !== contactEmail && (
+            <button
+              type="button"
+              className="fr-tlink text-left text-sm"
+              onClick={() => setEmail(contactEmail)}
+            >
+              Use the award's funder contact: {contactEmail}
+            </button>
+          )}
           <UntilField value={until} onChange={setUntil} error={tried ? problems.until : null} />
         </div>
         {/* One general warning and one confirm tick for every link (Chow, 2026-12-22). */}
@@ -256,7 +339,10 @@ export function ShareModal({
           >
             <ol className="ad-hand-steps">
               <li>
-                <b>Only what you selected is shared:</b> those transactions and their proof.
+                <b>Only what you selected is shared:</b>{' '}
+                {funder
+                  ? "those months' forms, signed copies, transactions and proof, with the budget and forecast."
+                  : 'those transactions and their proof.'}
               </li>
               <li>
                 <b>Secure link sent:</b> only the named person is sent this link, never the
@@ -276,7 +362,8 @@ export function ShareModal({
             />
             <span>
               <b>
-                I confirm {person} may see and download the selected transactions and documents.
+                I confirm {person} may see and download the selected{' '}
+                {funder ? 'monthly reports, transactions' : 'transactions'} and documents.
               </b>
               {tried && problems.confirm && (
                 <small className="ad-field-error block">{problems.confirm}</small>
@@ -298,14 +385,24 @@ export function ShareModal({
 }
 
 /** The engagement's shared links (#236), owners only: who has each, what it holds, until when; extend, resend or turn off. */
+/** A funder link's months: "Jul 2026 to Sep 2026" only when none between is left out, else each by name. */
+const monthsWhat = (months: string[]) => {
+  const last = months[months.length - 1]
+  const run = months.length > 1 && monthsBetween(months[0], last) === months.length
+  return run ? `${short(months[0])} to ${short(last)}` : months.map(short).join(', ')
+}
+
 /** A link's What, in the words of the Shared links table: "3 transactions, Jul 8, 2026 to Aug 28, 2026". */
 export const linkWhat = (l: SharedLinkDto) =>
-  `${l.transactions} transaction${l.transactions === 1 ? '' : 's'}, ${shortDate(l.from)} to ${shortDate(l.to)}`
+  l.kind === 'funder'
+    ? `${l.months.length} monthly report${l.months.length === 1 ? '' : 's'}, ${monthsWhat(l.months)}`
+    : `${l.transactions} transaction${l.transactions === 1 ? '' : 's'}, ${shortDate(l.from)} to ${shortDate(l.to)}`
 
 export function SharedLinksCard({
   engagementId,
   added,
   shownId,
+  personalOf,
   onShow,
 }: {
   engagementId: string
@@ -313,6 +410,8 @@ export function SharedLinksCard({
   added: SharedLinkDto[]
   /** The link whose transactions the table above shows, if any: its row is marked. */
   shownId: string | null
+  /** How many personal documents the link opens. */
+  personalOf: (l: SharedLinkDto) => number
   /** Shows the link's transactions in the table above: what its person sees. */
   onShow: (l: SharedLinkDto) => void
 }) {
@@ -394,6 +493,7 @@ export function SharedLinksCard({
           <tbody>
             {links.map((l) => {
               const live = !l.turnedOffAt && new Date(l.expiresAt) > new Date()
+              const personal = personalOf(l)
               return (
                 <tr key={l.id} className={l.id === shownId ? 'fr-link-shown' : undefined}>
                   <td>
@@ -410,12 +510,12 @@ export function SharedLinksCard({
                     >
                       {linkWhat(l)}
                     </button>
-                    {l.personalDocuments > 0 && (
+                    {personal > 0 && (
                       <>
                         <br />
                         <small className="text-soft">
-                          with {l.personalDocuments} personal document
-                          {l.personalDocuments === 1 ? '' : 's'}
+                          with {personal} personal document
+                          {personal === 1 ? '' : 's'}
                         </small>
                       </>
                     )}
@@ -488,7 +588,7 @@ export function SharedLinksCard({
         >
           <p className="text-sm">
             It stops working at once, for good: {stopping.recipientName} can no longer open it, and
-            an open page closes. To share again, tick the transactions and send a new link.
+            an open page closes. To share again, send a new link.
           </p>
           <div className="mt-4 flex justify-end gap-2">
             <Button kind="ghost" onClick={() => setStopping(null)}>

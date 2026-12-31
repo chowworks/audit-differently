@@ -130,12 +130,13 @@ function Report({ r }: { r: FinalReport }) {
     id: string
     name: string
     what: string
+    funder: boolean
     keys: Set<string>
   } | null>(null)
   // The first time someone clicks a link's What, a tip says where its transactions went (Chow, 2026-12-22): once per
   // browser.
   const [whatTip, setWhatTip] = useState(false)
-  const [sharing, setSharing] = useState(false)
+  const [sharing, setSharing] = useState<'transactions' | 'funder' | null>(null)
   const [shared, setShared] = useState<SharedLinkDto[]>([])
 
   const e = r.engagement
@@ -368,19 +369,31 @@ function Report({ r }: { r: FinalReport }) {
         </HandCard>
         {owner && (
           <HandCard
-            title="Option 3: Share transactions with someone"
+            title="Option 3: Share with someone"
             icon="🔗"
-            lead="Send an auditor, or anyone outside the team, a link: no account needed."
+            lead="Send a funder or auditor a link: no account needed."
           >
             <ol className="ad-hand-steps">
-              <li>Tick the transactions to share, then press Share with someone.</li>
-              <li>They get a link by email, and a code each time they open it.</li>
-              <li>It lasts {linkDays} days. Extend it or turn it off under Shared links.</li>
+              <li>
+                <b>For a funder:</b> share whole submitted months, with each month&apos;s form,
+                transactions, proof and the budget.
+              </li>
+              <li>
+                <b>For an auditor:</b> tick specific transactions below, then press Share with
+                someone.
+              </li>
+              <li>
+                They get a link by email, and a code each time they open it. It lasts {linkDays}{' '}
+                days; extend it or turn it off under Shared links.
+              </li>
             </ol>
             {r.months.length > 0 ? (
-              <p>
+              <p className="flex flex-wrap gap-2">
+                <Button kind="primary" onClick={() => setSharing('funder')}>
+                  Share with the funder
+                </Button>
                 <Button
-                  kind="primary"
+                  kind="secondary"
                   onClick={() => {
                     setOnlyLink(null)
                     setView('transactions')
@@ -434,6 +447,11 @@ function Report({ r }: { r: FinalReport }) {
                     Transaction view
                   </button>
                 </div>
+                {owner && (
+                  <Button kind="navy" size="sm" onClick={() => setSharing('funder')}>
+                    Share with the funder
+                  </Button>
+                )}
                 {/* The export stays in both views, each exporting what it shows (#214). */}
                 {view === 'budget' ? (
                   <details className="fr-menu">
@@ -464,7 +482,7 @@ function Report({ r }: { r: FinalReport }) {
                         kind="navy"
                         size="sm"
                         disabled={tickedItems.length === 0}
-                        onClick={() => setSharing(true)}
+                        onClick={() => setSharing('transactions')}
                         title={
                           tickedItems.length ? undefined : 'Tick the transactions to share first'
                         }
@@ -683,7 +701,11 @@ function Report({ r }: { r: FinalReport }) {
                         </span>
                         <span className="fr-shared-text">
                           <small>Shared link: {onlyLink.what}</small>
-                          <b>What {onlyLink.name} sees</b>
+                          <b>
+                            {onlyLink.funder
+                              ? `What ${onlyLink.name} sees, besides the forms and budget`
+                              : `What ${onlyLink.name} sees`}
+                          </b>
                         </span>
                         <span className="fr-shared-count">
                           {linkItems.length} transaction{linkItems.length === 1 ? '' : 's'} ·{' '}
@@ -728,6 +750,18 @@ function Report({ r }: { r: FinalReport }) {
                 engagementId={e.id}
                 added={shared}
                 shownId={onlyLink?.id ?? null}
+                // A funder link holds whole months, so what is on them today counts, not what was when it was sent.
+                personalOf={(l) =>
+                  l.kind === 'funder'
+                    ? new Set(
+                        items
+                          .filter((i) => l.months.includes(i.period))
+                          .flatMap((i) => i.documents)
+                          .filter((d) => d.document.sensitivity === 'personal')
+                          .map((d) => d.document.id)
+                      ).size
+                    : l.personalDocuments
+                }
                 onShow={(l) => {
                   close()
                   setView('transactions')
@@ -739,7 +773,12 @@ function Report({ r }: { r: FinalReport }) {
                     id: l.id,
                     name: l.recipientName,
                     what: linkWhat(l),
-                    keys: new Set(l.items.map((x) => x.key)),
+                    funder: l.kind === 'funder',
+                    keys: new Set(
+                      l.kind === 'funder'
+                        ? items.filter((i) => l.months.includes(i.period)).map((i) => i.key)
+                        : l.items.map((x) => x.key)
+                    ),
                   })
                   if (!localStorage.getItem(WHAT_TIP_KEY)) {
                     localStorage.setItem(WHAT_TIP_KEY, '1')
@@ -753,12 +792,18 @@ function Report({ r }: { r: FinalReport }) {
           {whatTip && onlyLink && (
             <SpotlightTip
               target=".fr-shared-view"
-              title={`This is what ${onlyLink.name} sees`}
+              title={
+                onlyLink.funder
+                  ? `The transactions ${onlyLink.name} sees`
+                  : `This is what ${onlyLink.name} sees`
+              }
               onDone={() => setWhatTip(false)}
             >
               <p>
                 The table now lists only the transactions shared with them, with the same documents.
                 Click a row to open its proof as they would.
+                {onlyLink.funder &&
+                  " Their page also has the months' forms, signed copies, budget and forecast."}
               </p>
               <p className="mt-2">
                 <b>Show all</b> brings back every transaction.
@@ -769,12 +814,17 @@ function Report({ r }: { r: FinalReport }) {
             <ShareModal
               engagementId={e.id}
               items={tickedItems}
+              funder={
+                sharing === 'funder' ? { months: r.months, contact: e.funderContact } : undefined
+              }
               from={shareFrom}
               to={shareTo}
-              onClose={() => setSharing(false)}
+              onClose={() => setSharing(null)}
               onShared={(l) => {
                 setShared((was) => [l, ...was])
-                setTicked(new Set())
+                // Where the link is kept: Shared links is under the transactions.
+                setView('transactions')
+                if (sharing === 'transactions') setTicked(new Set())
               }}
             />
           )}

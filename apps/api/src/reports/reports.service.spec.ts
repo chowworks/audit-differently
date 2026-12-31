@@ -9,6 +9,7 @@ import type { ExpenseInput, WexPaymentInput } from '@ad/types'
 import { member, OTHER, scoped, stranger, W } from '../core/testing/callers'
 import { expectNoneOf, fakeLog } from '../core/testing/log'
 import { StagedFile } from '../documents/staged-file'
+import { linkCaller } from '../shared-links/shared-view.service'
 import { payProved, ReportsService } from './reports.service'
 
 /** The gates on a month: members read it, owners and bookkeepers change a draft, nobody else sees it. */
@@ -921,6 +922,74 @@ describe('ReportsService', () => {
           },
         ])
       }
+    })
+
+    it("fills each month's form for a funder link, and for nothing else (#237)", async () => {
+      const s = service('submitted', {
+        submittedAt: new Date('2026-10-08T00:00:00Z'),
+        comments: 'Laptops arrived early',
+        expenses: [{ ...stored, documents: [] }],
+        explanations: [
+          { text: 'Audit billed in September', budgetLine: { name: 'Accounting', sortOrder: 0 } },
+        ],
+      })
+      ;(s.prisma as Record<string, unknown>).engagement = scoped(engagement)
+      // $200 on the same line in an earlier month.
+      s.prisma.expense.findMany.mockResolvedValue([
+        {
+          ...stored,
+          id: 'x-0',
+          monthlyReportId: 'r-0',
+          allocatedAmount: '200.00',
+          payrollKey: null,
+          payrollKind: null,
+        },
+      ] as never)
+      // Read as a link reads it: an auditor of the link's workspace, no person.
+      const funder = linkCaller(
+        {
+          id: 'l-1',
+          workspaceId: W,
+          recipientName: 'Pat Example',
+          recipientEmail: 'pat@example.org',
+        } as never,
+        'Riverbend Youth Services'
+      )
+      const [month] = (await s.service.finalReport(funder, 'e-1', { forms: true })).months
+      expect(month.form!.lines.find((l) => l.line === 'program-costs')).toMatchObject({
+        previouslyBilled: 200,
+        billedThisPeriod: 50,
+        cumulative: 250,
+        budget: 6000,
+        remaining: 5750,
+      })
+      expect(month.form!.comments).toBe('Laptops arrived early')
+      expect(month.form!.explanations).toEqual([
+        { line: 'Accounting', text: 'Audit billed in September' },
+      ])
+      const [plain] = (await s.service.finalReport(funder, 'e-1')).months
+      expect(plain).not.toHaveProperty('form')
+    })
+
+    // Several funders are listed by name under the form's title (#96); their shares and contacts are the team's.
+    it("names each funder on a funder link's form, and nothing else of them (#237)", async () => {
+      const funders = [
+        {
+          id: 'f-1',
+          name: 'Demo Workforce Board',
+          percent: 60,
+          amount: 75000,
+          contactEmail: 'board@example.org',
+        },
+        { id: 'f-2', name: 'Demo City Fund', percent: 40, amount: 50000 },
+      ]
+      const s = service('submitted', {
+        engagement: { ...report().engagement, funders, funderContact: 'board@example.org' },
+      })
+      ;(s.prisma as Record<string, unknown>).engagement = scoped(engagement)
+      const [month] = (await s.service.finalReport(member('owner'), 'e-1', { forms: true })).months
+      expect(month.form!.engagement.funders).toEqual(['Demo Workforce Board', 'Demo City Fund'])
+      expect(JSON.stringify(month.form)).not.toMatch(/board@example\.org|75000|"percent"/)
     })
 
     it('leaves out a month reopened while the report was being built', async () => {

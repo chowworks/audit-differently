@@ -6,20 +6,23 @@ import {
   ServiceUnavailableException,
 } from '@nestjs/common'
 import {
+  addMonths,
   finalReportItems,
   type ReportItem,
   type SharedItemSnapshot,
   type SharedLinkCreated,
   type SharedLinkDto,
+  type SharedLinkKind,
 } from '@ad/types'
-import type { ShareLink } from '@prisma/client'
+import type { Prisma, ShareLink } from '@prisma/client'
 import { AccessLogService } from '../core/access-log.service'
 import { staffName, tenantWhere, workspaceRole, type Caller } from '../core/caller'
+import { monthName } from '../core/changes'
 import { systemValue } from '../core/system-settings.service'
 import { PrismaService } from '../prisma/prisma.service'
 import { ReportsService } from '../reports/reports.service'
 import { newToken, sha256 } from './secrets'
-import type { SharedLinkInput } from './shared-link-body'
+import type { FunderLinkInput, SharedLinkInput, SharedLinkPerson } from './shared-link-body'
 import { SharedLinkMail, linkEmail } from './shared-link-mail'
 
 const DAY_MS = 24 * 60 * 60 * 1000
@@ -66,7 +69,7 @@ export class SharedLinksService {
     })
     if (!e) throw new NotFoundException()
     if (!workspaceRole(caller, e.workspaceId, ['owner']))
-      throw new ForbiddenException('Only owners share transactions with someone outside the team')
+      throw new ForbiddenException('Only owners share records with someone outside the team')
     return e
   }
 
@@ -100,10 +103,66 @@ export class SharedLinksService {
       throw new BadRequestException(
         `${plural(outside, 'transaction')} you chose ${outside === 1 ? 'is' : 'are'} outside ${input.from} to ${input.to}.`
       )
+    return this.make(caller, e, input, items, {
+      data: {
+        dateFrom: new Date(`${input.from}T00:00:00Z`),
+        dateTo: new Date(`${input.to}T00:00:00Z`),
+        items: items.map(snapshotOf) as never,
+      },
+      what: `${plural(items.length, 'transaction')} of ${e.name} (${input.from} to ${input.to})`,
+    })
+  }
+
+  /**
+   * A funder link (#237): the months the owner picked, each with its form and every transaction on it. No transaction
+   * is kept on the link: its page shows what is on those months today.
+   */
+  async createForFunder(
+    caller: Caller,
+    engagementId: string,
+    input: FunderLinkInput
+  ): Promise<SharedLinkCreated> {
+    const e = await this.ownedEngagement(caller, engagementId)
+    this.mailReady()
+    const report = await this.reports.finalReport(caller, engagementId, { quiet: true })
+    const months = report.months.filter((m) => input.months.includes(m.period))
+    const missing = input.months.length - months.length
+    if (missing)
+      throw new BadRequestException(
+        `${plural(missing, 'month')} you chose ${missing === 1 ? 'is' : 'are'} not submitted now. Open the report again and choose again.`
+      )
+    const { months: periods } = input
+    return this.make(caller, e, input, months.flatMap(finalReportItems), {
+      data: {
+        kind: 'funder',
+        months: periods,
+        dateFrom: new Date(`${periods[0]}-01T00:00:00Z`),
+        // The last day of the last month: the day before the next one starts.
+        dateTo: new Date(Date.parse(`${addMonths(periods[periods.length - 1], 1)}-01`) - DAY_MS),
+        items: [],
+      },
+      months: periods.length,
+      what: `the ${periods.length === 1 ? 'monthly report' : 'monthly reports'} of ${periods.map(monthName).join(', ')} of ${e.name}`,
+    })
+  }
+
+  /** Makes the link, with its line in the access log, and emails it. `items` are what it holds today. */
+  private async make(
+    caller: Caller,
+    e: { id: string; name: string; workspace: { name: string } },
+    input: SharedLinkPerson,
+    items: ReportItem[],
+    holds: {
+      data: Pick<Prisma.ShareLinkUncheckedCreateInput, 'dateFrom' | 'dateTo' | 'items'> &
+        Partial<Pick<Prisma.ShareLinkUncheckedCreateInput, 'kind' | 'months'>>
+      months?: number
+      what: string
+    }
+  ): Promise<SharedLinkCreated> {
     const personal = personalDocumentsOf(items)
     if (personal && !input.confirmPersonal)
       throw new BadRequestException(
-        `These transactions hold ${plural(personal, 'personal document')} (pay stubs or eligibility records). Confirm that ${input.recipientName} may see and download them.`
+        `What you chose holds ${plural(personal, 'personal document')} (pay stubs or eligibility records). Confirm that ${input.recipientName} may see and download them.`
       )
     const token = newToken()
     const expiresAt = input.until
@@ -116,9 +175,7 @@ export class SharedLinksService {
             tokenHash: sha256(token),
             recipientName: input.recipientName,
             recipientEmail: input.recipientEmail,
-            dateFrom: new Date(`${input.from}T00:00:00Z`),
-            dateTo: new Date(`${input.to}T00:00:00Z`),
-            items: items.map(snapshotOf) as never,
+            ...holds.data,
             personalDocuments: personal,
             createdById: caller.userId,
             createdByEmail: staffName(caller),
@@ -130,7 +187,7 @@ export class SharedLinksService {
         resource: 'engagement',
         subjectId: e.id,
         action: 'create',
-        description: `Shared ${plural(items.length, 'transaction')} of ${e.name} (${input.from} to ${input.to}) with ${input.recipientName} (${input.recipientEmail})${personal ? `, including ${plural(personal, 'personal document')}` : ''}, until ${expiresAt.toISOString().slice(0, 10)}`,
+        description: `Shared ${holds.what} with ${input.recipientName} (${input.recipientEmail})${personal ? `, including ${plural(personal, 'personal document')}` : ''}, until ${logDay(expiresAt, input.untilDay)}`,
       })
     )
     const url = `${this.mail.appUrl()}/shared/${token}`
@@ -143,6 +200,7 @@ export class SharedLinksService {
         workspaceName: e.workspace.name,
         engagementName: e.name,
         transactions: items.length,
+        months: holds.months,
         url,
         expiresAt,
       })
@@ -172,10 +230,15 @@ export class SharedLinksService {
   }
 
   /** The link works until the day its owner chose (`parseExtendBody`): the same address keeps working. */
-  async extend(caller: Caller, id: string, expiresAt: Date): Promise<SharedLinkDto> {
+  async extend(
+    caller: Caller,
+    id: string,
+    expiresAt: Date,
+    untilDay?: string
+  ): Promise<SharedLinkDto> {
     const l = await this.ownedLink(caller, id)
     if (l.turnedOffAt)
-      throw new BadRequestException('This link was turned off. Share the transactions again.')
+      throw new BadRequestException('This link was turned off. To share again, send a new link.')
     const updated = await this.log.change(
       caller,
       (tx) => tx.shareLink.update({ where: { id }, data: { expiresAt } }),
@@ -184,7 +247,7 @@ export class SharedLinksService {
         resource: 'engagement',
         subjectId: l.engagementId,
         action: 'update',
-        description: `Extended the link shared with ${l.recipientName} (${l.recipientEmail}) until ${expiresAt.toISOString().slice(0, 10)}`,
+        description: `Extended the link shared with ${l.recipientName} (${l.recipientEmail}) until ${logDay(expiresAt, untilDay)}`,
       }
     )
     return dto(updated, await this.lastOpened(caller, id), await this.nameOf(updated))
@@ -198,7 +261,7 @@ export class SharedLinksService {
   async resend(caller: Caller, id: string): Promise<{ link: SharedLinkDto; emailed: boolean }> {
     const l = await this.ownedLink(caller, id)
     if (l.turnedOffAt)
-      throw new BadRequestException('This link was turned off. Share the transactions again.')
+      throw new BadRequestException('This link was turned off. To share again, send a new link.')
     const e = await this.ownedEngagement(caller, l.engagementId)
     this.mailReady()
     const token = newToken()
@@ -212,7 +275,7 @@ export class SharedLinksService {
         resource: 'engagement',
         subjectId: l.engagementId,
         action: 'update',
-        description: `Sent ${l.recipientName} (${l.recipientEmail}) a new link, until ${expiresAt.toISOString().slice(0, 10)}; the old link no longer works`,
+        description: `Sent ${l.recipientName} (${l.recipientEmail}) a new link, until ${logDay(expiresAt)}; the old link no longer works`,
       }
     )
     const emailed = await this.mail.send(
@@ -224,6 +287,7 @@ export class SharedLinksService {
         workspaceName: e.workspace.name,
         engagementName: e.name,
         transactions: Array.isArray(l.items) ? l.items.length : 0,
+        months: l.months.length,
         url: `${this.mail.appUrl()}/shared/${token}`,
         expiresAt,
       })
@@ -288,6 +352,10 @@ export class SharedLinksService {
   }
 }
 
+/** The day written to the access log: the owner's own picked day when sent with an offset, else Eastern time like the email. */
+const logDay = (d: Date, picked?: string) =>
+  picked ?? d.toLocaleDateString('en-CA', { timeZone: 'America/New_York' })
+
 export function dto(
   l: ShareLink,
   lastOpenedAt: Date | null,
@@ -295,6 +363,8 @@ export function dto(
 ): SharedLinkDto {
   return {
     id: l.id,
+    kind: l.kind as SharedLinkKind,
+    months: l.months,
     engagementId: l.engagementId,
     recipientName: l.recipientName,
     recipientEmail: l.recipientEmail,

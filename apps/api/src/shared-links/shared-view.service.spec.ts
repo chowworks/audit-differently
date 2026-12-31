@@ -17,6 +17,8 @@ const link = {
   dateFrom: new Date('2026-07-01'),
   dateTo: new Date('2026-07-31'),
   engagement: { workspace: { name: 'Riverbend Youth Services' } },
+  kind: 'transactions',
+  months: [] as string[],
 }
 
 type Access = {
@@ -32,7 +34,10 @@ type Access = {
   createdAt: Date
 }
 
-function setup(opts: { documents?: string[] } = {}) {
+function setup(opts: { documents?: string[]; funder?: string[] } = {}) {
+  const shared = opts.funder
+    ? { ...link, kind: 'funder', months: opts.funder, items: [] as typeof link.items }
+    : link
   const rows: Access[] = []
   const matches = (r: Access, w: Record<string, unknown>) =>
     Object.entries(w).every(([k, v]) => {
@@ -81,7 +86,7 @@ function setup(opts: { documents?: string[] } = {}) {
   const prisma = {
     systemSetting: { findFirst: jest.fn().mockResolvedValue(null) },
     $queryRaw: jest.fn(async () => [{ id: link.id, workspaceId: link.workspaceId }]),
-    shareLink: { findUnique: jest.fn(async () => link) },
+    shareLink: { findUnique: jest.fn(async () => shared) },
     shareLinkAccess: access,
   }
   const expense = {
@@ -97,11 +102,22 @@ function setup(opts: { documents?: string[] } = {}) {
     finalReport: jest.fn(
       async () =>
         ({
-          months: [{ period: '2026-07', expenses: [expense], wexPayments: [], lines: [] }],
+          engagement: { name: 'Youth Jobs', workspaceName: 'Riverbend Youth Services' },
+          months: ['2026-07', '2026-08'].map((period, n) => ({
+            period,
+            expenses: [
+              n ? { ...expense, id: 'X2', documents: [{ document: { id: 'doc-aug' } }] } : expense,
+            ],
+            wexPayments: [],
+            lines: [],
+            form: { period },
+            signedCopy: { id: `signed-${period}` },
+          })),
         }) as unknown as FinalReport
     ),
   }
   const documents = { file: jest.fn(async () => ({ bytes: new Uint8Array() })) }
+  const forecast = { submittedOnly: jest.fn(async () => null) }
   const log = { log: jest.fn(async () => undefined) }
   const service = new SharedViewService(
     prisma as never,
@@ -109,7 +125,8 @@ function setup(opts: { documents?: string[] } = {}) {
     documents as never,
     {} as never,
     log as never,
-    {} as never
+    {} as never,
+    forecast as never
   )
   const add = (code: string, at: number, extra: Partial<Access> = {}) => {
     const id = `a-${rows.length + 1}`
@@ -225,6 +242,44 @@ describe('a shared link session', () => {
     const { service } = setup()
     await expect(service.file(token, newToken(), 'doc-1')).rejects.toBeInstanceOf(
       UnauthorizedException
+    )
+  })
+})
+
+describe('a funder link', () => {
+  const opened = (funder: string[]) => {
+    const s = setup({ funder })
+    const session = newToken()
+    s.add('0', Date.now() - 5 * MIN, { sessionHash: sha256(session), sessionStartedAt: new Date() })
+    return { ...s, session }
+  }
+  it("shows its months' forms and every transaction on them, and no other month's", async () => {
+    const { service, session } = opened(['2026-07'])
+    const r = await service.report(token, session)
+    expect(r.funder?.months.map((m) => m.period)).toEqual(['2026-07'])
+    expect(r.items.map((i) => i.key)).toEqual(['expense:X1'])
+  })
+  it('opens the signed copy and documents of its months alone', async () => {
+    const { service, session, documents } = opened(['2026-07'])
+    await service.file(token, session, 'signed-2026-07')
+    await service.file(token, session, 'doc-1')
+    for (const other of ['signed-2026-08', 'doc-aug'])
+      await expect(service.file(token, session, other)).rejects.toBeInstanceOf(NotFoundException)
+    expect(documents.file).toHaveBeenCalledTimes(2)
+  })
+  it('drops a month that is not submitted today', async () => {
+    const { service, session } = opened(['2026-06'])
+    const r = await service.report(token, session)
+    expect(r.funder?.months).toEqual([])
+    expect(r.items).toEqual([])
+  })
+  it('gives a link of transactions no form, burn down or signed copy', async () => {
+    const { service, add } = setup()
+    const session = newToken()
+    add('0', Date.now() - 5 * MIN, { sessionHash: sha256(session), sessionStartedAt: new Date() })
+    expect((await service.report(token, session)).funder).toBeNull()
+    await expect(service.file(token, session, 'signed-2026-07')).rejects.toBeInstanceOf(
+      NotFoundException
     )
   })
 })

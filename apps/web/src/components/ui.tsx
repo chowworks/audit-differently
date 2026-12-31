@@ -326,7 +326,8 @@ export function Modal({
   className = '',
 }: {
   title: string
-  onClose: () => void
+  /** Left out when the dialog must only be closed by its own button (e.g. a one-time link to copy). */
+  onClose?: () => void
   children: React.ReactNode
   wide?: boolean
   /** As wide as the screen allows, for a grid with several columns to fill in. */
@@ -348,7 +349,7 @@ export function Modal({
     const me = {}
     openDialogs.push(me)
     const onKey = (e: KeyboardEvent) =>
-      e.key === 'Escape' && openDialogs[openDialogs.length - 1] === me && close.current()
+      e.key === 'Escape' && openDialogs[openDialogs.length - 1] === me && close.current?.()
     window.addEventListener('keydown', onKey)
     return () => {
       window.removeEventListener('keydown', onKey)
@@ -408,9 +409,11 @@ export function Modal({
         className={`ad-panel ${wide || full ? '' : 'ad-panel-form'} ${className}`}
         aria-labelledby={titleId}
       >
-        <button type="button" className="ad-linkbtn" onClick={onClose}>
-          ← Back
-        </button>
+        {onClose && (
+          <button type="button" className="ad-linkbtn" onClick={onClose}>
+            ← Back
+          </button>
+        )}
         <h3 id={titleId} className="ad-modal-title">
           {title}
         </h3>
@@ -421,7 +424,7 @@ export function Modal({
   return (
     // A click on the dimmed page closes it, as Escape and the ✕ do for the keyboard.
     // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions
-    <div className="ad-backdrop" onClick={onClose}>
+    <div className="ad-backdrop" onClick={() => onClose?.()}>
       {/* A click inside stays inside; the keyboard's Tab is kept inside by trapTab. */}
       {/* eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-noninteractive-element-interactions */}
       <div
@@ -438,9 +441,11 @@ export function Modal({
           <h2 id={titleId} className="ad-modal-title">
             {title}
           </h2>
-          <button type="button" className="ad-modal-close" onClick={onClose} aria-label="Close">
-            ✕
-          </button>
+          {onClose && (
+            <button type="button" className="ad-modal-close" onClick={onClose} aria-label="Close">
+              ✕
+            </button>
+          )}
         </div>
         <div className="ad-modal-body">{children}</div>
       </div>
