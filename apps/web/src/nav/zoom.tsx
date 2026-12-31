@@ -85,6 +85,23 @@ export function useEscOut(out: () => void) {
   }, [out])
 }
 
+/** The header's Zoom out, the same for everyone who has a level to go back to. */
+export function ZoomOutButton({ onClick, disabled }: { onClick: () => void; disabled?: boolean }) {
+  return (
+    <button
+      type="button"
+      className="nv-zout"
+      disabled={disabled}
+      onClick={onClick}
+      aria-label="Zoom out one level"
+    >
+      <i aria-hidden="true">−</i>
+      <span>Zoom out</span>
+      <kbd>Esc</kbd>
+    </button>
+  )
+}
+
 export function ZoomProvider({
   main,
   header,

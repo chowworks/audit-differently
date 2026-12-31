@@ -37,7 +37,7 @@ import {
   type EngagementTab,
   type WorkspaceTab,
 } from './places'
-import { useZoom } from './zoom'
+import { ZoomOutButton, useZoom } from './zoom'
 import './header.css'
 
 const LEVEL_NAMES = ['Your workspaces', 'Workspace', 'Engagement', 'Record']
@@ -400,17 +400,7 @@ export function Header({ hdr }: { hdr: RefObject<HTMLElement> }) {
         {tabs.length > 0 && <Tabs tabs={tabs} current={place.tab} />}
         {levels.length > 1 && (
           <div className="nv-zctl">
-            <button
-              type="button"
-              className="nv-zout"
-              disabled={!zoom.canGoOut}
-              onClick={zoom.out}
-              aria-label="Zoom out one level"
-            >
-              <i aria-hidden="true">−</i>
-              <span>Zoom out</span>
-              <kbd>Esc</kbd>
-            </button>
+            <ZoomOutButton disabled={!zoom.canGoOut} onClick={zoom.out} />
             <Gauge levels={levels} at={place.level} auditor={auditor} job={job} />
           </div>
         )}

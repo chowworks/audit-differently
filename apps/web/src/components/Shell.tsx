@@ -4,7 +4,7 @@ import { Mark } from '@/components/Mark'
 import { SiteFooter } from '@/components/SiteFooter'
 import { AccountButton, Header } from '@/nav/Header'
 import { placeOf } from '@/nav/places'
-import { useEscOut, ZoomProvider } from '@/nav/zoom'
+import { useEscOut, ZoomOutButton, ZoomProvider } from '@/nav/zoom'
 import { SettingsSheet } from '@/pages/SettingsSheet'
 import { SkipLink } from '@/components/ui'
 import '@/nav/header.css'
@@ -62,18 +62,7 @@ export function PlainShell({
               </span>
             </Link>
             <div className="nv-right">
-              {under && (
-                <button
-                  type="button"
-                  className="nv-zout"
-                  onClick={out}
-                  aria-label="Zoom out one level"
-                >
-                  <i aria-hidden="true">−</i>
-                  <span>Zoom out</span>
-                  <kbd>Esc</kbd>
-                </button>
-              )}
+              {under && <ZoomOutButton onClick={out} />}
               <AccountButton
                 open={open}
                 toggle={() => setOpen(!open)}
