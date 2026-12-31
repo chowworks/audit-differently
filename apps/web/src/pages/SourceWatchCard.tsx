@@ -2,7 +2,7 @@ import { useState } from 'react'
 import type { SourceFlag, SourceWatchDto } from '@ad/types'
 import { useApi, useLoad } from '@/hooks/useApi'
 import { localDate } from '@/lib/format'
-import { Button, Card, Chip, ErrorNote, Notice } from '@/components/ui'
+import { Button, Card, ErrorNote, Notice } from '@/components/ui'
 
 const NEW_ISSUE = 'https://github.com/chowworks/audit-differently/issues/new'
 
@@ -85,9 +85,10 @@ export function SourceWatchCard() {
                       {f.reason ? ` · ${f.reason}` : ''}
                     </span>
                   </span>
-                  <Chip tone="warn" fill>
-                    ⚠️ {f.status === 'changed' ? 'Changed' : 'Could not check'}
-                  </Chip>
+                  {/* The app's warning chip (as Cost Rule Warning), here only to read, so no pointer or hover. */}
+                  <span className="ad-chip ad-chip-missing ad-chip-caution cursor-default hover:bg-[var(--yellow-soft)]">
+                    ⚠ {f.status === 'changed' ? 'Changed' : 'Could not check'}
+                  </span>
                   <a
                     href={issueLink(f)}
                     target="_blank"

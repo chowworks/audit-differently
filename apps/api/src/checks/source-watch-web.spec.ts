@@ -16,6 +16,7 @@ const serve = (body: string | Uint8Array, status = 200) =>
 const read = (url: string, body: string | Uint8Array) =>
   webReader(serve(body), { retryDelayMs: 0 })(url)
 
+/** The text as it is fingerprinted: no tags and no spaces. */
 const words = async (url: string, body: string) =>
   normalizeSourceText((await read(url, body)).text ?? '')
 
@@ -24,7 +25,7 @@ describe('webReader', () => {
     const url = `${DELAWARE}#6902`
     const before = await read(url, chapter('FIXTURE menu', 'FIXTURE first section.'))
     const after = await read(url, chapter('FIXTURE new menu', 'FIXTURE first section, amended.'))
-    expect(normalizeSourceText(before.text ?? '')).toBe('§ 6902. FIXTURE FIXTURE second section.')
+    expect(normalizeSourceText(before.text ?? '')).toBe('§6902.FIXTUREFIXTUREsecondsection.')
     expect(fingerprint(after.text ?? '')).toBe(fingerprint(before.text ?? ''))
   })
 
@@ -55,21 +56,19 @@ describe('webReader', () => {
     const page = `<p>FIXTURE current through 1</p><h3>49 U.S.C. 40118</h3>
 <div class="statutory-body-container"><p>FIXTURE statute.</p></div>
 <div class="note-block">FIXTURE note</div>`
-    expect(await words('https://uscode.house.gov/us/usc/t49/s40118/', page)).toBe(
-      'FIXTURE statute.'
-    )
+    expect(await words('https://uscode.house.gov/us/usc/t49/s40118/', page)).toBe('FIXTUREstatute.')
   })
 
   it('reads GSA current rates without past years or scripts', async () => {
     const page = `<nav>FIXTURE menu</nav><h1>FIXTURE rates</h1><script>FIXTURE()</script>
 <table><tr><td>FIXTURE rate</td></tr></table><h2>Find a past mileage rate</h2><table></table>`
-    expect(await words('https://www.gsa.gov/mileage', page)).toBe('FIXTURE rates FIXTURE rate')
+    expect(await words('https://www.gsa.gov/mileage', page)).toBe('FIXTUREratesFIXTURErate')
   })
 
   it('reads the body of an executive order', async () => {
     const page = `<article><div>FIXTURE date</div><div class="eo-body">FIXTURE order.</div></article>`
     const url = 'https://governor.delaware.gov/executive-orders/executive-order-22/'
-    expect(await words(url, page)).toBe('FIXTURE order.')
+    expect(await words(url, page)).toBe('FIXTUREorder.')
   })
 
   it('fingerprints a PDF by its bytes and refuses a page served in its place', async () => {

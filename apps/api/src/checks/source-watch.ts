@@ -48,12 +48,10 @@ function decodeCharacters(text: string): string {
   })
 }
 
-// Strips tags and their attributes (eCFR's date placeholder sits in one), character codes and extra spaces,
-// so a reformatting is not a change.
+// Only the characters count: tags and their attributes go (eCFR's date placeholder sits in one), character codes
+// are read, and every space goes, since a link added mid-sentence or new line breaks would otherwise move one.
 export function normalizeSourceText(raw: string): string {
-  return decodeCharacters(raw.replace(/<[^>]*>/g, ' '))
-    .replace(/\s+/g, ' ')
-    .trim()
+  return decodeCharacters(raw.replace(/<[^>]*>/g, '')).replace(/\s+/g, '')
 }
 
 export function fingerprint(raw: string): string {

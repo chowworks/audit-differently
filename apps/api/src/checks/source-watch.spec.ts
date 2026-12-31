@@ -9,11 +9,11 @@ const FIXTURE_REFORMATTED = FIXTURE_V1.replace('<P>', '\n  <P>\n')
 const FIXTURE_RESERVED = '<DIV8 N="FIXTURE-1"><HEAD>§ 1.1 [Reserved]</HEAD></DIV8>'
 
 describe('normalizeSourceText', () => {
-  it('drops tags, attributes and the date placeholder, and collapses spaces', () => {
+  it('drops tags, attributes, the date placeholder and spaces', () => {
     const out = normalizeSourceText(FIXTURE_V1)
     expect(out).not.toMatch(/[<>]/)
     expect(out).not.toContain('_SUBSTITUTE_DATE_')
-    expect(out).toContain('FIXTURE: Mileage in a personal car is limited to a set rate per mile.')
+    expect(out).toContain('FIXTURE:Mileageinapersonalcarislimitedtoasetratepermile.')
   })
 })
 
@@ -31,7 +31,7 @@ describe('character codes', () => {
   it('still tells different characters apart, and leaves an unknown code as written', () => {
     expect(fingerprint('FIXTURE &#167; 1')).not.toBe(fingerprint('FIXTURE &#182; 1'))
     expect(normalizeSourceText('&amp;sect; &madeup; &#0; &#99999999;')).toBe(
-      '&sect; &madeup; &#0; &#99999999;'
+      '&sect;&madeup;&#0;&#99999999;'
     )
   })
 })
@@ -45,6 +45,13 @@ describe('judge', () => {
     const { hash } = judge(FIXTURE_V1, null) as { hash: string }
     expect(judge(FIXTURE_REFORMATTED, hash).kind).toBe('unchanged')
     expect(fingerprint(FIXTURE_REFORMATTED)).toBe(fingerprint(FIXTURE_V1))
+  })
+
+  it('ignores a link or emphasis added inside the wording', () => {
+    const plain = '<P>FIXTURE: see 200.475(a) for the mileage rate that applies.</P>'
+    const linked =
+      '<P>FIXTURE: see <a href="#x">200.475</a>(a) for the <I>mileage</I> rate that applies.</P>'
+    expect(fingerprint(linked)).toBe(fingerprint(plain))
   })
 
   it('flags a changed word', () => {
