@@ -1,5 +1,5 @@
 /* The settings sheet (SettingsSheet.tsx): it rises from the bottom of the page, as the final report's details do. */
-.ad-backdrop:has(> .set-sheet) {
+.aud-backdrop:has(> .set-sheet) {
   align-items: flex-end;
   padding: 48px 12px 0;
 }
@@ -51,36 +51,36 @@
   color: var(--on-dark);
 }
 /* Each part is the live card, without its frame. */
-.set-part > .ad-card:not(.ad-danger-zone) {
+.set-part > .aud-card:not(.aud-danger-zone) {
   border: 0;
   box-shadow: none;
 }
-.set-part > .ad-card > .ad-card-head {
+.set-part > .aud-card > .aud-card-head {
   padding: 0 0 10px;
   border: 0;
 }
-.set-part > .ad-card > .ad-card-body {
+.set-part > .aud-card > .aud-card-body {
   padding: 0;
 }
-.set-part .ad-action-row {
+.set-part .aud-action-row {
   padding: 16px 0;
   border-top: 1px solid var(--line);
 }
-.set-part .ad-card-body > .ad-action-row:first-child {
+.set-part .aud-card-body > .aud-action-row:first-child {
   border-top: 0;
 }
-.set-part .ad-action-row > div {
+.set-part .aud-action-row > div {
   color: var(--muted);
 }
-.set-part .ad-action-row input[type='checkbox'] {
+.set-part .aud-action-row input[type='checkbox'] {
   width: 20px;
   height: 20px;
 }
-.set-part .ad-action-row > .set-name {
+.set-part .aud-action-row > .set-name {
   flex: 0 1 280px;
 }
 @media (max-width: 767px) {
-  .ad-backdrop:has(> .set-sheet) {
+  .aud-backdrop:has(> .set-sheet) {
     padding: 0;
   }
   .set-layout {
@@ -104,13 +104,13 @@
 .set-panel > :not(:last-child) {
   display: none;
 }
-.ad-panel > .ad-linkbtn {
+.aud-panel > .aud-linkbtn {
   display: block;
   margin-bottom: 10px;
 }
-.ad-panel > .ad-modal-title {
+.aud-panel > .aud-modal-title {
   margin-bottom: 16px;
 }
-.ad-panel-form {
+.aud-panel-form {
   max-width: 640px;
 }

@@ -93,8 +93,8 @@ export function FunderReport({
   return (
     <div className={open ? 'fr-room' : undefined}>
       <div className="sh-head">
-        <p className="ad-eyebrow">Shared by {r.workspaceName}</p>
-        <h1 className="ad-h1">{r.engagement.name}</h1>
+        <p className="aud-eyebrow">Shared by {r.workspaceName}</p>
+        <h1 className="aud-h1">{r.engagement.name}</h1>
         <p className="text-sm text-soft">
           {[r.engagement.funder, r.engagement.number].filter(Boolean).join(' · ')}
         </p>
@@ -129,7 +129,7 @@ export function FunderReport({
             aside={
               <div className="flex flex-wrap items-center gap-2">
                 <select
-                  className="ad-input ad-select !w-auto"
+                  className="aud-input aud-select !w-auto"
                   aria-label="Month"
                   value={period}
                   onChange={(ev) => {
@@ -254,7 +254,7 @@ function BurnDown({ burn }: { burn: NonNullable<SharedFunderReport['burn']> }) {
         title="Spending against the budget"
         aside={<span>Every submitted month, to {periodLabel(last)}</span>}
       >
-        <div className="ad-tiles">
+        <div className="aud-tiles">
           <Tile
             label="Spent to date"
             value={money(total.spent)}

@@ -51,7 +51,7 @@ export function WorkspaceBurnRate({ funds }: { funds: Funds }) {
 
   return (
     <section className="fc-workspace" aria-label="Burn rate by engagement">
-      <h2 className="ad-card-title">Burn rate by engagement</h2>
+      <h2 className="aud-card-title">Burn rate by engagement</h2>
       <ErrorNote message={funds.error} />
       {!funds.data ? (
         !funds.error && <Placeholder title={false} />
@@ -82,7 +82,7 @@ export function WorkspaceBurnRate({ funds }: { funds: Funds }) {
             />
             {/* Only while an award is over its budget: across the row, each such award a chip opening its burn rate. */}
             {totals.overRows.length > 0 && (
-              <div className="ad-tile ad-tile-warn fc-over-band">
+              <div className="aud-tile aud-tile-warn fc-over-band">
                 <b className="fc-left over">
                   ⚠️ {plural(totals.overRows.length, 'engagement')} over budget
                 </b>
@@ -109,9 +109,9 @@ export function WorkspaceBurnRate({ funds }: { funds: Funds }) {
             )}
           </div>
 
-          <section className="ad-card">
-            <header className="ad-card-head fc-vis-head">
-              <h2 className="ad-card-title">Where the money is going</h2>
+          <section className="aud-card">
+            <header className="aud-card-head fc-vis-head">
+              <h2 className="aud-card-title">Where the money is going</h2>
               <div className="fc-seg" role="group" aria-label="Show as">
                 <button
                   type="button"
@@ -129,7 +129,7 @@ export function WorkspaceBurnRate({ funds }: { funds: Funds }) {
                 </button>
               </div>
             </header>
-            <div className="ad-card-body">
+            <div className="aud-card-body">
               {view === 'progress' ? (
                 <>
                   <p className="fc-hint">
@@ -207,13 +207,13 @@ export function WorkspaceBurnRate({ funds }: { funds: Funds }) {
               <details className="fc-table-toggle mt-3">
                 <summary>Show as a table</summary>
                 <div className="overflow-x-auto">
-                  <table className="ad-table">
+                  <table className="aud-table">
                     <thead>
                       <tr>
                         <th>Engagement</th>
-                        <th className="ad-num">Approved</th>
-                        <th className="ad-num">Spent to date</th>
-                        <th className="ad-num">Left</th>
+                        <th className="aud-num">Approved</th>
+                        <th className="aud-num">Spent to date</th>
+                        <th className="aud-num">Left</th>
                         <th>Pace</th>
                       </tr>
                     </thead>
@@ -232,9 +232,9 @@ export function WorkspaceBurnRate({ funds }: { funds: Funds }) {
                               {r.f.name}
                             </Link>
                           </td>
-                          <td className="ad-num">{money(r.f.budget)}</td>
-                          <td className="ad-num">{money(r.spent)}</td>
-                          <td className="ad-num">{money(r.left)}</td>
+                          <td className="aud-num">{money(r.f.budget)}</td>
+                          <td className="aud-num">{money(r.spent)}</td>
+                          <td className="aud-num">{money(r.left)}</td>
                           <td>{paceWords(r)}</td>
                         </tr>
                       ))}

@@ -126,15 +126,15 @@ export function AdminEmailPage() {
     }
   }
   const controls = (
-    <div className="ad-refresh">
+    <div className="aud-refresh">
       {updatedAt && <span className="text-soft">Updated {updatedAt.toLocaleTimeString()}</span>}
       <Button kind="navy" size="sm" onClick={() => void refresh()} disabled={refreshing}>
         {refreshing ? 'Refreshing…' : 'Refresh'}
       </Button>
-      <label className="ad-refresh-auto">
+      <label className="aud-refresh-auto">
         Auto-refresh
         <select
-          className="ad-refresh-select"
+          className="aud-refresh-select"
           value={every}
           onChange={(e) => setEvery(Number(e.target.value))}
         >
@@ -162,8 +162,8 @@ export function AdminEmailPage() {
       {!data && !error && <Placeholder />}
       {data?.items.length === 0 && <Empty>No email to look at.</Empty>}
       {!!data?.items.length && (
-        <div className="ad-tablewrap">
-          <table className="ad-table ad-table-fit">
+        <div className="aud-tablewrap">
+          <table className="aud-table aud-table-fit">
             <thead>
               <tr>
                 <th>Received</th>
@@ -182,10 +182,10 @@ export function AdminEmailPage() {
                 <tr key={r.id}>
                   <td className="whitespace-nowrap">{shortDate(r.receivedAt)}</td>
                   <td>{r.workspaceName ?? <span className="text-soft">No workspace</span>}</td>
-                  <td className="ad-mono text-xs">
+                  <td className="aud-mono text-xs">
                     {r.toAddress ? <EmailText value={r.toAddress} /> : '—'}
                   </td>
-                  <td className="ad-mono text-xs">
+                  <td className="aud-mono text-xs">
                     {r.fromAddress ? <EmailText value={r.fromAddress} /> : '—'}
                   </td>
                   <td>{r.subject || <span className="text-soft">(no subject)</span>}</td>
@@ -194,11 +194,11 @@ export function AdminEmailPage() {
                       <span aria-hidden="true">{SIGN[r.status]}</span>{' '}
                       {INBOUND_RECEIPT_STATUS_LABELS[r.status]}
                     </Chip>
-                    <span className="ad-table-sub">
+                    <span className="aud-table-sub">
                       {r.attempts} {r.attempts === 1 ? 'attempt' : 'attempts'}
                     </span>
                     {r.reason && <span className="mt-1 block text-sm">{capitalize(r.reason)}</span>}
-                    {r.error && <span className="ad-table-sub">{r.error}</span>}
+                    {r.error && <span className="aud-table-sub">{r.error}</span>}
                   </td>
                   <td className="whitespace-nowrap text-right">
                     {r.canRunAgain && (
@@ -223,8 +223,8 @@ export function AdminEmailPage() {
   return (
     <>
       <AdminToolHead to="/admin/email" />
-      <div className="ad-admin-sections">
-        <section className="ad-admin-section">
+      <div className="aud-admin-sections">
+        <section className="aud-admin-section">
           <SectionHead icon="mail" title="Emailed documents" />
           <Card title="Not filed" aside={controls}>
             {notices}
@@ -258,8 +258,8 @@ const ADDRESSES_HOW = (
 /** The heading over a group of cards on this page, with the line under it that sets the sections apart. */
 function SectionHead({ icon, title }: { icon: IconName; title: string }) {
   return (
-    <div className="ad-section-head">
-      <span className="ad-head-icon">
+    <div className="aud-section-head">
+      <span className="aud-head-icon">
         <Icon name={icon} size={16} />
       </span>
       <h2>{title}</h2>
@@ -318,9 +318,9 @@ function ReceiptsAddresses() {
     />
   )
   return (
-    <section className="ad-admin-section">
+    <section className="aud-admin-section">
       <SectionHead icon="key" title="Documents addresses" />
-      <div className="ad-admin-cards">
+      <div className="aud-admin-cards">
         <Card title="Current addresses">
           {loadError}
           {!data && !error && <Placeholder />}
@@ -328,8 +328,8 @@ function ReceiptsAddresses() {
             <Empty>No workspace has set a documents address yet.</Empty>
           )}
           {current.length > 0 && (
-            <div className="ad-tablewrap">
-              <table className="ad-table ad-table-fit">
+            <div className="aud-tablewrap">
+              <table className="aud-table aud-table-fit">
                 <thead>
                   <tr>
                     <th>Workspace</th>
@@ -341,7 +341,7 @@ function ReceiptsAddresses() {
                   {current.map((r) => (
                     <tr key={r.id}>
                       <td>{r.workspaceName ?? 'Deleted workspace'}</td>
-                      <td className="ad-mono text-xs">
+                      <td className="aud-mono text-xs">
                         <EmailText value={r.email ?? r.address} />
                       </td>
                       <td className="whitespace-nowrap">{shortDate(r.firstUsedAt)}</td>
@@ -362,8 +362,8 @@ function ReceiptsAddresses() {
           {!data && !error && <Placeholder />}
           {data && previous.length === 0 && <Empty>No address has been changed yet.</Empty>}
           {previous.length > 0 && (
-            <div className="ad-tablewrap">
-              <table className="ad-table ad-table-fit">
+            <div className="aud-tablewrap">
+              <table className="aud-table aud-table-fit">
                 <thead>
                   <tr>
                     <th>Address</th>
@@ -377,14 +377,14 @@ function ReceiptsAddresses() {
                 </thead>
                 {previous.map((g) => (
                   <tbody key={g.key}>
-                    <tr className="ad-table-group">
+                    <tr className="aud-table-group">
                       <th colSpan={5} scope="colgroup">
                         {g.name}
                       </th>
                     </tr>
                     {g.rows.map((r) => (
                       <tr key={r.id}>
-                        <td className="ad-mono text-xs">
+                        <td className="aud-mono text-xs">
                           <EmailText value={r.email ?? r.address} />
                         </td>
                         <td className="whitespace-nowrap">
@@ -406,7 +406,7 @@ function ReceiptsAddresses() {
                               <Chip tone="muted" fill>
                                 <span aria-hidden="true">🔓</span> Released
                               </Chip>
-                              <span className="ad-table-sub">
+                              <span className="aud-table-sub">
                                 {shortDate(r.releasedAt)}
                                 {r.releasedByEmail && `, by ${r.releasedByEmail}`}
                               </span>
@@ -477,14 +477,14 @@ function ReleaseDialog({
     <Modal title="Release this address?" onClose={onClose}>
       <div className="grid gap-4">
         <ErrorNote message={error} />
-        <dl className="ad-release-facts">
+        <dl className="aud-release-facts">
           <div>
             <dt>Workspace:</dt>
             <dd>{r.workspaceName ?? 'Deleted workspace'}</dd>
           </div>
           <div>
             <dt>Address:</dt>
-            <dd className="ad-mono">{r.email ?? r.address}</dd>
+            <dd className="aud-mono">{r.email ?? r.address}</dd>
           </div>
           {r.removedAt && (
             <div>

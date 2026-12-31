@@ -95,10 +95,10 @@ describe('the shared parts every screen is built from', () => {
       <main>
         <SkipLink />
         <Field label="Approved amount" required hint="As the contract states it">
-          <input className="ad-input" />
+          <input className="aud-input" />
         </Field>
         <Field label="Funder" error="Enter the funder's name">
-          <input className="ad-input" />
+          <input className="aud-input" />
         </Field>
         <Button kind="navy">Save</Button>
         <Notice tone="ok">Saved.</Notice>
@@ -123,7 +123,7 @@ describe('a dialog', () => {
         {open && (
           <Modal title="Add a budget line" onClose={() => setOpen(false)}>
             <Field label="Name">
-              <input className="ad-input" autoFocus={autoFocus} />
+              <input className="aud-input" autoFocus={autoFocus} />
             </Field>
             <Button kind="navy">Save</Button>
           </Modal>
@@ -206,7 +206,7 @@ describe('a dialog', () => {
           <Button kind="navy">Save</Button>
           <fieldset disabled>
             <Field label="Amount">
-              <input className="ad-input" />
+              <input className="aud-input" />
             </Field>
           </fieldset>
         </Modal>

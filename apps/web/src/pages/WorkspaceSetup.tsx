@@ -58,11 +58,11 @@ export function WorkspaceSetup({ w }: { w: Pick<WorkspaceDetail, 'id' | 'setup'>
   const pct = Math.round((done / total) * 100)
   const next = w.setup.find((s) => !s.done)?.key
   return (
-    <section className="ad-setup" aria-label="Set up your new workspace">
+    <section className="aud-setup" aria-label="Set up your new workspace">
       <Fold
         head={
-          <span className="ad-setup-head">
-            <span className="ad-setup-ring" style={{ '--pct': pct } as React.CSSProperties}>
+          <span className="aud-setup-head">
+            <span className="aud-setup-ring" style={{ '--pct': pct } as React.CSSProperties}>
               <span>
                 <span>
                   <b>{done}</b>/{total}
@@ -78,33 +78,33 @@ export function WorkspaceSetup({ w }: { w: Pick<WorkspaceDetail, 'id' | 'setup'>
           </span>
         }
       >
-        <p className="ad-setup-about">{WORKSPACE_ABOUT}</p>
-        <ol className="ad-setup-steps">
+        <p className="aud-setup-about">{WORKSPACE_ABOUT}</p>
+        <ol className="aud-setup-steps">
           {w.setup.map((s, i) => {
             const item = ITEMS[s.key]
             const isNext = s.key === next
             const body = (
               <>
-                <span className="ad-setup-sign" aria-hidden="true">
+                <span className="aud-setup-sign" aria-hidden="true">
                   {s.done ? '✓' : item.icon}
                 </span>
-                <span className="ad-setup-text">
-                  <span className="ad-setup-num">
+                <span className="aud-setup-text">
+                  <span className="aud-setup-num">
                     Step {i + 1}
-                    {isNext && <span className="ad-setup-next">Next up</span>}
-                    {s.done && <span className="ad-setup-done">Done</span>}
+                    {isNext && <span className="aud-setup-next">Next up</span>}
+                    {s.done && <span className="aud-setup-done">Done</span>}
                   </span>
                   <b>{item.title}</b>
                   <span>{item.what}</span>
                 </span>
                 {!s.done && (
-                  <span className="ad-setup-go" aria-hidden="true">
+                  <span className="aud-setup-go" aria-hidden="true">
                     →
                   </span>
                 )}
               </>
             )
-            const cls = `ad-setup-step${s.done ? ' is-done' : ''}${isNext ? ' is-next' : ''}`
+            const cls = `aud-setup-step${s.done ? ' is-done' : ''}${isNext ? ' is-next' : ''}`
             return (
               <li key={s.key}>
                 <Link

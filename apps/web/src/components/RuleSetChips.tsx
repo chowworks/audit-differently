@@ -31,7 +31,7 @@ export function RuleSetChips({
   }
   return (
     <div>
-      <ul className="ad-taglist" aria-label={label}>
+      <ul className="aud-taglist" aria-label={label}>
         {value.map((id) => (
           <li key={id} className={onRemove ? undefined : 'pr-3'}>
             <span className="px-1">{nameOf(id)}</span>
@@ -52,7 +52,7 @@ export function RuleSetChips({
       {onAdd && rest.length > 0 && (
         <div className="mt-2 flex flex-wrap gap-2">
           <select
-            className={`${inputClass} ad-select max-w-md`}
+            className={`${inputClass} aud-select max-w-md`}
             aria-label={`Choose a rule set to add to ${label}`}
             value={pick}
             onChange={(e) => setPick(e.target.value)}

@@ -42,8 +42,8 @@ export function SettingsForm({ keys }: { keys: SystemSettingKey[] }) {
   const groups = [...new Set(keys.map((k) => SYSTEM_SETTINGS[k].group))]
   return (
     <Card>
-      <div className="ad-tablewrap">
-        <table className="ad-table ast-table">
+      <div className="aud-tablewrap">
+        <table className="aud-table ast-table">
           <thead>
             <tr>
               <th>Setting</th>
@@ -54,7 +54,7 @@ export function SettingsForm({ keys }: { keys: SystemSettingKey[] }) {
           </thead>
           {groups.map((g) => (
             <tbody key={g}>
-              <tr className="ad-table-group">
+              <tr className="aud-table-group">
                 <th colSpan={4} scope="colgroup">
                   {g}
                 </th>
@@ -156,7 +156,7 @@ function SettingRow({
                 step={1}
                 inputMode="numeric"
                 autoFocus
-                className={`${inputClass} ad-input-sm`}
+                className={`${inputClass} aud-input-sm`}
                 value={typed}
                 aria-invalid={!!problem}
                 onChange={(e) => setTyped(e.target.value)}
@@ -201,7 +201,7 @@ function SettingRow({
         ) : (
           <button
             type="button"
-            className="ad-btn-quiet"
+            className="aud-btn-quiet"
             onClick={() => {
               setTyped(String(data.values[k]))
               onOpen()

@@ -336,7 +336,7 @@ export function PayrollActions({
       go:
         x.go === 'upload' && expenses!.onUpload ? (
           <label
-            className={`ad-btn ad-btn-navy ad-btn-sm wpd-upload ${expenses!.busy ? 'is-busy' : ''}`}
+            className={`aud-btn aud-btn-navy aud-btn-sm wpd-upload ${expenses!.busy ? 'is-busy' : ''}`}
           >
             <input
               type="file"
@@ -406,7 +406,7 @@ export function PayrollActions({
               <span>
                 <b>{r.text}</b>
                 {r.sub && <span className="wpd-action-sub">{r.sub}</span>}
-                <span className="ad-table-sub">
+                <span className="aud-table-sub">
                   {r.color && <EngagementMark color={r.color} />}
                   {r.who}
                 </span>
@@ -471,7 +471,7 @@ export function AllMonthsTracking({
   return (
     <section className="grid gap-3" aria-label="Engagement Budget Tracking">
       <div className="wpd-month">
-        <h2 className="ad-card-title">Engagement Budget Tracking</h2>
+        <h2 className="aud-card-title">Engagement Budget Tracking</h2>
         {pick}
       </div>
       <ErrorNote message={error} />
@@ -485,9 +485,9 @@ export function AllMonthsTracking({
           const spent = cents(lines.reduce((t, l) => t + l.spent, 0))
           const row = (l: { budget: number; spent: number }) => (
             <>
-              <td className="ad-num">{money(l.budget)}</td>
-              <td className="ad-num">{money(l.spent)}</td>
-              <td className={`ad-num ${l.spent > l.budget ? 'wps-over' : ''}`}>
+              <td className="aud-num">{money(l.budget)}</td>
+              <td className="aud-num">{money(l.spent)}</td>
+              <td className={`aud-num ${l.spent > l.budget ? 'wps-over' : ''}`}>
                 {money(cents(l.budget - l.spent))}
               </td>
               <td>
@@ -498,7 +498,7 @@ export function AllMonthsTracking({
           return (
             <section
               key={f.engagementId}
-              className="ad-card wps-card"
+              className="aud-card wps-card"
               style={{ borderTopColor: color }}
             >
               <header className="wps-card-head">
@@ -508,14 +508,14 @@ export function AllMonthsTracking({
                 </span>
                 {f.closed && <Chip tone="muted">Closed</Chip>}
               </header>
-              <div className="ad-tablewrap">
-                <table className="ad-table wpd-table">
+              <div className="aud-tablewrap">
+                <table className="aud-table wpd-table">
                   <thead>
                     <tr>
                       <th>Budget line</th>
-                      <th className="ad-num">Approved</th>
-                      <th className="ad-num">Spent</th>
-                      <th className="ad-num">Left</th>
+                      <th className="aud-num">Approved</th>
+                      <th className="aud-num">Spent</th>
+                      <th className="aud-num">Left</th>
                       <th>Used to date</th>
                     </tr>
                   </thead>
@@ -572,7 +572,7 @@ export function BudgetTracking({
   return (
     <section className="grid gap-3" aria-label="Engagement Budget Tracking">
       <div className="wpd-month">
-        <h2 className="ad-card-title">Engagement Budget Tracking</h2>
+        <h2 className="aud-card-title">Engagement Budget Tracking</h2>
         {pick}
       </div>
       {/* The key to Used to date's two shades (owner's decision, 2026-10-20). */}
@@ -606,7 +606,7 @@ export function BudgetTracking({
           return (
             <section
               key={c.engagementId}
-              className="ad-card wps-card"
+              className="aud-card wps-card"
               style={{ borderTopColor: color }}
             >
               <header className="wps-card-head">
@@ -629,13 +629,13 @@ export function BudgetTracking({
                   )}
                 </div>
               )}
-              <div className="ad-tablewrap">
-                <table className="ad-table wpd-table">
+              <div className="aud-tablewrap">
+                <table className="aud-table wpd-table">
                   <thead>
                     <tr>
                       <th>Budget line</th>
-                      <th className="ad-num">This month</th>
-                      <th className="ad-num">Left</th>
+                      <th className="aud-num">This month</th>
+                      <th className="aud-num">Left</th>
                       <th>Used to date</th>
                     </tr>
                   </thead>
@@ -652,8 +652,8 @@ export function BudgetTracking({
                         <td>
                           <span className="font-semibold">{l.name}</span>
                         </td>
-                        <td className="ad-num">{money(l.billedThisPeriod)}</td>
-                        <td className={`ad-num ${l.remaining < 0 ? 'wps-over' : ''}`}>
+                        <td className="aud-num">{money(l.billedThisPeriod)}</td>
+                        <td className={`aud-num ${l.remaining < 0 ? 'wps-over' : ''}`}>
                           {money(l.remaining)}
                         </td>
                         <td>
@@ -671,8 +671,10 @@ export function BudgetTracking({
                     <tfoot>
                       <tr>
                         <th>Total</th>
-                        <th className="ad-num">{money(total.now)}</th>
-                        <th className="ad-num">{money(total.budget - total.before - total.now)}</th>
+                        <th className="aud-num">{money(total.now)}</th>
+                        <th className="aud-num">
+                          {money(total.budget - total.before - total.now)}
+                        </th>
                         <th>
                           <UsedBar
                             before={total.before}
@@ -704,7 +706,7 @@ export function BudgetTracking({
               return (
                 <section
                   key={f.engagementId}
-                  className="ad-card wps-card"
+                  className="aud-card wps-card"
                   style={{ borderTopColor: color }}
                 >
                   <header className="wps-card-head">
@@ -859,7 +861,7 @@ function onLines(r: Extract<ExpenseRow | PayRow, { kind: 'month' }>, ids: Set<st
 }
 
 const TILE: Record<Tone, { label: string; none: string; className: string }> = {
-  red: { label: 'Missing proof', none: 'Nothing missing', className: 'ad-tile-warn' },
+  red: { label: 'Missing proof', none: 'Nothing missing', className: 'aud-tile-warn' },
   yellow: { label: 'Needs attention', none: 'Nothing flagged', className: 'rl-c-tile-attention' },
   green: { label: 'Complete', none: 'Nothing complete yet', className: '' },
 }
@@ -892,14 +894,14 @@ export function ReconcileTiles({
         <button
           key={t}
           type="button"
-          className={`ad-tile rl-c-tilebtn ${counts[t] ? TILE[t].className : ''}`}
+          className={`aud-tile rl-c-tilebtn ${counts[t] ? TILE[t].className : ''}`}
           aria-pressed={filter === t}
           disabled={!counts[t]}
           onClick={() => onFilter(filter === t ? null : t)}
         >
-          <span className="ad-tile-label">{TILE[t].label}</span>
-          <span className="ad-tile-value">{counts[t]}</span>
-          <span className="ad-tile-note">
+          <span className="aud-tile-label">{TILE[t].label}</span>
+          <span className="aud-tile-value">{counts[t]}</span>
+          <span className="aud-tile-note">
             {!counts[t] ? TILE[t].none : filter === t ? 'Shown below · click to clear' : show}
           </span>
         </button>
@@ -1299,8 +1301,8 @@ export function ExpensesGrid({
             ) : f.shown.length === 0 ? (
               <Empty>No expense matches this filter.</Empty>
             ) : (
-              <div className="ad-tablewrap wpd-recwrap">
-                <table className="ad-table wpd-recgrid">
+              <div className="aud-tablewrap wpd-recwrap">
+                <table className="aud-table wpd-recgrid">
                   <thead>
                     <ExpenseHead actions />
                   </thead>
@@ -1358,15 +1360,15 @@ function ExpenseLine({
     return (
       <tr>
         <td className="whitespace-nowrap">
-          <span className="ad-table-sub">{r.r.date ?? ''}</span>
+          <span className="aud-table-sub">{r.r.date ?? ''}</span>
         </td>
         <td>
           <span className="font-semibold">{r.r.vendor ?? 'Receipt'}</span>
-          <span className="ad-table-sub">{r.r.fileName}</span>
+          <span className="aud-table-sub">{r.r.fileName}</span>
         </td>
         <td></td>
-        <td className="ad-num">{r.r.amount === null ? '' : money(r.r.amount)}</td>
-        <td className="ad-num"></td>
+        <td className="aud-num">{r.r.amount === null ? '' : money(r.r.amount)}</td>
+        <td className="aud-num"></td>
         <td>
           <div className="flex flex-wrap gap-1">
             <Chip tone="muted">Receipt</Chip>
@@ -1376,7 +1378,7 @@ function ExpenseLine({
             open={checks}
           />
         </td>
-        <td className="ad-num whitespace-nowrap">
+        <td className="aud-num whitespace-nowrap">
           {onOpen && (
             <button type="button" className="wpd-linkbtn" onClick={onOpen}>
               Match it →
@@ -1389,19 +1391,19 @@ function ExpenseLine({
   return (
     <tr>
       <td className="whitespace-nowrap">
-        <span className="ad-mono font-semibold">{l.transactionId}</span>
-        <span className="ad-table-sub">{l.date}</span>
+        <span className="aud-mono font-semibold">{l.transactionId}</span>
+        <span className="aud-table-sub">{l.date}</span>
       </td>
       <td>
         <span className="font-semibold">{l.vendor || 'No vendor'}</span>
-        <span className="ad-table-sub">
+        <span className="aud-table-sub">
           {l.description}
           {l.account ? ` · ${l.account}` : ''}
         </span>
       </td>
       <td>{l.budgetLineName ?? ''}</td>
-      <td className="ad-num">{money(l.amount)}</td>
-      <td className="ad-num"></td>
+      <td className="aud-num">{money(l.amount)}</td>
+      <td className="aud-num"></td>
       <td>
         {l.status === 'possible-duplicate' ? (
           <BooksDuplicate
@@ -1526,8 +1528,8 @@ export function PayrollGrid({
         ) : f.shown.length === 0 ? (
           <Empty>No payroll row matches this filter.</Empty>
         ) : (
-          <div className="ad-tablewrap wpd-recwrap">
-            <table className="ad-table wpd-recgrid">
+          <div className="aud-tablewrap wpd-recwrap">
+            <table className="aud-table wpd-recgrid">
               <thead>
                 <PayrollHead actions />
               </thead>
@@ -1606,15 +1608,15 @@ function PayrollLine({
           <td>
             {/* Whose pay it is; the date and amount columns carry what the line says. */}
             <span className="font-semibold">{p.named ?? p.staff?.name ?? p.fileName}</span>
-            {!p.mark && <span className="ad-table-sub">The whole file (scanned)</span>}
+            {!p.mark && <span className="aud-table-sub">The whole file (scanned)</span>}
             {p.notFunded && (
-              <span className="ad-table-sub">
+              <span className="aud-table-sub">
                 “{p.notFunded.reason}” · {p.notFunded.by}, {shortDate(p.notFunded.at)}
               </span>
             )}
           </td>
           <td className="whitespace-nowrap">{p.payDate ? shortDate(p.payDate) : '—'}</td>
-          <td className="ad-num font-semibold">{p.amount != null ? money(p.amount) : ''}</td>
+          <td className="aud-num font-semibold">{p.amount != null ? money(p.amount) : ''}</td>
           <td>
             <span className="flex flex-wrap gap-1">
               <span className="wpd-file">
@@ -1648,14 +1650,14 @@ function PayrollLine({
         <tr>
           <td>
             <span className="font-semibold">{r.s.name}</span>
-            <span className="ad-table-sub">
+            <span className="aud-table-sub">
               {r.s.charged !== null
                 ? 'Charged to the grant in payroll details, on no engagement'
                 : 'Paid in the files, charged to no grant'}
             </span>
           </td>
           <td className="whitespace-nowrap">—</td>
-          <td className="ad-num font-semibold">{money((r.s.charged ?? r.s.paid)!)}</td>
+          <td className="aud-num font-semibold">{money((r.s.charged ?? r.s.paid)!)}</td>
           <td>
             {r.s.charged !== null ? (
               <Alerts
@@ -1680,7 +1682,7 @@ function PayrollLine({
             <span className="font-semibold">{r.t.title}</span>
           </td>
           <td className="whitespace-nowrap">—</td>
-          <td className="ad-num"></td>
+          <td className="aud-num"></td>
           <td>
             <Alerts alerts={[r.t.message]} open={checks} />
           </td>
@@ -1694,10 +1696,10 @@ function PayrollLine({
         <tr>
           <td>
             <span className="font-semibold">{r.d.fileName}</span>
-            <span className="ad-table-sub">{kindWord(r.d.kind)}</span>
+            <span className="aud-table-sub">{kindWord(r.d.kind)}</span>
           </td>
           <td className="whitespace-nowrap">{r.d.at ? shortDate(r.d.at) : '—'}</td>
-          <td className="ad-num"></td>
+          <td className="aud-num"></td>
           <td>
             <Alerts alerts={['A decision was dropped with its file.']} open={checks} />
           </td>
@@ -1712,13 +1714,13 @@ function PayrollLine({
             <span className="font-semibold">
               {PAYROLL_BUDGET_KIND_LABELS[r.r.kind]}, run paid {shortDate(r.r.date)}
             </span>
-            <span className="ad-table-sub">
+            <span className="aud-table-sub">
               Expenses {r.r.books === null ? 'none' : money(r.r.books)} · payroll files{' '}
               {r.r.files === null ? 'none' : money(r.r.files)}
             </span>
           </td>
           <td className="whitespace-nowrap">{shortDate(r.r.date)}</td>
-          <td className="ad-num font-semibold">
+          <td className="aud-num font-semibold">
             {diff === null ? '' : `${diff > 0 ? '+' : '−'}${money(Math.abs(diff))}`}
           </td>
           <td>

@@ -283,7 +283,7 @@
 /* The funder's form on a funder link (#237): a line with transactions behind it is clicked to list them. */
 /* On a phone two money tiles side by side are wider than the screen. */
 @media (max-width: 480px) {
-  .sh-burn .ad-tiles {
+  .sh-burn .aud-tiles {
     grid-template-columns: minmax(0, 1fr);
   }
 }

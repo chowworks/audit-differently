@@ -136,7 +136,7 @@ export function TransactionView({
               />
             </label>
             <select
-              className={`${inputClass} ad-select`}
+              className={`${inputClass} aud-select`}
               value={filters.line}
               onChange={(ev) => filters.setLine(ev.target.value as ReportLine | '')}
               aria-label="Line of the form"
@@ -153,7 +153,7 @@ export function TransactionView({
       </div>
       <SearchHelp />
       <div className="fr-tx">
-        <table className="ad-table">
+        <table className="aud-table">
           <thead>
             <tr>
               {tick && (
@@ -172,7 +172,7 @@ export function TransactionView({
               <th>Line</th>
               <th>Month reported</th>
               <th>Documentation</th>
-              <th className="ad-num">Amount</th>
+              <th className="aud-num">Amount</th>
             </tr>
           </thead>
           <tbody>
@@ -203,7 +203,7 @@ export function TransactionView({
                 <td>
                   <DocChips i={i} onPick={onPick} />
                 </td>
-                <td className="ad-num font-semibold">{money(i.amount)}</td>
+                <td className="aud-num font-semibold">{money(i.amount)}</td>
               </tr>
             ))}
             {items.length === 0 && (
@@ -219,7 +219,7 @@ export function TransactionView({
               <th colSpan={tick ? 7 : 6}>
                 {items.length} transaction{items.length === 1 ? '' : 's'}
               </th>
-              <td className="ad-num">{money(cents(items.reduce((t, i) => t + i.amount, 0)))}</td>
+              <td className="aud-num">{money(cents(items.reduce((t, i) => t + i.amount, 0)))}</td>
             </tr>
           </tfoot>
         </table>
@@ -241,20 +241,20 @@ export function SearchHelp() {
       <ul>
         <li>
           <b>An amount</b> finds every figure within $1 of it:{' '}
-          <span className="ad-mono">1240.50</span> or <span className="ad-mono">$1,240</span>.
+          <span className="aud-mono">1240.50</span> or <span className="aud-mono">$1,240</span>.
         </li>
         <li>
-          <b>A date</b> finds what is dated that day: <span className="ad-mono">9/12/26</span>.
+          <b>A date</b> finds what is dated that day: <span className="aud-mono">9/12/26</span>.
         </li>
         <li>
-          <b>A month or a year</b> narrows to it: <span className="ad-mono">Sep 2026</span>,{' '}
-          <span className="ad-mono">2026</span>.
+          <b>A month or a year</b> narrows to it: <span className="aud-mono">Sep 2026</span>,{' '}
+          <span className="aud-mono">2026</span>.
         </li>
         <li>
-          <b>Words</b> find a payee or a file name: <span className="ad-mono">northwind</span>.
+          <b>Words</b> find a payee or a file name: <span className="aud-mono">northwind</span>.
         </li>
         <li>
-          Put them together to narrow further: <span className="ad-mono">northwind Sep 2026</span>.
+          Put them together to narrow further: <span className="aud-mono">northwind Sep 2026</span>.
         </li>
       </ul>
     </details>
@@ -371,7 +371,7 @@ export function Evidence({
           </div>
           <div className="fr-split">
             <div className="fr-split-list">
-              <table className="ad-table">
+              <table className="aud-table">
                 <tbody>
                   {list.map((x) => (
                     <tr
@@ -393,7 +393,7 @@ export function Evidence({
                           {x.payee}
                         </button>
                       </td>
-                      <td className="ad-num">{money(x.amount)}</td>
+                      <td className="aud-num">{money(x.amount)}</td>
                     </tr>
                   ))}
                 </tbody>

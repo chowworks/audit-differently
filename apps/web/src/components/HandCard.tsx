@@ -22,10 +22,10 @@ export function HandCard({
 }) {
   const Heading = page ? 'h1' : 'h2'
   return (
-    <aside className="ad-hand" aria-label={title}>
-      <div className="ad-hand-head">
+    <aside className="aud-hand" aria-label={title}>
+      <div className="aud-hand-head">
         <span
-          className={`ad-hand-icon ${icon === '?' ? '' : 'ad-hand-icon-emoji'}`}
+          className={`aud-hand-icon ${icon === '?' ? '' : 'aud-hand-icon-emoji'}`}
           aria-hidden="true"
         >
           {icon}
@@ -37,7 +37,7 @@ export function HandCard({
       </p>
       {children}
       {more && (
-        <Link to={more.href} className="ad-hand-more">
+        <Link to={more.href} className="aud-hand-more">
           {more.label} →
         </Link>
       )}

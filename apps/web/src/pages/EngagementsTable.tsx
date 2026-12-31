@@ -47,7 +47,7 @@ export function ForecastBar({ w }: { w: ForecastWatch }) {
           ? 'is-under'
           : ''
   return (
-    <span className={`ad-progress ad-fbar ${tone}`}>
+    <span className={`aud-progress aud-fbar ${tone}`}>
       <i style={{ width: `${pct}%` }} />
     </span>
   )
@@ -66,7 +66,7 @@ export function BudgetChip({ w }: { w: ForecastWatch }) {
 /** The eight steps as eight short bars: green is done, yellow is the one it is on. */
 export function StepBars({ at, done }: { at: number; done: boolean[] }) {
   return (
-    <span className="ad-steps8" aria-hidden="true">
+    <span className="aud-steps8" aria-hidden="true">
       {done.map((d, i) => (
         <i key={i} className={i === at - 1 ? 'is-now' : d ? 'is-done' : ''} />
       ))}
@@ -219,8 +219,8 @@ export function EngagementsTable({
         </Empty>
       )}
       {shown.length > 0 && (
-        <div className="ad-tablewrap">
-          <table className="ad-table">
+        <div className="aud-tablewrap">
+          <table className="aud-table">
             <thead>
               <tr>
                 <th className="min-w-[200px]">Engagement</th>
@@ -234,11 +234,11 @@ export function EngagementsTable({
                   </>
                 )}
                 {columns.map((f) => (
-                  <th key={f.key} className={f.type === 'number' ? 'ad-num' : undefined}>
+                  <th key={f.key} className={f.type === 'number' ? 'aud-num' : undefined}>
                     {f.label}
                   </th>
                 ))}
-                {audit ? <th className="ad-num">Award</th> : <th>Status</th>}
+                {audit ? <th className="aud-num">Award</th> : <th>Status</th>}
               </tr>
             </thead>
             <tbody>
@@ -247,7 +247,7 @@ export function EngagementsTable({
                 <tr
                   key={c.id}
                   data-zoom={`eng:${c.id}`}
-                  className="ad-row-go"
+                  className="aud-row-go"
                   onClick={(e) => {
                     if ((e.target as Element).closest('a') || window.getSelection()?.toString())
                       return
@@ -260,17 +260,17 @@ export function EngagementsTable({
                     {/* An auditor's row opens the final report (#214). */}
                     <Link
                       to={engagementPath(c.id, audit ? 'report' : 'ready')}
-                      className="ad-name2 font-bold text-navy no-underline hover:underline"
+                      className="aud-name2 font-bold text-navy no-underline hover:underline"
                       title={c.name}
                     >
                       {c.name}
                     </Link>
-                    <span className="ad-table-sub">
+                    <span className="aud-table-sub">
                       {ENGAGEMENT_KIND_LABELS[c.kind]}
                       {c.number && (
                         <>
                           {' · '}
-                          <span className="ad-mono">{c.number}</span>
+                          <span className="aud-mono">{c.number}</span>
                         </>
                       )}
                     </span>
@@ -285,14 +285,14 @@ export function EngagementsTable({
                     return (
                       <td
                         key={f.key}
-                        className={f.type === 'number' ? 'ad-num' : 'whitespace-nowrap'}
+                        className={f.type === 'number' ? 'aud-num' : 'whitespace-nowrap'}
                       >
                         {text || <span className="text-soft">—</span>}
                       </td>
                     )
                   })}
                   {audit ? (
-                    <td className="ad-num">
+                    <td className="aud-num">
                       {c.awardAmount != null ? (
                         money(c.awardAmount)
                       ) : (
@@ -384,7 +384,7 @@ function Working({
         {d ? (
           <>
             {periodLabel(d.period)}
-            <span className={`ad-table-sub ${late ? '!text-danger' : ''}`}>
+            <span className={`aud-table-sub ${late ? '!text-danger' : ''}`}>
               {late ? 'overdue since' : 'due'} {shortDate(d.dueDate)}
             </span>
           </>
@@ -414,7 +414,7 @@ function Working({
       </td>
       <td className="whitespace-nowrap">
         <StepBars at={f.current.n} done={f.steps.map((s) => s.state === 'done')} />
-        <span className="ad-table-sub">
+        <span className="aud-table-sub">
           step {f.current.n} of {f.steps.length}
         </span>
       </td>

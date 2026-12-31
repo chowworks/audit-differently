@@ -29,7 +29,7 @@
   margin: 2px 0 0;
   color: var(--muted);
 }
-.oh-close-head .ad-btn {
+.oh-close-head .aud-btn {
   flex: none;
 }
 .oh-track {
@@ -92,7 +92,7 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 16px;
 }
-.oh-list .ad-card-body {
+.oh-list .aud-card-body {
   max-height: 480px;
   overflow-y: auto;
 }
@@ -153,7 +153,7 @@
   background: var(--tint);
   color: var(--ink);
 }
-.oh-row:hover .ad-linkbtn,
+.oh-row:hover .aud-linkbtn,
 .oh-open:hover .oh-act {
   text-decoration: underline;
   text-underline-offset: 2px;
@@ -204,7 +204,7 @@
   gap: 10px;
   margin-bottom: 6px;
 }
-.oh-budget-head .ad-chip {
+.oh-budget-head .aud-chip {
   flex: none;
 }
 .oh-dates li {

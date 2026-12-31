@@ -188,7 +188,7 @@ export function ShareModal({
               : `No email went out from this system: copy the link and send it to ${made.link.recipientEmail} yourself.`
           }
         >
-          <ol className="ad-hand-steps">
+          <ol className="aud-hand-steps">
             <li>When they open it, we email them a code. Nobody else can open it.</li>
             <li>
               It works until {localDate(made.link.expiresAt)}. Extend it or turn it off under{' '}
@@ -198,8 +198,8 @@ export function ShareModal({
           {/* Shown only when no email went out: otherwise the email is the one way the link travels. */}
           {!made.emailed && (
             <>
-              <p className="ad-hand-address flex-nowrap">
-                <span className="ad-mono min-w-0 flex-1 truncate" title={made.url}>
+              <p className="aud-hand-address flex-nowrap">
+                <span className="aud-mono min-w-0 flex-1 truncate" title={made.url}>
                   {made.url}
                 </span>
                 <button
@@ -218,7 +218,7 @@ export function ShareModal({
           )}
         </HandCard>
         {copied === 'no' && (
-          <p className="ad-field-error mt-2">
+          <p className="aud-field-error mt-2">
             This browser would not copy it. Select the link above and copy it yourself.
           </p>
         )}
@@ -337,7 +337,7 @@ export function ShareModal({
             icon="⚠️"
             lead="This report contains information that may be sensitive and personally identifiable, and will be shared with the named party via a secure link."
           >
-            <ol className="ad-hand-steps">
+            <ol className="aud-hand-steps">
               <li>
                 <b>Only what you selected is shared:</b>{' '}
                 {funder
@@ -366,7 +366,7 @@ export function ShareModal({
                 {funder ? 'monthly reports, transactions' : 'transactions'} and documents.
               </b>
               {tried && problems.confirm && (
-                <small className="ad-field-error block">{problems.confirm}</small>
+                <small className="aud-field-error block">{problems.confirm}</small>
               )}
             </span>
           </label>
@@ -476,8 +476,8 @@ export function SharedLinksCard({
           {notice}
         </Notice>
       )}
-      <div className="ad-tablewrap">
-        <table className="ad-table fr-links-table">
+      <div className="aud-tablewrap">
+        <table className="aud-table fr-links-table">
           <thead>
             <tr>
               <th>Shared with</th>
@@ -535,7 +535,7 @@ export function SharedLinksCard({
                       </>
                     )}
                   </td>
-                  <td className="ad-num whitespace-nowrap">
+                  <td className="aud-num whitespace-nowrap">
                     {!l.turnedOffAt && (
                       <Button kind="navy" size="sm" disabled={busy} onClick={() => setExtending(l)}>
                         Extend

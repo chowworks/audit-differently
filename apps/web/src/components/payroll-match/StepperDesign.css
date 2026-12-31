@@ -449,7 +449,7 @@
     display: none;
   }
 }
-.sd-main > .ad-card {
+.sd-main > .aud-card {
   margin-top: 0;
 }
 .sd-main > * {
@@ -462,7 +462,7 @@
 .sd-main .mx-work {
   grid-template-columns: minmax(0, 1fr);
 }
-.sd-main .ad-bulkbar {
+.sd-main .aud-bulkbar {
   flex-wrap: wrap;
 }
 
@@ -629,7 +629,7 @@
   .sr-grid tr[class^='sr-row-'] > td:first-child {
     overflow-wrap: anywhere;
   }
-  .sr-grid .ad-tagchip {
+  .sr-grid .aud-tagchip {
     max-width: 100%;
     white-space: normal;
     overflow-wrap: anywhere;

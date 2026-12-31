@@ -151,16 +151,16 @@ export function SharedPage() {
 function Frame({ children }: { children: React.ReactNode }) {
   return (
     <div className="min-h-screen flex flex-col">
-      <div className="ad-top">
-        <header className="ad-wrap ad-header">
-          <span className="ad-brand">
-            <span className="ad-wordmark">
-              audit<span className="ad-slash">/</span>differently
+      <div className="aud-top">
+        <header className="aud-wrap aud-header">
+          <span className="aud-brand">
+            <span className="aud-wordmark">
+              audit<span className="aud-slash">/</span>differently
             </span>
           </span>
         </header>
       </div>
-      <main className="ad-wrap ad-main w-full min-w-0 flex-1">{children}</main>
+      <main className="aud-wrap aud-main w-full min-w-0 flex-1">{children}</main>
     </div>
   )
 }
@@ -421,13 +421,13 @@ function Shared({
   return (
     <div className={open ? 'fr-room' : undefined}>
       <div className="sh-head">
-        <p className="ad-eyebrow">Shared by {r.workspaceName}</p>
-        <h1 className="ad-h1">{r.engagement.name}</h1>
+        <p className="aud-eyebrow">Shared by {r.workspaceName}</p>
+        <h1 className="aud-h1">{r.engagement.name}</h1>
         <p className="text-sm text-soft">
           {[r.engagement.funder, r.engagement.number].filter(Boolean).join(' · ')}
         </p>
       </div>
-      <div className="ad-tiles">
+      <div className="aud-tiles">
         <Tile label="Transactions" value={r.items.length} />
         <Tile label="Total" value={money(total)} />
         <Tile label="Documents" value={docs} />

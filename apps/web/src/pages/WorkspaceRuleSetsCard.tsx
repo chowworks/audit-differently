@@ -79,7 +79,7 @@ export function WorkspaceRuleSetsCard({ workspaceId }: { workspaceId: string }) 
       {problem && <Notice tone="warn">{problem}</Notice>}
       {data && (
         <>
-          <div className="ad-field">
+          <div className="aud-field">
             <span>Default rule sets</span>
             <RuleSetChips
               label="Default rule sets"
@@ -144,8 +144,8 @@ export function WorkspaceRuleSetsCard({ workspaceId }: { workspaceId: string }) 
           {own.length > 0 && (
             <div className="mt-5">
               <p className="text-sm font-bold text-navy">Engagements with a Rule Set Override</p>
-              <div className="ad-tablewrap mt-2">
-                <table className="ad-table">
+              <div className="aud-tablewrap mt-2">
+                <table className="aud-table">
                   <thead>
                     <tr>
                       <th>Engagement</th>
@@ -159,11 +159,11 @@ export function WorkspaceRuleSetsCard({ workspaceId }: { workspaceId: string }) 
                         <td>{e.name}</td>
                         <td>
                           <RuleSetChips label={`${e.name}'s rule sets`} value={e.ruleSets} />
-                          <span className="ad-table-sub">
+                          <span className="aud-table-sub">
                             A change to the defaults doesn&apos;t reach it.
                           </span>
                         </td>
-                        <td className="ad-num">
+                        <td className="aud-num">
                           <Link to={`/engagements/${e.id}`}>Open engagement</Link>
                         </td>
                       </tr>

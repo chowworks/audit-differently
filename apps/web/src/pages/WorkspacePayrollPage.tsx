@@ -571,13 +571,13 @@ export function WorkspacePayrollPage({ part }: { part: MonthEndPart }) {
   )
   return (
     <>
-      <div className="ad-head">
+      <div className="aud-head">
         <div>
-          <h1 className="ad-h1">
+          <h1 className="aud-h1">
             {PART_TITLE[part]}
             {part !== 'budgets' && ` · ${periodLabel(asked)}`}
           </h1>
-          <p className="ad-sub">
+          <p className="aud-sub">
             {part === 'close' && due && !allIn && (
               <>
                 {due < today ? (
@@ -700,7 +700,7 @@ export function WorkspacePayrollPage({ part }: { part: MonthEndPart }) {
                           saved={stamped}
                           rows={finishRows}
                           footer={
-                            <div className="ad-actions justify-between">
+                            <div className="aud-actions justify-between">
                               <Button kind="ghost" onClick={() => show('expenses')}>
                                 Back: review expenses
                               </Button>
@@ -928,7 +928,7 @@ export function WorkspacePayrollPage({ part }: { part: MonthEndPart }) {
                       {periodLabel(period)}&apos;s payroll files arrive with its payroll match.{' '}
                       <Link
                         to={`/workspaces/${w.id}/close?period=${period}`}
-                        className="ad-linkbtn"
+                        className="aud-linkbtn"
                       >
                         Go to Month End Close
                       </Link>
@@ -1401,7 +1401,7 @@ function WorkspaceMatch({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [again])
   const againAction = hasFiles && (
-    <div className="ad-actions justify-start">
+    <div className="aud-actions justify-start">
       <Button kind="navy" disabled={!!busy} onClick={() => void matchAgain()}>
         {busy === 'Matching again…' ? busy : 'Re-match with same files'}
       </Button>
@@ -1518,7 +1518,7 @@ function WorkspaceMatch({
   // A file the job could not read (scanned, password-protected, broken) may still be the proof, checked by eye.
   const unread = (fileId: string) => run?.files.find((f) => f.id === fileId)?.status === 'failed'
   const againButton = (
-    <div className="ad-actions justify-start">
+    <div className="aud-actions justify-start">
       <Button kind="navy" disabled={!!busy} onClick={() => void startAgain()}>
         Start again
       </Button>
@@ -1544,7 +1544,7 @@ function WorkspaceMatch({
     if (!run) return <Chip tone="warn">missing</Chip>
     // A staff line's proof comes from the staff tagged to its engagement, never a file chosen here.
     if (isStaffLine(i))
-      return <small className="ad-match-note-missing">✕ {staffMissingWhy(run, i, slot)}</small>
+      return <small className="aud-match-note-missing">✕ {staffMissingWhy(run, i, slot)}</small>
     const options = run.files.filter((f) => f.kind === PAYROLL_SLOT_KIND[slot])
     const value = pick(i, slot)
     const manual = picks[keyOf(i)]?.[slot]
@@ -1563,7 +1563,7 @@ function WorkspaceMatch({
     return (
       <>
         <select
-          className={`${inputClass} ad-match-${state}`}
+          className={`${inputClass} aud-match-${state}`}
           aria-label={`${SLOT_LABEL[slot]} for ${i.title}`}
           value={value}
           onChange={(e) =>
@@ -1611,7 +1611,7 @@ function WorkspaceMatch({
           {state === 'guess' && !(value && noLine(i, slot, value)) && (
             <button
               type="button"
-              className="ad-match-show"
+              className="aud-match-show"
               onClick={() => setConfirmed((s) => new Set(s).add(slotKey(i, slot)))}
             >
               Confirm
@@ -1639,7 +1639,7 @@ function WorkspaceMatch({
       icon="🧾"
       lead="Upload the month's payroll once: we match it to each engagement's payroll items."
     >
-      <ol className="ad-hand-steps">
+      <ol className="aud-hand-steps">
         <li>
           Upload the company&apos;s payroll zip for {periodLabel(period)}, in the sample&apos;s
           folders: timesheets, registers, pay stubs, bank statements and receipts.
@@ -1647,8 +1647,8 @@ function WorkspaceMatch({
         <li>We read every file and match each pay to its engagement and its proof.</li>
         <li>You check what needs you, step by step, then finish.</li>
       </ol>
-      <p className="ad-hand-address">
-        <span className="ad-hand-address-label">The zip&apos;s layout</span>
+      <p className="aud-hand-address">
+        <span className="aud-hand-address-label">The zip&apos;s layout</span>
         <span>{ZIP_FOLDERS.join(' · ')} (when you have them)</span>
         <a href="/samples/payroll-workspace-sample.zip" download>
           Download a sample (zip)
@@ -1944,7 +1944,7 @@ function WorkspaceMatch({
               did="Opening your saved match again…"
             />
             <p className="text-sm text-soft" role="status">
-              <span className="ad-hourglass" aria-hidden="true">
+              <span className="aud-hourglass" aria-hidden="true">
                 ⏳
               </span>{' '}
               Reading the saved files once more: a few seconds.
@@ -2116,7 +2116,7 @@ function WorkspaceMatch({
             {saveError && stuck && againButton}
             {incomplete && part === 'participant' && (
               <div className="grid gap-3">
-                <p className="ad-field-error-sum" role="status">
+                <p className="aud-field-error-sum" role="status">
                   {run.files.length.toLocaleString('en-US')} of the zip&apos;s{' '}
                   {many(run.expectedFiles ?? 0, 'file')} have arrived. Choose the zip again to send
                   the rest.
@@ -2220,7 +2220,7 @@ function WorkspaceMatch({
                   onChange={(e) => setReason(e.target.value)}
                 />
               </Field>
-              <div className="ad-actions justify-end">
+              <div className="aud-actions justify-end">
                 <Button
                   kind="ghost"
                   onClick={() => {
@@ -2378,7 +2378,7 @@ function Reconciliation({
             {options.length > 0 && (
               <>
                 <select
-                  className={`${inputClass} ad-input-sm`}
+                  className={`${inputClass} aud-input-sm`}
                   aria-label={`Link the pay on ${p.fileName} to an item`}
                   value={value}
                   onChange={(e) => setChosen({ ...chosen, [p.id]: e.target.value })}
@@ -2521,7 +2521,7 @@ function Reconciliation({
             }}
           >
             <ErrorNote message={actionError} />
-            <p className="ad-mono text-sm">{marking.mark?.text ?? marking.fileName}</p>
+            <p className="aud-mono text-sm">{marking.mark?.text ?? marking.fileName}</p>
             <Field
               label="Why it is not grant-funded"
               required
@@ -2536,7 +2536,7 @@ function Reconciliation({
                 onChange={(e) => setWhy(e.target.value)}
               />
             </Field>
-            <div className="ad-actions justify-end">
+            <div className="aud-actions justify-end">
               <Button
                 kind="ghost"
                 onClick={() => {

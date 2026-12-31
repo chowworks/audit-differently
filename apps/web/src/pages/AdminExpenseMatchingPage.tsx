@@ -90,10 +90,10 @@ export function ExpenseMatchingSection() {
       }
     >
       <ErrorNote message={saveError} />
-      <div className="ad-hl-list">
+      <div className="aud-hl-list">
         {EXPENSE_MATCHING_DAYS.map(({ key, title, line }) => (
-          <div key={key} className="ad-pr-row">
-            <div className="ad-hl-head">
+          <div key={key} className="aud-pr-row">
+            <div className="aud-hl-head">
               <b>{title}</b>
               <span className="text-xs text-soft">{line}</span>
               <span className="text-xs text-soft" role="status">
@@ -107,7 +107,7 @@ export function ExpenseMatchingSection() {
                   type="number"
                   min={0}
                   max={60}
-                  className={`${inputClass} ad-pr-days`}
+                  className={`${inputClass} aud-pr-days`}
                   defaultValue={data.matching[key]}
                   aria-label={title}
                   onBlur={(e) => {

@@ -45,7 +45,7 @@
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
-.ad-card.ss-eng-card {
+.aud-card.ss-eng-card {
   padding: 18px 20px;
   border-top-width: 6px;
   border-top-style: solid;

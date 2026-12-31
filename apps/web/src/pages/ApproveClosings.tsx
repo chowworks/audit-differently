@@ -30,14 +30,14 @@ export function ApproveClosings({
 }) {
   const byId = months && new Map(months.map((r) => [r.id, r]))
   const s = closingsOf(engagements, period, byId)
-  const press = (words: string) => <span className="ad-btn ad-btn-navy ad-btn-sm">{words}</span>
-  const see = (words: string) => <span className="ad-linkbtn">{words}</span>
+  const press = (words: string) => <span className="aud-btn aud-btn-navy aud-btn-sm">{words}</span>
+  const see = (words: string) => <span className="aud-linkbtn">{words}</span>
   const row = (x: Closing, note: string, action: ReactNode, go?: () => void) => {
     const r = x.s.report
     const cells = (
       <>
         <span className="oh-who">
-          <b className="ad-name2">{x.c.name}</b>
+          <b className="aud-name2">{x.c.name}</b>
           <small className={x.s.late ? 'text-danger' : ''}>{note}</small>
         </span>
         <span className="oh-act">{action}</span>

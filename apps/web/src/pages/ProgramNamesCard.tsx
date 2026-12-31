@@ -117,8 +117,8 @@ export function ProgramNamesCard({
       {programs.length === 0 ? (
         <p className="text-sm text-soft">No program names yet.</p>
       ) : (
-        <div className="ad-tablewrap">
-          <table className="ad-table">
+        <div className="aud-tablewrap">
+          <table className="aud-table">
             <thead>
               <tr>
                 <th>Payroll Project Names</th>
@@ -137,7 +137,7 @@ export function ProgramNamesCard({
                   <td>
                     {canManage ? (
                       <select
-                        className="ad-input ad-input-sm"
+                        className="aud-input aud-input-sm"
                         value={choice(g)}
                         disabled={busy}
                         aria-label={`Engagement of ${g.names[0]}`}

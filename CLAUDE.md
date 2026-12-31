@@ -364,8 +364,8 @@ an AI model unless a person said yes.
   receipts, suggest this mapping). The box starts unticked every time the screen opens; no default, no "always".
 - **One exception, an owner setting:** work with no person present (an emailed receipt) uses a workspace setting an
   owner turns on, off by default (`readEmailedReceiptsWithAi`), shown with who changed it in the access log.
-- **Marked the same way everywhere:** the control sits in an `ad-ai-optin` box with the purple
-  `<span className="ad-ai-tag">✨ Optional AI Automation</span>` chip, and one line under it saying exactly what is
+- **Marked the same way everywhere:** the control sits in an `aud-ai-optin` box with the purple
+  `<span className="aud-ai-tag">✨ Optional AI Automation</span>` chip, and one line under it saying exactly what is
   sent (which files, or column names only) and what is never sent. A new AI feature copies that markup. In Workspace Settings an AI setting is a row like the
   others there: the chip and that line, without the box (owner's decision, 2026-12-28).
 - **Shown only when it can run:** hidden when the server has no key (`aiAvailable`), never shown disabled.
@@ -539,7 +539,7 @@ an export) runs the way the payroll match does (`PayrollMatchRun`, `payroll-matc
 - **A worker has no signed-in caller**, so it is a new `runAsSystem` path: add it to that list in "Tenant isolation",
   and let the database allow it to change only what the job fills (as migration `20261016001300` does for the match).
 - Short actions keep their feedback from docs/ui-design-rules.md, section 2: a fading `Notice` for a small action,
-  the `ad-done` screen at the end of a flow.
+  the `aud-done` screen at the end of a flow.
 
 ## Changes to many records at once
 

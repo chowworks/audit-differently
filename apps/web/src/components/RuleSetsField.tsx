@@ -354,7 +354,7 @@ export function RuleSetsField({
           </summary>
 
           <div className="mt-3 grid gap-4">
-            <div className="ad-field">
+            <div className="aud-field">
               <span>Prior approvals waived by the funder</span>
               <MultiSelect
                 label="Waived prior approvals"
@@ -377,7 +377,7 @@ export function RuleSetsField({
                         <div className="text-xs font-semibold text-navy sm:col-span-2">
                           {rule ? `${rule.citation} — ${rule.plain}` : w.ruleId}
                           {idError && (
-                            <small className="ad-field-error mt-0.5 block" role="alert">
+                            <small className="aud-field-error mt-0.5 block" role="alert">
                               {idError}
                             </small>
                           )}
@@ -620,15 +620,15 @@ export function RuleSetSource({
   const added = ruleSets.filter((id) => !workspaceRuleSets.includes(id))
   const left = workspaceRuleSets.filter((id) => !ruleSets.includes(id))
   return (
-    <div className="ad-field">
+    <div className="aud-field">
       <span className="flex flex-wrap items-center justify-between gap-2">
         <span>Applicable rule sets (regulations & RFP conditions)</span>
         <Link to="/rule-sets" target="_blank" className="text-xs font-semibold underline">
           Browse or request rule sets
         </Link>
       </span>
-      <div className="ad-kinds">
-        <label className="ad-kind">
+      <div className="aud-kinds">
+        <label className="aud-kind">
           <input
             type="radio"
             name="rule-sets-source"
@@ -645,7 +645,7 @@ export function RuleSetSource({
             engagement.
           </span>
         </label>
-        <label className="ad-kind">
+        <label className="aud-kind">
           <input
             type="radio"
             name="rule-sets-source"

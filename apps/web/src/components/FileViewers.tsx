@@ -52,7 +52,7 @@ function useFileBytes(src: string | undefined, type: string, local?: Blob) {
 
 function Bar({ blob, downloadName }: { blob: Blob; downloadName: string }) {
   return (
-    <div className="ad-statement-bar">
+    <div className="aud-statement-bar">
       <span />
       <Button size="sm" kind="navy" onClick={() => saveBlob(blob, downloadName)}>
         Download
@@ -83,10 +83,10 @@ export function ImageViewer({
     return () => URL.revokeObjectURL(u)
   }, [blob])
   return (
-    <div className="ad-statement">
+    <div className="aud-statement">
       <ErrorNote message={error} />
       {blob && <Bar blob={blob} downloadName={downloadName} />}
-      <div className="ad-statement-pane">
+      <div className="aud-statement-pane">
         {!blob && !error && <p className="text-sm text-soft">Opening the file…</p>}
         {url && <img src={url} alt={downloadName} className="mx-auto block max-w-full" />}
       </div>
@@ -179,7 +179,7 @@ export function DocxViewer({
 
   const n = pages?.length ?? 0
   return (
-    <div className="ad-statement">
+    <div className="aud-statement">
       <ErrorNote
         message={
           error ??
@@ -189,7 +189,7 @@ export function DocxViewer({
         }
       />
       {blob && (pages || refused) && (
-        <div className="ad-statement-bar">
+        <div className="aud-statement-bar">
           <span className="text-xs text-soft">
             {n > 1 ? `${n} pages · scroll to see them all` : ''}
           </span>
@@ -198,7 +198,7 @@ export function DocxViewer({
           </Button>
         </div>
       )}
-      <div className="ad-statement-pane" ref={pane}>
+      <div className="aud-statement-pane" ref={pane}>
         {!pages && !error && !readError && !refused && (
           <p className="text-sm text-soft">Opening the file…</p>
         )}
@@ -206,13 +206,13 @@ export function DocxViewer({
         {pages &&
           width > 0 &&
           pages.map((p, i) => (
-            <div key={i} className="ad-statement-pageblock" data-page={i + 1}>
+            <div key={i} className="aud-statement-pageblock" data-page={i + 1}>
               {n > 1 && (
-                <p className="ad-statement-pageno">
+                <p className="aud-statement-pageno">
                   Page {i + 1} of {n}
                 </p>
               )}
-              <div className="ad-statement-page">
+              <div className="aud-statement-page">
                 <DocxPage html={p.html} styles={styles} scale={(width - 2) / p.width} />
               </div>
             </div>
