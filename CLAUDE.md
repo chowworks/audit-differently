@@ -518,6 +518,10 @@ Before building or changing UI, read docs/ui-design-rules.md. **A row's checks i
 2026-12-30): red (must be resolved), yellow (might be fine, with an explanation justifying it) or green, each opening a modal that resolves it (red, yellow) or shows the data that made it
 pass and lets the person change it (green). Never a note or box under the grid for a row's problem.
 
+**Class names start with `aud-`, never `ad-`** (#272): ad blockers hide `ad-` names as adverts, and the page goes blank
+with nothing in the console. The same goes for ids and keyframes. `apps/web/src/class-names.test.ts` fails on one.
+Blockers skip this hiding on `localhost`, so try a page with a blocker at `http://app.localhost:5273`.
+
 ## Long-running work
 
 Work that can take longer than a person will wait on one screen (reading uploaded files, matching a month, building
