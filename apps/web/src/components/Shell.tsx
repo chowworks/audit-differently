@@ -27,8 +27,19 @@ export function Shell({ children }: { children: React.ReactNode }) {
   )
 }
 
-/** A platform admin in no workspace: no path and no tabs, Admin tools is all there is. */
-export function AdminShell({ children }: { children: React.ReactNode }) {
+/**
+ * A person in no workspace: no path and no tabs, only the one place they have. A platform admin's is Admin tools, a
+ * funder's monitor's (#237) the engagements they monitor.
+ */
+export function PlainShell({
+  home,
+  name,
+  children,
+}: {
+  home: string
+  name: string
+  children: React.ReactNode
+}) {
   const [open, setOpen] = useState(false)
   const { pathname } = useLocation()
   return (
@@ -37,7 +48,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
       <div className="nv-host">
         <header className="nv-hdr" key={pathname}>
           <div className="nv-row">
-            <Link to="/admin" className="nv-brand" aria-label="Audit Differently, Admin tools">
+            <Link to={home} className="nv-brand" aria-label={`Audit Differently, ${name}`}>
               <Mark size={32} />
               <span className="nv-word">
                 audit<i>/</i>differently

@@ -11,7 +11,27 @@ import { SharedViewService } from './shared-view.service'
 /** The session a browser holds once its code was entered, sent as `Authorization: Bearer <session>`. */
 const bearer = (auth: string | undefined) => /^Bearer (\S+)$/.exec(auth ?? '')?.[1] ?? null
 
-const target = (t: string) => (t === 'wex' ? 'wex' : t === 'expense' ? 'expense' : null)
+export const target = (t: string) => (t === 'wex' ? 'wex' : t === 'expense' ? 'expense' : null)
+
+/** Sends a zip as it is made. */
+export async function sendZip(
+  res: Response,
+  { fileName, chunks }: { fileName: string; chunks: AsyncGenerator<Uint8Array> }
+): Promise<void> {
+  res.setHeader('Content-Type', 'application/zip')
+  res.setHeader(
+    'Content-Disposition',
+    `attachment; filename="${fileName.replace(/[^\x20-\x7e]|["\\]/g, '')}"`
+  )
+  res.setHeader('Cache-Control', 'no-store')
+  try {
+    await pipeline(Readable.from(chunks), res)
+  } catch (e) {
+    // Nothing was sent yet: answer with the error. Part way: cut the response so the download fails.
+    if (!res.headersSent) throw e
+    res.destroy()
+  }
+}
 
 /**
  * A shared link's page (#236): public, for a person with no account. Its credential is the link's token in the address
@@ -88,19 +108,6 @@ export class SharedController {
     @Res() res: Response,
     @Headers('authorization') auth?: string
   ): Promise<void> {
-    const { fileName, chunks } = await this.view.export(token, bearer(auth))
-    res.setHeader('Content-Type', 'application/zip')
-    res.setHeader(
-      'Content-Disposition',
-      `attachment; filename="${fileName.replace(/[^\x20-\x7e]|["\\]/g, '')}"`
-    )
-    res.setHeader('Cache-Control', 'no-store')
-    try {
-      await pipeline(Readable.from(chunks), res)
-    } catch (e) {
-      // Nothing was sent yet: answer with the error. Part way: cut the response so the download fails.
-      if (!res.headersSent) throw e
-      res.destroy()
-    }
+    await sendZip(res, await this.view.export(token, bearer(auth)))
   }
 }

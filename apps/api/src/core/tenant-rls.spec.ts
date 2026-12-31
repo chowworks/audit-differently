@@ -3439,6 +3439,288 @@ suite('tenant isolation', () => {
     })
   })
 
+  describe("a funder's monitor (migration 20261231000900, #237)", () => {
+    const grant = (id: string, membership: string, engagement: string, by = 'owner-W1') =>
+      `INSERT INTO "MonitorEngagement" ("id","membershipId","engagementId","createdById")
+       VALUES ('${id}','${membership}','${engagement}','${by}')`
+    const seat = (id: string, user: string, workspace: string, role: string) =>
+      `INSERT INTO "Membership" ("id","userId","workspaceId","role") VALUES ('${id}','${user}','${workspace}','${role}')`
+    const workspaceOf = async (user: string, engagement: string) =>
+      (
+        await one<{ w: string | null }>(
+          `SELECT "monitor_workspace"('${user}','${engagement}') AS w`
+        )
+      ).w
+    /** The request a monitor's page makes for one engagement: PrismaService's setContext. */
+    const asMonitor = async <T>(engagement: string, fn: () => Promise<T>) => {
+      const ws = await workspaceOf('mon', engagement)
+      return as({ workspaces: ws ? [ws] : [], sharedLink: `monitor:${engagement}` }, fn)
+    }
+    beforeAll(async () => {
+      await insert(db, 'User', { id: 'mon', email: 'mon@example.org' })
+      await insert(db, 'User', { id: 'mon-2', email: 'mon-2@example.org' })
+      await db.exec(seat('M-mon', 'mon', 'W1', 'monitor'))
+      await insert(db, 'Engagement', { id: 'E-mon', workspaceId: 'W1', name: 'Confirmed' })
+      await insert(db, 'MonthlyReport', { id: 'R-m1', engagementId: 'E-mon', period: '2026-07' })
+      await insert(db, 'MonthlyReport', { id: 'R-m2', engagementId: 'E-mon', period: '2026-08' })
+      await insert(db, 'BudgetLine', { id: 'BL-mon', engagementId: 'E-mon', name: 'Supplies' })
+      for (const n of [1, 2])
+        await insert(db, 'Expense', {
+          id: `X-m${n}`,
+          engagementId: 'E-mon',
+          monthlyReportId: `R-m${n}`,
+          budgetLineId: 'BL-mon',
+          itemNumber: `M-${n}`,
+        })
+      await db.exec(`UPDATE "MonthlyReport" SET "status" = 'submitted' WHERE id = 'R-m1'`)
+      await db.exec(grant('G-1', 'M-mon', 'E-mon'))
+    })
+    afterAll(async () => {
+      await db.exec(`UPDATE "MonthlyReport" SET "status" = 'draft' WHERE id = 'R-m1'`)
+      await db.exec(`DELETE FROM "Expense" WHERE id IN ('X-m1','X-m2')`)
+      await db.exec(`DELETE FROM "MonthlyReport" WHERE id IN ('R-m1','R-m2')`)
+      await db.exec(`DELETE FROM "Engagement" WHERE id = 'E-mon'`)
+      await db.exec(`DELETE FROM "User" WHERE id IN ('mon','mon-2')`)
+    })
+
+    it('belongs to no workspace, so no other page answers them', async () => {
+      await as({ user: 'mon' }, async () => {
+        expect(await one(`SELECT "workspaces_of_user"('mon') AS w`)).toEqual({ w: [] })
+        expect(await one(`SELECT "workspaces_monitored_by"('mon') AS w`)).toEqual({ w: ['W1'] })
+        for (const t of [
+          'Workspace',
+          'Engagement',
+          'MonthlyReport',
+          'Expense',
+          'MonitorEngagement',
+        ])
+          expect([t, await count(t)]).toEqual([t, 0])
+      })
+    })
+
+    it('lists the engagements confirmed for them, with their submitted months alone', async () => {
+      await as({ user: 'mon' }, async () => {
+        const mine = (await db.query(`SELECT * FROM "monitor_engagements"('mon')`)).rows
+        expect(mine).toEqual([
+          expect.objectContaining({
+            id: 'E-mon',
+            workspaceId: 'W1',
+            workspaceName: 'W1',
+            submittedMonths: 1,
+            lastMonth: '2026-07',
+          }),
+        ])
+        expect((await db.query(`SELECT * FROM "monitor_engagements"('mon-2')`)).rows).toEqual([])
+      })
+      expect(await workspaceOf('mon', 'E-mon')).toBe('W1')
+      expect(await workspaceOf('mon', 'E-W1')).toBeNull()
+      expect(await workspaceOf('mon-2', 'E-mon')).toBeNull()
+      expect(await workspaceOf('owner-W1', 'E-mon')).toBeNull()
+    })
+
+    it("reads that engagement's submitted months, never another engagement or a month in progress", async () => {
+      await asMonitor('E-mon', async () => {
+        expect(await ids('Engagement')).toEqual(['E-mon'])
+        expect(await ids('MonthlyReport')).toEqual(['R-m1'])
+        expect(await ids('Expense')).toEqual(['X-m1'])
+        expect(await count('Participant')).toBe(0)
+        expect(await count('WexPayment')).toBe(0)
+        expect(await count('ShareLink')).toBe(0)
+      })
+      // One not confirmed for them: no workspace at all.
+      await asMonitor('E-W1', async () => {
+        expect(await count('Engagement')).toBe(0)
+        expect(await count('Document')).toBe(0)
+      })
+    })
+
+    describe('if the API asked for more than the page shows', () => {
+      beforeAll(async () => {
+        await db.exec(`UPDATE "MonthlyReport" SET "status" = 'draft' WHERE id = 'R-m1'`)
+        for (const n of [1, 2]) {
+          await insert(db, 'Document', {
+            id: `D-m${n}`,
+            workspaceId: 'W1',
+            storageKey: `W1/workspace/m${n}`,
+          })
+          await insert(db, 'ExpenseDocument', { expenseId: `X-m${n}`, documentId: `D-m${n}` })
+        }
+        await insert(db, 'Expense', {
+          id: 'X-mx',
+          engagementId: 'E-mon',
+          monthlyReportId: 'R-m1',
+          budgetLineId: 'BL-mon',
+          itemNumber: 'M-x',
+          excludedFromGrant: true,
+        })
+        for (const [id, number] of [
+          ['P-paid', '1'],
+          ['P-unpaid', '2'],
+        ])
+          await insert(db, 'Participant', { id, engagementId: 'E-mon', participantId: number })
+        await insert(db, 'ParticipantDocument', { participantId: 'P-unpaid', documentId: 'D-m2' })
+        await insert(db, 'WexPayment', {
+          id: 'WX-m1',
+          monthlyReportId: 'R-m1',
+          participantId: 'P-paid',
+        })
+        await db.exec(`UPDATE "MonthlyReport" SET "status" = 'submitted' WHERE id = 'R-m1'`)
+      })
+      afterAll(async () => {
+        await db.exec(`UPDATE "MonthlyReport" SET "status" = 'draft' WHERE id = 'R-m1'`)
+        await db.exec(`DELETE FROM "WexPayment" WHERE id = 'WX-m1'`)
+        await db.exec(`DELETE FROM "ParticipantDocument" WHERE "participantId" = 'P-unpaid'`)
+        await db.exec(`DELETE FROM "Participant" WHERE id IN ('P-paid','P-unpaid')`)
+        await db.exec(`DELETE FROM "ExpenseDocument" WHERE "documentId" IN ('D-m1','D-m2')`)
+        await db.exec(`DELETE FROM "Expense" WHERE id = 'X-mx'`)
+        await db.exec(`DELETE FROM "Document" WHERE id IN ('D-m1','D-m2')`)
+        await db.exec(`UPDATE "MonthlyReport" SET "status" = 'submitted' WHERE id = 'R-m1'`)
+      })
+
+      it('shows nothing of another engagement, a month in progress or an excluded expense', async () => {
+        await asMonitor('E-mon', async () => {
+          expect(await ids('BudgetLine')).toEqual(['BL-mon'])
+          expect(await ids('Expense')).toEqual(['X-m1'])
+          expect(await ids('Participant')).toEqual(['P-paid'])
+          expect(await count('ExpenseDocument')).toBe(1)
+          expect(await count('ParticipantDocument')).toBe(0)
+          expect(await count('WexPaymentDocument')).toBe(0)
+        })
+      })
+
+      it("shows none of the team's working records, people or log", async () => {
+        const closed = ['Membership', 'User', 'BudgetFile']
+        await as({ workspaces: ['W1'], user: 'owner-W1' }, async () => {
+          for (const t of closed) expect([t, (await count(t)) > 0]).toEqual([t, true])
+        })
+        await asMonitor('E-mon', async () => {
+          for (const t of [...closed, 'Check', 'DataAccessLog', 'PayrollPayLine'])
+            expect([t, await count(t)]).toEqual([t, 0])
+        })
+      })
+
+      it('limits a monitor on every table with row-level security but the ones listed here', async () => {
+        const r = await db.query<{ tablename: string }>(
+          `SELECT c.relname AS tablename FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+            WHERE n.nspname = 'public' AND c.relkind = 'r' AND c.relrowsecurity
+              AND NOT EXISTS (SELECT 1 FROM pg_policies p WHERE p.tablename = c.relname AND p.policyname = 'monitor_reads')
+            ORDER BY 1`
+        )
+        // A new table is named here, or given a "monitor_reads" policy. These are the workspace and its documents, which
+        // the API narrows to what the page shows, and the platform's own tables, which hold no workspace's records.
+        expect(r.rows.map((x) => x.tablename)).toEqual([
+          'AdminAction',
+          'Document',
+          'ExpenseMatchingSetting',
+          'HighlightSetting',
+          'PayrollReadingSetting',
+          'PlatformRoleChange',
+          'ReceiptsAddress',
+          'SavedAwardView',
+          'SourceWatch',
+          'SystemSetting',
+          'Workspace',
+        ])
+      })
+    })
+
+    it('leaves what everyone else reads as it was', async () => {
+      await as({ workspaces: ['W1'], user: 'book-W1' }, async () => {
+        expect(await ids('MonthlyReport')).toEqual(expect.arrayContaining(['R-W1', 'R-m1', 'R-m2']))
+        expect(await ids('Expense')).toEqual(expect.arrayContaining(['X-W1', 'X-m1', 'X-m2']))
+      })
+    })
+
+    it('writes its access-log line and nothing else', async () => {
+      await asMonitor('E-mon', async () => {
+        expect(
+          (
+            await attempt(
+              `INSERT INTO "DataAccessLog" ("id","workspaceId","actorId","actorName","resource","action")
+               VALUES ('L-mon','W1','mon','mon@example.org','engagement','read')`
+            )
+          ).rows
+        ).toBe(1)
+        expect((await attempt(`UPDATE "Engagement" SET "name" = 'x'`)).rows).toBe(0)
+        expect((await attempt(`UPDATE "Expense" SET "vendor" = 'x'`)).rows).toBe(0)
+        expect((await attempt(`DELETE FROM "Expense"`)).rows).toBe(0)
+        expect((await attempt(grant('G-x', 'M-mon', 'E-mon', 'mon'))).error).toMatch(
+          /row-level security/
+        )
+        expect(
+          (
+            await attempt(
+              `INSERT INTO "ShareLinkAccess" ("id","linkId","codeHash","codeExpiresAt")
+               VALUES ('SA-mon','SL-W1','${'a'.repeat(64)}', now())`
+            )
+          ).error
+        ).toMatch(/row-level security/)
+      })
+    })
+
+    it("lets owners alone confirm an engagement, of their own workspace, for a monitor's seat", async () => {
+      await as({ workspaces: ['W1'], user: 'owner-W1' }, async () => {
+        expect(await ids('MonitorEngagement')).toEqual(['G-1'])
+        // Their save locks the monitor's seat, so two saves at once take turns.
+        expect(
+          (await db.query(`SELECT 1 FROM "Membership" WHERE "id" = 'M-mon' FOR UPDATE`)).rows
+        ).toHaveLength(1)
+        expect((await attempt(grant('G-2', 'M-mon', 'E-W1'))).rows).toBe(1)
+        expect(await one(`SELECT "workspaceId" FROM "MonitorEngagement" WHERE id = 'G-2'`)).toEqual(
+          { workspaceId: 'W1' }
+        )
+        // Another workspace's engagement, a member's seat, and a name not their own.
+        expect((await attempt(grant('G-3', 'M-mon', 'E-W2'))).error).toMatch(/Only a monitor/)
+        const book = await one<{ id: string }>(
+          `SELECT id FROM "Membership" WHERE "userId" = 'book-W1'`
+        )
+        expect((await attempt(grant('G-4', book.id, 'E-W1'))).error).toMatch(/Only a monitor/)
+        expect((await attempt(`DELETE FROM "MonitorEngagement" WHERE id = 'G-2'`)).rows).toBe(1)
+        expect((await attempt(grant('G-5', 'M-mon', 'E-W1', 'book-W1'))).error).toMatch(
+          /row-level security/
+        )
+      })
+      await as({ workspaces: ['W1'], user: 'book-W1' }, async () => {
+        expect(await count('MonitorEngagement')).toBe(0)
+        expect((await attempt(grant('G-6', 'M-mon', 'E-W1', 'book-W1'))).error).toMatch(
+          /row-level security/
+        )
+        expect((await attempt(`DELETE FROM "MonitorEngagement"`)).rows).toBe(0)
+      })
+    })
+
+    it('is invited by an owner, never the platform admin, and never made by a change of role', async () => {
+      await as({ workspaces: ['W1'], user: 'owner-W1' }, async () => {
+        expect((await attempt(seat('M-2', 'mon-2', 'W1', 'monitor'))).rows).toBe(1)
+        expect(
+          (await attempt(`UPDATE "Membership" SET "role" = 'owner' WHERE id = 'M-mon'`)).error
+        ).toMatch(/cannot be changed/)
+        expect(
+          (await attempt(`UPDATE "Membership" SET "role" = 'monitor' WHERE "userId" = 'aud-W1'`))
+            .error
+        ).toMatch(/cannot be changed/)
+      })
+      await as({ user: 'admin-x', admin: true }, async () => {
+        expect((await attempt(seat('M-3', 'mon-2', 'W1', 'monitor'))).error).toMatch(
+          /row-level security/
+        )
+      })
+    })
+
+    it('loses an engagement the moment it is taken away, and all of them with their seat', async () => {
+      await db.exec('BEGIN')
+      try {
+        await db.exec(`DELETE FROM "MonitorEngagement" WHERE id = 'G-1'`)
+        expect(await workspaceOf('mon', 'E-mon')).toBeNull()
+        await db.exec(grant('G-1', 'M-mon', 'E-mon'))
+        await db.exec(`DELETE FROM "Membership" WHERE id = 'M-mon'`)
+        expect(await count('MonitorEngagement')).toBe(0)
+      } finally {
+        await db.exec('ROLLBACK')
+      }
+    })
+  })
+
   it('lists exactly the tables that have a policy', async () => {
     const r = await db.query<{ tablename: string }>(
       `SELECT DISTINCT tablename FROM pg_policies WHERE policyname = 'tenant_read' ORDER BY 1`

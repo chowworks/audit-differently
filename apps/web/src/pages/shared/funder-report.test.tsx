@@ -29,8 +29,8 @@ describe("the burn down on a funder link's page", () => {
   const page = renderToString(
     <MemoryRouter>
       <FunderReport
-        token="t"
-        session="s"
+        base="/shared/t"
+        download={async () => undefined}
         r={report}
         funder={{ months: [], burn }}
         failed={null}
@@ -61,5 +61,29 @@ describe("the burn down on a funder link's page", () => {
   it('holds no line against an even pace', () => {
     expect(page).not.toMatch(/\bpace\b/i)
     expect(page).not.toMatch(/underspend/i)
+  })
+})
+
+describe("how a funder's page says who may read it", () => {
+  const page = (r: SharedReport) =>
+    renderToString(
+      <MemoryRouter>
+        <FunderReport
+          base="/monitor/engagements/e1"
+          download={async () => undefined}
+          r={r}
+          funder={{ months: [], burn: null }}
+          failed={null}
+          onError={() => undefined}
+          onRetry={() => undefined}
+        />
+      </MemoryRouter>
+    )
+  it('names the link and its end on a link, and neither on a monitor’s page', () => {
+    expect(page(report)).toContain('The link works until')
+    expect(page(report)).toMatch(/on this link/)
+    const monitors = page({ ...report, expiresAt: null })
+    expect(monitors).not.toMatch(/\blink\b/i)
+    expect(monitors).toContain('is logged for')
   })
 })

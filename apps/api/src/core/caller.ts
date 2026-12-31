@@ -4,7 +4,7 @@ import {
   createParamDecorator,
   type ExecutionContext,
 } from '@nestjs/common'
-import type { Role } from '@ad/types'
+import { MEMBER_ROLES, type Role } from '@ad/types'
 import { PrismaService } from '../prisma/prisma.service'
 import { tenantContext } from './tenant-context'
 
@@ -37,7 +37,8 @@ export class CallerService {
   async load(userId: string): Promise<Caller> {
     const user = await this.prisma.user.findUnique({ where: { id: userId } })
     const memberships = await this.prisma.membership.findMany({
-      where: { userId },
+      // A monitor (#237) is no member: they have their own pages, and the database shows them no workspace.
+      where: { userId, role: { in: [...MEMBER_ROLES] } },
       include: { workspace: true },
       orderBy: { createdAt: 'asc' },
     })

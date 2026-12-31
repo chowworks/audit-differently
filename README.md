@@ -77,7 +77,7 @@ One zip, laid out the way funders lay out their own:
 
 When the auditor asks for the year, you download it.
 
-## Three roles, nothing more to learn
+## Three roles for your team
 
 | Role           | Does                                                                     |
 | -------------- | ------------------------------------------------------------------------ |
@@ -85,8 +85,9 @@ When the auditor asks for the year, you download it.
 | **Bookkeeper** | Records spending, attaches proof, records the month-end closing, submits |
 | **Auditor**    | Reads everything, personal records included, changes nothing             |
 
-The funder is a name on the engagement, not another login to manage. You record their decision from the email
-or the returned form.
+The funder is a name on the engagement. If their own reviewer needs to look, an owner can invite them as a
+**Monitor**: they read the submitted months of the engagements the owner chose, and nothing else. You record the
+funder's decision from the email or the returned form.
 
 ## Your records stay yours
 

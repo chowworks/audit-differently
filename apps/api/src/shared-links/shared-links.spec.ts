@@ -10,7 +10,8 @@ import {
 import { formOf } from '../reports/reports.service'
 import { codeEmail, linkEmail } from './shared-link-mail'
 import { SharedLinksService, personalDocumentsOf, snapshotOf } from './shared-links.service'
-import { linkCaller, scopeItems } from './shared-view.service'
+import { scopeItems } from './shared-records.service'
+import { linkCaller } from './shared-view.service'
 
 const doc = (id: string, sensitivity: 'financial' | 'personal') =>
   ({

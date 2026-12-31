@@ -11,7 +11,7 @@ import {
 import { useClerk, useUser } from '@clerk/clerk-react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { ENGAGEMENT_KIND_LABELS, ROLE_LABELS, type EngagementSummary, type Role } from '@ad/types'
-import { useMemberships } from '@/auth/memberships'
+import { useIsMonitor, useMemberships } from '@/auth/memberships'
 import { Icon, type IconName } from '@/components/icons'
 import { initials } from '@/lib/initials'
 import { Mark } from '@/components/Mark'
@@ -1028,6 +1028,7 @@ export function AccountButton({
   const { user } = useUser()
   const { signOut } = useClerk()
   const { isAdmin } = useRole()
+  const monitor = useIsMonitor()
   const email = user?.primaryEmailAddress?.emailAddress ?? ''
   const name = user?.fullName || email
   const item = (icon: IconName, words: string, to: string, current = false, small?: string) => (
@@ -1123,6 +1124,9 @@ export function AccountButton({
                 )
               )}
             </>
+          )}
+          {monitor && (
+            <div className="nv-group">{item('chart', 'Engagements you monitor', '/monitor')}</div>
           )}
           {isAdmin && <div className="nv-group">{item('wrench', 'Admin tools', '/admin')}</div>}
           <div className="nv-foot">

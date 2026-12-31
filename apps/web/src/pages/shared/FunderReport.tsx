@@ -6,7 +6,6 @@ import {
   type SharedFunderReport,
   type SharedReport,
 } from '@ad/types'
-import { apiDownload } from '@/services/api'
 import { transactions } from '@/lib/final-report'
 import { localDate, money, periodLabel, shortDate } from '@/lib/format'
 import { Button, Card, Empty, ErrorNote, Modal, Tile } from '@/components/ui'
@@ -19,20 +18,22 @@ import { TransactionView } from '../final-report/TransactionView'
 import { SharedEvidence, type OpenItem } from './SharedEvidence'
 
 /**
- * A funder link's page (#237): the month's form on top, the transactions behind it below. A line clicked on the form
- * narrows the list to what makes it up. Then the burn down: spent against budget and the forecast.
+ * A funder link's page, and a monitor's page of an engagement (#237): the month's form on top, the transactions behind
+ * it below. A line clicked on the form narrows the list to what makes it up. Then the burn down: spent against budget and the forecast.
  */
 export function FunderReport({
-  token,
-  session,
+  base,
+  download: send,
   r,
   funder,
   failed,
   onError,
   onRetry,
 }: {
-  token: string
-  session: string
+  /** Where the page's documents are: `/shared/<token>`, or a monitor's `/monitor/engagements/<id>`. */
+  base: string
+  /** Fetches the zip as whoever is reading: the link's session, or the signed-in monitor. */
+  download: (path: string, fileName: string) => Promise<unknown>
   r: SharedReport
   funder: SharedFunderReport
   /** What went wrong last on this page (a download), in words. */
@@ -78,10 +79,9 @@ export function FunderReport({
     setBusy(true)
     onRetry()
     try {
-      await apiDownload(
-        `/shared/${token}/export`,
-        session,
-        `${r.engagement.name} - shared transactions.zip`
+      await send(
+        `${base}/export`,
+        `${r.engagement.name} - ${r.expiresAt ? 'shared ' : ''}transactions.zip`
       )
     } catch (e) {
       onError(e)
@@ -112,15 +112,15 @@ export function FunderReport({
           </li>
           <li>Click a transaction for its documents. They open at the bottom of the page.</li>
           <li>
-            The link works until {localDate(r.expiresAt)}. Every data access is logged for{' '}
-            {r.workspaceName}.
+            {r.expiresAt && <>The link works until {localDate(r.expiresAt)}. </>}Every data access
+            is logged for {r.workspaceName}.
           </li>
         </ol>
       </details>
       {!month ? (
         <Empty>
-          No month on this link is submitted right now. A month being corrected comes back once it
-          is submitted again.
+          No month {r.expiresAt ? 'on this link ' : ''}is submitted right now. A month being
+          corrected comes back once it is submitted again.
         </Empty>
       ) : (
         <>
@@ -216,7 +216,7 @@ export function FunderReport({
       {funder.burn && <BurnDown burn={funder.burn} />}
       {open && (
         <SharedEvidence
-          token={token}
+          base={base}
           list={listed.length ? listed : items}
           lines={r.lineLabels}
           open={open}
@@ -233,7 +233,7 @@ export function FunderReport({
           <DocumentViewer
             file={month.signedCopy}
             doc={month.signedCopy}
-            src={`/shared/${token}/documents/${month.signedCopy.id}/file`}
+            src={`${base}/documents/${month.signedCopy.id}/file`}
           />
         </Modal>
       )}

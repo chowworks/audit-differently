@@ -24,6 +24,8 @@ export interface Place {
   other: string | null
   /** What `other` is a part of: "Admin tools" on each tool's page (Chow, 2026-12-29: "Admin tools: Rule sets"). */
   section: string | null
+  /** The page a page outside any workspace is inside, where Zoom out goes: a monitor's list (#237). */
+  under: string | null
 }
 
 const NOWHERE: Place = {
@@ -35,6 +37,7 @@ const NOWHERE: Place = {
   tab: null,
   other: null,
   section: null,
+  under: null,
 }
 
 const WORKSPACE_TABS: Record<string, WorkspaceTab> = {
@@ -70,6 +73,7 @@ const OTHERS: [string, string][] = [
   ['/rule-sets', 'Rule sets'],
   ['/admin', 'Admin tools'],
   ['/contact', 'Contact'],
+  ['/monitor', 'Engagements you monitor'],
 ]
 
 export const engagementPath = (id: string, tab: EngagementTab = 'ready') =>
@@ -123,8 +127,19 @@ export function placeOf(pathname: string, search: string, engagements: Engagemen
   }
   const tool = ADMIN_TOOLS.find(([p]) => pathname === p || pathname.startsWith(`${p}/`))
   if (tool) return { ...NOWHERE, other: tool[1], section: 'Admin tools' }
-  return { ...NOWHERE, other: OTHERS.find(([p]) => pathname.startsWith(p))?.[1] ?? null }
+  return {
+    ...NOWHERE,
+    other: OTHERS.find(([p]) => pathname.startsWith(p))?.[1] ?? null,
+    under: root === 'monitor' && id ? '/monitor' : null,
+  }
 }
+
+/**
+ * Whether Zoom out may come back to this page as where the person was at its level. Not a page outside any workspace
+ * but the top ones: coming back to a monitor's or an admin's page sent Zoom out back and forth.
+ */
+export const remembers = (p: Place) =>
+  (!!p.workspaceId || p.level === 0) && (!p.other || !!p.workspaceId)
 
 const ymd = (d: Date) => d.toISOString().slice(0, 10)
 const monthOf = (iso: string) => iso.slice(0, 7)
@@ -341,6 +356,7 @@ export function levelsFor(memberships: Memberships, workspaceId: string | null):
 /** The page one level out from here, or null at the top. */
 export function outOf(p: Place, memberships: Memberships): string | null {
   const levels = levelsFor(memberships, p.workspaceId)
+  if (p.under) return p.under
   if (p.other && !p.workspaceId) return '/overview'
   // A match in Month End Close is over the workspace, not over a month.
   const up = levels.filter((l) => l < p.level && !(l === 2 && p.level === 3 && !p.reportId)).pop()

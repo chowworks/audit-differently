@@ -148,11 +148,12 @@ export class AccessLogService {
 
 /**
  * Writes one line. Prisma's `create` reads the row back (RETURNING), and Postgres applies the read policy to it; the
- * platform admin may write a line in any workspace but read none (migration 20261013000200), so its lines go in with
- * `createMany`, which reads nothing back.
+ * platform admin and a funder's monitor may write a line but read none (migrations 20261013000200 and
+ * 20261231001300), so their lines go in with `createMany`, which reads nothing back.
  */
 async function writeLine(db: Prisma.TransactionClient, actor: Actor, entry: LogEntry) {
-  if (tenantContext()?.admin) await db.dataAccessLog.createMany({ data: [row(actor, entry)] })
+  const ctx = tenantContext()
+  if (ctx?.admin || ctx?.monitor) await db.dataAccessLog.createMany({ data: [row(actor, entry)] })
   else await db.dataAccessLog.create({ data: row(actor, entry) })
 }
 
@@ -168,11 +169,12 @@ function sameWorkspace(result: unknown, entry: LogEntry) {
 
 /**
  * Sets who the rest of this transaction acts as, the way PrismaService sets a query's context: that person in their
- * own workspaces (worked out now, so memberships written earlier in the transaction count), never the system or the
+ * own workspaces (worked out now, so memberships written earlier in the transaction count; the ones they only monitor
+ * too, for the line that they joined), never the system or the
  * admin mark. Parameterized; the values are never spliced into SQL.
  */
 async function actAs(tx: Prisma.TransactionClient, userId: string) {
-  await tx.$executeRaw`SELECT set_config('app.workspace_ids', array_to_string("workspaces_of_user"(${userId}), ','), true), set_config('app.user_id', ${userId}, true), set_config('app.system', '', true), set_config('app.admin', '', true)`
+  await tx.$executeRaw`SELECT set_config('app.workspace_ids', array_to_string("workspaces_of_user"(${userId}) || "workspaces_monitored_by"(${userId}), ','), true), set_config('app.user_id', ${userId}, true), set_config('app.system', '', true), set_config('app.admin', '', true)`
 }
 
 function row(actor: Actor, entry: LogEntry): Prisma.DataAccessLogUncheckedCreateInput {

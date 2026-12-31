@@ -3,7 +3,8 @@
 A grant financial-reporting and compliance tool for the teams that account for grants and contracts to a
 funder (for example a training provider funded by a state workforce agency). The bookkeeper walks each
 engagement through eight steps, from the proposal to the final audit, saving the records as they go, so the
-audit package is already built when the auditor asks. The funder is a name on the engagement, not a user.
+audit package is already built when the auditor asks. The funder is a name on the engagement; its own
+reviewer reads submitted months through a funder link or as a `monitor` (#237), and never works here.
 Built standalone from Learn Differently on purpose: read "Why standalone" in `docs/product-brief.md` before
 proposing to merge them.
 
@@ -52,7 +53,8 @@ Decided 2026-10-11 with the owner: one mental model, named from the bookkeeper's
 - **Workspace** = a `Workspace` row. The team's container and **the unit row-level security isolates**
   (`docs/tenant-isolation.md`). Its people are `Membership` rows with one role each (`ROLES` in
   `packages/types`): `owner` (runs the workspace, records the month-end closing, signs the report), `bookkeeper` (records,
-  attaches, submits), `auditor` (read only, changes nothing). **The auditor sees the
+  attaches, submits), `auditor` (read only, changes nothing),
+  `monitor` (the funder's own reviewer, #237: not a member, reads only the engagements an owner confirmed; see "Shared links"). **The auditor sees the
   interactive final report and the records it cites, never the work product before it** (owner's rule, restated
   2026-11-27): no working screens (month end, imports, unmapped or unallowable rows). Today the role still reads
   most records, personal ones included; a new screen or route follows the rule, not that. Owners keep the workspace's tags (`Workspace.tagTypes`) under Configuration Data in
@@ -195,8 +197,8 @@ Decided 2026-10-11 with the owner: one mental model, named from the bookkeeper's
   ready-made "Payment method" custom field; owner's decision, 2026-12-24). The percentages total
   100% and the amounts the award's; one funder alone has the award's own (`fundersOf`), an empty list included. The API
   writes `funder` and `funderContact` from the list, so every form and file names them all. A record only: one monthly
-  form, no spending split, no primary funder, no amount paid, no workspace-wide funder list. There is no funder table and no funder
-  user, and the app does not record the funder's answer (owner's decision, 2026-10-15). Before a month is
+  form, no spending split, no primary funder, no amount paid, no workspace-wide funder list. There is no funder table, and a funder's reviewer signs in only as a
+  `monitor` (#237); the app does not record the funder's answer (owner's decision, 2026-10-15). Before a month is
   submitted, an owner records its **month-end closing** (owners only; owner's decision, 2026-12-28): the company's own approval (usually the CEO's,
   often given offline; `authorizedByName`, `authorizedAt`), or that it was sent back with a reason, which reopens
   the month. A month is `draft`, `closed` or `submitted`; a database trigger refuses ledger writes to a month
@@ -406,6 +408,16 @@ of two.
   `ShareLink.kind` 'funder', migration `20261223000100`) is the same link holding months the owner picks instead of
   transactions: its page shows each month's form (`ReportForm`) over every transaction on it, the signed copy, and the
   burn rate and forecast from every submitted month (`ForecastService.submittedOnly`; the Auditor role still sees none).
+- **A monitor** (#237, migration `20261231000900`) is a `Membership` with the role `monitor`, invited by an owner only
+  (never a platform admin), for engagements the owner confirms (`MonitorEngagement`, at least one; awards whose funder
+  contact is their email are suggested, never chosen for the owner). The role never changes to or from `monitor`:
+  remove them and invite again. `workspaces_of_user` leaves a monitor out, so every ordinary route and policy
+  answers them nothing (`MEMBER_ROLES` are the roles that make a member; `Me.monitor` says a person is one). Their
+  home (`/monitor`) lists their engagements across workspaces, and each opens the funder link's page over every submitted
+  month, personal documents and zip included (`apps/api/src/shared-links/monitor.service.ts`). That request runs as
+  `runAsMonitor`: one confirmed engagement, read only through the shared-link mark, with submitted months alone
+  readable (the `monitor_reads` policies). The database narrows documents to the workspace; the API narrows them to
+  what the page shows. Every open is logged under the monitor's own email.
 - Code that runs without a signed-in caller (jobs, webhooks, startup) must say what it acts as:
   `runAsSystem` from `apps/api/src/core/tenant-context.ts`, kept to short, reviewed paths (today: the
   placeholder User row of an owner's invitation, and handing that placeholder's memberships to the real account

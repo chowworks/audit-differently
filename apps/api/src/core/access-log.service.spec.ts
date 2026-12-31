@@ -1,6 +1,6 @@
 import { member, OTHER, W } from './testing/callers'
 import { fakeLog } from './testing/log'
-import { runAsSystem, withTenantContext } from './tenant-context'
+import { runAsMonitor, runAsSystem, withTenantContext } from './tenant-context'
 import { AccessLogService } from './access-log.service'
 
 /** A change and its line in the access log are one transaction: both happen, or neither. */
@@ -93,6 +93,15 @@ describe('AccessLogService', () => {
     })
   })
 
+  it("writes a monitor's line without reading it back: a monitor reads no line of the log", async () => {
+    const create = jest.fn()
+    const createMany = jest.fn()
+    const log = new AccessLogService({ dataAccessLog: { create, createMany } } as never)
+    await runAsMonitor('u-mon', 'e-1', () => log.log(member('auditor'), entry))
+    expect(createMany).toHaveBeenCalledWith({ data: [expect.objectContaining(entry)] })
+    expect(create).not.toHaveBeenCalled()
+  })
+
   it('refuses, inside the transaction, a line filed in another workspace than the row written', async () => {
     const { log, tx } = setup()
     tx.expense.delete.mockResolvedValue({ id: 'x-1', workspaceId: OTHER })
@@ -160,7 +169,7 @@ describe('AccessLogService.trusted', () => {
       )
     )
     expect(prisma.$transaction).toHaveBeenCalledTimes(1)
-    expect(order).toEqual(['membership', 'context user_1,user_1', 'line'])
+    expect(order).toEqual(['membership', 'context user_1,user_1,user_1', 'line'])
     // The lines are the person's own: the system mark and the admin mark are both cleared before them.
     expect(statements).toEqual([expect.stringContaining("set_config('app.system', '', true)")])
     expect(statements[0]).toContain("set_config('app.admin', '', true)")

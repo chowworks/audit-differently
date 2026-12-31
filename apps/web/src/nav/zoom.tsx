@@ -12,7 +12,7 @@ import {
 import { useLocation, useNavigate, useNavigationType } from 'react-router-dom'
 import { useMemberships } from '@/auth/memberships'
 import { useNav } from './NavData'
-import { outOf, placeOf, type Place } from './places'
+import { outOf, placeOf, remembers, type Place } from './places'
 
 /**
  * The zoom between levels: what you press grows into the page it opens, and Zoom out shrinks the page back into it.
@@ -134,7 +134,7 @@ export function ZoomProvider({
 
   const keep = useCallback(() => {
     const p = now.current.place
-    if (p.workspaceId || p.level === 0)
+    if (remembers(p))
       kept.current.set(`${p.level}:${p.level === 0 ? '' : p.workspaceId}`, {
         to: window.location.pathname + window.location.search,
         y: window.scrollY,
@@ -210,7 +210,8 @@ export function ZoomProvider({
     // A step opened over its own page (the match over Month End Close) goes back to that page, not to where the
     // workspace was last left.
     const over = url.pathname === window.location.pathname
-    const was = over ? undefined : kept.current.get(`${level}:${level === 0 ? '' : p.workspaceId}`)
+    const was =
+      over || p.under ? undefined : kept.current.get(`${level}:${level === 0 ? '' : p.workspaceId}`)
     settle()
     keep()
     pending.current = {

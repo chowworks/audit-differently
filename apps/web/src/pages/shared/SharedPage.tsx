@@ -391,8 +391,8 @@ function Shared({
   if (r.funder)
     return (
       <FunderReport
-        token={token}
-        session={session}
+        base={`/shared/${token}`}
+        download={(path, fileName) => apiDownload(path, session, fileName)}
         r={r}
         funder={r.funder}
         failed={failed}
@@ -483,7 +483,7 @@ function Shared({
       </Card>
       {open && (
         <SharedEvidence
-          token={token}
+          base={`/shared/${token}`}
           list={listed.length ? listed : r.items}
           lines={r.lineLabels}
           open={open}

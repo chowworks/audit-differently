@@ -18,6 +18,7 @@ import {
   EMAILED_KINDS,
   RECEIPT_KINDS,
   RECEIPTS_FOLDER,
+  MEMBER_ROLES,
   WRITE_ROLES,
   emailedFolder,
   type AwardBudgetLine,
@@ -959,7 +960,7 @@ export class InboundService {
           email: { equals: from, mode: 'insensitive' },
           NOT: { id: { startsWith: 'pending-' } },
           memberships: {
-            some: { workspaceId, ...(!anyRole && { role: { in: [...WRITE_ROLES] } }) },
+            some: { workspaceId, role: { in: anyRole ? [...MEMBER_ROLES] : [...WRITE_ROLES] } },
           },
         },
         select: { id: true },

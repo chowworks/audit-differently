@@ -38,6 +38,8 @@ export const TENANT_TABLES: ReadonlySet<string> = new Set([
   // Shared links (migration 20261222000100, #236): owners make them; the request opening one reads its own.
   'ShareLink',
   'ShareLinkAccess',
+  // The engagements an owner confirmed for a funder's monitor (migration 20261231000900, #237): owners alone.
+  'MonitorEngagement',
   'DataAccessLog',
   'Suggestion',
   'ImportMapping',

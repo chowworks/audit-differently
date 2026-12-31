@@ -121,13 +121,24 @@ export function parseMemberBody(body: unknown): {
   email: string
   displayName?: string
   role: Role
+  engagementIds?: string[]
 } {
   const r = new BodyReader(body)
   const email = r.string('email', optional) ?? ''
   const displayName = r.string('displayName', optional) ?? undefined
   const role = r.string('role') as Role
+  // A monitor's engagements (#237), each one the owner confirmed; no other role has any.
+  const engagementIds = r.strings('engagementIds', optional) ?? undefined
   r.done()
-  return { email, displayName, role }
+  return { email, displayName, role, ...(engagementIds && { engagementIds }) }
+}
+
+/** PUT /workspaces/:id/members/:userId/engagements: what a monitor (#237) may open, the whole list. */
+export function parseMonitorEngagementsBody(body: unknown): string[] {
+  const r = new BodyReader(body)
+  const ids = r.strings('engagementIds') ?? []
+  r.done()
+  return ids
 }
 
 /** PATCH /workspaces/:id/members/:userId and /admin/…: the member's new role. */
