@@ -220,6 +220,20 @@ export function OwnerHome({
       )}
     </ul>
   )
+  // The next three dates: this month's reports still due, then what comingUp finds.
+  const soon = [
+    ...(due && done.length < of.length
+      ? [
+          {
+            on: due,
+            text: `${month} reports due for ${few(of.length - done.length, 'engagement')}`,
+          },
+        ]
+      : []),
+    ...comingUp(engagements, period, today),
+  ]
+    .sort((a, b) => a.on.localeCompare(b.on))
+    .slice(0, 3)
 
   return (
     <>
@@ -398,26 +412,19 @@ export function OwnerHome({
         )}
         <div className="oh-pair">
           <Card title="Coming up">
-            <ul className="oh-dates">
-              {[
-                ...(due && done.length < of.length
-                  ? [
-                      {
-                        on: due,
-                        text: `${month} reports due for ${few(of.length - done.length, 'engagement')}`,
-                      },
-                    ]
-                  : []),
-                ...comingUp(engagements, period, today),
-              ]
-                .sort((a, b) => a.on.localeCompare(b.on))
-                .slice(0, 3)
-                .map((d) => (
+            {soon.length ? (
+              <ul className="oh-dates">
+                {soon.map((d) => (
                   <li key={d.on + d.text}>
                     <b>{shortDay(d.on)}</b> · {d.text}
                   </li>
                 ))}
-            </ul>
+              </ul>
+            ) : (
+              <p className="text-sm text-soft">
+                Nothing coming up: no reports due and no months to start.
+              </p>
+            )}
           </Card>
           <Card title="Budgets to look at">
             {watch &&
