@@ -324,20 +324,22 @@ export function People({
                 </span>
                 {m.role === 'monitor' && m.engagements && (
                   <span className="aud-table-sub">
-                    {m.engagements.map((e) => e.name).join(', ') || 'No engagement'}{' '}
-                    <button
-                      type="button"
-                      className="aud-linkbtn"
-                      aria-label={`Change what ${m.displayName} monitors`}
-                      onClick={() => setMonitor(m)}
-                    >
-                      Change
-                    </button>
+                    {m.engagements.map((e) => e.name).join(', ') || 'No engagement'}
                   </span>
                 )}
               </td>
               {w.canManage && (
                 <td className="aud-num">
+                  {m.role === 'monitor' && m.engagements && (
+                    <Button
+                      kind="ghost"
+                      disabled={busy}
+                      aria-label={`Change engagements ${m.displayName} monitors`}
+                      onClick={() => setMonitor(m)}
+                    >
+                      Change engagements
+                    </Button>
+                  )}
                   <Button
                     kind="ghost"
                     className="text-danger"
