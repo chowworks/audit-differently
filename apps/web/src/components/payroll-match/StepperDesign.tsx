@@ -224,7 +224,7 @@ export function Analyzing({
           You can close this page: it keeps reading, and you pick up here when you come back.
         </p>
       )}
-      <div className="ad-actions justify-between">
+      <div className="aud-actions justify-between">
         {back ?? <span />}
         {finished && next}
       </div>

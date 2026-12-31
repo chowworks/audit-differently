@@ -14,8 +14,8 @@ export function TagsTable({
   onEdit: (at: number) => void
 }) {
   return (
-    <div className="ad-tablewrap">
-      <table className="ad-table">
+    <div className="aud-tablewrap">
+      <table className="aud-table">
         <thead>
           <tr>
             <th>Tag Group</th>
@@ -46,7 +46,7 @@ export function TagsTable({
                 </span>
               </td>
               {canManage && (
-                <td className="ad-num">
+                <td className="aud-num">
                   <Button size="sm" kind="navy" onClick={() => onEdit(at)}>
                     Edit
                   </Button>

@@ -95,7 +95,7 @@ export function BudgetUploadModal({
           icon="📊"
           lead="Upload the approved budget as an Excel file: it replaces the whole budget."
         >
-          <ol className="ad-hand-steps">
+          <ol className="aud-hand-steps">
             <li>
               Download the template.{' '}
               {c.budgetLines.length
@@ -105,8 +105,8 @@ export function BudgetUploadModal({
             <li>Fill in every cell but the note. Write 0 for an amount of $0.</li>
             <li>Upload it. You check what Save will do before anything is saved.</li>
           </ol>
-          <p className="ad-hand-address">
-            <span className="ad-hand-address-label">The template&apos;s columns</span>
+          <p className="aud-hand-address">
+            <span className="aud-hand-address-label">The template&apos;s columns</span>
             <span>{BUDGET_FILE_COLUMNS.join(' · ')}</span>
             <button type="button" onClick={() => void download()} disabled={busy}>
               Download the template
@@ -151,14 +151,14 @@ export function BudgetUploadModal({
           />
         </div>
       )}
-      <div className="ad-tablewrap">
-        <table className="ad-table">
+      <div className="aud-tablewrap">
+        <table className="aud-table">
           <thead>
             <tr>
               <th>Row</th>
               <th>Budget line</th>
               <th>Monthly report line</th>
-              <th className="ad-num">Approved amount</th>
+              <th className="aud-num">Approved amount</th>
               <th>Note</th>
               <th>Save</th>
             </tr>
@@ -169,7 +169,7 @@ export function BudgetUploadModal({
                 <td className="text-sm text-soft">{r.row}</td>
                 <td className="font-semibold">{r.name}</td>
                 <td className="text-sm">{REPORT_LINE_LABELS[r.reportLine]}</td>
-                <td className="ad-num">{money(r.amount)}</td>
+                <td className="aud-num">{money(r.amount)}</td>
                 <td className="text-sm">{r.narrative}</td>
                 <td>{ACTION[r.action]}</td>
               </tr>
@@ -190,7 +190,7 @@ export function BudgetUploadModal({
               <td></td>
               <td className="font-bold">Total</td>
               <td></td>
-              <td className="ad-num font-bold">{money(rows.reduce((t, r) => t + r.amount, 0))}</td>
+              <td className="aud-num font-bold">{money(rows.reduce((t, r) => t + r.amount, 0))}</td>
               <td colSpan={2}></td>
             </tr>
           </tbody>

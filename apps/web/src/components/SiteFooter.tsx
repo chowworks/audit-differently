@@ -8,11 +8,11 @@ export const STATUS_PAGE_URL = 'https://status.learndifferently.tech'
  */
 export function SiteFooter() {
   return (
-    <footer className="ad-wrap ad-footer">
-      <a href="/" className="ad-footer-home">
+    <footer className="aud-wrap aud-footer">
+      <a href="/" className="aud-footer-home">
         audit/differently
       </a>
-      <div className="ad-footer-end">
+      <div className="aud-footer-end">
         <nav aria-label="Footer">
           <ul>
             <li>
@@ -31,7 +31,7 @@ export function SiteFooter() {
         </nav>
         {/* Fixed size, so the line lays out the same if the badge is blocked or slow. */}
         <iframe
-          className="ad-footer-status"
+          className="aud-footer-status"
           title="Audit Differently system status"
           src={`${STATUS_PAGE_URL}/badge?theme=light`}
           width={250}

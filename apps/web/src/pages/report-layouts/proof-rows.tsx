@@ -217,7 +217,7 @@ export function ProofChips({
           <button
             key={purpose}
             type="button"
-            className="ad-chip ad-chip-missing"
+            className="aud-chip aud-chip-missing"
             onClick={() => onAdd(purpose)}
             data-testid={`attach-${testId}-${purpose}`}
           >
@@ -327,8 +327,8 @@ export function ExpenseHead({ actions }: { actions: boolean }) {
       <th>Item</th>
       <th>Vendor</th>
       <th>Budget line</th>
-      <th className="ad-num">Total</th>
-      <th className="ad-num">Charged</th>
+      <th className="aud-num">Total</th>
+      <th className="aud-num">Charged</th>
       <th className="rl-c-proofcol">Proof</th>
       {actions && (
         <th>
@@ -373,24 +373,24 @@ export function ExpenseRow({
     <tr
       id={`expense-${e.id}`}
       className={
-        [highlight && 'ad-row-flash', e.excludedFromGrant && 'rl-row-excluded']
+        [highlight && 'aud-row-flash', e.excludedFromGrant && 'rl-row-excluded']
           .filter(Boolean)
           .join(' ') || undefined
       }
       data-testid={`expense-${e.itemNumber}`}
     >
       <td className="whitespace-nowrap">
-        <span className="ad-mono font-semibold">{e.itemNumber}</span>
-        <span className="ad-table-sub">{e.date}</span>
+        <span className="aud-mono font-semibold">{e.itemNumber}</span>
+        <span className="aud-table-sub">{e.date}</span>
       </td>
       <td>
         <span className="font-semibold">{e.vendor}</span>
-        <span className="ad-table-sub">
+        <span className="aud-table-sub">
           {e.memo}
           {e.account ? ` · ${e.account}` : ''}
         </span>
         {e.excludedFromGrant && (
-          <span className="ad-table-sub font-semibold">
+          <span className="aud-table-sub font-semibold">
             Paid by the organization, not the grant
           </span>
         )}
@@ -399,15 +399,17 @@ export function ExpenseRow({
       <td>
         {e.budgetLineName ?? <span className="text-danger">Needs a budget line</span>}
         {e.allocationType !== 'direct' && (
-          <span className="ad-table-sub">
+          <span className="aud-table-sub">
             {ALLOCATION_TYPE_LABELS[e.allocationType]}
             {e.allocationNote ? `: ${e.allocationNote}` : ''}
           </span>
         )}
       </td>
-      <td className="ad-num">{money(e.totalCost)}</td>
+      <td className="aud-num">{money(e.totalCost)}</td>
       {/* Excluded from the grant (#116): charged nothing, whatever share the books gave it. */}
-      <td className="ad-num font-semibold">{money(e.excludedFromGrant ? 0 : e.allocatedAmount)}</td>
+      <td className="aud-num font-semibold">
+        {money(e.excludedFromGrant ? 0 : e.allocatedAmount)}
+      </td>
       <td>
         <ProofChips
           can={r.can.edit}
@@ -427,7 +429,7 @@ export function ExpenseRow({
         <RowAwardAllowed r={r} e={e} />
       </td>
       {actions && (
-        <td className="ad-num whitespace-nowrap">
+        <td className="aud-num whitespace-nowrap">
           {/* A line from the books is changed in the books or on the month's expenses, never here
               (review fix, 2026-11-12), so it has no edit or remove; its proofs are still attached in the Proof
               column. No label in their place (owner's decision, 2026-11-17). */}
@@ -459,7 +461,7 @@ export function PayrollHead({ actions }: { actions: boolean }) {
     <tr>
       <th>Vendor/Participant Paid</th>
       <th>Date</th>
-      <th className="ad-num">Amount</th>
+      <th className="aud-num">Amount</th>
       <th className="rl-c-proofcol">Proof</th>
       {actions && (
         <th>
@@ -498,14 +500,14 @@ export function PayrollRow({
       <td>
         {row.kind === 'expense' ? (
           <>
-            <span className="ad-mono font-semibold">{row.e.itemNumber}</span>{' '}
+            <span className="aud-mono font-semibold">{row.e.itemNumber}</span>{' '}
             <span className="font-semibold">{row.e.vendor}</span>
-            <span className="ad-table-sub">{row.e.budgetLineName ?? 'Needs a budget line'}</span>
+            <span className="aud-table-sub">{row.e.budgetLineName ?? 'Needs a budget line'}</span>
           </>
         ) : (
           <>
             <span className="font-semibold">{row.w.participantName}</span>
-            <span className="ad-table-sub ad-mono">{row.w.participantNumber}</span>
+            <span className="aud-table-sub aud-mono">{row.w.participantNumber}</span>
           </>
         )}
         <TagChips types={r.tagTypes} tags={f.tags} />
@@ -515,10 +517,10 @@ export function PayrollRow({
           ? shortDate(row.e.date)
           : payPeriodWords(row.w.payPeriodStart, row.w.payPeriodEnd)}
         {row.kind === 'wex' && row.w.hours != null && (
-          <span className="ad-table-sub">{row.w.hours} hours</span>
+          <span className="aud-table-sub">{row.w.hours} hours</span>
         )}
       </td>
-      <td className="ad-num font-semibold">
+      <td className="aud-num font-semibold">
         {money(row.kind === 'expense' ? row.e.allocatedAmount : row.w.grossAmount)}
       </td>
       <td>
@@ -540,7 +542,7 @@ export function PayrollRow({
         <RowChecks checks={f.checks} open={checksOpen} />
       </td>
       {actions && (
-        <td className="ad-num whitespace-nowrap">
+        <td className="aud-num whitespace-nowrap">
           {end !== undefined ? (
             end
           ) : row.kind === 'expense' ? (

@@ -68,7 +68,7 @@ export function WorkspaceUnmatchedPayments({
             icon="🔎"
             lead="We couldn't find these payees' amounts among the bank statement's transactions."
           >
-            <ol className="ad-hand-steps">
+            <ol className="aud-hand-steps">
               <li>Press Find the bank line beside a payment.</li>
               <li>
                 Pick its transaction from the lines we found, or draw a box around it on the
@@ -83,7 +83,7 @@ export function WorkspaceUnmatchedPayments({
             <li key={keyOf(i)} className="mx-row">
               <span>
                 <b>{i.title}</b> · {money(i.amount)}
-                <span className="ad-table-sub">
+                <span className="aud-table-sub">
                   {i.engagementName} · {i.sub}
                 </span>
               </span>
@@ -100,7 +100,7 @@ export function WorkspaceUnmatchedPayments({
           ))}
         </ul>
       </section>
-      <div className="ad-actions justify-between">
+      <div className="aud-actions justify-between">
         <Button kind="ghost" onClick={onBack}>
           {backLabel}
         </Button>

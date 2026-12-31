@@ -35,28 +35,28 @@ export function TermsGate({ me, onAccepted }: { me: Me; onAccepted: () => Promis
   }
   return (
     <div className="min-h-screen flex flex-col">
-      <div className="ad-top">
-        <header className="ad-wrap ad-header">
-          <span className="ad-brand">
+      <div className="aud-top">
+        <header className="aud-wrap aud-header">
+          <span className="aud-brand">
             <Mark />
-            <span className="ad-wordmark">
-              audit<span className="ad-slash">/</span>differently
+            <span className="aud-wordmark">
+              audit<span className="aud-slash">/</span>differently
             </span>
           </span>
         </header>
       </div>
-      <main className="ad-wrap ad-main flex-1">
+      <main className="aud-wrap aud-main flex-1">
         <form onSubmit={accept} className="grid gap-4">
           <h1 className="text-xl font-semibold">{copy.heading}</h1>
           <p>{copy.intro}</p>
           <ErrorNote message={error} />
           <TermsBox onReadAll={() => setReadAll(true)} />
           {readAll ? (
-            <p className="ad-terms-done">
+            <p className="aud-terms-done">
               ✓ You have reached the end of the Terms &amp; Conditions.
             </p>
           ) : (
-            <p className="ad-terms-scroll" role="status">
+            <p className="aud-terms-scroll" role="status">
               ↓ Scroll to the bottom of the Terms &amp; Conditions to continue
             </p>
           )}

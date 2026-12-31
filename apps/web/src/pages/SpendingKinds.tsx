@@ -55,7 +55,7 @@ export function KindCell({
       ) : (
         <span className="text-soft">Not known</span>
       )}
-      <span className="ad-table-sub">
+      <span className="aud-table-sub">
         {k?.by === 'chosen'
           ? `Chosen${k.who ? ` by ${k.who}` : ''}, ${shortDate(k.at)}`
           : k
@@ -96,7 +96,7 @@ export function UnknownKinds({
       <ul className="mt-2 grid gap-1 text-sm">
         {unknown.map((u) => (
           <li key={u.name} className="flex flex-wrap items-center gap-2">
-            <span className="ad-mono">{u.name}</span>
+            <span className="aud-mono">{u.name}</span>
             <span className="text-soft">
               {u.expenses} {u.expenses === 1 ? 'expense' : 'expenses'}
             </span>
@@ -205,7 +205,7 @@ export function KindModal({
       )}
       <div className="grid gap-4">
         <p className="text-sm">
-          <span className="ad-mono font-semibold">{name}</span>
+          <span className="aud-mono font-semibold">{name}</span>
           <span className="text-soft">
             {' · '}
             {now

@@ -148,11 +148,11 @@ export function MultiSelect({
   }
 
   return (
-    <div className="ad-ms" ref={root}>
+    <div className="aud-ms" ref={root}>
       <button
         ref={trigger}
         type="button"
-        className="ad-input ad-ms-trigger"
+        className="aud-input aud-ms-trigger"
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-label={`${label}: ${value.length ? value.map(words).join(', ') : 'none chosen'}`}
@@ -165,15 +165,15 @@ export function MultiSelect({
           }
         }}
       >
-        <span className="ad-ms-chips">
+        <span className="aud-ms-chips">
           {value.length === 0 && <span className="text-soft">{placeholder}</span>}
           {value.map((v) => (
-            <span key={v} className="ad-ms-chip">
+            <span key={v} className="aud-ms-chip">
               {words(v)}
             </span>
           ))}
         </span>
-        <span aria-hidden="true" className="ad-ms-caret">
+        <span aria-hidden="true" className="aud-ms-caret">
           ▾
         </span>
       </button>
@@ -181,11 +181,11 @@ export function MultiSelect({
         // A click in the list is no click on a <label> the picker sits in (a Field): the browser would pass it on to the
         // trigger, which closes the list after every tick.
         // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions -- the search box takes the keys
-        <div className="ad-ms-pop" style={at} onClick={(e) => e.preventDefault()}>
+        <div className="aud-ms-pop" style={at} onClick={(e) => e.preventDefault()}>
           <input
             ref={search}
             type="search"
-            className="ad-input ad-input-sm ad-ms-search"
+            className="aud-input aud-input-sm aud-ms-search"
             placeholder="Search"
             aria-label={`Search ${label}`}
             aria-controls={`${id}-list`}
@@ -206,18 +206,18 @@ export function MultiSelect({
                 id={`${id}-${n}`}
                 role="option"
                 aria-selected={value.includes(o.value)}
-                className={n === active ? 'ad-ms-active' : undefined}
+                className={n === active ? 'aud-ms-active' : undefined}
                 onMouseDown={(e) => e.preventDefault()}
                 onMouseEnter={() => setActive(n)}
                 onClick={() => tick(o.value)}
               >
-                <span className="ad-ms-box" aria-hidden="true">
+                <span className="aud-ms-box" aria-hidden="true">
                   {value.includes(o.value) ? '✓' : ''}
                 </span>
                 {o.label}
               </li>
             ))}
-            {shown.length === 0 && <li className="ad-ms-none">Nothing matches.</li>}
+            {shown.length === 0 && <li className="aud-ms-none">Nothing matches.</li>}
           </ul>
         </div>
       )}

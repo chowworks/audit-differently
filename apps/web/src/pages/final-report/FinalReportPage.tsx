@@ -272,13 +272,13 @@ function Report({ r }: { r: FinalReport }) {
 
   return (
     <div className={item ? 'fr-room' : undefined}>
-      <p className="ad-eyebrow">
-        Final report{e.number && <span className="ad-mono"> · {e.number}</span>}
+      <p className="aud-eyebrow">
+        Final report{e.number && <span className="aud-mono"> · {e.number}</span>}
       </p>
-      <h1 className="ad-h1">{e.name}</h1>
-      <p className="ad-sub">{facts.join(' · ')}</p>
+      <h1 className="aud-h1">{e.name}</h1>
+      <p className="aud-sub">{facts.join(' · ')}</p>
       {!audit && (
-        <p className="ad-sub">
+        <p className="aud-sub">
           A preview: your auditor sees this page as it is here, read only, with the submitted months
           only.
         </p>
@@ -314,7 +314,7 @@ function Report({ r }: { r: FinalReport }) {
               {r.records.length === 1 ? 'engagement record' : 'engagement records'}
             </li>
           </ul>
-          <ol className="ad-hand-steps">
+          <ol className="aud-hand-steps">
             <li>Open any file on the right to read it here first.</li>
             <li>Download the zip: README.txt and Index.csv explain its folders.</li>
             <li>Every download is written to the access log.</li>
@@ -322,7 +322,7 @@ function Report({ r }: { r: FinalReport }) {
         </HandCard>
         <div className="fr-dl-files">
           <div className="fr-dl-head">
-            <b className="ad-mono">{r.package.fileName}</b>
+            <b className="aud-mono">{r.package.fileName}</b>
             <Button kind="navy" onClick={downloadPackage} disabled={busy}>
               ⬇ Download zip
             </Button>
@@ -352,7 +352,7 @@ function Report({ r }: { r: FinalReport }) {
           icon="🔍"
           lead="Read the report here: two ways into the numbers, each leading to its documents."
         >
-          <ol className="ad-hand-steps">
+          <ol className="aud-hand-steps">
             <li>
               <b>Budget view:</b> each line by quarter, beside the award to date and the approved
               budget. Click a quarter for its months, a number for what makes it up.
@@ -373,7 +373,7 @@ function Report({ r }: { r: FinalReport }) {
             icon="🔗"
             lead="Send a funder or auditor a link: no account needed."
           >
-            <ol className="ad-hand-steps">
+            <ol className="aud-hand-steps">
               <li>
                 <b>For a funder:</b> share whole submitted months, with each month&apos;s form,
                 transactions, proof and the budget.
@@ -455,7 +455,7 @@ function Report({ r }: { r: FinalReport }) {
                 {/* The export stays in both views, each exporting what it shows (#214). */}
                 {view === 'budget' ? (
                   <details className="fr-menu">
-                    <summary className="ad-btn-secondary ad-btn-sm">Export this table ▾</summary>
+                    <summary className="aud-btn-secondary aud-btn-sm">Export this table ▾</summary>
                     <div className="fr-menu-list">
                       <button
                         type="button"
@@ -491,7 +491,9 @@ function Report({ r }: { r: FinalReport }) {
                       </Button>
                     )}
                     <details className="fr-menu">
-                      <summary className="ad-btn-secondary ad-btn-sm">Export this table ▾</summary>
+                      <summary className="aud-btn-secondary aud-btn-sm">
+                        Export this table ▾
+                      </summary>
                       <div className="fr-menu-list">
                         <button
                           type="button"
@@ -552,7 +554,7 @@ function Report({ r }: { r: FinalReport }) {
                             months.map((m, k) => (
                               <th
                                 key={m.id}
-                                className={`ad-num fr-qm ${k === 0 ? 'fr-qfirst' : ''}`}
+                                className={`aud-num fr-qm ${k === 0 ? 'fr-qfirst' : ''}`}
                               >
                                 {k === 0 && (
                                   <button
@@ -576,7 +578,7 @@ function Report({ r }: { r: FinalReport }) {
                               </th>
                             ))
                           ) : (
-                            <th key={qk} className="ad-num">
+                            <th key={qk} className="aud-num">
                               <button
                                 type="button"
                                 className="fr-q"
@@ -594,8 +596,8 @@ function Report({ r }: { r: FinalReport }) {
                             </th>
                           )
                         )}
-                        <th className="ad-num">Award-to-Date Total</th>
-                        <th className="ad-num">Approved budget</th>
+                        <th className="aud-num">Award-to-Date Total</th>
+                        <th className="aud-num">Approved budget</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -610,7 +612,7 @@ function Report({ r }: { r: FinalReport }) {
                                 return (
                                   <td
                                     key={key}
-                                    className={`ad-num fr-qm ${k === 0 ? 'fr-qfirst' : ''}`}
+                                    className={`aud-num fr-qm ${k === 0 ? 'fr-qfirst' : ''}`}
                                   >
                                     <button
                                       type="button"
@@ -625,7 +627,7 @@ function Report({ r }: { r: FinalReport }) {
                                 )
                               })
                             ) : (
-                              <td key={qk} className="ad-num">
+                              <td key={qk} className="aud-num">
                                 <button
                                   type="button"
                                   className={`fr-cell ${months.some((m) => lit.has(`${m.period}|${l.line}`)) ? 'lit' : ''}`}
@@ -639,10 +641,10 @@ function Report({ r }: { r: FinalReport }) {
                               </td>
                             )
                           )}
-                          <td className="ad-num font-semibold">
+                          <td className="aud-num font-semibold">
                             {money(awardToDate(last, l.line))}
                           </td>
-                          <td className="ad-num text-soft">{money(l.approved)}</td>
+                          <td className="aud-num text-soft">{money(l.approved)}</td>
                         </tr>
                       ))}
                     </tbody>
@@ -654,21 +656,21 @@ function Report({ r }: { r: FinalReport }) {
                             months.map((m, k) => (
                               <td
                                 key={m.id}
-                                className={`ad-num fr-qm ${k === 0 ? 'fr-qfirst' : ''}`}
+                                className={`aud-num fr-qm ${k === 0 ? 'fr-qfirst' : ''}`}
                               >
                                 {money(monthTotal(m))}
                               </td>
                             ))
                           ) : (
-                            <td key={qk} className="ad-num">
+                            <td key={qk} className="aud-num">
                               {money(cents(months.reduce((t, m) => t + monthTotal(m), 0)))}
                             </td>
                           )
                         )}
-                        <td className="ad-num">
+                        <td className="aud-num">
                           {money(cents(lines.reduce((t, l) => t + awardToDate(last, l.line), 0)))}
                         </td>
-                        <td className="ad-num">
+                        <td className="aud-num">
                           {money(cents(lines.reduce((t, l) => t + l.approved, 0)))}
                         </td>
                       </tr>
@@ -839,12 +841,12 @@ function Report({ r }: { r: FinalReport }) {
               )}
               {/* A month's line total can match when no single item does: it is listed so the lit cell is explained. */}
               {figures.length > 0 && (
-                <table className="ad-table">
+                <table className="aud-table">
                   <thead>
                     <tr>
                       <th>On the form</th>
                       <th>Month</th>
-                      <th className="ad-num">Line total</th>
+                      <th className="aud-num">Line total</th>
                       <th>Made of</th>
                     </tr>
                   </thead>
@@ -868,7 +870,7 @@ function Report({ r }: { r: FinalReport }) {
                             </button>
                           </td>
                           <td>{periodLabel(f.period)}</td>
-                          <td className="ad-num">{money(f.amount)}</td>
+                          <td className="aud-num">{money(f.amount)}</td>
                           <td>{f.items === 1 ? '1 item' : `${f.items} items`}</td>
                         </tr>
                       )
@@ -1138,13 +1140,13 @@ function ItemTable({
   month?: boolean
 }) {
   return (
-    <table className="ad-table">
+    <table className="aud-table">
       <thead>
         <tr>
           {month && <th>Month</th>}
           <th>Date</th>
           <th>Paid to</th>
-          <th className="ad-num">Charged</th>
+          <th className="aud-num">Charged</th>
           <th>Documentation</th>
         </tr>
       </thead>
@@ -1160,7 +1162,7 @@ function ItemTable({
             <td>
               <Payee i={i} onPick={onPick} />
             </td>
-            <td className="ad-num">{money(i.amount)}</td>
+            <td className="aud-num">{money(i.amount)}</td>
             <td>
               <DocChips i={i} onPick={onPick} />
             </td>
@@ -1277,25 +1279,25 @@ function MonthModal({
           </>
         )}
       </p>
-      <table className="ad-table mb-4">
+      <table className="aud-table mb-4">
         <thead>
           <tr>
             <th>Line</th>
-            <th className="ad-num">This month</th>
-            <th className="ad-num">Cumulative</th>
+            <th className="aud-num">This month</th>
+            <th className="aud-num">Cumulative</th>
           </tr>
         </thead>
         <tbody>
           {m.lines.map((l) => (
             <tr key={l.line}>
               <td>{l.label}</td>
-              <td className="ad-num">{money(l.billedThisPeriod)}</td>
-              <td className="ad-num">{money(l.cumulative)}</td>
+              <td className="aud-num">{money(l.billedThisPeriod)}</td>
+              <td className="aud-num">{money(l.cumulative)}</td>
             </tr>
           ))}
         </tbody>
       </table>
-      <p className="ad-eyebrow">Every item ({items.length})</p>
+      <p className="aud-eyebrow">Every item ({items.length})</p>
       {items.length ? (
         <ItemTable items={items} on={null} onPick={onPick} />
       ) : (

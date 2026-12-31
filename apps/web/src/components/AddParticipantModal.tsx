@@ -124,7 +124,7 @@ export function AddParticipantModal({
         </Field>
         <Field label="Participant id" required hint="The funder's id for this person">
           <input
-            className={`${inputClass} ad-mono`}
+            className={`${inputClass} aud-mono`}
             value={participantId}
             onChange={(e) => setParticipantId(e.target.value)}
             required
@@ -142,7 +142,7 @@ export function AddParticipantModal({
         </Field>
         {!participant && typesFor(tagTypes, 'participant').length > 0 && (
           // Not a <label>: a label holding buttons would press the first when its words are clicked.
-          <div className="ad-field">
+          <div className="aud-field">
             <span>Tags</span>
             <TagPicker types={tagTypes} target="participant" value={tags} onChange={setTags} />
           </div>

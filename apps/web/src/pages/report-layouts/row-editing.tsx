@@ -313,14 +313,14 @@ export function ExpenseModal({
       onClose={onClose}
     >
       {payroll && !expense && (
-        <div className="ad-payee" role="radiogroup" aria-label="Who was paid">
+        <div className="aud-payee" role="radiogroup" aria-label="Who was paid">
           {(
             [
               ['vendor', 'Staff or payroll provider'],
               ['participant', 'A participant (work experience)'],
             ] as const
           ).map(([k, label]) => (
-            <label key={k} className={payee === k ? 'ad-payee-on' : undefined}>
+            <label key={k} className={payee === k ? 'aud-payee-on' : undefined}>
               <input type="radio" name="payee" checked={payee === k} onChange={() => setPayee(k)} />
               {label}
             </label>
@@ -337,9 +337,9 @@ export function ExpenseModal({
         />
       ) : (
         /* Three numbered groups, required fields first, so the form says what to fill in and in what order. */
-        <form onSubmit={save} className="ad-entry">
+        <form onSubmit={save} className="aud-entry">
           {error && <ErrorNote message={error} />}
-          <fieldset className="ad-entry-group">
+          <fieldset className="aud-entry-group">
             <legend>
               <b>1</b> {payroll ? 'Who was paid' : 'What was bought'}
             </legend>
@@ -400,7 +400,7 @@ export function ExpenseModal({
               />
             </Field>
           </fieldset>
-          <fieldset className="ad-entry-group">
+          <fieldset className="aud-entry-group">
             <legend>
               <b>2</b> Where it is charged
             </legend>
@@ -480,7 +480,7 @@ export function ExpenseModal({
               </>
             )}
           </fieldset>
-          <fieldset className="ad-entry-group">
+          <fieldset className="aud-entry-group">
             <legend>
               <b>3</b> Details <span className="text-soft">(optional)</span>
             </legend>
@@ -509,7 +509,7 @@ export function ExpenseModal({
               />
             </Field>
             {/* Not a <label>: a label holding buttons would press the first when its words are clicked. */}
-            <div className="ad-field sm:col-span-2">
+            <div className="aud-field sm:col-span-2">
               <span>Tags</span>
               <TagPicker
                 types={tagTypes}
@@ -520,8 +520,8 @@ export function ExpenseModal({
               <small>For finding it later with the search box.</small>
             </div>
           </fieldset>
-          <p className="ad-entry-next">
-            <span className="ad-req">*</span> Required.{' '}
+          <p className="aud-entry-next">
+            <span className="aud-req">*</span> Required.{' '}
             {payroll
               ? 'Next: attach the timesheet, payroll register and evidence of payment on its row.'
               : 'Next: attach the invoice and evidence of payment on its row.'}
@@ -583,9 +583,9 @@ export function WexForm({
     }
   }
   return (
-    <form onSubmit={save} className="ad-entry">
+    <form onSubmit={save} className="aud-entry">
       {error && <ErrorNote message={error} />}
-      <fieldset className="ad-entry-group">
+      <fieldset className="aud-entry-group">
         <legend>
           <b>1</b> Who was paid
         </legend>
@@ -654,7 +654,7 @@ export function WexForm({
           />
         </Field>
       </fieldset>
-      <fieldset className="ad-entry-group">
+      <fieldset className="aud-entry-group">
         <legend>
           <b>2</b> Where it is charged
         </legend>
@@ -662,11 +662,11 @@ export function WexForm({
           Work Experience (WEX). A participant’s pay is always charged there.
         </p>
       </fieldset>
-      <fieldset className="ad-entry-group">
+      <fieldset className="aud-entry-group">
         <legend>
           <b>3</b> Details <span className="text-soft">(optional)</span>
         </legend>
-        <div className="ad-field sm:col-span-2">
+        <div className="aud-field sm:col-span-2">
           <span>Tags</span>
           <TagPicker
             types={tagTypes}
@@ -677,8 +677,8 @@ export function WexForm({
           <small>For finding it later with the search box.</small>
         </div>
       </fieldset>
-      <p className="ad-entry-next">
-        <span className="ad-req">*</span> Required.
+      <p className="aud-entry-next">
+        <span className="aud-req">*</span> Required.
         {!initial &&
           ' Next: attach the timesheet, payroll register and pay stub or deposit advice on its row.'}
       </p>

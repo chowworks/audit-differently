@@ -86,8 +86,8 @@ export function RecordModal({
   return (
     <Modal title={title} onClose={onClose}>
       <ErrorNote message={error} />
-      <div className="ad-kinds mb-4">
-        <label className="ad-kind">
+      <div className="aud-kinds mb-4">
+        <label className="aud-kind">
           <input
             type="radio"
             name="mode"
@@ -97,7 +97,7 @@ export function RecordModal({
           <b>I have the file</b>
           <span>Upload the {DOCUMENT_KIND_LABELS[kind]} as it was sent or received.</span>
         </label>
-        <label className="ad-kind">
+        <label className="aud-kind">
           <input
             type="radio"
             name="mode"

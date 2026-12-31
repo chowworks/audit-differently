@@ -371,17 +371,21 @@ export function Month({
         links={
           <>
             {r.reopenings.length > 0 && (
-              <button type="button" className="ad-linkbtn mf-tool" onClick={() => setEarlier(true)}>
+              <button
+                type="button"
+                className="aud-linkbtn mf-tool"
+                onClick={() => setEarlier(true)}
+              >
                 <Icon name="folder" size={17} /> Earlier submissions ({r.reopenings.length})
               </button>
             )}
-            <button type="button" className="ad-linkbtn mf-tool" onClick={() => setForm(true)}>
+            <button type="button" className="aud-linkbtn mf-tool" onClick={() => setForm(true)}>
               <Icon name="clipboard" size={17} /> Funder&apos;s form
             </button>
             {r.signedCopy && (
               <button
                 type="button"
-                className="ad-linkbtn mf-tool"
+                className="aud-linkbtn mf-tool"
                 onClick={() => setSignedMenu(true)}
               >
                 <Icon name="file" size={17} /> Signed copy
@@ -389,7 +393,7 @@ export function Month({
             )}
             <button
               type="button"
-              className="ad-linkbtn mf-tool"
+              className="aud-linkbtn mf-tool"
               disabled={busy}
               onClick={() => void downloadBundle()}
               aria-label="Download the month's bundle"
@@ -644,8 +648,8 @@ function EarlierSubmissions({ report }: { report: ReportDetail }) {
       <p className="mb-3 text-sm text-soft">
         Each time this month was reopened to correct it, what had been submitted is kept here.
       </p>
-      <div className="ad-tablewrap">
-        <table className="ad-table" data-testid="earlier-submissions">
+      <div className="aud-tablewrap">
+        <table className="aud-table" data-testid="earlier-submissions">
           <thead>
             <tr>
               <th>Submitted on</th>
@@ -661,11 +665,11 @@ function EarlierSubmissions({ report }: { report: ReportDetail }) {
                 <td className="whitespace-nowrap">{shortDate(o.submittedAt)}</td>
                 <td>
                   {o.approvedAt ? shortDate(o.approvedAt) : '—'}
-                  {o.approvedByName && <span className="ad-table-sub">by {o.approvedByName}</span>}
+                  {o.approvedByName && <span className="aud-table-sub">by {o.approvedByName}</span>}
                 </td>
                 <td>
                   {shortDate(o.reopenedAt)}
-                  <span className="ad-table-sub">by {o.reopenedBy}</span>
+                  <span className="aud-table-sub">by {o.reopenedBy}</span>
                 </td>
                 <td>{o.reason}</td>
                 <td>

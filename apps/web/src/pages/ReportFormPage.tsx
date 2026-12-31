@@ -60,10 +60,10 @@ export function ReportFormPage() {
   if (!r) return <Placeholder cards={1} />
   return (
     <div className="mx-auto max-w-4xl">
-      <div className="ad-head print:hidden">
+      <div className="aud-head print:hidden">
         <div>
-          <h1 className="ad-h1">Funder's form</h1>
-          <p className="ad-sub">{LEAD}</p>
+          <h1 className="aud-h1">Funder's form</h1>
+          <p className="aud-sub">{LEAD}</p>
         </div>
         <FormActions onClose={() => navigate(`/reports/${r.id}`)} />
       </div>
@@ -83,8 +83,8 @@ export function FundersFormModal({
   return createPortal(
     <div className="ff-over">
       <Modal title="Funder's form" onClose={onClose} wide>
-        <div className="ad-head print:hidden">
-          <p className="ad-sub">{LEAD}</p>
+        <div className="aud-head print:hidden">
+          <p className="aud-sub">{LEAD}</p>
           <FormActions onClose={onClose} />
         </div>
         <FundersForm report={report} />
@@ -95,7 +95,7 @@ export function FundersFormModal({
 }
 
 const FormActions = ({ onClose }: { onClose: () => void }) => (
-  <div className="ad-actions">
+  <div className="aud-actions">
     <Button kind="ghost" onClick={onClose}>
       Close
     </Button>

@@ -368,7 +368,7 @@ function RenameFile({
                 setError(null)
               }}
             />
-            {ext && <span className="ad-mono text-sm text-soft">{ext}</span>}
+            {ext && <span className="aud-mono text-sm text-soft">{ext}</span>}
           </span>
         </Field>
         <div className="flex justify-end gap-2">
@@ -506,7 +506,7 @@ function AddFiles({
       }}
     >
       {toFix.length > 0 && (
-        <p className="ad-field-error-sum" role="status">
+        <p className="aud-field-error-sum" role="status">
           Fix {toFix.join(' and ')} to upload.
         </p>
       )}
@@ -549,7 +549,7 @@ function AddFiles({
           ))}
         </select>
       </Field>
-      <div className="ad-actions justify-end">
+      <div className="aud-actions justify-end">
         <Button kind="ghost" onClick={onCancel} disabled={!!busy}>
           Cancel
         </Button>

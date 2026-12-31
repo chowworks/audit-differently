@@ -86,21 +86,21 @@
 
 /* On a phone or tablet each rule stacks: citation, covers, outcome, limit, then the rule. */
 @media (max-width: 900px) {
-  .ad-table.rs-table thead {
+  .aud-table.rs-table thead {
     display: none;
   }
-  .ad-table.rs-table tr {
+  .aud-table.rs-table tr {
     display: block;
     padding: 10px 0;
     border-bottom: 1px solid var(--line);
   }
-  .ad-table.rs-table td {
+  .aud-table.rs-table td {
     display: block;
     padding: 2px 0;
     border-bottom: 0;
     white-space: normal;
   }
-  .ad-table.rs-table td[data-label]::before {
+  .aud-table.rs-table td[data-label]::before {
     content: attr(data-label) ': ';
     font-weight: 600;
     color: var(--ink);

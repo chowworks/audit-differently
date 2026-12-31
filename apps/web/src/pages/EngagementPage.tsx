@@ -256,9 +256,9 @@ export function EngagementPage() {
           )
         }
       />
-      <section className="ad-card mt-4">
-        <header className="ad-card-head">
-          <h2 className="ad-card-title">The path to Audit readiness</h2>
+      <section className="aud-card mt-4">
+        <header className="aud-card-head">
+          <h2 className="aud-card-title">The path to Audit readiness</h2>
           <span className="eg-at">
             <b>Step {w.current.n} of 8</b> · {w.readiness.have} of {w.readiness.need} records on
             file
@@ -287,7 +287,7 @@ export function EngagementPage() {
           />
         </DangerZone>
       ) : (
-        <section className="ad-card mt-4 px-6 py-1">{download}</section>
+        <section className="aud-card mt-4 px-6 py-1">{download}</section>
       )}
     </>
   )
@@ -303,7 +303,7 @@ export function EngagementPage() {
       onChange={(d) => setMenu({ doc: d, kind: d.kind, period: null })}
     >
       <Card title="Award files">
-        <ol className="ad-steps eg-award">
+        <ol className="aud-steps eg-award">
           {w.steps.slice(0, 4).map((s) => (
             <StepRow
               key={s.key}
@@ -328,7 +328,7 @@ export function EngagementPage() {
                 <p className="text-sm text-soft">
                   Signed contract not kept for this engagement.{' '}
                   {c.canManage && (
-                    <button type="button" className="ad-linkbtn" onClick={() => keep('contract')}>
+                    <button type="button" className="aud-linkbtn" onClick={() => keep('contract')}>
                       Keep it
                     </button>
                   )}
@@ -350,8 +350,8 @@ export function EngagementPage() {
 
   const budget = (
     <>
-      <section className="ad-card mb-4">
-        <div className="ad-card-body !pt-4">
+      <section className="aud-card mb-4">
+        <div className="aud-card-body !pt-4">
           <BudgetSummary lines={c.budgetLines} onManage={() => setManaging(true)} />
         </div>
       </section>
@@ -367,10 +367,10 @@ export function EngagementPage() {
 
   return (
     <>
-      <div className="ad-head">
+      <div className="aud-head">
         <div className="min-w-0">
-          <h1 className="ad-h1">{TAB_TITLES[tab]}</h1>
-          <p className="ad-sub">
+          <h1 className="aud-h1">{TAB_TITLES[tab]}</h1>
+          <p className="aud-sub">
             {c.name} · {ENGAGEMENT_KIND_LABELS[c.kind]}
             {c.number && ` · ${c.number}`} {c.workspaceFeaturedDemo && <FullDemoChip />}
           </p>
@@ -408,8 +408,8 @@ export function EngagementPage() {
           )}
           {/* Reviewed: what the AI read stays, closed, as a record of where each value came from (#156). */}
           {!c.setupReview && c.emailedRead && (
-            <section className="ad-card mb-4">
-              <div className="ad-card-body !py-3">
+            <section className="aud-card mb-4">
+              <div className="aud-card-body !py-3">
                 <EmailedRead values={c.emailedRead} documents={c.documents} />
               </div>
             </section>
@@ -708,7 +708,7 @@ function ReadyRow({
           <span className="eg-state">Not used</span>
           <span className="eg-to">
             {canManage && (
-              <button type="button" className="ad-linkbtn" onClick={onUse}>
+              <button type="button" className="aud-linkbtn" onClick={onUse}>
                 Use this step
               </button>
             )}
@@ -802,9 +802,9 @@ function Details({
   const terms = awardTermsSummary(c.awardTerms)
   const date = (d: string | null) => d && shortDate(d)
   return (
-    <section className="ad-card">
-      <header className="ad-card-head">
-        <h2 className="ad-card-title flex flex-wrap items-center gap-3">
+    <section className="aud-card">
+      <header className="aud-card-head">
+        <h2 className="aud-card-title flex flex-wrap items-center gap-3">
           Engagement details
           <Chip tone={c.status === 'lost' ? 'muted' : c.status === 'proposed' ? 'warn' : 'ok'}>
             {c.status === 'lost' ? 'lost: not funded' : c.status}
@@ -815,7 +815,7 @@ function Details({
           {c.canManage && (c.status === 'proposed' || c.status === 'lost') && (
             <button
               type="button"
-              className="ad-linkbtn"
+              className="aud-linkbtn"
               disabled={busy}
               onClick={() => {
                 const lost = c.status !== 'lost'
@@ -832,13 +832,13 @@ function Details({
             </button>
           )}
           {c.canManage && (
-            <button type="button" className="ad-linkbtn" onClick={onEdit}>
+            <button type="button" className="aud-linkbtn" onClick={onEdit}>
               Edit details
             </button>
           )}
         </span>
       </header>
-      <div className="ad-card-body">
+      <div className="aud-card-body">
         <div className="eg-details">
           <dl className="eg-facts">
             <Fact label="Funder" note={c.funderContact}>
@@ -863,7 +863,7 @@ function Details({
               <>
                 <span>Award</span>
                 <b>{money(c.awardAmount)}</b>
-                <div className="ad-progress">
+                <div className="aud-progress">
                   <i
                     style={{
                       width: `${spentPct}%`,
@@ -871,7 +871,7 @@ function Details({
                     }}
                   />
                 </div>
-                <dl className="ad-figure-rows">
+                <dl className="aud-figure-rows">
                   <dt>Spent</dt>
                   <dd>{money(spent)}</dd>
                   <dt>{left < 0 ? 'Over' : 'Left'}</dt>
@@ -884,7 +884,7 @@ function Details({
               <>
                 <span>Requested</span>
                 <b>{c.requestedAmount != null ? money(c.requestedAmount) : '—'}</b>
-                <dl className="ad-figure-rows">
+                <dl className="aud-figure-rows">
                   <dt>Award</dt>
                   <dd>not received yet</dd>
                 </dl>
@@ -916,7 +916,7 @@ function Details({
                 <span aria-hidden="true" className="text-soft">
                   ·
                 </span>
-                <button type="button" className="ad-linkbtn text-xs" onClick={onEditRuleSets}>
+                <button type="button" className="aud-linkbtn text-xs" onClick={onEditRuleSets}>
                   Edit rule sets
                 </button>
               </>
@@ -926,7 +926,7 @@ function Details({
         <div className="eg-more">
           <button
             type="button"
-            className="ad-linkbtn"
+            className="aud-linkbtn"
             aria-expanded={open}
             aria-controls="all-details"
             onClick={() => setOpen(!open)}
@@ -1094,24 +1094,24 @@ function OtherRecordsRow({
   onOpen: (d: DocumentDto) => void
 }) {
   return (
-    <li id="other" className="ad-step ad-step-optional">
-      <span className="ad-step-dot" aria-hidden="true">
+    <li id="other" className="aud-step aud-step-optional">
+      <span className="aud-step-dot" aria-hidden="true">
         +
       </span>
-      <div className="ad-step-body">
-        <div className="ad-step-head">
-          <span className="ad-step-n">Optional</span>
+      <div className="aud-step-body">
+        <div className="aud-step-head">
+          <span className="aud-step-n">Optional</span>
           <Chip tone="muted">{docs.length === 0 ? 'nothing yet' : `${docs.length} on file`}</Chip>
         </div>
-        <h3 className="ad-step-title">Other records</h3>
-        <p className="ad-step-blurb">
+        <h3 className="aud-step-title">Other records</h3>
+        <p className="aud-step-blurb">
           A memorandum, a funder's notice, a note you want the auditor to see: anything that belongs
           to this engagement and to no single step. It goes in the audit package under Other
           records.
         </p>
         <div className="mt-3 flex flex-wrap items-center gap-3">
           {docs.length > 0 && (
-            <div className="ad-records !mt-0">
+            <div className="aud-records !mt-0">
               {docs.map((d) => (
                 <Chip key={d.id} tone="ok" title={`${d.fileName}: open, replace or remove`}>
                   <button type="button" onClick={() => onOpen(d)}>
@@ -1152,13 +1152,13 @@ function StepRow({
 }) {
   if (step.state === 'skipped')
     return (
-      <li id={step.key} className="ad-step ad-step-skipped">
-        <span className="ad-step-dot" aria-hidden="true">
+      <li id={step.key} className="aud-step aud-step-skipped">
+        <span className="aud-step-dot" aria-hidden="true">
           {step.n}
         </span>
-        <div className="ad-step-body">
-          <span className="ad-step-n">Step {step.n}</span>
-          <b className="ad-step-title">{step.title}</b>
+        <div className="aud-step-body">
+          <span className="aud-step-n">Step {step.n}</span>
+          <b className="aud-step-title">{step.title}</b>
           <Chip tone="muted" title="Not kept for this engagement; the audit package says so">
             not used
           </Chip>
@@ -1183,18 +1183,18 @@ function StepRow({
       <Chip tone="warn">to do</Chip>
     )
   return (
-    <li id={step.key} className={`ad-step ad-step-${step.state}`}>
-      <span className="ad-step-dot" aria-hidden="true">
+    <li id={step.key} className={`aud-step aud-step-${step.state}`}>
+      <span className="aud-step-dot" aria-hidden="true">
         {step.state === 'done' ? '✓' : step.n}
       </span>
-      <div className="ad-step-body">
-        <div className="ad-step-head">
-          <span className="ad-step-n">Step {step.n}</span>
+      <div className="aud-step-body">
+        <div className="aud-step-head">
+          <span className="aud-step-n">Step {step.n}</span>
           {stateChip}
         </div>
-        <h3 className="ad-step-title">{step.title}</h3>
-        <p className="ad-step-blurb">{step.blurb}</p>
-        <div className="ad-records">
+        <h3 className="aud-step-title">{step.title}</h3>
+        <p className="aud-step-blurb">{step.blurb}</p>
+        <div className="aud-records">
           {step.records.map((r) => (
             <RecordChip
               key={r.key}
@@ -1258,7 +1258,7 @@ function RecordChip({
     return (
       <button
         type="button"
-        className="ad-chip ad-chip-missing"
+        className="aud-chip aud-chip-missing"
         onClick={() => onRecord(r.kind!, r.label)}
       >
         + {r.label}
@@ -1266,7 +1266,7 @@ function RecordChip({
     )
   if (r.field && canManage)
     return (
-      <button type="button" className="ad-chip ad-chip-missing" onClick={() => onFact(r)}>
+      <button type="button" className="aud-chip aud-chip-missing" onClick={() => onFact(r)}>
         + {r.label}
       </button>
     )

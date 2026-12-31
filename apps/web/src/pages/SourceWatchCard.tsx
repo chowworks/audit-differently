@@ -66,10 +66,10 @@ export function SourceWatchCard() {
               : `${data.sources} sources watched. Not checked yet.`}
           </p>
           {data.flags.length > 0 && (
-            <ul className="ad-rows">
+            <ul className="aud-rows">
               {data.flags.map((f) => (
-                <li key={f.citation} className="ad-row">
-                  <span className="ad-row-main">
+                <li key={f.citation} className="aud-row">
+                  <span className="aud-row-main">
                     <b>
                       <a
                         href={f.url}
@@ -86,14 +86,14 @@ export function SourceWatchCard() {
                     </span>
                   </span>
                   {/* The app's warning chip (as Cost Rule Warning), here only to read, so no pointer or hover. */}
-                  <span className="ad-chip ad-chip-missing ad-chip-caution cursor-default hover:bg-[var(--yellow-soft)]">
+                  <span className="aud-chip aud-chip-missing aud-chip-caution cursor-default hover:bg-[var(--yellow-soft)]">
                     ⚠ {f.status === 'changed' ? 'Changed' : 'Could not check'}
                   </span>
                   <a
                     href={issueLink(f)}
                     target="_blank"
                     rel="noreferrer"
-                    className="ad-btn ad-btn-navy ad-btn-sm"
+                    className="aud-btn aud-btn-navy aud-btn-sm"
                   >
                     Create issue
                   </a>

@@ -87,8 +87,8 @@ export function BudgetDraft({
       <ErrorNote message={error} />
       {step === 'upload' && (
         <div className="grid gap-4">
-          <div className="ad-ai-optin">
-            <span className="ad-ai-tag">✨ Optional AI Automation</span>
+          <div className="aud-ai-optin">
+            <span className="aud-ai-tag">✨ Optional AI Automation</span>
             <p className="text-sm">
               <b>Draft the budget from the award, proposal or contract.</b> AI reads the budget in
               the document and drafts your budget lines by report line. You check every line before
@@ -123,7 +123,7 @@ export function BudgetDraft({
 
       {step === 'reading' && (
         <p className="text-sm font-semibold" role="status">
-          <span className="ad-hourglass" aria-hidden="true">
+          <span className="aud-hourglass" aria-hidden="true">
             ⏳
           </span>{' '}
           ✨ Reading the budget in the document…

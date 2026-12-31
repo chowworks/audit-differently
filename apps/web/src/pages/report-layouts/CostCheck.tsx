@@ -111,7 +111,7 @@ export function ranWords(at: string, now = new Date()): string {
 function ChecksRan({ at }: { at: string | null | undefined }) {
   if (!at) return null
   return (
-    <p className="ad-cost-checked" data-testid="cost-checked">
+    <p className="aud-cost-checked" data-testid="cost-checked">
       <span aria-hidden="true">↻</span>
       <span>
         <b>Checked again {ranWords(at)}.</b> This check updates by itself when the expense, Map
@@ -220,7 +220,7 @@ export function CostCheckModal({
               ✓ {CHECK_DECISION_LABELS[decided.decision]}
               {decided.by ? ` · ${decided.by}` : ''} · {shortDate(decided.at)}
             </b>
-            <span className="ad-table-sub">{decided.comment}</span>
+            <span className="aud-table-sub">{decided.comment}</span>
           </p>
         )}
         <div className="mt-4 flex justify-end">
@@ -324,10 +324,10 @@ export function CostCheckModal({
   const ruleRow = (x: CostRule, replaced = false) => {
     const set = setOf(x.from)
     return (
-      <li key={x.id} className={`ad-cost-rule${replaced ? ' is-replaced' : ''}`}>
+      <li key={x.id} className={`aud-cost-rule${replaced ? ' is-replaced' : ''}`}>
         <span>
           <b>{x.citation}</b>
-          <span className="ad-cost-rule-set">
+          <span className="aud-cost-rule-set">
             {x.from === 'award' ? 'The award' : (set.code ?? set.name)}
           </span>
         </span>
@@ -340,7 +340,7 @@ export function CostCheckModal({
   }
   const rulesBody = (
     <>
-      <p className="ad-cost-help">
+      <p className="aud-cost-help">
         These are the rules set up for this engagement that apply to this expense. Some may allow
         it, some may not, and some ask for more records.{' '}
         {choosing
@@ -351,8 +351,8 @@ export function CostCheckModal({
         const rules = c.rules.filter((x) => x.outcome === g.outcome)
         if (!rules.length) return null
         return (
-          <section key={g.outcome} className={`ad-cost-group is-${g.outcome}`}>
-            <div className="ad-cost-group-head">
+          <section key={g.outcome} className={`aud-cost-group is-${g.outcome}`}>
+            <div className="aud-cost-group-head">
               <b>
                 {RULE_OUTCOME_LABELS[g.outcome]} · {rules.length} · {g.title}
               </b>
@@ -364,8 +364,8 @@ export function CostCheckModal({
       })}
       {/* The regulation the award replaces: shown beside the award's term, never counted. */}
       {(c.overridden ?? []).length > 0 && (
-        <section className="ad-cost-group">
-          <div className="ad-cost-group-head">
+        <section className="aud-cost-group">
+          <div className="aud-cost-group-head">
             <b>Replaced by the award · {c.overridden!.length}</b>
             <p>The award’s own terms take the place of these, so they don’t count.</p>
           </div>
@@ -389,7 +389,10 @@ export function CostCheckModal({
           {/* Decided, it reads as the grid's green chip: the rules' label was for the open check. */}
           {/* Open, it reads as the grid's yellow Cost Rule Warning chip, saying what the rules ask. */}
           {choosing ? (
-            <span className="ad-chip ad-chip-missing ad-chip-caution" data-testid="cost-head-chip">
+            <span
+              className="aud-chip aud-chip-missing aud-chip-caution"
+              data-testid="cost-head-chip"
+            >
               ⚠ Cost Rule - {HEAD_WORDS[strictest]}
             </span>
           ) : wasExcluded ? (
@@ -408,7 +411,7 @@ export function CostCheckModal({
           </h3>
         </div>
         <p className="text-sm text-soft">
-          <span className="ad-mono">{e.itemNumber}</span> · {e.vendor} · {shortDate(e.date)}
+          <span className="aud-mono">{e.itemNumber}</span> · {e.vendor} · {shortDate(e.date)}
           {e.budgetLineName ? ` · ${e.budgetLineName}` : ''} · <b className="text-ink">{amount}</b>
           {excluded && (
             <>
@@ -435,13 +438,13 @@ export function CostCheckModal({
       {decided && !changing && (
         <div className="mt-4">
           <p className="text-sm font-bold">What was decided</p>
-          <div className="ad-cost-opt is-on mt-2" data-testid="cost-decision">
+          <div className="aud-cost-opt is-on mt-2" data-testid="cost-decision">
             <span>
               <b className={wasExcluded ? 'text-soft' : 'text-ok'}>
                 {wasExcluded ? '⊘' : '✓'} {CHECK_DECISION_LABELS[decided.decision]}
                 {decided.by ? ` · ${decided.by}` : ''} · {shortDate(decided.at)}
               </b>
-              <span className="ad-table-sub">{decided.comment}</span>
+              <span className="aud-table-sub">{decided.comment}</span>
             </span>
           </div>
           {wasExcluded && (
@@ -453,7 +456,7 @@ export function CostCheckModal({
           <ChecksRan at={r.checksRanAt} />
           <button
             type="button"
-            className="ad-linkbtn mt-2 text-sm font-bold"
+            className="aud-linkbtn mt-2 text-sm font-bold"
             onClick={() => {
               setChanging(true)
               setDecision(waits(decided.decision) ? null : decided.decision)
@@ -466,7 +469,7 @@ export function CostCheckModal({
       )}
       {/* Choosing, what we found and why come first; a decided check leads with its decision instead. */}
       {choosing && (
-        <div className="ad-cost-what" data-testid="cost-what">
+        <div className="aud-cost-what" data-testid="cost-what">
           <b>What we found</b>
           <div>
             {amount} of {kindWords} on {e.vendor}
@@ -493,13 +496,13 @@ export function CostCheckModal({
       {choosing && <ChecksRan at={r.checksRanAt} />}
       {/* Choosing, the rules are open: step 1 is to read them. Decided, they fold away under the decision. */}
       {choosing ? (
-        <section className="ad-cost-rules" aria-label="The rules that apply">
-          <h4 className="ad-cost-h">{rulesHeading}</h4>
+        <section className="aud-cost-rules" aria-label="The rules that apply">
+          <h4 className="aud-cost-h">{rulesHeading}</h4>
           {rulesBody}
         </section>
       ) : (
-        <details className="ad-cost-rules">
-          <summary className="ad-cost-h">{rulesHeading}</summary>
+        <details className="aud-cost-rules">
+          <summary className="aud-cost-h">{rulesHeading}</summary>
           {rulesBody}
         </details>
       )}
@@ -510,7 +513,7 @@ export function CostCheckModal({
       )}
       {choosing && (
         <>
-          <h4 className="ad-cost-h">How to clear it</h4>
+          <h4 className="aud-cost-h">How to clear it</h4>
           <ol className="ml-5 list-decimal text-sm">
             <li>
               <b>The rules were met:</b> choose Keep it, and say in your explanation what shows it.
@@ -560,7 +563,7 @@ export function CostCheckModal({
                   ],
                 ] as const
               ).map(([v, label, sub]) => (
-                <label key={v} className={`ad-cost-opt ${decision === v ? 'is-on' : ''}`}>
+                <label key={v} className={`aud-cost-opt ${decision === v ? 'is-on' : ''}`}>
                   <input
                     type="radio"
                     name="decision"
@@ -570,19 +573,19 @@ export function CostCheckModal({
                   />
                   <span>
                     <b>{label}</b>
-                    <span className="ad-table-sub">{sub}</span>
+                    <span className="aud-table-sub">{sub}</span>
                   </span>
                 </label>
               ))}
             </div>
             {problems.decision && (
-              <small className="ad-field-error" role="alert">
+              <small className="aud-field-error" role="alert">
                 {problems.decision}
               </small>
             )}
           </fieldset>
           {fixing ? (
-            <div className="ad-cost-fix" data-testid="cost-fix">
+            <div className="aud-cost-fix" data-testid="cost-fix">
               <b>Ways to clear it</b>
               <ol>
                 {c.account && (
@@ -603,7 +606,7 @@ export function CostCheckModal({
                   month again{locked ? ' (reopen the month first)' : ''}.
                 </li>
               </ol>
-              <div className="ad-cost-fix-again">
+              <div className="aud-cost-fix-again">
                 <Button kind="secondary" onClick={() => void checkAgain()} disabled={checking}>
                   {checking ? 'Checking…' : '↻ Check again'}
                 </Button>
@@ -612,7 +615,7 @@ export function CostCheckModal({
                 </span>
               </div>
               {mine && rechecked?.stillKind && (
-                <p className="ad-cost-fix-still" role="status" data-testid="cost-recheck-result">
+                <p className="aud-cost-fix-still" role="status" data-testid="cost-recheck-result">
                   <b>
                     Checked {clock(rechecked.at)}: still applies, it’s still {rechecked.stillKind}.
                   </b>
@@ -733,7 +736,7 @@ export function CostRuleChip({ r, e }: { r: ReportDetail; e: ExpenseDto }) {
     return (
       <button
         type="button"
-        className="ad-chip ad-chip-missing ad-chip-caution"
+        className="aud-chip aud-chip-missing aud-chip-caution"
         onClick={() => openCost(open.id)}
         data-testid={`cost-rule-${e.itemNumber}`}
       >
@@ -746,7 +749,7 @@ export function CostRuleChip({ r, e }: { r: ReportDetail; e: ExpenseDto }) {
     return (
       <button
         type="button"
-        className="ad-chip ad-chip-muted"
+        className="aud-chip aud-chip-muted"
         onClick={() => openCost(done.checkId)}
         title={`Excluded from the grant${done.by ? ` by ${done.by}` : ''}`}
         data-testid={`cost-rule-${e.itemNumber}`}
@@ -757,7 +760,7 @@ export function CostRuleChip({ r, e }: { r: ReportDetail; e: ExpenseDto }) {
   return (
     <button
       type="button"
-      className="ad-chip ad-chip-ok ad-chip-fill"
+      className="aud-chip aud-chip-ok aud-chip-fill"
       onClick={() => openCost(done.checkId)}
       title={`${CHECK_DECISION_LABELS[done.decision]}${done.by ? ` by ${done.by}` : ''}`}
       data-testid={`cost-rule-${e.itemNumber}`}

@@ -720,7 +720,7 @@ export function PayrollProof({
     return (
       <>
         <select
-          className={`${inputClass} ad-match-${state === 'noline' ? 'guess' : state}`}
+          className={`${inputClass} aud-match-${state === 'noline' ? 'guess' : state}`}
           aria-label={`${slot} for ${item.title}`}
           value={value}
           onChange={(e) => setPick(item, slot, e.target.value)}
@@ -759,7 +759,7 @@ export function PayrollProof({
           {state === 'guess' && auto && unsure(item, slot, value) && (
             <button
               type="button"
-              className="ad-match-show"
+              className="aud-match-show"
               onClick={() => setConfirmed((x) => new Set(x).add(slotId(item, slot)))}
             >
               Confirm
@@ -1059,7 +1059,7 @@ export function PayrollProof({
             icon="🧾"
             lead="Every payroll item needs a timesheet, a payroll register and evidence of payment."
           >
-            <ol className="ad-hand-steps">
+            <ol className="aud-hand-steps">
               <li>
                 Upload the month&apos;s payroll zip, in the sample&apos;s folders: timesheets,
                 registers, pay stubs, bank statements and receipts.
@@ -1068,8 +1068,8 @@ export function PayrollProof({
               <li>You check what needs you, step by step, then finish.</li>
             </ol>
             <p>Evidence of payment: a pay stub for participants, the bank line for staff.</p>
-            <p className="ad-hand-address">
-              <span className="ad-hand-address-label">Already in {periodLabel(r.period)}</span>
+            <p className="aud-hand-address">
+              <span className="aud-hand-address-label">Already in {periodLabel(r.period)}</span>
               <span>
                 {PAYROLL_FOLDERS.map(([name, k]) => {
                   const n = r.payrollDocuments.filter((d) => d.kind === k).length
@@ -1105,7 +1105,7 @@ export function PayrollProof({
               />
             </>
           ) : (
-            <div className="ad-actions justify-end">
+            <div className="aud-actions justify-end">
               <Button kind="primary" onClick={() => setStep('Payroll matching')}>
                 Next: match
               </Button>
@@ -1200,7 +1200,7 @@ export function PayrollProof({
                 icon="🔎"
                 lead="We couldn't find these payees' amounts among the bank statement's transactions."
               >
-                <ol className="ad-hand-steps">
+                <ol className="aud-hand-steps">
                   <li>Press Find the bank line beside a payment.</li>
                   <li>
                     Pick its transaction from the lines we found, or draw a box around it on the
@@ -1221,7 +1221,7 @@ export function PayrollProof({
                   <li key={keyOf(item)} className="mx-row">
                     <span>
                       <b>{item.title}</b> · {money(item.amount)}
-                      <span className="ad-table-sub">{item.sub}</span>
+                      <span className="aud-table-sub">{item.sub}</span>
                     </span>
                     {line?.mark ? (
                       <span>
@@ -1248,7 +1248,7 @@ export function PayrollProof({
               })}
             </ul>
           </section>
-          <div className="ad-actions justify-between">
+          <div className="aud-actions justify-between">
             <Button
               kind="ghost"
               onClick={() => {
@@ -1273,7 +1273,7 @@ export function PayrollProof({
             icon="🗓️"
             lead={`${periodLabel(r.period)} has no payroll lines and no participant pay, so there is nothing to prove here.`}
           >
-            <ol className="ad-hand-steps">
+            <ol className="aud-hand-steps">
               <li>No payroll this month? Then you are done here.</li>
               <li>Expected some? Add it with Add payroll on the month page, then come back.</li>
             </ol>
@@ -1299,7 +1299,7 @@ export function PayrollProof({
               )
             )}
           </HandCard>
-          <div className="ad-actions justify-start">
+          <div className="aud-actions justify-start">
             <Button kind="ghost" onClick={() => setStep('Upload')}>
               Back: upload
             </Button>
@@ -1323,7 +1323,7 @@ export function PayrollProof({
             saved={stamped}
             rows={finishRows}
             footer={
-              <div className="ad-actions justify-between">
+              <div className="aud-actions justify-between">
                 <Button
                   kind="ghost"
                   onClick={() => {
@@ -1528,12 +1528,12 @@ export function UploadPanel({
   return (
     <div className="grid gap-3">
       {tooBig && (
-        <p className="ad-field-error-sum" role="status">
+        <p className="aud-field-error-sum" role="status">
           {tooBig}
         </p>
       )}
       {!tooBig && problems.length > 0 && (
-        <p className="ad-field-error-sum" role="status">
+        <p className="aud-field-error-sum" role="status">
           Choose a .zip file matching the structure and folders of the sample (zip) above.
         </p>
       )}
@@ -1551,7 +1551,7 @@ export function UploadPanel({
       </Field>
       {zipName && files.length > 0 && (
         <>
-          <div className="ad-zip-head">
+          <div className="aud-zip-head">
             <b>Found in uploaded {zipName}</b>
             <span className="text-sm text-soft">
               {problems.length
@@ -1559,39 +1559,39 @@ export function UploadPanel({
                 : `${files.length} ${files.length === 1 ? 'file' : 'files'} ready to upload, sorted by folder.`}
             </span>
           </div>
-          <div className="ad-zip-summary" aria-label="What the zip holds">
+          <div className="aud-zip-summary" aria-label="What the zip holds">
             {PAYROLL_FOLDERS.map(([name]) => {
               const n = files.filter((f) => f.folder === name).length
               return (
                 <div
                   key={name}
-                  className={`ad-tile ${n ? 'ad-tile-ok' : OPTIONAL_FOLDERS.has(name) ? '' : 'ad-tile-warn'}`}
+                  className={`aud-tile ${n ? 'aud-tile-ok' : OPTIONAL_FOLDERS.has(name) ? '' : 'aud-tile-warn'}`}
                 >
-                  <span className="ad-tile-label">{name}</span>
-                  <span className="ad-tile-value">{n}</span>
-                  <span className="ad-tile-note">{n === 1 ? 'file' : 'files'}</span>
+                  <span className="aud-tile-label">{name}</span>
+                  <span className="aud-tile-value">{n}</span>
+                  <span className="aud-tile-note">{n === 1 ? 'file' : 'files'}</span>
                 </div>
               )
             })}
             {names.length > 0 && takesNames && (
-              <div className="ad-tile ad-tile-ok">
-                <span className="ad-tile-label">{PROGRAM_NAMES_FOLDER}</span>
-                <span className="ad-tile-value">{names.length}</span>
-                <span className="ad-tile-note">{names.length === 1 ? 'file' : 'files'}</span>
+              <div className="aud-tile aud-tile-ok">
+                <span className="aud-tile-label">{PROGRAM_NAMES_FOLDER}</span>
+                <span className="aud-tile-value">{names.length}</span>
+                <span className="aud-tile-note">{names.length === 1 ? 'file' : 'files'}</span>
               </div>
             )}
             {mappings.length > 0 && takesNames && (
-              <div className="ad-tile ad-tile-ok">
-                <span className="ad-tile-label">{ACCOUNT_MAPPING_FOLDER}</span>
-                <span className="ad-tile-value">{mappings.length}</span>
-                <span className="ad-tile-note">{mappings.length === 1 ? 'file' : 'files'}</span>
+              <div className="aud-tile aud-tile-ok">
+                <span className="aud-tile-label">{ACCOUNT_MAPPING_FOLDER}</span>
+                <span className="aud-tile-value">{mappings.length}</span>
+                <span className="aud-tile-note">{mappings.length === 1 ? 'file' : 'files'}</span>
               </div>
             )}
             {receipts.length > 0 && takesReceipts && (
-              <div className="ad-tile ad-tile-ok">
-                <span className="ad-tile-label">{RECEIPTS_FOLDER}</span>
-                <span className="ad-tile-value">{receipts.length}</span>
-                <span className="ad-tile-note">{receipts.length === 1 ? 'file' : 'files'}</span>
+              <div className="aud-tile aud-tile-ok">
+                <span className="aud-tile-label">{RECEIPTS_FOLDER}</span>
+                <span className="aud-tile-value">{receipts.length}</span>
+                <span className="aud-tile-note">{receipts.length === 1 ? 'file' : 'files'}</span>
               </div>
             )}
           </div>
@@ -1630,7 +1630,7 @@ export function UploadPanel({
         </>
       )}
       {existing > 0 && (
-        <label className="ad-replace-opt">
+        <label className="aud-replace-opt">
           <input type="checkbox" checked={replace} onChange={(e) => setReplace(e.target.checked)} />
           <span>
             <b>
@@ -1650,7 +1650,7 @@ export function UploadPanel({
         Auto-Match works best on PDFs you get directly from your financial institution vs scans or
         photos.
       </p>
-      <div className="ad-actions justify-end">
+      <div className="aud-actions justify-end">
         {onSkip && (
           <Button kind="ghost" onClick={onSkip} disabled={!!busy}>
             {`Or re-run matching with the ${existing} saved ${existing === 1 ? 'file' : 'files'}`}
@@ -1743,7 +1743,7 @@ export function FindLineModal({
               icon="🔎"
               lead={`These lines on this month's bank statement show ${money(search.amount)}.`}
             >
-              <ol className="ad-hand-steps">
+              <ol className="aud-hand-steps">
                 <li>Pick the one that pays this item.</li>
                 <li>
                   None of them? Draw a box around the right transaction on the statement instead.
@@ -1759,7 +1759,7 @@ export function FindLineModal({
               icon="🔎"
               lead={`We couldn't find ${money(search.amount)} among this month's bank transactions.`}
             >
-              <ol className="ad-hand-steps">
+              <ol className="aud-hand-steps">
                 <li>Press Draw the box by hand under the statement.</li>
                 <li>
                   Drag a box around the transaction that pays this item. That box is what the
@@ -1778,7 +1778,7 @@ export function FindLineModal({
       )}
       {statements.map((s) => (
         <section key={s.document.id} className="mb-4">
-          <h3 className="ad-group-title">{s.document.fileName}</h3>
+          <h3 className="aud-group-title">{s.document.fileName}</h3>
           {s.scanned && <Notice tone="warn">{SCANNED_WARNING}</Notice>}
           {!s.scanned && s.lines.length === 0 && (
             <p className="text-sm text-soft">
@@ -1806,7 +1806,7 @@ export function FindLineModal({
                       />
                       <span>
                         <span className="text-soft">Page {l.page} · </span>
-                        <span className="ad-mono">{l.text}</span>
+                        <span className="aud-mono">{l.text}</span>
                       </span>
                     </label>
                   </li>

@@ -64,7 +64,7 @@ export function MonthFrame({
     <section className="mf-panel">
       <div className="mf-head">
         {c && !alone && <SideArrow c={c} period={prevPeriod(period)} way={-1} />}
-        <h1 className="ad-h1">{periodLabel(period)}</h1>
+        <h1 className="aud-h1">{periodLabel(period)}</h1>
         {c && !alone && <SideArrow c={c} period={nextPeriod(period)} way={1} />}
         {pill}
         {c && span && !alone && (
@@ -306,7 +306,7 @@ export function MonthToStart({ c, period }: { c: EngagementSummary; period: stri
                   Start {month}
                 </Button>
                 {/* An export from the books starts every month it has rows for. */}
-                <button type="button" className="ad-linkbtn" onClick={() => setImporting(true)}>
+                <button type="button" className="aud-linkbtn" onClick={() => setImporting(true)}>
                   Import transactions
                 </button>
               </span>

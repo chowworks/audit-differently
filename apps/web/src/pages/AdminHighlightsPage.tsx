@@ -104,14 +104,14 @@ const SAMPLE: Record<string, { label?: string; parts: [string, HighlightField | 
 function Preview({ kind, fields }: { kind: string; fields: HighlightField[] }) {
   const row = fields.includes('row')
   return (
-    <div className="ad-hl-doc" aria-label="Preview">
+    <div className="aud-hl-doc" aria-label="Preview">
       {(SAMPLE[kind] ?? []).map((l, i) => {
         const isRow = (kind === 'timesheet' || kind === 'payroll-details') && i === 0 && row
         return (
-          <div key={i} className={`ad-hl-line ${isRow ? 'ad-hl-on' : ''}`}>
-            {l.label && <span className="ad-hl-label">{l.label}</span>}
+          <div key={i} className={`aud-hl-line ${isRow ? 'aud-hl-on' : ''}`}>
+            {l.label && <span className="aud-hl-label">{l.label}</span>}
             {l.parts.map(([text, f], j) => (
-              <span key={j} className={!isRow && f && fields.includes(f) ? 'ad-hl-on' : ''}>
+              <span key={j} className={!isRow && f && fields.includes(f) ? 'aud-hl-on' : ''}>
                 {text}
               </span>
             ))}
@@ -174,23 +174,23 @@ export function HighlightsSection() {
     <>
       <Card title="Payroll proof highlighting">
         <ErrorNote message={saveError} />
-        <div className="ad-hl-list">
+        <div className="aud-hl-list">
           {data.map((s) => (
-            <div key={s.kind} className="ad-hl-row">
-              <div className="ad-hl-head">
+            <div key={s.kind} className="aud-hl-row">
+              <div className="aud-hl-head">
                 <b>{kindTitle(s.kind)}</b>
                 <span className="text-xs text-soft" role="status">
                   {saving.has(s.kind) ? 'Saving…' : saved === s.kind ? '✓ Saved' : lastChanged(s)}
                 </span>
               </div>
-              <div className="ad-hl-chips">
+              <div className="aud-hl-chips">
                 {(FIELDS_FOR[s.kind] ?? s.fields).map((f) => {
                   const on = s.fields.includes(f)
                   const last = on && s.fields.length === 1
                   return (
                     <label
                       key={f}
-                      className={`ad-hl-chip ${on ? 'ad-hl-chip-on' : ''}`}
+                      className={`aud-hl-chip ${on ? 'aud-hl-chip-on' : ''}`}
                       title={last ? 'Keep at least one' : undefined}
                     >
                       <input

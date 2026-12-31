@@ -108,8 +108,8 @@ export function DuplicateDialog({
             ? 'You kept this line as a separate purchase, for the reason below. It is kept on the line, and the month shows this duplicate as explained.'
             : `${words.saved}: ${saved.itemNumber} on ${periodLabel(saved.period)}, with the same date and amount. ${words.why}`}
         </p>
-        <div className="ad-tablewrap">
-          <table className="ad-table">
+        <div className="aud-tablewrap">
+          <table className="aud-table">
             <thead>
               <tr>
                 <th>
@@ -158,7 +158,7 @@ export function DuplicateDialog({
           />
         </Field>
         <ErrorNote message={error} />
-        <div className="ad-actions justify-end">
+        <div className="aud-actions justify-end">
           {kept ? (
             <>
               <Button kind="ghost" onClick={() => onChoose(null)} disabled={busy}>

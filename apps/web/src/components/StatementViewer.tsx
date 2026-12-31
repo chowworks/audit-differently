@@ -134,10 +134,10 @@ export function StatementViewer({
   }, [pdf, first, open])
 
   return (
-    <div className="ad-statement">
+    <div className="aud-statement">
       <ErrorNote message={error} />
       {pdf && (downloadName || pdf.numPages > 1) && (
-        <div className="ad-statement-bar">
+        <div className="aud-statement-bar">
           <span className="text-xs text-soft">
             {pdf.numPages > 1 ? `${pdf.numPages} pages · scroll to see them all` : ''}
           </span>
@@ -163,7 +163,7 @@ export function StatementViewer({
         </div>
       )}
       <div
-        className="ad-statement-pane"
+        className="aud-statement-pane"
         ref={pane}
         // A box that scrolls must take the focus, so the keyboard can scroll it (WCAG 2.1.1).
         // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex
@@ -322,16 +322,16 @@ function PageView({
   const shown = mark && viewport ? toBox(viewport, mark) : null
 
   return (
-    <div className="ad-statement-pageblock" data-page={n} ref={holder}>
+    <div className="aud-statement-pageblock" data-page={n} ref={holder}>
       {of > 1 && (
-        <p className="ad-statement-pageno">
+        <p className="aud-statement-pageno">
           Page {n} of {of}
         </p>
       )}
-      <div className="ad-statement-page" style={viewport ? undefined : { height: guess, width }}>
+      <div className="aud-statement-page" style={viewport ? undefined : { height: guess, width }}>
         <canvas ref={canvas} aria-hidden="true" />
         <div
-          className={`ad-statement-overlay ${onDraw ? 'ad-statement-draw' : ''}`}
+          className={`aud-statement-overlay ${onDraw ? 'aud-statement-draw' : ''}`}
           onPointerDown={(e) => {
             if (!onDraw || !viewport) return
             const p = point(e)
@@ -359,9 +359,9 @@ function PageView({
             onDraw(b, viewport)
           }}
         >
-          {shown && <div className="ad-statement-mark" style={shown} />}
+          {shown && <div className="aud-statement-mark" style={shown} />}
           {(drawing?.box ?? drawn) && (
-            <div className="ad-statement-mark" style={drawing?.box ?? drawn ?? undefined} />
+            <div className="aud-statement-mark" style={drawing?.box ?? drawn ?? undefined} />
           )}
         </div>
       </div>

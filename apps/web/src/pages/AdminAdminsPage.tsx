@@ -55,7 +55,7 @@ function Admins() {
     <tr key={u.id}>
       <td>
         <span className="font-semibold">{u.displayName ?? u.email ?? u.id}</span>
-        {u.email && <span className="ad-table-sub">{u.email}</span>}
+        {u.email && <span className="aud-table-sub">{u.email}</span>}
       </td>
       <td>
         {u.role === 'admin' ? (
@@ -64,7 +64,7 @@ function Admins() {
           </Chip>
         ) : null}
       </td>
-      <td className="ad-num">
+      <td className="aud-num">
         {u.id === user?.id ? (
           // Nobody changes their own role (the API refuses it too).
           <Chip tone="muted" fill>
@@ -90,7 +90,7 @@ function Admins() {
       <tr>
         <th>Person</th>
         <th>Role</th>
-        <th className="ad-num">Change</th>
+        <th className="aud-num">Change</th>
       </tr>
     </thead>
   )
@@ -102,7 +102,7 @@ function Admins() {
           {admins.loading && !admins.data && <Placeholder />}
           {admins.data && (
             <>
-              <table className="ad-table">
+              <table className="aud-table">
                 {head}
                 <tbody>{admins.data.admins.map((u) => row(u))}</tbody>
               </table>
@@ -135,8 +135,8 @@ function Admins() {
           {found?.length === 0 && <Empty>Nobody matches.</Empty>}
           {!!found?.length && (
             <>
-              <p className="ad-group-title mt-4">Search results</p>
-              <table className="ad-table">
+              <p className="aud-group-title mt-4">Search results</p>
+              <table className="aud-table">
                 {head}
                 <tbody>{found.map((u) => row(u, true))}</tbody>
               </table>

@@ -277,8 +277,8 @@ function SignedIn() {
     )
   if (me.memberships.length === 0)
     return (
-      <div className="ad-wrap ad-main">
-        <div className="ad-empty">
+      <div className="aud-wrap aud-main">
+        <div className="aud-empty">
           <p className="font-semibold">You are not in a workspace yet.</p>
           <p className="mt-1">
             Ask the owner of your team's workspace to invite {displayName || 'you'}; the invitation
@@ -320,17 +320,17 @@ function AdminOnly({ page }: { page: ReactNode }) {
 function PublicFrame({ children }: { children: ReactNode }) {
   return (
     <div className="min-h-screen flex flex-col">
-      <div className="ad-top">
-        <header className="ad-wrap ad-header">
-          <Link to="/" className="ad-brand">
+      <div className="aud-top">
+        <header className="aud-wrap aud-header">
+          <Link to="/" className="aud-brand">
             <Mark />
-            <span className="ad-wordmark">
-              audit<span className="ad-slash">/</span>differently
+            <span className="aud-wordmark">
+              audit<span className="aud-slash">/</span>differently
             </span>
           </Link>
         </header>
       </div>
-      <main className="ad-wrap ad-main flex-1">{children}</main>
+      <main className="aud-wrap aud-main flex-1">{children}</main>
       <SiteFooter />
     </div>
   )

@@ -22,7 +22,7 @@ const PATHS: Record<EngagementShape, string> = {
 export function EngagementMark({ color }: { color: string }) {
   return (
     <svg
-      className="ad-eng-mark"
+      className="aud-eng-mark"
       viewBox="0 0 12 12"
       width="11"
       height="11"

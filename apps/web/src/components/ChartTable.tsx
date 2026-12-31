@@ -20,13 +20,13 @@ export function ChartTable({
   return (
     <details className="fc-table-toggle mt-3">
       <summary>Show as a table</summary>
-      <div className="ad-tablewrap">
-        <table className="ad-table">
+      <div className="aud-tablewrap">
+        <table className="aud-table">
           <caption className="sr-only">{caption}</caption>
           <thead>
             <tr>
               {head.map((h, i) => (
-                <th key={i} scope="col" className={i > 0 ? 'ad-num' : undefined}>
+                <th key={i} scope="col" className={i > 0 ? 'aud-num' : undefined}>
                   {h}
                 </th>
               ))}
@@ -41,7 +41,7 @@ export function ChartTable({
                       {c}
                     </th>
                   ) : (
-                    <td key={j} className="ad-num">
+                    <td key={j} className="aud-num">
                       {c}
                     </td>
                   )

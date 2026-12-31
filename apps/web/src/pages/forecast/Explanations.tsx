@@ -95,7 +95,7 @@ export function WhyBox({
           </label>
           <textarea
             id={fieldId}
-            className="ad-input fc-why-input"
+            className="aud-input fc-why-input"
             rows={4}
             maxLength={EXPLANATION_MAX}
             value={editing}
@@ -105,7 +105,7 @@ export function WhyBox({
             autoFocus
           />
           {error && (
-            <small id={`${fieldId}-error`} className="ad-field-error" role="alert">
+            <small id={`${fieldId}-error`} className="aud-field-error" role="alert">
               {error}
             </small>
           )}

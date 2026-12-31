@@ -277,10 +277,10 @@
   gap: 16px;
   scroll-margin-top: 16px;
 }
-.wpd-rtiles .ad-tile {
+.wpd-rtiles .aud-tile {
   min-width: 0;
 }
-.wpd-rtiles .ad-tile[aria-pressed='true'] {
+.wpd-rtiles .aud-tile[aria-pressed='true'] {
   outline: 3px solid var(--navy);
   outline-offset: -1px;
 }
@@ -289,23 +289,23 @@
   .wpd-rtiles {
     gap: 8px;
   }
-  .wpd-rtiles .ad-tile {
+  .wpd-rtiles .aud-tile {
     gap: 0;
     padding: 8px 10px;
     border-top-width: 3px;
   }
-  .wpd-rtiles .ad-tile-label {
+  .wpd-rtiles .aud-tile-label {
     font-size: 12px;
   }
-  .wpd-rtiles .ad-tile-value {
+  .wpd-rtiles .aud-tile-value {
     font-size: 22px;
   }
-  .wpd-rtiles .ad-tile-note {
+  .wpd-rtiles .aud-tile-note {
     display: none;
   }
 }
 /* An engagement's header row in Expenses & Proof and Payroll & Proof, and its folded complete rows. */
-.ad-table tr.wpd-group td {
+.aud-table tr.wpd-group td {
   background: var(--surface-alt);
   font-weight: 700;
 }
@@ -339,7 +339,7 @@
 .wpd-act select {
   width: 100%;
 }
-.ad-table tr.wpd-fold td {
+.aud-table tr.wpd-fold td {
   padding-top: 6px;
   padding-bottom: 6px;
   font-size: 13px;
@@ -413,7 +413,7 @@
   pointer-events: none;
 }
 /* An engagement group folds on a click, as the month page's sections do. */
-.ad-table tr.wpd-group {
+.aud-table tr.wpd-group {
   cursor: pointer;
 }
 .wpd-group-caret {
@@ -506,10 +506,10 @@ button.wpc-leaf-name {
     border-bottom: 0;
   }
   /* A long tag wraps inside its column instead of running into the next one. */
-  .wpd-recgrid .ad-tagchips {
+  .wpd-recgrid .aud-tagchips {
     max-width: 100%;
   }
-  .wpd-recgrid .ad-tagchip {
+  .wpd-recgrid .aud-tagchip {
     max-width: 100%;
     white-space: normal;
     overflow-wrap: anywhere;

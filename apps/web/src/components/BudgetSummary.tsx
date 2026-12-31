@@ -34,7 +34,7 @@ const total = (lines: Line[], f: (l: Line) => number) => lines.reduce((t, l) => 
 
 /** A modification's net change, in its colour; a dash when there is none. */
 const Mod = ({ n }: { n: number }) =>
-  n ? <span className="ad-mod">{signedMoney(n)}</span> : <span className="text-soft">–</span>
+  n ? <span className="aud-mod">{signedMoney(n)}</span> : <span className="text-soft">–</span>
 
 /**
  * The lines as one table (GitHub issue #193): approved, then the current budget with the funder's modifications beside
@@ -56,15 +56,15 @@ function LinesTable({
     []
   )
   return (
-    <div className="ad-tablewrap">
-      <table className="ad-table">
+    <div className="aud-tablewrap">
+      <table className="aud-table">
         <thead>
           <tr>
             <th>Budget line</th>
             <th>Rolls up to</th>
-            <th className="ad-num">Approved budget</th>
-            <th className="ad-num">Spent</th>
-            <th className="ad-num">Left</th>
+            <th className="aud-num">Approved budget</th>
+            <th className="aud-num">Spent</th>
+            <th className="aud-num">Left</th>
           </tr>
         </thead>
         <tbody>
@@ -76,11 +76,11 @@ function LinesTable({
               <tr key={l.id}>
                 <td>
                   <span className="font-semibold">{l.name}</span>
-                  {l.narrative && <span className="ad-table-sub">{l.narrative}</span>}
+                  {l.narrative && <span className="aud-table-sub">{l.narrative}</span>}
                   {l.payroll.length > 0 && (
                     <span className="mt-1 flex flex-wrap gap-1">
                       {l.payroll.map((k) => (
-                        <span key={k} className="ad-chip ad-chip-muted">
+                        <span key={k} className="aud-chip aud-chip-muted">
                           {PAYROLL_BUDGET_KIND_LABELS[k]}
                         </span>
                       ))}
@@ -88,27 +88,27 @@ function LinesTable({
                   )}
                 </td>
                 <td className="text-sm">{REPORT_LINE_LABELS[l.reportLine]}</td>
-                <td className="ad-num">
+                <td className="aud-num">
                   <span className="font-semibold">{money(l.current)}</span>
                   {note && (
-                    <span className="ad-table-sub">
+                    <span className="aud-table-sub">
                       {onLine && behind.length ? (
                         <button
                           type="button"
-                          className="ad-mod cursor-pointer border-0 bg-transparent p-0 hover:underline"
+                          className="aud-mod cursor-pointer border-0 bg-transparent p-0 hover:underline"
                           title={`See ${behind.length === 1 ? 'the modification' : 'the modifications'} to ${l.name}`}
                           onClick={() => onLine(l)}
                         >
                           {note}
                         </button>
                       ) : (
-                        <span className="ad-mod">{note}</span>
+                        <span className="aud-mod">{note}</span>
                       )}
                     </span>
                   )}
                 </td>
-                <td className="ad-num">{money(l.spent)}</td>
-                <td className={`ad-num ${left < 0 ? 'text-danger font-bold' : ''}`}>
+                <td className="aud-num">{money(l.spent)}</td>
+                <td className={`aud-num ${left < 0 ? 'text-danger font-bold' : ''}`}>
                   {money(left)}
                 </td>
               </tr>
@@ -117,12 +117,12 @@ function LinesTable({
           <tr>
             <td className="font-bold">Total</td>
             <td></td>
-            <td className="ad-num font-bold">
+            <td className="aud-num font-bold">
               {money(total(lines, (l) => l.current))}
-              {totalNote && <span className="ad-table-sub ad-mod">{totalNote}</span>}
+              {totalNote && <span className="aud-table-sub aud-mod">{totalNote}</span>}
             </td>
-            <td className="ad-num font-bold">{money(total(lines, (l) => l.spent))}</td>
-            <td className="ad-num font-bold">{money(total(lines, (l) => l.current - l.spent))}</td>
+            <td className="aud-num font-bold">{money(total(lines, (l) => l.spent))}</td>
+            <td className="aud-num font-bold">{money(total(lines, (l) => l.current - l.spent))}</td>
           </tr>
         </tbody>
       </table>
@@ -149,20 +149,20 @@ export function BudgetBar({
   const spentBase = Math.min(spent, base)
   const spentMod = Math.max(0, Math.min(spent, current) - approved)
   return (
-    <div className="ad-progress ad-budget-bar">
+    <div className="aud-progress aud-budget-bar">
       {current > approved && (
         <>
           <i
-            className="ad-bar-mod"
+            className="aud-bar-mod"
             style={{ left: pct(approved), width: pct(current - approved) }}
           />
-          <i className="ad-bar-mod-spent" style={{ left: pct(approved), width: pct(spentMod) }} />
+          <i className="aud-bar-mod-spent" style={{ left: pct(approved), width: pct(spentMod) }} />
         </>
       )}
       {current < approved && (
-        <i className="ad-bar-cut" style={{ left: pct(current), width: pct(approved - current) }} />
+        <i className="aud-bar-cut" style={{ left: pct(current), width: pct(approved - current) }} />
       )}
-      <i className="ad-bar-spent" style={{ left: 0, width: pct(spentBase) }} />
+      <i className="aud-bar-spent" style={{ left: 0, width: pct(spentBase) }} />
     </div>
   )
 }
@@ -208,15 +208,15 @@ export function BudgetSummary({
             {Math.abs(modified) >= 0.005 && (
               <p className="mt-1 text-xs text-soft">
                 Approved {money(approved)} ·{' '}
-                <span className="ad-mod">
-                  <span className="ad-swatch" style={{ background: 'var(--modified)' }} />
+                <span className="aud-mod">
+                  <span className="aud-swatch" style={{ background: 'var(--modified)' }} />
                   Modified {signedMoney(modified)}
                 </span>
               </p>
             )}
             {over.length > 0 && (
               <div className="mt-2 flex flex-wrap items-center gap-2">
-                <span className="ad-check-dot bad" aria-hidden="true">
+                <span className="aud-check-dot bad" aria-hidden="true">
                   !
                 </span>
                 <span className="text-xs font-bold text-danger">Over budget</span>
@@ -225,13 +225,13 @@ export function BudgetSummary({
                     <button
                       key={l.id}
                       type="button"
-                      className="ad-chip ad-chip-danger"
+                      className="aud-chip aud-chip-danger"
                       onClick={onManage}
                     >
                       {l.name} · {money(l.spent - l.current)} over
                     </button>
                   ) : (
-                    <span key={l.id} className="ad-chip ad-chip-danger">
+                    <span key={l.id} className="aud-chip aud-chip-danger">
                       {l.name} · {money(l.spent - l.current)} over
                     </span>
                   )
@@ -285,20 +285,20 @@ function ModificationDetail({
             </span>
           </div>
           <div>
-            <h3 className="ad-group-title m-0">What the funder approved</h3>
+            <h3 className="aud-group-title m-0">What the funder approved</h3>
             <p className="m-0 mt-1 text-sm">{m.description}</p>
           </div>
           {m.lines.length === 0 ? (
             <p className="m-0 text-sm text-soft">No lines changed yet.</p>
           ) : (
-            <div className="ad-tablewrap">
-              <table className="ad-table">
+            <div className="aud-tablewrap">
+              <table className="aud-table">
                 <thead>
                   <tr>
                     <th>Budget line</th>
-                    <th className="ad-num">Before</th>
-                    <th className="ad-num">Change</th>
-                    <th className="ad-num">After</th>
+                    <th className="aud-num">Before</th>
+                    <th className="aud-num">Change</th>
+                    <th className="aud-num">After</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -308,13 +308,13 @@ function ModificationDetail({
                       <tr key={l.budgetLineId ?? `new-${i}`}>
                         <td className="font-semibold">
                           {l.lineName}
-                          {l.newReportLine && <span className="ad-table-sub">New line</span>}
+                          {l.newReportLine && <span className="aud-table-sub">New line</span>}
                         </td>
-                        <td className="ad-num">{money(before)}</td>
-                        <td className="ad-num">
+                        <td className="aud-num">{money(before)}</td>
+                        <td className="aud-num">
                           <Mod n={l.delta} />
                         </td>
-                        <td className="ad-num font-semibold">{money(after)}</td>
+                        <td className="aud-num font-semibold">{money(after)}</td>
                       </tr>
                     )
                   })}
@@ -338,7 +338,7 @@ function ModificationDetail({
           </div>
         </div>
         <div>
-          <h3 className="ad-group-title m-0 mb-2">The funder&apos;s approval</h3>
+          <h3 className="aud-group-title m-0 mb-2">The funder&apos;s approval</h3>
           {!doc ? (
             <Empty>No approval attached yet.</Empty>
           ) : canView(doc) ? (
@@ -434,7 +434,7 @@ function ModificationsList({
   return (
     <section id="budget-modifications" className="mt-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h3 className="ad-group-title m-0">Budget modifications</h3>
+        <h3 className="aud-group-title m-0">Budget modifications</h3>
         <Button kind="primary" size="sm" onClick={() => onModify(null)}>
           + Add a modification
         </Button>
@@ -469,14 +469,14 @@ function ModificationsList({
           {rows.length === 0 ? (
             <Empty>No modification matches this filter.</Empty>
           ) : (
-            <div className="ad-tablewrap">
-              <table className="ad-table">
+            <div className="aud-tablewrap">
+              <table className="aud-table">
                 <thead>
                   <tr>
                     <th>Approved on</th>
                     <th>What the funder approved</th>
                     <th>Lines changed</th>
-                    <th className="ad-num">Net change</th>
+                    <th className="aud-num">Net change</th>
                     <th>Status</th>
                   </tr>
                 </thead>
@@ -507,7 +507,7 @@ function ModificationsList({
                           <span className="text-soft">None yet</span>
                         )}
                       </td>
-                      <td className="ad-num">
+                      <td className="aud-num">
                         <Mod n={m.total} />
                       </td>
                       <td>
@@ -595,7 +595,7 @@ export function ManageBudgetModal({
           </Button>
           {lines.length > 0 && (
             <Link
-              className="ad-btn ad-btn-navy ad-btn-sm"
+              className="aud-btn aud-btn-navy aud-btn-sm"
               to={`/engagements/${c.id}/budget`}
               onClick={onClose}
             >
