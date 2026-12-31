@@ -51,7 +51,7 @@ function decodeCharacters(text: string): string {
 // Only the characters count: tags and their attributes go (eCFR's date placeholder sits in one), character codes
 // are read, and every space goes, since a link added mid-sentence or new line breaks would otherwise move one.
 export function normalizeSourceText(raw: string): string {
-  return decodeCharacters(raw.replace(/<[^>]*>/g, '')).replace(/\s+/g, '')
+  return decodeCharacters(raw.replace(/<[^>]*>/g, ' ')).replace(/\s+/g, '')
 }
 
 export function fingerprint(raw: string): string {
