@@ -423,6 +423,17 @@ describe('runRules', () => {
       expect(f!.records!.how).toBe('file')
     })
 
+    it('takes no copy excluded from the grant as a charge: it is paid with other money (#204)', () => {
+      const found = codes(
+        month({
+          here,
+          expenses: [expense({ vendor: 'Vendor A' })],
+          others: [other({}, { excluded: true })],
+        })
+      )
+      expect(found).not.toContain('duplicate-item')
+    })
+
     it('shows the reason a copy on another month was kept with, there and here (#204)', () => {
       const [f] = runRules(
         month({
@@ -508,6 +519,30 @@ describe('runRules', () => {
         })
       )
       expect(f!.records).toEqual(expect.objectContaining({ total: 3000, shares: 2850 }))
+    })
+
+    it('still counts a share excluded from the grant toward the whole bill (#204)', () => {
+      const bill = { key: 'k', total: 100, share: 60 }
+      const found = codes(
+        month({
+          here,
+          expenses: [
+            expense({
+              allocationType: 'usage',
+              allocatedAmount: 60,
+              documents: ['invoice', 'payment', 'allocation'],
+              bill,
+            }),
+          ],
+          others: [
+            other(
+              { id: 'x2', allocationType: 'usage', allocatedAmount: 40 },
+              { bill: { ...bill, share: 40 }, excluded: true }
+            ),
+          ],
+        })
+      )
+      expect(found).not.toContain('shares-not-whole')
     })
 
     it('flags shares over the whole too', () => {

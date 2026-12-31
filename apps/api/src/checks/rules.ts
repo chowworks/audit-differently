@@ -120,6 +120,11 @@ export interface RuleOther {
   transactions?: string[]
   /** Why it was kept though it looked like a duplicate (Month End Close's Import anyway). */
   duplicateReason?: string | null
+  /**
+   * Excluded from the grant (#116): the organization pays for it. It charges nothing, so it is no copy of a bill
+   * charged twice; its share of a bill still counts, since that part is paid (#204).
+   */
+  excluded?: boolean
 }
 
 /** A payroll proof as linked: what it is for, what kind of file, and the words highlighted on it for its item. */
@@ -769,7 +774,8 @@ export function crossChecks(month: RuleMonth): Finding[] {
       transactions: e.transactions ?? [],
       duplicateReason: e.duplicateReason,
     })),
-    ...others.map((o) => ({ ...o, transactions: o.transactions ?? [] })),
+    // An excluded copy charges nothing: no second charge of the bill.
+    ...others.filter((o) => !o.excluded).map((o) => ({ ...o, transactions: o.transactions ?? [] })),
   ]
   // Only expenses in one bucket (a file, or a vendor, amount and date) can be the same bill.
   const buckets = new Map<string, number[]>()

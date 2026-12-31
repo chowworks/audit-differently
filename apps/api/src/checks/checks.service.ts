@@ -12,6 +12,7 @@ import {
   PAYROLL_REPORT_LINES,
   lineKey,
   payrollPlace,
+  CROSS_CHECK_CODES,
   CROSS_MONTH_CHECK_CODES,
   type BooksSplitDto,
   type BooksBillSaved,
@@ -297,13 +298,56 @@ export async function refreshChecks(
       },
       data: { status: 'cleared', resolvedAt: new Date(), resolution: 'No cost rules apply now.' },
     })
+    // A cross-check that no longer applies (#204), its records fixed here or on another month, is kept as cleared the
+    // same way: the green chip. Not on an excluded expense, which leaves the month's checks, nor a note (no records).
+    const crossKey = (k: { expenseId?: string | null; code: string }) => `${k.expenseId}|${k.code}`
+    const crossFound = new Set(
+      findings.filter((f) => f.records && CROSS_CHECK_CODES.includes(f.code)).map(crossKey)
+    )
+    const crossOpen = await tx.check.findMany({
+      where: {
+        monthlyReportId: reportId,
+        source: 'rule',
+        status: 'open',
+        code: { in: [...CROSS_CHECK_CODES] },
+        expenseId: { not: null },
+      },
+      select: {
+        id: true,
+        expenseId: true,
+        code: true,
+        records: true,
+        expense: { select: { excludedFromGrant: true } },
+      },
+    })
+    const crossGone = crossOpen
+      .filter((k) => k.records && !k.expense?.excludedFromGrant && !crossFound.has(crossKey(k)))
+      .map((k) => k.id)
+    if (crossGone.length)
+      await tx.check.updateMany({
+        where: { id: { in: crossGone } },
+        data: {
+          status: 'cleared',
+          resolvedAt: new Date(),
+          resolution: 'This check no longer applies.',
+        },
+      })
     await tx.check.deleteMany({
       where: {
         monthlyReportId: reportId,
         source: 'rule',
         OR: [
           { status: 'open' },
-          { status: 'cleared', expenseId: { in: [...costed].filter((x): x is string => !!x) } },
+          // A cleared check goes once its warning is back.
+          {
+            status: 'cleared',
+            code: 'cost-rule',
+            expenseId: { in: [...costed].filter((x): x is string => !!x) },
+          },
+          ...[...crossFound].map((key) => {
+            const [expenseId, code] = key.split('|')
+            return { status: 'cleared', expenseId, code }
+          }),
         ],
       },
     })
@@ -605,13 +649,21 @@ export function billOf(e: {
 /**
  * The workspace's expenses on other months and engagements (#204), for charged twice and a bill's shares: every
  * engagement's, since the same bill may be charged to two awards. Read as the caller, so only what they may see.
+ * Excluded ones are marked: no copy of a bill charged twice, but their share of a bill counts.
  */
 async function othersOf(
   prisma: PrismaClient,
   report: { id: string; engagementId: string; engagement: { workspaceId: string } }
 ): Promise<RuleOther[]> {
   const rows = await prisma.expense.findMany({
-    where: { workspaceId: report.engagement.workspaceId, NOT: { monthlyReportId: report.id } },
+    // This month's own excluded expenses too (#116): the month's rules leave them out, but their share of a bill counts.
+    where: {
+      workspaceId: report.engagement.workspaceId,
+      OR: [
+        { NOT: { monthlyReportId: report.id } },
+        { monthlyReportId: report.id, excludedFromGrant: true },
+      ],
+    },
     select: {
       id: true,
       itemNumber: true,
@@ -629,6 +681,7 @@ async function othersOf(
       booksSplit: true,
       booksBills: true,
       duplicateReason: true,
+      excludedFromGrant: true,
       engagement: { select: { name: true } },
       monthlyReport: { select: { period: true } },
       documents: {
@@ -659,6 +712,7 @@ async function othersOf(
     bill: billOf(x),
     transactions: transactionsOf(x.booksBills),
     duplicateReason: x.duplicateReason,
+    excluded: x.excludedFromGrant,
   }))
 }
 

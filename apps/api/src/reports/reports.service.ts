@@ -1497,6 +1497,8 @@ export class ReportsService {
       by: k.resolvedById ? (email.get(k.resolvedById) ?? null) : null,
       at: k.resolvedAt!.toISOString(),
       cost: k.code === 'cost-rule' ? costs.get(k.expenseId ?? '') : undefined,
+      // A cross-check's records, for its dialog beside the decision (#204).
+      ...(k.records ? { records: k.records as unknown as CheckRecordsDto } : {}),
     }))
   }
 
@@ -1590,7 +1592,13 @@ export class ReportsService {
       CROSS_MONTH_CHECK_CODES.includes(k.code as CheckCode) &&
       k.subject
     const twinWhere = twin
-      ? { workspaceId: r.workspaceId!, code: k.code, subject: k.subject, status: 'open', source: 'rule' }
+      ? {
+          workspaceId: r.workspaceId!,
+          code: k.code,
+          subject: k.subject,
+          status: 'open',
+          source: 'rule',
+        }
       : null
     const twinMonths = twinWhere
       ? [

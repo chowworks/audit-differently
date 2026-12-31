@@ -1,14 +1,17 @@
-import { useState } from 'react'
+import { useContext, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import {
   ALLOCATION_TYPE_LABELS,
   CROSS_CHECK_CODES,
-  DECISION_COMMENT_MAX,
+  type CheckCode,
   type CheckDecision,
+  type CheckDecisionDto,
   type CheckDto,
   type CheckRecordDocument,
   type CheckRecordExpense,
+  type CheckRecordsDto,
   type DocumentDto,
+  type ExpenseDto,
   type ReportDetail,
   sharePercent,
 } from '@ad/types'
@@ -16,27 +19,100 @@ import { useApi } from '@/hooks/useApi'
 import { Button, Chip, ErrorNote, Field, Modal, inputClass } from '@/components/ui'
 import { DocumentLink } from '@/components/DocumentLink'
 import { money, periodLabel, shortDate } from '@/lib/format'
+import { CostCheckOpen, type Rechecked } from './CostCheck'
+import {
+  CheckFooter,
+  ChecksRan,
+  DecisionChoices,
+  ExcludeStep,
+  ExplanationField,
+  FixPanel,
+  WhatWasDecided,
+  clock,
+  excludeWords,
+  explanationProblem,
+  ranWords,
+  waitsFor,
+} from './decision-parts'
 
 /**
  * A check that compares records with each other (#204): a receipt's amount and its ledger line, the same bill charged
- * twice, a bill's shares that don't add up to the whole. It names every record it compared, with a link to each, says
- * how to clear it, then Keep it or Fix it with a comment. A check about other months' expenses shows on each of them,
- * and one decision answers them all.
+ * twice, a bill's shares that don't add up to the whole. It works as the cost rule check does (#116): its chip beside
+ * the expense's proofs opens this dialog, which says what we found and why it matters, names every record it compared
+ * with a link to each, says how to clear it, then Keep it or Exclude it with an explanation, or Fix the data, which saves
+ * nothing: its Check again says whether the check still applies. Keep it answers the same check on every month it shows
+ * on; Exclude it takes this expense alone off the grant.
  */
 
-/** Whether a check opens this dialog. */
-export const isCrossCheck = (k: CheckDto) => CROSS_CHECK_CODES.includes(k.code) && !!k.records
+/** What each is called on its chip and its dialog. */
+const NAMES: Partial<Record<CheckCode, string>> = {
+  'duplicate-item': 'Charged Twice',
+  'receipt-amount': 'Receipt Amount',
+  'shares-not-whole': 'Shares of a Bill',
+}
 
-const TITLE: Record<string, (k: CheckDto) => string> = {
-  'receipt-amount': (k) => {
-    const d = k.records!.documents
+/** What a cross-check updates by itself on, for its "Checked again" line. */
+const CROSS_UPDATES = 'the expenses, receipts or shares it names'
+
+/** Whether a check opens this dialog. */
+export const isCrossCheck = (k: { code: CheckCode; records?: CheckRecordsDto | null }) =>
+  CROSS_CHECK_CODES.includes(k.code) && !!k.records
+
+/** One of the month's cross-checks, open or decided, in the order of its expense on the grid. */
+interface CrossCheckItem {
+  id: string
+  code: CheckCode
+  expenseId: string | null
+  subject: string | null
+  records: CheckRecordsDto
+  decided: CheckDecisionDto | null
+  order: number
+}
+
+/** The month's cross-checks the dialog steps through: open ones and decided ones, by the grid's order. */
+export function crossChecksOf(r: ReportDetail): CrossCheckItem[] {
+  const order = new Map(r.expenses.map((e, i) => [e.id, i]))
+  const at = (id: string | null) => order.get(id ?? '') ?? Number.MAX_SAFE_INTEGER
+  return [
+    ...r.checks.filter(isCrossCheck).map((k) => ({
+      id: k.id,
+      code: k.code,
+      expenseId: k.expenseId ?? null,
+      subject: k.subject ?? null,
+      records: k.records!,
+      decided: null,
+    })),
+    ...(r.decisions ?? []).filter(isCrossCheck).map((d) => ({
+      id: d.checkId,
+      code: d.code,
+      expenseId: d.expenseId,
+      subject: null,
+      records: d.records!,
+      decided: d,
+    })),
+  ]
+    .map((k) => ({ ...k, order: at(k.expenseId) }))
+    .sort((a, b) => a.order - b.order)
+}
+
+/** What the open check's chip says, beside its name: "Charged Twice - Same File". */
+function headWords(code: CheckCode, rec: CheckRecordsDto): string {
+  if (code === 'duplicate-item')
+    return rec.how === 'file' ? 'Same File' : 'Same Vendor, Amount and Date'
+  if (code === 'receipt-amount') return 'Doesn’t Match'
+  return (rec.shares ?? 0) > (rec.total ?? 0) ? 'Over 100%' : 'Under 100%'
+}
+
+const TITLE: Partial<Record<CheckCode, (rec: CheckRecordsDto) => string>> = {
+  'receipt-amount': (rec) => {
+    const d = rec.documents
     return d.length === 1
       ? `The receipt says ${money(d[0]!.amount ?? 0)}, the ledger ${money(d[0]!.ledger ?? 0)}`
       : `${d.length} receipts don’t match the ledger`
   },
   'duplicate-item': () => 'This bill is charged twice',
-  'shares-not-whole': (k) =>
-    `The shares of this bill add up to ${sharePercent(k.records!.shares ?? 0, k.records!.total ?? 0)}`,
+  'shares-not-whole': (rec) =>
+    `The shares of this bill add up to ${sharePercent(rec.shares ?? 0, rec.total ?? 0)}`,
 }
 
 export function CrossCheckModal({
@@ -46,6 +122,8 @@ export function CrossCheckModal({
   onGo,
   onShow,
   onSaved,
+  rechecked,
+  onRechecked,
 }: {
   r: ReportDetail
   checkId: string
@@ -55,21 +133,34 @@ export function CrossCheckModal({
   /** Shows one of this month's expenses on the page. */
   onShow: (expenseId: string) => void
   onSaved: (next: ReportDetail, notice?: string) => void
+  /** What the last Check again found, and the page as it then stood with the check to show. */
+  rechecked?: Rechecked | null
+  onRechecked?: (next: ReportDetail, result: Rechecked, checkId: string | null) => void
 }) {
   const api = useApi()
-  const list = r.checks.filter(isCrossCheck)
+  const list = crossChecksOf(r)
   const at = list.findIndex((k) => k.id === checkId)
   const check = list[at]
-  const [decision, setDecision] = useState<CheckDecision | null>(null)
+  const decided = check?.decided ?? null
+  // A decided check shows its decision; Change decision opens the choice again, with the explanation as it was.
+  const [changing, setChanging] = useState(false)
+  const choosing = !decided || changing
+  // Fix the data stays chosen through its own Check again, which reopens the dialog on the check.
+  const mine = !!check && rechecked?.expenseId === check.expenseId && rechecked?.code === check.code
+  const [decision, setDecision] = useState<CheckDecision | null>(mine ? 'fix' : null)
   const [comment, setComment] = useState('')
   const [tried, setTried] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [checking, setChecking] = useState(false)
 
-  if (!check?.records) {
+  const close = () => {
+    if (!busy) onClose()
+  }
+  if (!check) {
     return (
       <Modal title="Check" onClose={onClose}>
-        <p className="text-sm">This check was decided or no longer applies.</p>
+        <p className="text-sm">This check no longer applies.</p>
         <div className="mt-4 flex justify-end">
           <Button kind="navy" onClick={onClose}>
             Close
@@ -79,52 +170,132 @@ export function CrossCheckModal({
     )
   }
   const rec = check.records
-  const mine = rec.expenses.find((x) => x.id === check.expenseId) ?? rec.expenses[0]!
+  const name = NAMES[check.code] ?? 'Check'
+  const mineRec = rec.expenses.find((x) => x.id === check.expenseId) ?? rec.expenses[0]!
+  const amount = money(check.code === 'shares-not-whole' ? (rec.total ?? 0) : mineRec.totalCost)
+  const head = (
+    <div className="grid gap-1">
+      <div className="flex flex-wrap items-center gap-3">
+        {decided?.decision === 'exclude' && !changing ? (
+          <Chip tone="muted" fill>
+            ⊘ Excluded from the grant
+          </Chip>
+        ) : decided && !changing ? (
+          <Chip tone="ok" fill>
+            {`✓ ${name} Explained`}
+          </Chip>
+        ) : (
+          <span
+            className="aud-chip aud-chip-missing aud-chip-caution"
+            data-testid="cross-head-chip"
+          >
+            {`⚠ ${name} - ${headWords(check.code, rec)}`}
+          </span>
+        )}
+        <h3 className="text-lg font-extrabold">
+          {decided?.decision === 'cleared'
+            ? 'This check no longer applies'
+            : (TITLE[check.code]?.(rec) ?? name)}
+        </h3>
+      </div>
+      <p className="text-sm text-soft">
+        <span className="aud-mono">{mineRec.itemNumber}</span> · {mineRec.vendor} ·{' '}
+        {shortDate(mineRec.date)} · {check.code === 'shares-not-whole' ? 'bill ' : ''}
+        <b className="text-ink">{amount}</b>
+      </p>
+    </div>
+  )
+
+  // Cleared: the check stopped applying by itself (Fix the data), just now through Check again or since. Its row keeps
+  // the green chip, and so does the dialog.
+  if (decided?.decision === 'cleared') {
+    return (
+      <Modal title={`${name} Check`} onClose={onClose}>
+        {head}
+        <p className="mt-3 text-sm text-ok" role="status" data-testid="cross-recheck-result">
+          <b>
+            ✓{' '}
+            {mine && rechecked
+              ? `Checked ${clock(rechecked.at)}: cleared.`
+              : `Cleared ${ranWords(decided.at)}.`}
+          </b>{' '}
+          The records agree now; nothing to decide.
+        </p>
+        <div className="mt-4 flex justify-end">
+          <Button kind="navy" onClick={onClose}>
+            Close
+          </Button>
+        </div>
+      </Modal>
+    )
+  }
+
   const otherMonths = new Set(rec.expenses.map((x) => x.reportId).filter((id) => id !== r.id))
-  // A closed or submitted month's expenses can't be changed until it is reopened, so Fix it waits for that.
   const locked = r.status !== 'draft'
-  const close = () => {
-    if (!busy) onClose()
-  }
+  const waits = waitsFor(r, decided)
+  const fixing = decision === 'fix'
   const problems = {
-    decision: tried && !decision ? 'Choose Keep it or Fix it.' : null,
-    comment:
-      tried && !comment.trim()
-        ? 'Write a comment: it is kept with the decision.'
-        : comment.length > DECISION_COMMENT_MAX
-          ? `Keep it to ${DECISION_COMMENT_MAX} characters.`
-          : null,
+    decision: tried && !decision ? 'Choose Keep it, Fix the data or Exclude it.' : null,
+    comment: explanationProblem(tried, comment),
   }
-  // A corrected amount checks the month again, which gives every check a new id: find this one again by its expense,
-  // or close when the correction cleared it.
+  // Runs the month's checks on the server and reloads the dialog and the grid with what they now say. A cleared check
+  // keeps its row, so the dialog stays on it; one still open has a new row.
+  const checkAgain = async () => {
+    setChecking(true)
+    setError(null)
+    try {
+      const next = await api.post<ReportDetail>(`/reports/${r.id}/recheck`)
+      const now = next.checks
+        .filter(isCrossCheck)
+        .find((k) => k.code === check.code && k.expenseId === check.expenseId)
+      onRechecked?.(
+        next,
+        {
+          expenseId: check.expenseId ?? '',
+          code: check.code,
+          at: next.checksRanAt ?? new Date().toISOString(),
+          stillKind: now ? name.toLowerCase() : null,
+        },
+        now?.id ?? check.id
+      )
+    } catch (err) {
+      setError((err as Error).message)
+    } finally {
+      setChecking(false)
+    }
+  }
+  // A corrected receipt amount checks the month again: the same check if it still applies, or its cleared row.
   const corrected = (next: ReportDetail) => {
     const again = next.checks
       .filter(isCrossCheck)
       .find((k) => k.expenseId === check.expenseId && k.code === check.code)
-    if (again) {
-      onSaved(next, 'Amount saved.')
-      onGo(again.id)
-    } else {
-      onSaved(next, 'Amount saved; the check cleared.')
-      onClose()
-    }
+    onSaved(next, again ? 'Amount saved.' : 'Amount saved; the check cleared.')
+    onGo(again?.id ?? check.id)
   }
   const save = async () => {
     setTried(true)
-    if (!decision || !comment.trim() || comment.length > DECISION_COMMENT_MAX) return
+    if (!decision || !comment.trim() || problems.comment) return
     setBusy(true)
     setError(null)
     try {
+      // Its code and what it is about too: a check of the month meanwhile gives its open check a new id.
       const next = await api.post<ReportDetail>(`/reports/${r.id}/checks/${check.id}/decision`, {
         decision,
         comment,
         expenseId: check.expenseId ?? undefined,
         code: check.code,
-        subject: check.subject ?? null,
+        subject: check.subject,
       })
       onSaved(next)
-      const rest = next.checks.filter(isCrossCheck)
-      const after = rest[Math.min(at, rest.length - 1)]
+      // A changed decision stays on its check (same row, same id), now showing the new decision.
+      if (decided) {
+        setChanging(false)
+        setTried(false)
+        return
+      }
+      // On to the next one still open, as the month's list now stands.
+      const rest = crossChecksOf(next).filter((k) => !k.decided)
+      const after = rest.find((k) => k.order > check.order) ?? rest[0]
       if (after) onGo(after.id)
       else onClose()
     } catch (err) {
@@ -134,39 +305,18 @@ export function CrossCheckModal({
     }
   }
 
-  return (
-    <Modal title="Check" onClose={close} wide>
-      <ErrorNote message={error} />
-      <div className="grid gap-1">
-        <div>
-          <Chip tone="warn" fill className="rl-c-chip-caution">
-            Needs attention
-          </Chip>
-        </div>
-        <h3 className="text-lg font-extrabold">{TITLE[check.code]?.(check) ?? check.message}</h3>
-        <p className="text-sm text-soft">
-          <span className="ad-mono">{mine.itemNumber}</span> · {mine.vendor} ·{' '}
-          {shortDate(mine.date)} · {check.code === 'shares-not-whole' ? 'bill ' : ''}
-          <b className="text-ink">
-            {money(check.code === 'shares-not-whole' ? (rec.total ?? 0) : mine.totalCost)}
-          </b>
-        </p>
-      </div>
-
-      <h4 className="ad-cost-h">What we found</h4>
-      <p className="text-sm">{found(check)}</p>
-
-      <h4 className="ad-cost-h">Records compared</h4>
+  const records = (
+    <>
       {check.code === 'shares-not-whole' ? (
         <SharesTable r={r} check={check} busy={busy} onShow={onShow} onClose={close} />
       ) : (
-        <ul className="ad-cross-recs">
+        <ul className="aud-cross-recs">
           {rec.expenses.map((x) => (
             <li key={x.id}>
               <ExpenseRecord
                 r={r}
                 x={x}
-                me={x.id === mine.id}
+                me={x.id === mineRec.id}
                 busy={busy}
                 onShow={onShow}
                 onClose={close}
@@ -180,120 +330,140 @@ export function CrossCheckModal({
           ))}
         </ul>
       )}
+    </>
+  )
+  const help = (
+    <p className="aud-cost-help">
+      Every record this check compared, with a link to each.
+      {otherMonths.size > 0 &&
+        ` Keep it here answers the same check on ${otherMonths.size === 1 ? 'the other month' : `the ${otherMonths.size} other months`} too.`}
+    </p>
+  )
 
-      <h4 className="ad-cost-h">How to clear it</h4>
-      <ol className="ml-5 list-decimal text-sm">{steps(check, locked)}</ol>
-      {otherMonths.size > 0 && (
-        <p className="mt-2 text-sm text-soft">
-          This check also shows on{' '}
-          {otherMonths.size === 1 ? 'the other month' : `the ${otherMonths.size} other months`}{' '}
-          above. Deciding it here decides it there too.
-        </p>
+  return (
+    <Modal title={`${name} Check`} onClose={close} wide>
+      <ErrorNote message={error} />
+      {head}
+      {decided && !changing && (
+        <WhatWasDecided
+          decided={decided}
+          ranAt={r.checksRanAt}
+          updates={CROSS_UPDATES}
+          testPrefix="cross"
+          onChange={() => {
+            setChanging(true)
+            setDecision(waits(decided.decision) ? null : decided.decision)
+            setComment(decided.comment)
+          }}
+        />
       )}
-
-      {r.can.decide && (
+      {choosing && (
+        <div className="aud-cost-what" data-testid="cross-what">
+          <b>What we found</b>
+          <div>{found(check.code, rec)}</div>
+          <b>Why it matters</b>
+          <div>{why(check.code, rec, amount)}</div>
+        </div>
+      )}
+      {choosing && <ChecksRan at={r.checksRanAt} updates={CROSS_UPDATES} testId="cross-checked" />}
+      {/* Choosing, the records are open: step 1 is to look at them. Decided, they fold away under the decision. */}
+      {choosing ? (
+        <section className="aud-cost-rules" aria-label="The records compared">
+          <h4 className="aud-cost-h">The records compared</h4>
+          {help}
+          {records}
+        </section>
+      ) : (
+        <details className="aud-cost-rules">
+          <summary className="aud-cost-h">The records compared</summary>
+          {help}
+          {records}
+        </details>
+      )}
+      {choosing && (
         <>
-          <fieldset className="mt-4 border-t border-line pt-3">
-            <legend className="sr-only">What will you do?</legend>
-            <p className="text-sm font-bold">What will you do?</p>
-            <div className="mt-2 grid gap-2 sm:grid-cols-2">
-              {(
-                [
-                  ['keep', 'Keep it', 'The records are right as they are'],
-                  [
-                    'fix',
-                    'Fix it',
-                    locked
-                      ? 'Reopen the month to change the expense'
-                      : 'I changed the amount or the share',
-                  ],
-                ] as const
-              ).map(([v, label, sub]) => (
-                <label key={v} className={`ad-cost-opt ${decision === v ? 'is-on' : ''}`}>
-                  <input
-                    type="radio"
-                    name="decision"
-                    checked={decision === v}
-                    disabled={v === 'fix' && locked}
-                    onChange={() => setDecision(v)}
-                  />
-                  <span>
-                    <b>{label}</b>
-                    <span className="ad-table-sub">{sub}</span>
-                  </span>
-                </label>
-              ))}
-            </div>
-            {problems.decision && (
-              <small className="ad-field-error" role="alert">
-                {problems.decision}
-              </small>
-            )}
-          </fieldset>
-          <Field label="Comment" required error={problems.comment} className="mt-3">
-            <textarea
-              className={inputClass}
-              rows={3}
-              value={comment}
-              maxLength={DECISION_COMMENT_MAX + 100}
-              onChange={(ev) => setComment(ev.target.value)}
-            />
-          </Field>
+          <h4 className="aud-cost-h">How to clear it</h4>
+          <ol className="ml-5 list-decimal text-sm">
+            {steps(check.code)}
+            <ExcludeStep locked={locked} />
+          </ol>
         </>
       )}
-
-      <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
-        <span className="text-sm text-soft">
-          Check {at + 1} of {list.length} this month
-          {list.length > 1 && (
-            <>
-              {' · '}
-              <Button
-                kind="ghost"
-                size="sm"
-                disabled={busy || at === 0}
-                onClick={() => onGo(list[at - 1]!.id)}
-              >
-                ‹ Previous
-              </Button>
-              <Button
-                kind="ghost"
-                size="sm"
-                disabled={busy || at === list.length - 1}
-                onClick={() => onGo(list[at + 1]!.id)}
-              >
-                Next ›
-              </Button>
-            </>
+      {choosing && (
+        <>
+          <DecisionChoices
+            decision={decision}
+            onChoose={setDecision}
+            waits={waits}
+            problem={problems.decision}
+            subs={{
+              keep: waits('keep')
+                ? 'Reopen the month first: it charges the expense to the grant again'
+                : KEEP[check.code]!,
+              fix: FIX[check.code]!,
+              exclude: excludeWords(r, waits('exclude')),
+            }}
+          />
+          {fixing ? (
+            <FixPanel
+              testPrefix="cross"
+              checking={checking}
+              onCheckAgain={() => void checkAgain()}
+              still={
+                mine && rechecked?.stillKind
+                  ? `Checked ${clock(rechecked.at)}: still applies.`
+                  : null
+              }
+              ways={ways(check.code, mineRec, rec, locked)}
+            />
+          ) : (
+            <ExplanationField value={comment} onChange={setComment} error={problems.comment} />
           )}
-        </span>
-        <span className="flex gap-2">
-          <Button kind="ghost" onClick={close} disabled={busy}>
-            {r.can.decide ? 'Cancel' : 'Close'}
-          </Button>
-          {r.can.decide && (
-            <Button kind="navy" onClick={() => void save()} disabled={busy}>
-              Save decision
-            </Button>
-          )}
-        </span>
-      </div>
+        </>
+      )}
+      <CheckFooter
+        name="Check"
+        at={at}
+        count={list.length}
+        busy={busy}
+        onGo={(n) => onGo(list[n]!.id)}
+        saving={choosing && !fixing}
+        onCancel={changing ? () => setChanging(false) : close}
+        onSave={() => void save()}
+        onClose={close}
+      />
     </Modal>
   )
 }
 
+/** Keep it's one line: what keeping it says. */
+const KEEP: Partial<Record<CheckCode, string>> = {
+  'duplicate-item': 'They are two different bills. Say what shows it.',
+  'receipt-amount': 'The amounts are right as they are. Say what shows it.',
+  'shares-not-whole': 'The rest is paid by other money. Say who pays it.',
+}
+
+/** Fix the data's one line. */
+const FIX: Partial<Record<CheckCode, string>> = {
+  'duplicate-item':
+    'Correct the share or remove the wrong copy. Saves no decision: the warning clears when the bill is charged once.',
+  'receipt-amount':
+    'Correct the receipt’s amount or the books. Saves no decision: the warning clears when they match.',
+  'shares-not-whole':
+    'Correct a share. Saves no decision: the warning clears when the shares make the whole bill.',
+}
+
 /** What the check found, in a sentence or two. */
-function found(k: CheckDto): string {
-  const rec = k.records!
-  if (k.code === 'receipt-amount') {
+function found(code: CheckCode, rec: CheckRecordsDto): string {
+  if (code === 'receipt-amount') {
     const d = rec.documents
     if (d.length === 1) {
       const diff = (d[0]!.amount ?? 0) - (d[0]!.ledger ?? 0)
-      return `The amount read from the receipt is ${money(Math.abs(diff))} ${diff > 0 ? 'more' : 'less'} than the line in the books. The digits may be swapped, in the books or in the reading.`
+      return `The amount read from ${d[0]!.fileName} is ${money(Math.abs(diff))} ${diff > 0 ? 'more' : 'less'} than the line in the books. The digits may be swapped, in the books or in the reading.`
     }
     return 'The amounts read from the receipts don’t match the ledger: each is listed below with the amount it was compared with.'
   }
-  if (k.code === 'duplicate-item') {
+  if (code === 'duplicate-item') {
     const n = rec.expenses.length
     return rec.how === 'file'
       ? `The same file is the proof on ${n === 2 ? 'two expenses' : `${n} expenses`}, and at least one of them charges the whole bill, so the bill is paid for more than once.`
@@ -307,49 +477,101 @@ function found(k: CheckDto): string {
     : `${on} a share of the same ${money(total)} bill. Together they charge ${money(shares)}, so ${money(total - shares)} is on no engagement here.`
 }
 
-/** How to clear it. */
-function steps(k: CheckDto, locked: boolean) {
-  const first = locked ? 'reopen the month, ' : ''
-  if (k.code === 'receipt-amount')
+/** Why it matters: what the funder's auditor can do about it. */
+function why(code: CheckCode, rec: CheckRecordsDto, amount: string): string {
+  if (code === 'duplicate-item')
+    return `One bill can be paid for once. If every copy stays, the funder’s auditor can question the extra charges and the funder can ask for them back.`
+  if (code === 'receipt-amount')
+    return `The ledger has to show what the receipt shows. If they differ, the funder’s auditor can question the ${amount} and the funder can ask for it back.`
+  const { total = 0, shares = 0 } = rec
+  return shares > total
+    ? `A bill can be charged once in all. Over 100%, the funder’s auditor can question the ${money(shares - total)} charged too much and the funder can ask for it back.`
+    : 'The shares should match the allocation plan. If the rest isn’t paid by other money, a share is likely wrong, and the funder’s auditor can question it.'
+}
+
+/** How to clear it, before Exclude it, the last step of every check. */
+function steps(code: CheckCode): ReactNode {
+  if (code === 'receipt-amount')
     return (
       <>
-        <li>Open the receipt and look at its total.</li>
         <li>
-          <b>The reading is wrong:</b> correct the receipt’s amount above; the check clears by
-          itself.
+          <b>The amounts are right:</b> choose Keep it, and say what the receipt shows.
         </li>
         <li>
-          <b>The books are wrong:</b> correct them and import again, or Keep it and say why.
+          <b>The reading or the books are wrong:</b> choose Fix the data, correct the receipt’s
+          amount or the books, then Check again. The warning clears by itself once they match.
         </li>
       </>
     )
-  if (k.code === 'duplicate-item')
+  if (code === 'duplicate-item')
     return (
       <>
         <li>
-          <b>Two different bills:</b> attach this expense’s own invoice, then Keep it.
+          <b>Two different bills:</b> attach this expense’s own invoice, then choose Keep it and say
+          what shows they differ.
         </li>
         <li>
-          <b>One bill split between them:</b> {first}set each one’s share so together they make the
-          bill, then choose Fix it.
-        </li>
-        <li>
-          <b>One bill, one award:</b> {first}remove it from the wrong engagement, then choose Fix
-          it.
+          <b>One bill split between the awards:</b> choose Fix the data, set each one’s share so
+          together they make the bill, then Check again.
         </li>
       </>
     )
   return (
     <>
-      <li>Compare the shares with the allocation plan.</li>
       <li>
-        <b>The rest is paid by other money</b> (unrestricted funds, a program not kept here): Keep
-        it, and say who pays it.
+        <b>The rest is paid by other money</b> (unrestricted funds, a program not kept here): choose
+        Keep it, and say who pays it.
       </li>
       <li>
-        <b>A share is wrong:</b> correct it on that engagement’s month, so the shares match the
-        plan, then choose Fix it.
+        <b>A share is wrong:</b> choose Fix the data, correct it on that engagement’s month so the
+        shares match the allocation plan, then Check again.
       </li>
+    </>
+  )
+}
+
+/** Fix the data's ways to clear it, in the words of the expense form and the month's rows. */
+function ways(
+  code: CheckCode,
+  me: CheckRecordExpense,
+  rec: CheckRecordsDto,
+  locked: boolean
+): ReactNode {
+  const reopen = locked ? ' (reopen the month first)' : ''
+  const books = (
+    <li>From your financial records? Correct it there, then import the month again{reopen}.</li>
+  )
+  if (code === 'receipt-amount')
+    return (
+      <>
+        <li>The reading is wrong? Choose Correct the amount on the receipt above.</li>
+        <li>The expense is wrong? Choose edit on its row and correct its total{reopen}.</li>
+        {books}
+      </>
+    )
+  if (code === 'duplicate-item') {
+    const other = rec.expenses.find((x) => x.id !== me.id)
+    return (
+      <>
+        <li>
+          Shared between the awards? Choose edit on its row, set How much goes to this program to
+          Shared, by usage, and enter the Amount charged to this program{reopen}.
+        </li>
+        <li>
+          Charged here by mistake? Choose remove on its row
+          {other ? `, or on expense ${other.itemNumber}’s month if that one is wrong` : ''}.
+        </li>
+        {books}
+      </>
+    )
+  }
+  return (
+    <>
+      <li>
+        A share is wrong? On that engagement’s month, choose edit on its row and correct the Amount
+        charged to this program.
+      </li>
+      {books}
     </>
   )
 }
@@ -377,22 +599,22 @@ function ExpenseRecord({
       <b>
         {x.itemNumber} · {x.vendor} · {money(x.totalCost)}
       </b>
-      <span className="ad-table-sub">
+      <span className="aud-table-sub">
         {x.engagementName} · {periodLabel(x.period)} · {ALLOCATION_TYPE_LABELS[x.allocationType]}
       </span>
     </span>
   )
   if (me)
     return (
-      <div className="ad-cross-rec">
+      <div className="aud-cross-rec">
         {body}
-        <span className="ad-cross-go text-soft">This one</span>
+        <span className="aud-cross-go text-soft">This one</span>
       </div>
     )
   return here ? (
     <button
       type="button"
-      className="ad-cross-rec"
+      className="aud-cross-rec"
       disabled={busy}
       onClick={() => {
         onClose()
@@ -400,17 +622,17 @@ function ExpenseRecord({
       }}
     >
       {body}
-      <span className="ad-cross-go">Show ›</span>
+      <span className="aud-cross-go">Show ›</span>
     </button>
   ) : (
     <Link
-      className="ad-cross-rec"
+      className="aud-cross-rec"
       to={`/reports/${x.reportId}#expense-${x.id}`}
       aria-disabled={busy || undefined}
       onClick={(e) => (busy ? e.preventDefault() : onClose())}
     >
       {body}
-      <span className="ad-cross-go">Open ›</span>
+      <span className="aud-cross-go">Open ›</span>
     </Link>
   )
 }
@@ -468,10 +690,10 @@ function DocumentRecord({
     }
   }
   return (
-    <div className="ad-cross-rec">
+    <div className="aud-cross-rec">
       <span>
         <b>{d.fileName}</b>
-        <span className="ad-table-sub">{sub}</span>
+        <span className="aud-table-sub">{sub}</span>
         {editing && (
           <span className="mt-2 flex flex-wrap items-end gap-2">
             <Field label="Amount on the receipt" error={error}>
@@ -493,7 +715,7 @@ function DocumentRecord({
       </span>
       <span className="flex flex-col items-end gap-1">
         {doc && (
-          <DocumentLink doc={doc} className="ad-cross-go ad-cross-tap">
+          <DocumentLink doc={doc} className="aud-cross-go aud-cross-tap">
             View ›
           </DocumentLink>
         )}
@@ -516,12 +738,12 @@ function SharesTable({
   onClose,
 }: {
   r: ReportDetail
-  check: CheckDto
+  check: CrossCheckItem
   busy: boolean
   onShow: (expenseId: string) => void
   onClose: () => void
 }) {
-  const { expenses, total = 0, shares = 0 } = check.records!
+  const { expenses, total = 0, shares = 0 } = check.records
   const pct = (n: number) => sharePercent(n, total)
   const allocation = expenses
     .filter((x) => x.reportId === r.id)
@@ -530,12 +752,12 @@ function SharesTable({
   return (
     <>
       <div className="mt-1 overflow-x-auto">
-        <table className="ad-table">
+        <table className="aud-table">
           <thead>
             <tr>
               <th>Engagement · month</th>
-              <th className="ad-num">Share</th>
-              <th className="ad-num">Of the bill</th>
+              <th className="aud-num">Share</th>
+              <th className="aud-num">Of the bill</th>
               <th>
                 <span className="sr-only">Open</span>
               </th>
@@ -548,14 +770,14 @@ function SharesTable({
                 <tr key={x.id}>
                   <td>
                     {x.engagementName} · {periodLabel(x.period)}
-                    <span className="ad-table-sub">
+                    <span className="aud-table-sub">
                       {x.itemNumber}
                       {me ? ' · this one' : ''}
                     </span>
                   </td>
-                  <td className="ad-num">{money(x.share ?? x.allocatedAmount)}</td>
-                  <td className="ad-num">{pct(x.share ?? x.allocatedAmount)}</td>
-                  <td className="ad-num">
+                  <td className="aud-num">{money(x.share ?? x.allocatedAmount)}</td>
+                  <td className="aud-num">{pct(x.share ?? x.allocatedAmount)}</td>
+                  <td className="aud-num">
                     {me ? null : x.reportId === r.id ? (
                       <Button
                         kind="ghost"
@@ -570,7 +792,7 @@ function SharesTable({
                       </Button>
                     ) : (
                       <Link
-                        className="ad-cross-go ad-cross-tap"
+                        className="aud-cross-go aud-cross-tap"
                         to={`/reports/${x.reportId}#expense-${x.id}`}
                         aria-disabled={busy || undefined}
                         onClick={(e) => (busy ? e.preventDefault() : onClose())}
@@ -584,8 +806,8 @@ function SharesTable({
             })}
             <tr className="font-extrabold">
               <td>Together</td>
-              <td className="ad-num">{money(shares)}</td>
-              <td className="ad-num">{pct(shares)}</td>
+              <td className="aud-num">{money(shares)}</td>
+              <td className="aud-num">{pct(shares)}</td>
               <td />
             </tr>
           </tbody>
@@ -601,4 +823,71 @@ function SharesTable({
       )}
     </>
   )
+}
+
+/**
+ * An expense's cross-check chips, beside its proofs and its cost rule chip (#204): one for each kind of check on it,
+ * yellow while open, green "… Explained" once kept or cleared, grey "Excluded from the grant" once excluded (unless its
+ * cost rule chip already says so). Each opens the check's dialog. None where the page shows no dialog.
+ */
+export function CrossCheckChips({ r, e }: { r: ReportDetail; e: ExpenseDto }) {
+  const openCheck = useContext(CostCheckOpen)
+  if (!openCheck) return null
+  const mine = (k: { code: CheckCode; expenseId?: string | null }) =>
+    k.expenseId === e.id && CROSS_CHECK_CODES.includes(k.code)
+  const open = r.checks.filter((k) => mine(k) && isCrossCheck(k))
+  const done = (r.decisions ?? []).filter((d) => mine(d) && isCrossCheck(d))
+  const costExcluded = (r.decisions ?? []).some(
+    (d) => d.code === 'cost-rule' && d.expenseId === e.id && d.decision === 'exclude'
+  )
+  const chips: ReactNode[] = []
+  for (const code of CROSS_CHECK_CODES) {
+    const name = NAMES[code]!
+    const k: CheckDto | undefined = open.find((x) => x.code === code)
+    const testId = `cross-${code}-${e.itemNumber}`
+    if (k) {
+      chips.push(
+        <button
+          key={code}
+          type="button"
+          className="aud-chip aud-chip-missing aud-chip-caution"
+          onClick={() => openCheck(k.id)}
+          data-testid={testId}
+        >
+          ⚠ {name}
+        </button>
+      )
+      continue
+    }
+    const d = done.find((x) => x.code === code)
+    if (!d) continue
+    if (d.decision === 'exclude') {
+      if (!costExcluded)
+        chips.push(
+          <button
+            key={code}
+            type="button"
+            className="aud-chip aud-chip-muted"
+            onClick={() => openCheck(d.checkId)}
+            title={`Excluded from the grant${d.by ? ` by ${d.by}` : ''}`}
+            data-testid={testId}
+          >
+            ⊘ Excluded from the grant
+          </button>
+        )
+      continue
+    }
+    chips.push(
+      <button
+        key={code}
+        type="button"
+        className="aud-chip aud-chip-ok aud-chip-fill"
+        onClick={() => openCheck(d.checkId)}
+        data-testid={testId}
+      >
+        {`✓ ${name} Explained`}
+      </button>
+    )
+  }
+  return chips.length ? <>{chips}</> : null
 }

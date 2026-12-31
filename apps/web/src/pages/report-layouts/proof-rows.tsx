@@ -5,7 +5,7 @@
  */
 import { useContext, useState, type ReactNode } from 'react'
 import { CostCheckOpen, CostRuleChip, RowAwardAllowed } from './CostCheck'
-import { isCrossCheck } from './CrossCheck'
+import { CrossCheckChips, isCrossCheck } from './CrossCheck'
 import {
   ALLOCATION_TYPE_LABELS,
   copyOpensWithNote,
@@ -55,7 +55,7 @@ export const cautionOf = (k: CheckDto) =>
 
 /** A row's checks, folded behind "see checks" unless the grid is filtered to them. */
 export function RowChecks({ checks, open }: { checks: CheckDto[]; open: boolean }) {
-  // A cost rule check (#116), or one that compares records (#204), opens its dialog where the page shows one.
+  // A cost rule check opens its dialog where the page shows one (#116).
   const openCost = useContext(CostCheckOpen)
   return (
     <ul className="rl-c-rowchecks" hidden={!open}>
@@ -66,7 +66,7 @@ export function RowChecks({ checks, open }: { checks: CheckDto[]; open: boolean 
           </Chip>
           <span>
             {k.message}
-            {((k.code === 'cost-rule' && k.cost) || isCrossCheck(k)) && openCost && (
+            {k.code === 'cost-rule' && k.cost && openCost && (
               <>
                 {' '}
                 <button type="button" className="rl-c-seechecks" onClick={() => openCost(k.id)}>
@@ -364,11 +364,11 @@ export function ExpenseRow({
   /** What the last column shows in place of edit and remove (the month end's link to the month). */
   end?: ReactNode
 }) {
-  // A cost rule check is its own chip beside the proofs where the page opens its dialog (#116); the rest fold behind
-  // "see checks".
+  // A cost rule check (#116) and a check that compares records (#204) are their own chips beside the proofs where the
+  // page opens their dialog; the rest fold behind "see checks".
   const openCost = useContext(CostCheckOpen)
   const checks = checksOfExpense(r, e).filter(
-    (k) => !(openCost && k.code === 'cost-rule' && k.cost)
+    (k) => !(openCost && ((k.code === 'cost-rule' && k.cost) || isCrossCheck(k)))
   )
   return (
     <tr
@@ -423,7 +423,12 @@ export function ExpenseRow({
               ? { target: 'expense', id: e.id, allocationType: e.allocationType }
               : undefined
           }
-          after={<CostRuleChip r={r} e={e} />}
+          after={
+            <>
+              <CostRuleChip r={r} e={e} />
+              <CrossCheckChips r={r} e={e} />
+            </>
+          }
         />
         <SeeChecks checks={checks} open={checksOpen} onToggle={onToggleChecks} />
         <RowChecks checks={checks} open={checksOpen} />

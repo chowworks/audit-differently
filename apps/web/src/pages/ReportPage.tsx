@@ -454,14 +454,32 @@ export function Month({
         />
       </MonthFrame>
       {modals}
-      {costCheck && r.checks.find((k) => k.id === costCheck && isCrossCheck(k)) ? (
+      {/* The check's own dialog: a cross-check's (#204), open or decided, or the one Check again last ran. */}
+      {costCheck &&
+      (r.checks.some((k) => k.id === costCheck && isCrossCheck(k)) ||
+        (r.decisions ?? []).some((d) => d.checkId === costCheck && isCrossCheck(d)) ||
+        (!!rechecked?.code &&
+          !r.checks.some((k) => k.id === costCheck) &&
+          !(r.decisions ?? []).some((d) => d.checkId === costCheck))) ? (
         <CrossCheckModal
           key={costCheck}
           r={r}
           checkId={costCheck}
-          onClose={() => setCostCheck(null)}
-          onGo={setCostCheck}
+          onClose={() => {
+            setCostCheck(null)
+            setRechecked(null)
+          }}
+          onGo={(next) => {
+            setCostCheck(next)
+            setRechecked(null)
+          }}
           onShow={setHighlight}
+          rechecked={rechecked}
+          onRechecked={(next, result, checkId) => {
+            setData(next)
+            setRechecked(result)
+            if (checkId) setCostCheck(checkId)
+          }}
           onSaved={(next, text) => {
             setData(next)
             setNotice({ tone: 'ok', text: text ?? 'Decision saved.' })

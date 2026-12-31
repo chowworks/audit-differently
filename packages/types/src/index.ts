@@ -1605,6 +1605,8 @@ export interface CheckDecisionDto {
   at: string
   /** A cost rule check's rules, for its dialog beside the decision. */
   cost?: CheckCostDto
+  /** A cross-check's records (#204), for its dialog beside the decision. */
+  records?: CheckRecordsDto
 }
 
 /** What a cost rule check's dialog shows (#116): the expense's kind of spending and every rule that applies to it. */
