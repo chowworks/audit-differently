@@ -289,13 +289,13 @@
   gap: 8px;
   align-items: center;
 }
-.fc-tx-tools .ad-input {
+.fc-tx-tools .aud-input {
   width: auto;
 }
-.fc-tx-tools input.ad-input {
+.fc-tx-tools input.aud-input {
   width: 250px;
 }
-.fc-tx-tools .ad-btn {
+.fc-tx-tools .aud-btn {
   width: auto;
 }
 .fc-tx-scroll {
@@ -502,7 +502,7 @@
 .fc-chips dt {
   margin: 0;
 }
-.fc-chips dt .ad-chip {
+.fc-chips dt .aud-chip {
   width: 100%;
   justify-content: flex-start;
 }
@@ -531,7 +531,7 @@
   margin-top: 8px;
 }
 /* Every award's awards over budget (#90): shown only while an award is over, across the row, one chip per award. */
-.ad-tile.fc-over-band {
+.aud-tile.fc-over-band {
   grid-column: 1 / -1;
   flex-direction: row;
   flex-wrap: wrap;

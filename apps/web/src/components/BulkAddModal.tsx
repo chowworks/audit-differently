@@ -48,7 +48,7 @@ export function BulkAddModal({
     <Modal title={title} onClose={onClose}>
       <ErrorNote message={error} />
       <HandCard title="How it works" icon="📄" lead={lead}>
-        <ol className="ad-hand-steps">
+        <ol className="aud-hand-steps">
           <li>
             Download the sample and fill it in, one row each. Its rows are made up: replace them.
           </li>
@@ -56,8 +56,8 @@ export function BulkAddModal({
           <li>Select it below, then press Add names. The file is read and never kept.</li>
         </ol>
         {note && <p>{note}</p>}
-        <p className="ad-hand-address">
-          <span className="ad-hand-address-label">The file&apos;s columns</span>
+        <p className="aud-hand-address">
+          <span className="aud-hand-address-label">The file&apos;s columns</span>
           <span>{columns.map(([c]) => c).join(' · ')}</span>
           <a
             href={`data:text/csv;charset=utf-8,${encodeURIComponent(sample.csv)}`}

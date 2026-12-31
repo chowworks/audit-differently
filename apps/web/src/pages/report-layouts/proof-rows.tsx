@@ -3,12 +3,15 @@
  * show the same row the same way (owner's decision, 2026-11-14: "rows and row features identical"). A row here is
  * one table row; each page keeps its own filters, grouping and dialogs.
  */
-import { useState, type ReactNode } from 'react'
+import { useContext, useState, type ReactNode } from 'react'
+import { CostCheckOpen, CostRuleChip, RowAwardAllowed } from './CostCheck'
 import {
   ALLOCATION_TYPE_LABELS,
+  copyOpensWithNote,
   DOCUMENT_KIND_LABELS,
   DOCUMENT_PURPOSE_LABELS,
   isPayrollLine,
+  type AllocationType,
   PAYROLL_DOCUMENT_KINDS,
   type CheckDto,
   type DocumentPurpose,
@@ -26,6 +29,8 @@ export const PAYROLL_PURPOSES: DocumentPurpose[] = ['timesheet', 'register', 'pa
 
 /** The proof each expense needs (the same rule as ReportPage's ledger). */
 export function requiredPurposes(e: ExpenseDto): DocumentPurpose[] {
+  // Excluded from the grant (#116): the organization pays for it, so the grant asks no proof of it.
+  if (e.excludedFromGrant) return []
   const base: DocumentPurpose[] = isPayrollLine(e)
     ? ['timesheet', 'register', 'payment']
     : ['invoice', 'payment']
@@ -49,6 +54,8 @@ export const cautionOf = (k: CheckDto) =>
 
 /** A row's checks, folded behind "see checks" unless the grid is filtered to them. */
 export function RowChecks({ checks, open }: { checks: CheckDto[]; open: boolean }) {
+  // A cost rule check opens its dialog where the page shows one (#116).
+  const openCost = useContext(CostCheckOpen)
   return (
     <ul className="rl-c-rowchecks" hidden={!open}>
       {checks.map((k) => (
@@ -56,7 +63,17 @@ export function RowChecks({ checks, open }: { checks: CheckDto[]; open: boolean 
           <Chip tone={severityTone[k.severity]} fill className={cautionOf(k)}>
             {k.severity === 'blocker' ? 'blocking' : k.severity}
           </Chip>
-          <span>{k.message}</span>
+          <span>
+            {k.message}
+            {k.code === 'cost-rule' && k.cost && openCost && (
+              <>
+                {' '}
+                <button type="button" className="rl-c-seechecks" onClick={() => openCost(k.id)}>
+                  Look at it ›
+                </button>
+              </>
+            )}
+          </span>
         </li>
       ))}
     </ul>
@@ -108,9 +125,17 @@ export function SeeChecks({
  */
 export function firstPage(
   d: ExpenseDto['documents'][number],
-  noteFirst = false
+  noteFirst = false,
+  allocationType: AllocationType | null = null
 ): number | undefined {
-  if (noteFirst && d.document.kind === 'paystub') return undefined
+  // A copy that opens with a note (a split pay stub, a shared cost's receipt or payment) opens on the note.
+  if (
+    copyOpensWithNote(d.document.kind, d.purpose, {
+      allocationType,
+      payrollSplit: noteFirst || null,
+    })
+  )
+    return undefined
   return d.mark?.page ?? d.marks?.[0]?.page
 }
 
@@ -148,18 +173,24 @@ export function ProofChips({
   proofOf,
   files = true,
   noteFirst = false,
+  after,
 }: {
   can: boolean
   needed: DocumentPurpose[]
   docs: ExpenseDto['documents']
   testId: string
   onAdd: (purpose: DocumentPurpose) => void
-  /** A payroll or books line: its proofs open as its own highlighted copies. */
-  proofOf?: { target: 'expense' | 'wex'; id: string }
+  /**
+   * A payroll or books line, or a shared cost: its proofs open as its own copies (highlighted; a shared cost's receipt
+   * and payment with the note of its share first).
+   */
+  proofOf?: { target: 'expense' | 'wex'; id: string; allocationType?: AllocationType | null }
   /** False: "Bookkeepers see staff payroll" is off, so the proofs show as labels that open nothing. */
   files?: boolean
   /** A split staff line: its pay stub's copy opens with the note of the split. */
   noteFirst?: boolean
+  /** A chip that wraps with the proofs (the cost rule chip, #116). */
+  after?: ReactNode
 }) {
   const { have, extra } = proofsShown(needed, docs)
   return (
@@ -172,7 +203,8 @@ export function ProofChips({
               <DocumentLink
                 doc={d.document}
                 proofOf={proofOf}
-                page={firstPage(d, noteFirst)}
+                purpose={d.purpose}
+                page={firstPage(d, noteFirst, proofOf?.allocationType)}
                 said={proofOf ? highlightOf(d) : undefined}
               >
                 ✓ {DOCUMENT_PURPOSE_LABELS[purpose]}
@@ -185,7 +217,7 @@ export function ProofChips({
           <button
             key={purpose}
             type="button"
-            className="ad-chip ad-chip-missing"
+            className="aud-chip aud-chip-missing"
             onClick={() => onAdd(purpose)}
             data-testid={`attach-${testId}-${purpose}`}
           >
@@ -208,7 +240,8 @@ export function ProofChips({
               <DocumentLink
                 doc={d.document}
                 proofOf={needed.includes(d.purpose) ? proofOf : undefined}
-                page={firstPage(d, noteFirst)}
+                purpose={d.purpose}
+                page={firstPage(d, noteFirst, proofOf?.allocationType)}
                 said={needed.includes(d.purpose) && proofOf ? highlightOf(d) : undefined}
               >
                 {word}
@@ -219,6 +252,7 @@ export function ProofChips({
           </Chip>
         )
       })}
+      {after}
     </div>
   )
 }
@@ -293,8 +327,8 @@ export function ExpenseHead({ actions }: { actions: boolean }) {
       <th>Item</th>
       <th>Vendor</th>
       <th>Budget line</th>
-      <th className="ad-num">Total</th>
-      <th className="ad-num">Charged</th>
+      <th className="aud-num">Total</th>
+      <th className="aud-num">Charged</th>
       <th className="rl-c-proofcol">Proof</th>
       {actions && (
         <th>
@@ -329,36 +363,53 @@ export function ExpenseRow({
   /** What the last column shows in place of edit and remove (the month end's link to the month). */
   end?: ReactNode
 }) {
-  const checks = checksOfExpense(r, e)
+  // A cost rule check is its own chip beside the proofs where the page opens its dialog (#116); the rest fold behind
+  // "see checks".
+  const openCost = useContext(CostCheckOpen)
+  const checks = checksOfExpense(r, e).filter(
+    (k) => !(openCost && k.code === 'cost-rule' && k.cost)
+  )
   return (
     <tr
       id={`expense-${e.id}`}
-      className={highlight ? 'ad-row-flash' : undefined}
+      className={
+        [highlight && 'aud-row-flash', e.excludedFromGrant && 'rl-row-excluded']
+          .filter(Boolean)
+          .join(' ') || undefined
+      }
       data-testid={`expense-${e.itemNumber}`}
     >
       <td className="whitespace-nowrap">
-        <span className="ad-mono font-semibold">{e.itemNumber}</span>
-        <span className="ad-table-sub">{e.date}</span>
+        <span className="aud-mono font-semibold">{e.itemNumber}</span>
+        <span className="aud-table-sub">{e.date}</span>
       </td>
       <td>
         <span className="font-semibold">{e.vendor}</span>
-        <span className="ad-table-sub">
+        <span className="aud-table-sub">
           {e.memo}
           {e.account ? ` · ${e.account}` : ''}
         </span>
+        {e.excludedFromGrant && (
+          <span className="aud-table-sub font-semibold">
+            Paid by the organization, not the grant
+          </span>
+        )}
         <TagChips types={r.tagTypes} tags={e.tags} />
       </td>
       <td>
         {e.budgetLineName ?? <span className="text-danger">Needs a budget line</span>}
         {e.allocationType !== 'direct' && (
-          <span className="ad-table-sub">
+          <span className="aud-table-sub">
             {ALLOCATION_TYPE_LABELS[e.allocationType]}
             {e.allocationNote ? `: ${e.allocationNote}` : ''}
           </span>
         )}
       </td>
-      <td className="ad-num">{money(e.totalCost)}</td>
-      <td className="ad-num font-semibold">{money(e.allocatedAmount)}</td>
+      <td className="aud-num">{money(e.totalCost)}</td>
+      {/* Excluded from the grant (#116): charged nothing, whatever share the books gave it. */}
+      <td className="aud-num font-semibold">
+        {money(e.excludedFromGrant ? 0 : e.allocatedAmount)}
+      </td>
       <td>
         <ProofChips
           can={r.can.edit}
@@ -366,13 +417,19 @@ export function ExpenseRow({
           docs={e.documents}
           testId={e.itemNumber}
           onAdd={onAdd}
-          proofOf={e.fromBooks ? { target: 'expense', id: e.id } : undefined}
+          proofOf={
+            e.fromBooks || e.allocationType !== 'direct'
+              ? { target: 'expense', id: e.id, allocationType: e.allocationType }
+              : undefined
+          }
+          after={<CostRuleChip r={r} e={e} />}
         />
         <SeeChecks checks={checks} open={checksOpen} onToggle={onToggleChecks} />
         <RowChecks checks={checks} open={checksOpen} />
+        <RowAwardAllowed r={r} e={e} />
       </td>
       {actions && (
-        <td className="ad-num whitespace-nowrap">
+        <td className="aud-num whitespace-nowrap">
           {/* A line from the books is changed in the books or on the month's expenses, never here
               (review fix, 2026-11-12), so it has no edit or remove; its proofs are still attached in the Proof
               column. No label in their place (owner's decision, 2026-11-17). */}
@@ -404,7 +461,7 @@ export function PayrollHead({ actions }: { actions: boolean }) {
     <tr>
       <th>Vendor/Participant Paid</th>
       <th>Date</th>
-      <th className="ad-num">Amount</th>
+      <th className="aud-num">Amount</th>
       <th className="rl-c-proofcol">Proof</th>
       {actions && (
         <th>
@@ -443,14 +500,14 @@ export function PayrollRow({
       <td>
         {row.kind === 'expense' ? (
           <>
-            <span className="ad-mono font-semibold">{row.e.itemNumber}</span>{' '}
+            <span className="aud-mono font-semibold">{row.e.itemNumber}</span>{' '}
             <span className="font-semibold">{row.e.vendor}</span>
-            <span className="ad-table-sub">{row.e.budgetLineName ?? 'Needs a budget line'}</span>
+            <span className="aud-table-sub">{row.e.budgetLineName ?? 'Needs a budget line'}</span>
           </>
         ) : (
           <>
             <span className="font-semibold">{row.w.participantName}</span>
-            <span className="ad-table-sub ad-mono">{row.w.participantNumber}</span>
+            <span className="aud-table-sub aud-mono">{row.w.participantNumber}</span>
           </>
         )}
         <TagChips types={r.tagTypes} tags={f.tags} />
@@ -460,10 +517,10 @@ export function PayrollRow({
           ? shortDate(row.e.date)
           : payPeriodWords(row.w.payPeriodStart, row.w.payPeriodEnd)}
         {row.kind === 'wex' && row.w.hours != null && (
-          <span className="ad-table-sub">{row.w.hours} hours</span>
+          <span className="aud-table-sub">{row.w.hours} hours</span>
         )}
       </td>
-      <td className="ad-num font-semibold">
+      <td className="aud-num font-semibold">
         {money(row.kind === 'expense' ? row.e.allocatedAmount : row.w.grossAmount)}
       </td>
       <td>
@@ -473,7 +530,11 @@ export function PayrollRow({
           docs={f.docs}
           testId={row.kind === 'expense' ? row.e.itemNumber : row.w.participantNumber}
           onAdd={onAdd}
-          proofOf={{ target: row.kind, id: row.id }}
+          proofOf={{
+            target: row.kind,
+            id: row.id,
+            allocationType: row.kind === 'expense' ? row.e.allocationType : null,
+          }}
           files={files}
           noteFirst={row.kind === 'expense' && !!row.e.payrollSplit}
         />
@@ -481,7 +542,7 @@ export function PayrollRow({
         <RowChecks checks={f.checks} open={checksOpen} />
       </td>
       {actions && (
-        <td className="ad-num whitespace-nowrap">
+        <td className="aud-num whitespace-nowrap">
           {end !== undefined ? (
             end
           ) : row.kind === 'expense' ? (

@@ -1,28 +1,26 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useParams } from 'react-router-dom'
-import {
-  PAYROLL_DOCUMENT_KINDS,
-  SHARED_SESSION_MINUTES,
-  type ReportItem,
-  type ReportLine,
-  type SharedLinkGate,
-  type SharedReport,
-} from '@ad/types'
+import { minutesInWords, type ReportLine, type SharedLinkGate, type SharedReport } from '@ad/types'
 import { ApiTokenProvider } from '@/hooks/useApi'
 import { ApiError, apiDownload, apiFetch } from '@/services/api'
-import { proofLabel, transactions } from '@/lib/final-report'
-import { localDate, money, periodLabel, shortDate } from '@/lib/format'
+import { transactions } from '@/lib/final-report'
+import { localDate, money, shortDate } from '@/lib/format'
 import { Placeholder } from '@/components/Placeholder'
 import { Button, Card, ErrorNote, Notice, Tile } from '@/components/ui'
-import { Evidence, TransactionView, highlightOf, pageOf } from '../final-report/TransactionView'
+import { TransactionView } from '../final-report/TransactionView'
+import { FunderReport } from './FunderReport'
+import { SharedEvidence, type OpenItem } from './SharedEvidence'
 import { Icon } from '@/components/icons'
 import '../final-report/final-report.css'
 import './shared.css'
 
+/** A session opened before its own minutes were kept: the hour every session had then. */
+const LEGACY_SESSION_MINUTES = 60
+
 /**
  * A shared link's page (#236), for one named person with no account. It asks for a code emailed to them, then shows
  * the transactions the owner chose, today's rows, each with its documents in the app's viewer, and a zip of it all.
- * The session the code opened lives in this tab only, for SHARED_SESSION_MINUTES; then the page asks for a new code.
+ * The session the code opened lives in this tab only, for the minutes it was opened with (a system setting then); then the page asks for a new code.
  */
 export function SharedPage() {
   const { token = '' } = useParams()
@@ -45,22 +43,29 @@ export function SharedPage() {
     (message: string) => {
       sessionStorage.removeItem(key)
       sessionStorage.removeItem(`${key}:at`)
+      sessionStorage.removeItem(`${key}:minutes`)
       setSession(null)
       setLocked(message)
     },
     [key]
   )
 
-  // The hour a code opens the page for, from when it was entered: then back to the code step.
+  // The time a code opens the page for, from when it was entered: then back to the code step. The minutes this session was opened with (fixed then, as the server keeps them); one opened before they were kept
+  // had the hour every session had then, as the server counts it too.
+  const kept = Number(sessionStorage.getItem(`${key}:minutes`)) || LEGACY_SESSION_MINUTES
+  const minutes = session ? kept : undefined
   useEffect(() => {
-    if (!session) return
+    if (!session || minutes === undefined) return
     const started = Number(sessionStorage.getItem(`${key}:at`) ?? Date.now())
     const t = setTimeout(
-      () => lock('This page closed after an hour. Ask for a new code to open it again.'),
-      Math.max(started + SHARED_SESSION_MINUTES * 60_000 - Date.now(), 0)
+      () =>
+        lock(
+          `This page closed after ${minutesInWords(minutes)}. Ask for a new code to open it again.`
+        ),
+      Math.max(started + minutes * 60_000 - Date.now(), 0)
     )
     return () => clearTimeout(t)
-  }, [session, key, lock])
+  }, [session, key, lock, minutes])
 
   // A link turned off, resent or past its day closes an open page too: asked again each minute and on return to the
   // tab (the link's own check, which reads no records and logs nothing), and at the link's end.
@@ -90,8 +95,9 @@ export function SharedPage() {
     }
   }, [session, token, gate, lock])
 
-  const open = (s: string) => {
+  const open = (s: string, sessionMinutes: number) => {
     sessionStorage.setItem(`${key}:at`, String(Date.now()))
+    sessionStorage.setItem(`${key}:minutes`, String(sessionMinutes))
     sessionStorage.setItem(key, s)
     setLocked(null)
     setSession(s)
@@ -145,16 +151,16 @@ export function SharedPage() {
 function Frame({ children }: { children: React.ReactNode }) {
   return (
     <div className="min-h-screen flex flex-col">
-      <div className="ad-top">
-        <header className="ad-wrap ad-header">
-          <span className="ad-brand">
-            <span className="ad-wordmark">
-              audit<span className="ad-slash">/</span>differently
+      <div className="aud-top">
+        <header className="aud-wrap aud-header">
+          <span className="aud-brand">
+            <span className="aud-wordmark">
+              audit<span className="aud-slash">/</span>differently
             </span>
           </span>
         </header>
       </div>
-      <main className="ad-wrap ad-main w-full min-w-0 flex-1">{children}</main>
+      <main className="aud-wrap aud-main w-full min-w-0 flex-1">{children}</main>
     </div>
   )
 }
@@ -175,7 +181,7 @@ function CodeStep({
   token: string
   gate: SharedLinkGate
   locked: string | null
-  onOpen: (session: string) => void
+  onOpen: (session: string, minutes: number) => void
 }) {
   const [sent, setSent] = useState(false)
   const [code, setCode] = useState('')
@@ -208,11 +214,15 @@ function CodeStep({
     setBusy(true)
     setCodeError(null)
     try {
-      const r = await apiFetch<{ session: string }>(`/shared/${token}/session`, null, {
-        method: 'POST',
-        body: JSON.stringify({ code: code.replace(/\s/g, '') }),
-      })
-      onOpen(r.session)
+      const r = await apiFetch<{ session: string; minutes: number }>(
+        `/shared/${token}/session`,
+        null,
+        {
+          method: 'POST',
+          body: JSON.stringify({ code: code.replace(/\s/g, '') }),
+        }
+      )
+      onOpen(r.session, r.minutes)
     } catch (e) {
       setCodeError((e as Error).message)
     } finally {
@@ -230,7 +240,10 @@ function CodeStep({
             <Icon name="shield" size={26} />
           </div>
           <p className="sh-eyebrow">Secure shared records</p>
-          <h1 className="sh-title">{gate.workspaceName} shared transactions with you</h1>
+          <h1 className="sh-title">
+            {gate.workspaceName} shared{' '}
+            {gate.kind === 'funder' ? 'monthly reports' : 'transactions'} with you
+          </h1>
           <p className="sh-hello">
             Hello {gate.recipientName}. To keep these records private, we check it's you first.
           </p>
@@ -324,7 +337,7 @@ function CodeStep({
             This link works until {localDate(gate.expiresAt)}
           </li>
           <li>
-            <Icon name="key" size={15} />A code opens it for {SHARED_SESSION_MINUTES} minutes
+            <Icon name="key" size={15} />A code opens it for {minutesInWords(gate.sessionMinutes)}
           </li>
           <li>
             <Icon name="shield" size={15} />
@@ -348,7 +361,7 @@ function Shared({
 }) {
   const [r, setR] = useState<SharedReport | null>(null)
   const [failed, setFailed] = useState<string | null>(null)
-  const [open, setOpen] = useState<{ item: ReportItem; at: number } | null>(null)
+  const [open, setOpen] = useState<OpenItem | null>(null)
   const [q, setQ] = useState('')
   const [from, setFrom] = useState('')
   const [to, setTo] = useState('')
@@ -373,9 +386,20 @@ function Shared({
     apiFetch<SharedReport>(`/shared/${token}/report`, session).then(setR).catch(onError)
   }, [token, session, onError])
 
-  const label = useMemo(() => new Map(r?.lineLabels.map((l) => [l.line, l.label])), [r])
   if (failed && !r) return <ErrorNote message={failed} />
   if (!r) return <Placeholder />
+  if (r.funder)
+    return (
+      <FunderReport
+        token={token}
+        session={session}
+        r={r}
+        funder={r.funder}
+        failed={failed}
+        onError={onError}
+        onRetry={() => setFailed(null)}
+      />
+    )
   const total = r.items.reduce((t, i) => t + i.amount, 0)
 
   const download = async () => {
@@ -397,13 +421,13 @@ function Shared({
   return (
     <div className={open ? 'fr-room' : undefined}>
       <div className="sh-head">
-        <p className="ad-eyebrow">Shared by {r.workspaceName}</p>
-        <h1 className="ad-h1">{r.engagement.name}</h1>
+        <p className="aud-eyebrow">Shared by {r.workspaceName}</p>
+        <h1 className="aud-h1">{r.engagement.name}</h1>
         <p className="text-sm text-soft">
           {[r.engagement.funder, r.engagement.number].filter(Boolean).join(' · ')}
         </p>
       </div>
-      <div className="ad-tiles">
+      <div className="aud-tiles">
         <Tile label="Transactions" value={r.items.length} />
         <Tile label="Total" value={money(total)} />
         <Tile label="Documents" value={docs} />
@@ -458,31 +482,12 @@ function Shared({
         </p>
       </Card>
       {open && (
-        <Evidence
-          head={`${open.item.payee}, ${shortDate(open.item.date)}: ${money(open.item.amount)}`}
+        <SharedEvidence
+          token={token}
           list={listed.length ? listed : r.items}
-          item={open.item}
-          facts={[
-            ['Date', shortDate(open.item.date)],
-            ['Paid to', open.item.payee],
-            ['Line', label.get(open.item.line) ?? open.item.line],
-            ['Month reported', periodLabel(open.item.period)],
-            ['Charged to the grant', money(open.item.amount)],
-            ['What', open.item.what],
-          ]}
-          steps={open.item.documents.map((d) => ({
-            title: proofLabel(d),
-            doc: d.document,
-            src: (PAYROLL_DOCUMENT_KINDS as readonly string[]).includes(d.document.kind)
-              ? `/shared/${token}/proof/${open.item.target}/${open.item.id}/${d.document.id}`
-              : `/shared/${token}/documents/${d.document.id}/file`,
-            page: pageOf(d, open.item.noteFirst),
-            said: highlightOf(d),
-          }))}
-          step={open.at}
-          onStep={(n) => setOpen({ item: open.item, at: n })}
-          onPick={(i) => setOpen({ item: i, at: 0 })}
-          onClose={() => setOpen(null)}
+          lines={r.lineLabels}
+          open={open}
+          setOpen={setOpen}
         />
       )}
     </div>

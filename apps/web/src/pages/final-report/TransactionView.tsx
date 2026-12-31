@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import {
+  copyOpensWithNote,
   PAYROLL_DOCUMENT_KINDS,
   type AttachedDocument,
   type DocumentDto,
@@ -40,8 +41,9 @@ export const short = (period: string) =>
   `${SHORT_MONTHS[Number(period.slice(5, 7)) - 1]} ${period.slice(0, 4)}`
 
 /**
- * The page a proof opens at: its highlight's. A split staff line's pay stub opens at its first page, the note of the
- * split the API puts before the stub (as the month page's `firstPage`).
+ * The page a proof opens at: its highlight's. A proof whose copy opens with a note (a split staff line's pay stub, a
+ * shared cost's receipt or payment) opens at its first page, the note the API puts before it (as the month page's
+ * `firstPage`).
  */
 /** What a payroll proof was matched to, for a screen reader: its first saved box's words, else the found line's. */
 export const highlightOf = (d: AttachedDocument): string | undefined => {
@@ -50,8 +52,16 @@ export const highlightOf = (d: AttachedDocument): string | undefined => {
   return (d.marks?.length ? d.marks[0]!.text : d.mark?.text) || undefined
 }
 
-export const pageOf = (d: AttachedDocument, noteFirst: boolean) =>
-  noteFirst && d.document.kind === 'paystub' ? undefined : (d.mark?.page ?? d.marks?.[0]?.page)
+export const pageOf = (
+  d: AttachedDocument,
+  item: Pick<ReportItem, 'noteFirst' | 'allocationType'>
+) =>
+  copyOpensWithNote(d.document.kind, d.purpose, {
+    allocationType: item.allocationType,
+    payrollSplit: item.noteFirst || null,
+  })
+    ? undefined
+    : (d.mark?.page ?? d.marks?.[0]?.page)
 
 const cents = (n: number) => Math.round(n * 100) / 100
 
@@ -126,7 +136,7 @@ export function TransactionView({
               />
             </label>
             <select
-              className={`${inputClass} ad-select`}
+              className={`${inputClass} aud-select`}
               value={filters.line}
               onChange={(ev) => filters.setLine(ev.target.value as ReportLine | '')}
               aria-label="Line of the form"
@@ -143,7 +153,7 @@ export function TransactionView({
       </div>
       <SearchHelp />
       <div className="fr-tx">
-        <table className="ad-table">
+        <table className="aud-table">
           <thead>
             <tr>
               {tick && (
@@ -162,7 +172,7 @@ export function TransactionView({
               <th>Line</th>
               <th>Month reported</th>
               <th>Documentation</th>
-              <th className="ad-num">Amount</th>
+              <th className="aud-num">Amount</th>
             </tr>
           </thead>
           <tbody>
@@ -193,7 +203,7 @@ export function TransactionView({
                 <td>
                   <DocChips i={i} onPick={onPick} />
                 </td>
-                <td className="ad-num font-semibold">{money(i.amount)}</td>
+                <td className="aud-num font-semibold">{money(i.amount)}</td>
               </tr>
             ))}
             {items.length === 0 && (
@@ -209,7 +219,7 @@ export function TransactionView({
               <th colSpan={tick ? 7 : 6}>
                 {items.length} transaction{items.length === 1 ? '' : 's'}
               </th>
-              <td className="ad-num">{money(cents(items.reduce((t, i) => t + i.amount, 0)))}</td>
+              <td className="aud-num">{money(cents(items.reduce((t, i) => t + i.amount, 0)))}</td>
             </tr>
           </tfoot>
         </table>
@@ -231,20 +241,20 @@ export function SearchHelp() {
       <ul>
         <li>
           <b>An amount</b> finds every figure within $1 of it:{' '}
-          <span className="ad-mono">1240.50</span> or <span className="ad-mono">$1,240</span>.
+          <span className="aud-mono">1240.50</span> or <span className="aud-mono">$1,240</span>.
         </li>
         <li>
-          <b>A date</b> finds what is dated that day: <span className="ad-mono">9/12/26</span>.
+          <b>A date</b> finds what is dated that day: <span className="aud-mono">9/12/26</span>.
         </li>
         <li>
-          <b>A month or a year</b> narrows to it: <span className="ad-mono">Sep 2026</span>,{' '}
-          <span className="ad-mono">2026</span>.
+          <b>A month or a year</b> narrows to it: <span className="aud-mono">Sep 2026</span>,{' '}
+          <span className="aud-mono">2026</span>.
         </li>
         <li>
-          <b>Words</b> find a payee or a file name: <span className="ad-mono">northwind</span>.
+          <b>Words</b> find a payee or a file name: <span className="aud-mono">northwind</span>.
         </li>
         <li>
-          Put them together to narrow further: <span className="ad-mono">northwind Sep 2026</span>.
+          Put them together to narrow further: <span className="aud-mono">northwind Sep 2026</span>.
         </li>
       </ul>
     </details>
@@ -302,6 +312,8 @@ export function DocChips({
 export interface EvidenceStep {
   title: string
   doc: DocumentDto | null
+  /** The document as stored, when `doc` is its own copy's type and name: Download falls back to it by name. */
+  original?: DocumentDto
   src: string | null
   page?: number
   /** The highlight drawn into the file, told to a screen reader. */
@@ -359,7 +371,7 @@ export function Evidence({
           </div>
           <div className="fr-split">
             <div className="fr-split-list">
-              <table className="ad-table">
+              <table className="aud-table">
                 <tbody>
                   {list.map((x) => (
                     <tr
@@ -381,7 +393,7 @@ export function Evidence({
                           {x.payee}
                         </button>
                       </td>
-                      <td className="ad-num">{money(x.amount)}</td>
+                      <td className="aud-num">{money(x.amount)}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -454,7 +466,7 @@ export function Evidence({
                     <DocumentViewer
                       key={at.src}
                       file={at.doc}
-                      doc={at.doc}
+                      doc={at.original ?? at.doc}
                       src={at.src}
                       page={at.page}
                       said={at.said}
@@ -497,7 +509,7 @@ export function Evidence({
           <DocumentViewer
             key={at.src}
             file={at.doc}
-            doc={at.doc}
+            doc={at.original ?? at.doc}
             src={at.src}
             page={at.page}
             said={at.said}

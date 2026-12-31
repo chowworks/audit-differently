@@ -1,15 +1,15 @@
 import { useState } from 'react'
 import { useUser } from '@clerk/clerk-react'
-import type { AdminListDto, AdminUserDto, PlatformRoleChangeDto } from '@ad/types'
+import type { AdminListDto, AdminUserDto } from '@ad/types'
 import { useApi, useLoad } from '@/hooks/useApi'
 import { usePeopleSearch } from '@/hooks/usePeopleSearch'
-import { shortDate } from '@/lib/format'
+import { useSystemValues } from '@/hooks/useSystemValues'
 import { Placeholder } from '@/components/Placeholder'
 import { Button, Card, Chip, Empty, ErrorNote, SavedMark, inputClass } from '@/components/ui'
 import { HandCard } from '@/components/HandCard'
 import { AdminHow, AdminToolHead } from '@/pages/AdminPage'
 
-/** Admin tools → Manage admins: who is a platform admin, and every attempt to make or unmake one. */
+/** Admin tools → Manage admins: who is a platform admin. Every attempt to make or unmake one is in the Admin change history. */
 export function AdminAdminsPage() {
   return (
     <>
@@ -24,7 +24,7 @@ function Admins() {
   const api = useApi()
   const { user } = useUser()
   const admins = useLoad<AdminListDto>('/admin/admins')
-  const changes = useLoad<PlatformRoleChangeDto[]>('/admin/role-changes')
+  const most = useSystemValues()['max-platform-admins']
   const [query, setQuery] = useState('')
   const { found, error: searchError } = usePeopleSearch(query)
   const [error, setError] = useState<string | null>(null)
@@ -48,8 +48,6 @@ function Admins() {
     } catch (e) {
       setError((e as Error).message)
     } finally {
-      // A failed attempt is kept too.
-      await changes.reload()
       setBusy(false)
     }
   }
@@ -57,7 +55,7 @@ function Admins() {
     <tr key={u.id}>
       <td>
         <span className="font-semibold">{u.displayName ?? u.email ?? u.id}</span>
-        {u.email && <span className="ad-table-sub">{u.email}</span>}
+        {u.email && <span className="aud-table-sub">{u.email}</span>}
       </td>
       <td>
         {u.role === 'admin' ? (
@@ -66,7 +64,7 @@ function Admins() {
           </Chip>
         ) : null}
       </td>
-      <td className="ad-num">
+      <td className="aud-num">
         {u.id === user?.id ? (
           // Nobody changes their own role (the API refuses it too).
           <Chip tone="muted" fill>
@@ -92,7 +90,7 @@ function Admins() {
       <tr>
         <th>Person</th>
         <th>Role</th>
-        <th className="ad-num">Change</th>
+        <th className="aud-num">Change</th>
       </tr>
     </thead>
   )
@@ -104,7 +102,7 @@ function Admins() {
           {admins.loading && !admins.data && <Placeholder />}
           {admins.data && (
             <>
-              <table className="ad-table">
+              <table className="aud-table">
                 {head}
                 <tbody>{admins.data.admins.map((u) => row(u))}</tbody>
               </table>
@@ -137,8 +135,8 @@ function Admins() {
           {found?.length === 0 && <Empty>Nobody matches.</Empty>}
           {!!found?.length && (
             <>
-              <p className="ad-group-title mt-4">Search results</p>
-              <table className="ad-table">
+              <p className="aud-group-title mt-4">Search results</p>
+              <table className="aud-table">
                 {head}
                 <tbody>{found.map((u) => row(u, true))}</tbody>
               </table>
@@ -149,66 +147,15 @@ function Admins() {
           )}
           <AdminHow to="/admin/admins" />
         </Card>
-        <div className="mt-4">
-          <AdminChanges changes={changes} />
-        </div>
       </div>
       <div className="grid content-start gap-4">
         <HandCard lead="Admins run the platform, not the records.">
           <p>
             An admin sets up workspaces and their people. You cannot change your own role, so there
-            is always at least one admin, and there can be at most 20.
+            is always at least one admin, and there can be at most {most} (a system setting).
           </p>
         </HandCard>
       </div>
     </div>
-  )
-}
-
-/** Who made or unmade an admin, newest first (the last 50), with the attempts Clerk refused. */
-function AdminChanges({
-  changes,
-}: {
-  changes: { data: PlatformRoleChangeDto[] | null; error: string | null; loading: boolean }
-}) {
-  const role = (r: string | null) => (r === 'admin' ? 'admin' : 'none')
-  return (
-    <Card title="Admin changes">
-      <ErrorNote message={changes.error} />
-      {changes.loading && !changes.data && <Placeholder />}
-      {changes.data?.length === 0 && <Empty>No admin has been made or unmade yet.</Empty>}
-      {!!changes.data?.length && (
-        <div className="ad-tablewrap">
-          <table className="ad-table">
-            <thead>
-              <tr>
-                <th>When</th>
-                <th>Who</th>
-                <th>Change</th>
-              </tr>
-            </thead>
-            <tbody>
-              {changes.data.map((c) => (
-                <tr key={c.id}>
-                  <td className="whitespace-nowrap">{shortDate(c.at)}</td>
-                  <td>
-                    <span className="font-semibold">{c.targetEmail ?? 'someone'}</span>
-                    <span className="ad-table-sub">by {c.actorEmail ?? 'an admin'}</span>
-                  </td>
-                  <td>
-                    {role(c.oldRole)} → {role(c.newRole)}{' '}
-                    {c.outcome === 'failed' && (
-                      <Chip tone="warn" fill title={c.error ?? undefined}>
-                        ⚠️ failed
-                      </Chip>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-    </Card>
   )
 }

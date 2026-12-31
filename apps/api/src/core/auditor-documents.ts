@@ -31,7 +31,8 @@ const submitted = { monthlyReport: { status: 'submitted' } }
 /** The documents a link from a submitted month's records, or a saved budget modification, cites. */
 export const citedByLink: Prisma.DocumentWhereInput = {
   OR: [
-    { expenses: { some: { expense: submitted } } },
+    // An expense excluded from the grant (#116) is the organization's own: its receipt is not the auditor's.
+    { expenses: { some: { expense: { ...submitted, excludedFromGrant: false } } } },
     { wexPayments: { some: { wexPayment: submitted } } },
     { participants: { some: { participant: { wexPayments: { some: submitted } } } } },
     { budgetModifications: { some: { status: 'saved' } } },

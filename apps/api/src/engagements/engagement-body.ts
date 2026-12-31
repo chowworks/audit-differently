@@ -1,9 +1,4 @@
-import {
-  awardTermsProblems,
-  MAX_FUNDERS_RANGE,
-  RULE_SET_IDS,
-  type EngagementInput,
-} from '@ad/types'
+import { awardTermsProblems, RULE_SET_IDS, SYSTEM_SETTINGS, type EngagementInput } from '@ad/types'
 import { BodyReader } from '../core/body'
 
 const TEXT_FIELDS = [
@@ -60,6 +55,8 @@ export function parseEngagementBody(body: unknown, partial: boolean): Partial<En
       r.problem('ruleSets', 'Choose rule sets from the list')
     out.ruleSets = sets
   }
+  // Keep its own list instead of the workspace's (#116).
+  if (r.has('ownRuleSets')) out.ownRuleSets = r.boolean('ownRuleSets') ?? false
   if (r.has('awardTerms')) out.awardTerms = awardTermsBody(r)
   // Checked against the workspace's fields (cleanCustomValues); left out, a change keeps the values it has.
   if (r.has('customValues')) out.customValues = r.any('customValues')
@@ -77,8 +74,8 @@ function fundersBody(r: BodyReader): unknown {
     return list
   }
   // The limit in force is the service's to check: an award from before it was lowered keeps its own.
-  if (list.length > MAX_FUNDERS_RANGE.max)
-    r.problem('funders', `At most ${MAX_FUNDERS_RANGE.max} funders`)
+  if (list.length > SYSTEM_SETTINGS['max-funders'].max)
+    r.problem('funders', `At most ${SYSTEM_SETTINGS['max-funders'].max} funders`)
   list.forEach((item: unknown, i) => {
     const at = `funders[${i}]`
     if (typeof item !== 'object' || item === null || Array.isArray(item)) {

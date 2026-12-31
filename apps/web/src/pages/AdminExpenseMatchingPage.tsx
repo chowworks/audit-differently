@@ -16,14 +16,14 @@ import './admin-highlights.css'
 type Key = keyof ExpenseMatching
 
 const MATCHING_HOW =
-  "The month's expenses from the books match each bill behind a line to its receipt and to the line of the month's bank or card statements that paid it: the amount to the cent, on a date within these days of the bill's date in the books, and only when exactly one fits. Each change saves at once and is kept in the history below, with who made it and when; it holds for every month's expenses opened after, and saved lines change only when the month's expenses are saved again."
+  "The month's expenses from the books match each bill behind a line to its receipt and to the line of the month's bank or card statements that paid it: the amount to the cent, on a date within these days of the bill's date in the books, and only when exactly one fits. Each change saves at once and is kept in the Admin change history, with who made it and when; it holds for every month's expenses opened after, and saved lines change only when the month's expenses are saved again."
 
 /**
  * Admin tools → File Matching, its expense matching (owner's decision, 2026-11-12): how many days a receipt's date and
  * a statement line's date may be from the books' date of the bill they prove, for the whole system. Beside the payroll
  * reading and apart from it. Each change saves at once; Restore defaults puts both back.
  */
-export function ExpenseMatchingSection({ onSaved }: { onSaved: () => void }) {
+export function ExpenseMatchingSection() {
   const api = useApi()
   const { data, error, setData } = useLoad<ExpenseMatchingDto>('/admin/expense-matching')
   const [saving, setSaving] = useState<Key | 'all' | null>(null)
@@ -43,7 +43,6 @@ export function ExpenseMatchingSection({ onSaved }: { onSaved: () => void }) {
     try {
       setData(await api.put<ExpenseMatchingDto>('/admin/expense-matching', matching))
       setSaved(key)
-      onSaved()
     } catch (e) {
       setData(before)
       const list = e instanceof ApiError ? (e.body as { problems?: unknown })?.problems : null
@@ -80,7 +79,7 @@ export function ExpenseMatchingSection({ onSaved }: { onSaved: () => void }) {
           onClick={() => {
             if (
               confirm(
-                'Put both day windows back as the app ships them? Your changes stay in the history.'
+                'Put both day windows back as the app ships them? Your changes stay in the Admin change history.'
               )
             )
               void save('all', DEFAULT_EXPENSE_MATCHING)
@@ -91,10 +90,10 @@ export function ExpenseMatchingSection({ onSaved }: { onSaved: () => void }) {
       }
     >
       <ErrorNote message={saveError} />
-      <div className="ad-hl-list">
+      <div className="aud-hl-list">
         {EXPENSE_MATCHING_DAYS.map(({ key, title, line }) => (
-          <div key={key} className="ad-pr-row">
-            <div className="ad-hl-head">
+          <div key={key} className="aud-pr-row">
+            <div className="aud-hl-head">
               <b>{title}</b>
               <span className="text-xs text-soft">{line}</span>
               <span className="text-xs text-soft" role="status">
@@ -108,7 +107,7 @@ export function ExpenseMatchingSection({ onSaved }: { onSaved: () => void }) {
                   type="number"
                   min={0}
                   max={60}
-                  className={`${inputClass} ad-pr-days`}
+                  className={`${inputClass} aud-pr-days`}
                   defaultValue={data.matching[key]}
                   aria-label={title}
                   onBlur={(e) => {

@@ -139,12 +139,15 @@ export function countedTwice(
 
 /**
  * Whether a line counts on the budget (and the funder's form): every line does, except a books' payroll transaction
- * whose kind of payroll the match covers on its month, which is kept for payroll reconciliation instead.
+ * whose kind of payroll the match covers on its month, which is kept for payroll reconciliation instead, and one
+ * excluded from the grant (#116), which the organization pays for. `excludedFromGrant` is required, so a query that
+ * leaves it out fails to compile rather than counting an excluded expense.
  */
 export function countsOnBudget(
-  e: { payrollKind?: string | null },
+  e: { payrollKind?: string | null; excludedFromGrant: boolean },
   cover: PayrollCover | undefined
 ): boolean {
+  if (e.excludedFromGrant) return false
   if (!e.payrollKind || !cover) return true
   return !cover[COVER_OF[e.payrollKind as keyof typeof COVER_OF]]
 }

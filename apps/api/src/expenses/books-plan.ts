@@ -9,7 +9,9 @@ import {
   type BooksSplitDto,
   type ExpenseMatching,
   type ProgramNames,
+  type SavedLineDto,
 } from '@ad/types'
+import { possibleDuplicate } from './possible-duplicate'
 import { isPayrollRow } from '../imports/imports.service'
 import { programIn } from '../payroll/payroll-details'
 import { resolveAlias, type AliasRow } from '../aliases/resolve'
@@ -68,6 +70,12 @@ export interface PlanExisting {
   booksBills?: BooksBillSaved[] | null
   /** The split Save kept with it (Expense.booksSplit); null on a line written before splits were kept. */
   booksSplit?: BooksSplitDto | null
+  /** Shown beside a books line that may duplicate it (2026-12-30). */
+  itemNumber?: string
+  vendor?: string | null
+  memo?: string | null
+  /** Why a possible duplicate was kept (Expense.duplicateReason). */
+  duplicateReason?: string | null
 }
 
 const cents = (n: number) => Math.round(n * 100) / 100
@@ -275,6 +283,27 @@ export function planBooks(input: {
       .filter((x) => x.booksKey && !x.booksKey.startsWith(`${period}:`))
       .map((x) => afterMonth(x.booksKey!))
   )
+  // The lines typed or imported on each engagement's months, which a books line may duplicate, and the reasons owners
+  // kept a possible duplicate for, by its transaction.
+  const typed = new Map<string, SavedLineDto[]>()
+  for (const x of input.existing)
+    if (!x.booksKey)
+      typed.set(x.engagementId, [
+        ...(typed.get(x.engagementId) ?? []),
+        {
+          itemNumber: x.itemNumber ?? '',
+          period: x.period ?? x.date.slice(0, 7),
+          date: x.date,
+          vendor: x.vendor ?? '',
+          memo: x.memo ?? '',
+          amount: x.allocatedAmount,
+        },
+      ])
+  const keptAs = new Map(
+    (input.choices ?? []).flatMap((c) =>
+      c.duplicateReason ? [[c.transactionId, c.duplicateReason] as const] : []
+    )
+  )
   const seen = new Map<string, number>()
   const out: BooksLineDto[] = []
   const shares = new Map<BooksLineDto, Share>()
@@ -340,6 +369,8 @@ export function planBooks(input: {
         split: allocation ? splitOf(t, l, entry && l.amount > 0 ? entry : null) : null,
         bills: [],
         saved: null,
+        duplicateOf: null,
+        duplicateReason: null,
       }
       out.push(line)
       const set = (status: BooksLineStatus) => (line.status = status)
@@ -411,19 +442,20 @@ export function planBooks(input: {
         set('already-entered')
         continue
       }
-      // Entered on the month already (typed, or imported from the books before): the same day and amount.
-      if (
-        !byKey.has(line.key) &&
-        input.existing.some(
-          (x) =>
-            !x.booksKey &&
-            x.engagementId === e.id &&
-            x.date === t.date &&
-            near(x.allocatedAmount, l.amount)
-        )
-      ) {
-        set('already-entered')
-        continue
+      // Entered on the month already, typed or imported: the same day and amount (`possibleDuplicate`, the rule Import
+      // transactions uses too, 2026-12-30), whatever the payee. Left out as a possible duplicate until an owner keeps it
+      // with a reason. A line Save wrote before it was typed stays.
+      const like = possibleDuplicate({ date: t.date, amount: l.amount }, typed.get(e.id) ?? [])
+      const kept = keptAs.get(t.id) ?? null
+      if (like) {
+        line.duplicateOf = like
+        line.duplicateReason = kept
+        // Kept before and the reason taken back since: left out, so Save removes it.
+        const before = byKey.get(line.key)
+        if (!kept && (!before || before.duplicateReason)) {
+          set('possible-duplicate')
+          continue
+        }
       }
       shares.set(line, { entry: entry && l.amount > 0 ? entry : null, bookedAs: l.amount })
     }
@@ -599,6 +631,7 @@ function sameAs(x: PlanExisting, l: BooksLineDto) {
     near(x.totalCost, l.allocation?.total ?? l.amount) &&
     x.budgetLineId === l.budgetLineId &&
     (x.allocationNote ?? null) === allocationNote(l) &&
+    (x.duplicateReason ?? null) === l.duplicateReason &&
     sameBills(x.booksBills ?? null, savedBills(l)) &&
     sameSplit(x.booksSplit, l.split)
   )

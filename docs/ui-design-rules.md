@@ -12,10 +12,12 @@ Every platform-admin tool looks the same (owner's decision, 2026-10-16). A tool 
 `apps/web/src/pages/AdminPage.tsx` (its tile on `/admin`: icon, title, tile text) plus its page under `/admin/...`,
 and the page:
 
-- opens with `<AdminToolHead to="/admin/..." />`: the breadcrumb "Admin tools / <tool>", then the tile's icon, the
-  title and **one line** (`sub`) saying what to do here. No eyebrow and no paragraph of directions above the work.
+- opens with `<AdminToolHead to="/admin/..." />`: the tile's icon, the title and **one line** (`sub`) saying what to
+  do here. No breadcrumb: the app's header says "Admin tools: <tool>" and goes back to Admin tools (Chow, 2026-12-29).
+  No eyebrow and no paragraph of directions above the work. Its title is in `ADMIN_TOOLS` (`apps/web/src/nav/places.ts`).
 - puts the longer explanation (`how`) behind `<AdminHow to="/admin/..." />` ("How this works", closed until asked
-  for) at the end of its main card.
+  for) at the end of its main card, where the page needs one (System settings has none).
+- keeps no change history of its own: every admin change shows in the Admin change history (`/admin/history`).
 - uses solid controls: buttons are `kind="navy"` (the header's colour; a green `primary` only for the one creating
   action, Cancel `ghost`, never an empty outline), and status chips are solid (`<Chip … fill>`: each with a sign:
   🔄 waiting grey, ⚠️ failed amber, ⛔ refused red). The owners' own screens a tool reuses (a workspace's people and lists) keep their style.
@@ -30,33 +32,33 @@ instruction, 2026-10-16, after several plain boxes that looked bad):
 - **How to do something, a tip, a reminder** ("Email receipts in", "Need a hand?"): `HandCard`
   (`components/HandCard.tsx`): navy, the yellow circle with a sign (`icon`), a title, one bold line (`lead`), then at
   most a short paragraph or a numbered list of steps. An address or code to use goes in its pill with a Copy button
-  (`ad-hand-address`).
+  (`aud-hand-address`).
 - **Where a record stands** (edits requested, sent back, approved, submitted): the month page's `StatusPanel`
   (`report-layouts/shared.tsx`): sign, heading, who and when, their own words quoted, then "What to do next".
 - **Setting up a new workspace** (owners, until every item is set): its own light green card, "Set up your new workspace"
   (`pages/WorkspaceSetup.tsx`, #143; owner's choice, 2026-11-28): a progress ring, the steps as tiles, "Next up" on the
   first not done, and what a workspace is (`WORKSPACE_ABOUT`), which the navy "What's a workspace?" card says once it is gone.
-- **AI:** the `ad-ai-optin` box with its chip (CLAUDE.md, "AI in the app"); in Workspace Settings, a row with the chip and no box.
+- **AI:** the `aud-ai-optin` box with its chip (CLAUDE.md, "AI in the app"); in Workspace Settings, a row with the chip and no box.
 - **Workspace Settings** (`pages/SettingsSheet.tsx`; owner's choice, 2026-12-28): a menu on the left, one part at a time.
   Every setting is an `ActionRow`: its name and a line about it, its control at the end; what can't be undone goes last,
   in the `DangerZone`. **No popup over a popup there:** a form or a question opens in the panel beside the menu, in place
   of the part, with Back (`DialogPanel` in `ui.tsx` does it for every `Modal` inside).
 - **The end of a flow** (an import done, a batch uploaded): Import transactions' step 5: a green check with what
-  happened as a centred heading (`ad-done`), the numbers as the month page's tiles (`ad-done-tiles`), then a
+  happened as a centred heading (`aud-done`), the numbers as the month page's tiles (`aud-done-tiles`), then a
   `HandCard` "What to do next". Never a `Notice`.
 - **What just happened** after a small action on a page ("Matched to expense 2105."): `Notice`, one line of coloured
-  text with no box (`ad-quiet`, owner's decision, 2026-10-18): a green ✓ for "that worked", passed `fade` so it fades
+  text with no box (`aud-quiet`, owner's decision, 2026-10-18): a green ✓ for "that worked", passed `fade` so it fades
   after a few seconds; a warning or a standing state stays and is never faded. A `Notice` is never used for guidance, a
   tip, a reminder, the end of a flow, or inside a dialog's steps (there, the problem goes beside its field, or as the
   `ErrorNote` at the top).
 - **How to use a screen**, when it isn't obvious: a closed "How to …?" line under its controls with the navy `info` icon (a `<details>`, `.ss-help`), opened
-  on a click, never on hover alone. Inside a navy `HandCard` it is a "How it works" pill (`.ad-hand-help`: the "i"
+  on a click, never on hover alone. Inside a navy `HandCard` it is a "How it works" pill (`.aud-hand-help`: the "i"
   circle and a chevron, lit when open; the emailed documents card, #197).
 - **Adding from a file** (Bulk Add Names, a mapping, a list): never a bare file button. The button opens a dialog
   (`components/BulkAddModal.tsx`, owner's decision, 2026-11-27): the navy `HandCard` the payroll match's upload uses
   (one bold line on what the file adds, the steps, then the columns and "Download a sample (CSV)" in its pill, fictional
   rows to replace), each column explained under it, then a "Select file to upload" field and a navy "Add names"; a refusal shows at the dialog's top. Import transactions' first step and the payroll match's upload follow the same order.
-- **What went wrong** (a refusal, a failed save): `ErrorNote` (`ad-error`: a soft red band, ⚠️ then the message in
+- **What went wrong** (a refusal, a failed save): `ErrorNote` (`aud-error`: a soft red band, ⚠️ then the message in
   bold red), at the top of the form, dialog or section; a problem with one field goes beside that field. Never wrap an
   error in `Notice` or style a new error box.
 
@@ -98,6 +100,15 @@ instruction, 2026-10-16, after several plain boxes that looked bad):
 
 Keep the words short: one bold line that says the point, then steps as a list, never a paragraph that wraps three
 times. Look at it in the browser at the width it will be used before showing it to the owner.
+
+## 2a. A row's checks in a grid
+
+Every check on a row of a grid (the reconciliation, the match's review steps, any transaction check) shows as a
+solid chip (owner's rule, 2026-12-30): red when it must be resolved before the work can be saved or submitted;
+yellow when it might be fine with an explanation that justifies it; green when it passes. Never a
+paragraph or a box under the grid. Clicking the chip opens a modal: red or yellow, it says what is wrong and lets the
+person resolve it there or learn more; green, it shows the data that made it pass (the file, the hours typed, the
+choice made) and offers to change it. Resolving turns the chip green.
 
 ## 3. Waiting for a page
 

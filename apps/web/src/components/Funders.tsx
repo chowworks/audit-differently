@@ -438,21 +438,21 @@ export function FundersSummary({
   return (
     <div className="mt-3 grid gap-2">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="ad-group-title !m-0">{funders.length > 1 ? 'Funders' : 'Funder'}</p>
+        <p className="aud-group-title !m-0">{funders.length > 1 ? 'Funders' : 'Funder'}</p>
         {onEdit && (
           <Button size="sm" onClick={onEdit}>
             Edit funders
           </Button>
         )}
       </div>
-      <div className="ad-tablewrap">
-        <table className="ad-table">
+      <div className="aud-tablewrap">
+        <table className="aud-table">
           <thead>
             <tr>
               <th>Funder</th>
               <th>Award number</th>
-              <th className="ad-num">Share</th>
-              <th className="ad-num">Committed</th>
+              <th className="aud-num">Share</th>
+              <th className="aud-num">Committed</th>
               <th>Indirect rate</th>
             </tr>
           </thead>
@@ -467,14 +467,14 @@ export function FundersSummary({
                   ]
                     .filter(Boolean)
                     .map((line) => (
-                      <span key={line} className="ad-table-sub">
+                      <span key={line} className="aud-table-sub">
                         {line}
                       </span>
                     ))}
                 </td>
-                <td className="ad-mono">{f.awardNumber ?? '—'}</td>
-                <td className="ad-num">{f.percent == null ? '—' : `${f.percent}%`}</td>
-                <td className="ad-num">{f.amount == null ? '—' : money(f.amount)}</td>
+                <td className="aud-mono">{f.awardNumber ?? '—'}</td>
+                <td className="aud-num">{f.percent == null ? '—' : `${f.percent}%`}</td>
+                <td className="aud-num">{f.amount == null ? '—' : money(f.amount)}</td>
                 <td>{f.indirectRate ?? '—'}</td>
               </tr>
             ))}
@@ -483,8 +483,8 @@ export function FundersSummary({
             <tfoot>
               <tr>
                 <td colSpan={2}>Total</td>
-                <td className="ad-num">{total.percent}%</td>
-                <td className="ad-num">
+                <td className="aud-num">{total.percent}%</td>
+                <td className="aud-num">
                   {funders.some((f) => f.amount != null) ? money(total.amount) : '—'}
                 </td>
                 <td />

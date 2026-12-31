@@ -12,6 +12,7 @@ import {
   type ImportColumns,
   type ImportField,
   type ImportFileDto,
+  type ImportDuplicateDto,
   type ImportPayrollRowDto,
   type ImportPreviewDto,
   type ImportRequest,
@@ -21,6 +22,11 @@ import {
 } from '@ad/types'
 import { useApi } from '@/hooks/useApi'
 import { HandCard } from '@/components/HandCard'
+import {
+  DuplicateChip,
+  DuplicateDialog,
+  IMPORT_DUPLICATE_WORDS,
+} from '@/components/PossibleDuplicate'
 import { money, periodLabel, shortDate } from '@/lib/format'
 import { Button, Chip, ErrorNote, Field, Modal, Stepper, inputClass } from '@/components/ui'
 
@@ -123,6 +129,9 @@ export function ImportTransactionsModal({
   /** "Payroll transactions confirmation": the person's answers, by line in the file (true: payroll). */
   const [payroll, setPayroll] = useState<Record<string, boolean>>({})
   const [payrollSearch, setPayrollSearch] = useState('')
+  // "Import anyway" on a possible duplicate of a line Month End Close saved, by line of the file read.
+  const [importAnyway, setImportAnyway] = useState<Record<string, string>>({})
+  const [duplicate, setDuplicate] = useState<ImportDuplicateDto | null>(null)
   const base = `/engagements/${engagementId}/imports`
 
   const run = async (fn: () => Promise<void>) => {
@@ -228,7 +237,7 @@ export function ImportTransactionsModal({
       .filter(Boolean)
       .join(', ')
     return left > 0 ? (
-      <p className="ad-field-error-sum" role="status">
+      <p className="aud-field-error-sum" role="status">
         {left}{' '}
         {what === 'value'
           ? left === 1
@@ -260,7 +269,7 @@ export function ImportTransactionsModal({
         <select
           className={inputClass}
           value={columns[f] ?? ''}
-          onChange={(e) => setColumns({ ...columns, [f]: e.target.value || undefined })}
+          onChange={(e) => changeColumns({ ...columns, [f]: e.target.value || undefined })}
         >
           <option value="">Not in this file</option>
           {info.headers.map((h) => (
@@ -273,6 +282,11 @@ export function ImportTransactionsModal({
     )
 
   // Only money paid out is imported: an older mapping's or AI's money-out column becomes the total cost.
+  // "Import anyway" answers are by line and by what the columns read there: other columns start with none.
+  const changeColumns = (c: ImportColumns) => {
+    setColumns(c)
+    setImportAnyway({})
+  }
   const outOnly = (c: ImportColumns): ImportColumns => {
     const next: ImportColumns = { ...c, amount: c.amount ?? c.debit }
     delete next.debit
@@ -282,7 +296,7 @@ export function ImportTransactionsModal({
   const applyMapping = (id: string) => {
     const m = usable.find((x) => x.id === id)
     if (!m) return
-    setColumns(outOnly(m.columns))
+    changeColumns(outOnly(m.columns))
     setCategories(m.categories)
     setSaveAs(m.name)
   }
@@ -295,6 +309,7 @@ export function ImportTransactionsModal({
       // The payroll answers are by line of the file read: a new file starts with none.
       setPayroll({})
       setPayrollSearch('')
+      setImportAnyway({})
       setColumns(outOnly(got.guess))
       const saved = got.mappings.find((m) => m.id === got.mappingId)
       setCategories(saved?.categories ?? {})
@@ -304,14 +319,20 @@ export function ImportTransactionsModal({
   const suggest = () =>
     run(async () => {
       const got = await api.upload<ImportSuggestionDto>(`${base}/suggest`, form())
-      if (got.columns) setColumns(outOnly({ ...got.columns, flipSign: columns.flipSign }))
+      if (got.columns) changeColumns(outOnly({ ...got.columns, flipSign: columns.flipSign }))
       setAiSuggested(got.columns ? 'yes' : 'nothing')
     })
   const toCategories = () =>
     run(async () => {
       const got = await api.upload<ImportPreviewDto>(
         `${base}/preview`,
-        form({ columns, categories, lines: columns.category ? undefined : rowLines, payroll })
+        form({
+          columns,
+          categories,
+          lines: columns.category ? undefined : rowLines,
+          payroll,
+          importAnyway,
+        })
       )
       // Values that name a budget line are pre-filled; the person confirms them and maps the rest.
       // Only this column's values: choices made for another column are dropped.
@@ -332,7 +353,13 @@ export function ImportTransactionsModal({
       setPreview(
         await api.upload<ImportPreviewDto>(
           `${base}/preview`,
-          form({ columns, categories, lines: columns.category ? undefined : rowLines, payroll })
+          form({
+            columns,
+            categories,
+            lines: columns.category ? undefined : rowLines,
+            payroll,
+            importAnyway,
+          })
         )
       )
       setStep('Maps to')
@@ -342,10 +369,37 @@ export function ImportTransactionsModal({
       setPreview(
         await api.upload<ImportPreviewDto>(
           `${base}/preview`,
-          form({ columns, categories, lines: columns.category ? undefined : rowLines, payroll })
+          form({
+            columns,
+            categories,
+            lines: columns.category ? undefined : rowLines,
+            payroll,
+            importAnyway,
+          })
         )
       )
       setStep('Preview')
+    })
+  /** The person's answer on a possible duplicate's dialog (a reason imports it, null skips it): the preview is worked out again with it. */
+  const chooseDuplicate = (line: number, reason: string | null) =>
+    run(async () => {
+      const next = { ...importAnyway }
+      if (reason) next[line] = reason
+      else delete next[line]
+      // Kept only once the preview worked out with it came back, so Import never saves what the preview shows skipped.
+      const fresh = await api.upload<ImportPreviewDto>(
+        `${base}/preview`,
+        form({
+          columns,
+          categories,
+          lines: columns.category ? undefined : rowLines,
+          payroll,
+          importAnyway: next,
+        })
+      )
+      setImportAnyway(next)
+      setPreview(fresh)
+      setDuplicate(null)
     })
   const doImport = () =>
     run(async () => {
@@ -356,6 +410,7 @@ export function ImportTransactionsModal({
           categories,
           lines: columns.category ? undefined : rowLines,
           payroll,
+          importAnyway,
           reportId,
           aiSuggested: aiSuggested === 'yes',
           ...(save ? { saveAs } : {}),
@@ -365,6 +420,12 @@ export function ImportTransactionsModal({
       onImported(done)
       setStep('Done')
     })
+
+  // A possible duplicate still skipped is listed once, with its chip; one imported anyway that fails another step
+  // (no budget line, Unallowable) stays under Not imported, so its reason is seen.
+  const dupLines = new Set(
+    (preview?.duplicates ?? []).filter((d) => !d.importAnyway).map((d) => d.line)
+  )
 
   return (
     <Modal title="Import transactions" onClose={onClose} wide>
@@ -378,7 +439,7 @@ export function ImportTransactionsModal({
             Reports, Transaction Report, then Export to CSV or Excel). Each row becomes an expense
             line in the month of its date. The file is read, never stored.
           </p>
-          <details className="ad-import-sample">
+          <details className="aud-import-sample">
             <summary>No accounting system? Start from a sample file</summary>
             <p className="text-sm text-soft">
               Fill one row per payment in a spreadsheet, save it as CSV, and choose it below. Keep
@@ -417,7 +478,7 @@ export function ImportTransactionsModal({
       {step === 'Columns' && info && (
         <div className="grid gap-4">
           {problemCount > 0 && (
-            <p className="ad-field-error-sum" role="status">
+            <p className="aud-field-error-sum" role="status">
               {problemCount === 1 ? '1 column needs' : `${problemCount} columns need`} a choice
               before the next step:{' '}
               {Object.keys(problems)
@@ -435,8 +496,8 @@ export function ImportTransactionsModal({
                 : 'Guessed from the column names. Check each one.'}
           </p>
           {info.aiAvailable && (
-            <div className="ad-ai-optin flex flex-wrap items-center gap-3">
-              <span className="ad-ai-tag">✨ Optional AI Automation</span>
+            <div className="aud-ai-optin flex flex-wrap items-center gap-3">
+              <span className="aud-ai-tag">✨ Optional AI Automation</span>
               <Button kind="secondary" size="sm" onClick={suggest} disabled={busy}>
                 Suggest the mapping with AI
               </Button>
@@ -464,9 +525,9 @@ export function ImportTransactionsModal({
               </select>
             </Field>
           )}
-          <div className="ad-entry">
+          <div className="aud-entry">
             {GROUPS.map((g, gi) => (
-              <fieldset key={g.title} className="ad-entry-group">
+              <fieldset key={g.title} className="aud-entry-group">
                 <legend>
                   <b>{gi + 1}</b> {g.title}
                   {g.optional && <span className="text-soft"> (optional)</span>}
@@ -475,11 +536,13 @@ export function ImportTransactionsModal({
                   f === 'amount' ? (
                     <Fragment key={f}>
                       {pick('amount')}
-                      <label className="ad-flip flex items-center gap-2 text-sm">
+                      <label className="aud-flip flex items-center gap-2 text-sm">
                         <input
                           type="checkbox"
                           checked={!!columns.flipSign}
-                          onChange={(e) => setColumns({ ...columns, flipSign: e.target.checked })}
+                          onChange={(e) =>
+                            changeColumns({ ...columns, flipSign: e.target.checked })
+                          }
                         />
                         Spending shows as negative amounts
                       </label>
@@ -492,9 +555,9 @@ export function ImportTransactionsModal({
             ))}
           </div>
           <div>
-            <p className="ad-group-title">The first rows of the file</p>
-            <div className="ad-tablewrap">
-              <table className="ad-table">
+            <p className="aud-group-title">The first rows of the file</p>
+            <div className="aud-tablewrap">
+              <table className="aud-table">
                 <thead>
                   <tr>
                     {info.headers.map((h) => (
@@ -549,6 +612,7 @@ export function ImportTransactionsModal({
                     categories,
                     lines: columns.category ? undefined : rowLines,
                     payroll: next,
+                    importAnyway,
                   })
                 )
               )
@@ -588,13 +652,13 @@ export function ImportTransactionsModal({
                 ).length,
                 'value'
               )}
-              <div className="ad-tablewrap">
-                <table className="ad-table">
+              <div className="aud-tablewrap">
+                <table className="aud-table">
                   <thead>
                     <tr>
                       <th>Financial Category</th>
-                      <th className="ad-num">Rows</th>
-                      <th className="ad-num">Amount</th>
+                      <th className="aud-num">Rows</th>
+                      <th className="aud-num">Amount</th>
                       <th>Maps to</th>
                     </tr>
                   </thead>
@@ -605,8 +669,8 @@ export function ImportTransactionsModal({
                       .map((c) => (
                         <tr key={c.value}>
                           <td>{c.value || <i>Blank</i>}</td>
-                          <td className="ad-num">{c.rows}</td>
-                          <td className="ad-num">{money(c.total)}</td>
+                          <td className="aud-num">{c.rows}</td>
+                          <td className="aud-num">{money(c.total)}</td>
                           <td>
                             {lineSelect(
                               categories[c.value] ?? '',
@@ -616,7 +680,7 @@ export function ImportTransactionsModal({
                             )}
                             {!categories[c.value] ? (
                               <>
-                                <small className="ad-field-error">
+                                <small className="aud-field-error">
                                   {c.value
                                     ? `"${c.value}" isn't on your financial categories list yet. Choose what it maps to.`
                                     : 'Choose a budget category, or Unallowable.'}
@@ -625,7 +689,7 @@ export function ImportTransactionsModal({
                                   <button
                                     key={s.name}
                                     type="button"
-                                    className="ad-chip ad-chip-info mr-1 mt-1"
+                                    className="aud-chip aud-chip-info mr-1 mt-1"
                                     onClick={() =>
                                       setCategories({ ...categories, [c.value]: s.key })
                                     }
@@ -662,10 +726,10 @@ export function ImportTransactionsModal({
                 0,
                 'row'
               )}
-              <div className="ad-bulkbar">
-                <label className="ad-search">
+              <div className="aud-bulkbar">
+                <label className="aud-search">
                   <svg
-                    className="ad-search-icon"
+                    className="aud-search-icon"
                     viewBox="0 0 24 24"
                     fill="none"
                     stroke="currentColor"
@@ -713,8 +777,8 @@ export function ImportTransactionsModal({
                   Set for selected
                 </Button>
               </div>
-              <div className="ad-tablewrap">
-                <table className="ad-table">
+              <div className="aud-tablewrap">
+                <table className="aud-table">
                   <thead>
                     <tr>
                       <th>
@@ -723,7 +787,7 @@ export function ImportTransactionsModal({
                       <th>Date</th>
                       <th>Vendor</th>
                       <th>Memo</th>
-                      <th className="ad-num">Total cost</th>
+                      <th className="aud-num">Total cost</th>
                       <th>Maps to</th>
                     </tr>
                   </thead>
@@ -755,7 +819,7 @@ export function ImportTransactionsModal({
                           <td className="whitespace-nowrap">{r.date ? shortDate(r.date) : ''}</td>
                           <td>{r.vendor}</td>
                           <td className="text-sm">{r.memo}</td>
-                          <td className="ad-num">{r.amount == null ? '' : money(r.amount)}</td>
+                          <td className="aud-num">{r.amount == null ? '' : money(r.amount)}</td>
                           <td>
                             {lineSelect(
                               rowLines[k] ?? '',
@@ -785,18 +849,19 @@ export function ImportTransactionsModal({
 
       {step === 'Preview' && preview && (
         <div className="grid gap-4">
+          {/* A possible duplicate skipped is listed once, with its chip, not again under Not imported. */}
           {preview.months.length === 0 && preview.updates.length === 0 ? (
-            <p className="ad-field-error-sum" role="status">
+            <p className="aud-field-error-sum" role="status">
               No row is ready to import. Each one is listed below with why.
             </p>
           ) : preview.months.length === 0 ? null : (
-            <div className="ad-tablewrap">
-              <table className="ad-table">
+            <div className="aud-tablewrap">
+              <table className="aud-table">
                 <thead>
                   <tr>
                     <th>Month</th>
-                    <th className="ad-num">Transactions</th>
-                    <th className="ad-num">Amount</th>
+                    <th className="aud-num">Transactions</th>
+                    <th className="aud-num">Amount</th>
                     <th>
                       <span className="sr-only">Note</span>
                     </th>
@@ -806,8 +871,8 @@ export function ImportTransactionsModal({
                   {preview.months.map((m) => (
                     <tr key={m.period}>
                       <td>{periodLabel(m.period)}</td>
-                      <td className="ad-num">{m.rows}</td>
-                      <td className="ad-num">{money(m.total)}</td>
+                      <td className="aud-num">{m.rows}</td>
+                      <td className="aud-num">{money(m.total)}</td>
                       <td>{m.isNew && <Chip tone="info">New month, started as a draft</Chip>}</td>
                     </tr>
                   ))}
@@ -822,8 +887,32 @@ export function ImportTransactionsModal({
               rows={preview.updates.map((u) => ({ ...u, reason: u.change }))}
             />
           )}
-          {preview.notImported.length > 0 && (
-            <RowsTable title="Not imported" rows={preview.notImported} />
+          {preview.duplicates.length > 0 && (
+            <DuplicatesTable rows={preview.duplicates} onOpen={setDuplicate} />
+          )}
+          {preview.notImported.some((r) => !dupLines.has(r.line)) && (
+            <RowsTable
+              title="Not imported"
+              rows={preview.notImported.filter((r) => !dupLines.has(r.line))}
+            />
+          )}
+          {duplicate && (
+            <DuplicateDialog
+              row={{
+                label: `This file, line ${duplicate.line}`,
+                date: duplicate.date,
+                vendor: duplicate.vendor,
+                amount: duplicate.amount,
+                memo: duplicate.memo,
+              }}
+              saved={duplicate.saved}
+              reason={duplicate.importAnyway ? duplicate.reason : null}
+              words={IMPORT_DUPLICATE_WORDS}
+              busy={busy}
+              error={error}
+              onClose={() => setDuplicate(null)}
+              onChoose={(reason) => chooseDuplicate(duplicate.line, reason)}
+            />
           )}
           <div className="grid gap-2">
             <label className="flex items-center gap-2 text-sm">
@@ -865,8 +954,8 @@ export function ImportTransactionsModal({
 
       {step === 'Done' && result && (
         <div className="grid gap-4">
-          <div className="ad-done">
-            <span className="ad-done-check" aria-hidden="true">
+          <div className="aud-done">
+            <span className="aud-done-check" aria-hidden="true">
               ✓
             </span>
             <h3>
@@ -876,24 +965,24 @@ export function ImportTransactionsModal({
               <p>into {result.months.map((m) => periodLabel(m.period)).join(', ')}</p>
             )}
           </div>
-          <div className="ad-done-tiles">
-            <div className="ad-tile ad-tile-ok">
-              <span className="ad-tile-label">Imported</span>
-              <span className="ad-tile-value">{result.imported}</span>
+          <div className="aud-done-tiles">
+            <div className="aud-tile aud-tile-ok">
+              <span className="aud-tile-label">Imported</span>
+              <span className="aud-tile-value">{result.imported}</span>
             </div>
-            <div className="ad-tile ad-tile-ok">
-              <span className="ad-tile-label">Total</span>
-              <span className="ad-tile-value">{money(result.total)}</span>
+            <div className="aud-tile aud-tile-ok">
+              <span className="aud-tile-label">Total</span>
+              <span className="aud-tile-value">{money(result.total)}</span>
             </div>
             {result.updated > 0 && (
-              <div className="ad-tile ad-tile-ok">
-                <span className="ad-tile-label">Payroll choice changed</span>
-                <span className="ad-tile-value">{result.updated}</span>
+              <div className="aud-tile aud-tile-ok">
+                <span className="aud-tile-label">Payroll choice changed</span>
+                <span className="aud-tile-value">{result.updated}</span>
               </div>
             )}
-            <div className={`ad-tile ${result.notImported ? 'ad-tile-warn' : ''}`}>
-              <span className="ad-tile-label">Not imported</span>
-              <span className="ad-tile-value">{result.notImported}</span>
+            <div className={`aud-tile ${result.notImported ? 'aud-tile-warn' : ''}`}>
+              <span className="aud-tile-label">Not imported</span>
+              <span className="aud-tile-value">{result.notImported}</span>
             </div>
           </div>
           <HandCard
@@ -906,7 +995,7 @@ export function ImportTransactionsModal({
               missing.
             </p>
           </HandCard>
-          <div className="ad-actions justify-end">
+          <div className="aud-actions justify-end">
             <Button kind="navy" onClick={onClose}>
               Done
             </Button>
@@ -937,7 +1026,7 @@ function Actions({
           </Button>
         )}
       </div>
-      <div className="ad-actions">
+      <div className="aud-actions">
         <Button kind="ghost" onClick={onClose} disabled={busy}>
           Cancel
         </Button>
@@ -953,27 +1042,32 @@ function RowsTable({ title, rows }: { title: string; rows: ImportRowDto[] }) {
   const out = rows.some((r) => r.reason)
   return (
     <div>
-      <p className="ad-group-title">
+      <p className="aud-group-title">
         {title} ({rows.length})
       </p>
-      <div className="ad-tablewrap ad-import-rows">
-        <table className="ad-table">
+      <div className="aud-tablewrap aud-import-rows">
+        <table className="aud-table">
           <thead>
             <tr>
-              <th className="ad-num">Line</th>
+              <th className="aud-num">Line</th>
               <th>Date</th>
               <th>Payee</th>
-              <th className="ad-num">Amount</th>
+              <th className="aud-num">Amount</th>
               {out ? <th>Why</th> : <th>Item</th>}
             </tr>
           </thead>
           <tbody>
             {shown.map((r) => (
               <tr key={r.line}>
-                <td className="ad-num">{r.line}</td>
+                <td className="aud-num">{r.line}</td>
                 <td>{r.date ? shortDate(r.date) : ''}</td>
                 <td>{r.vendor}</td>
-                <td className="ad-num">{r.amount == null ? '' : money(r.amount)}</td>
+                <td className="aud-num">
+                  {r.amount == null ? '' : money(r.amount)}
+                  {r.shareOf != null && (
+                    <small className="block text-soft">of {money(r.shareOf)}, shared</small>
+                  )}
+                </td>
                 <td>{r.reason ?? r.itemNumber}</td>
               </tr>
             ))}
@@ -983,6 +1077,61 @@ function RowsTable({ title, rows }: { title: string; rows: ImportRowDto[] }) {
       {rows.length > shown.length && (
         <p className="mt-1 text-sm text-soft">And {rows.length - shown.length} more.</p>
       )}
+    </div>
+  )
+}
+
+/**
+ * Rows that may be lines Month End Close already saved from the books (same date, amount and payee, or the books' same
+ * transaction with another amount): skipped unless the person chooses "Import anyway" on the chip's dialog, so a cost is
+ * not counted twice (2026-12-30). Each check is a chip that opens its dialog (owner's rule, 2026-12-30): yellow while
+ * skipped, green once imported anyway, to see why and change it.
+ */
+function DuplicatesTable({
+  rows,
+  onOpen,
+}: {
+  rows: ImportDuplicateDto[]
+  onOpen: (row: ImportDuplicateDto) => void
+}) {
+  return (
+    <div>
+      <p className="aud-group-title">Possible duplicates ({rows.length})</p>
+      <p className="mb-2 text-sm text-soft">
+        Month End Close already saved a line from the books with the same date and amount. These
+        rows are skipped so the cost is not counted twice. Click a chip to compare and import one
+        that is a separate purchase.
+      </p>
+      <div className="aud-tablewrap aud-import-rows">
+        <table className="aud-table">
+          <thead>
+            <tr>
+              <th className="aud-num">Line</th>
+              <th>Date</th>
+              <th>Payee</th>
+              <th className="aud-num">Amount</th>
+              <th>Check</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr key={r.line}>
+                <td className="aud-num">{r.line}</td>
+                <td>{r.date ? shortDate(r.date) : ''}</td>
+                <td>{r.vendor}</td>
+                <td className="aud-num">{r.amount == null ? '' : money(r.amount)}</td>
+                <td>
+                  <DuplicateChip
+                    kept={r.importAnyway}
+                    words={IMPORT_DUPLICATE_WORDS}
+                    onOpen={() => onOpen(r)}
+                  />
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </div>
   )
 }
@@ -1041,15 +1190,15 @@ function PayrollConfirmation({
         {counted.length} of {rows.length} counted as payroll ·{' '}
         {money(counted.reduce((t, r) => t + (r.amount ?? 0), 0))}
       </p>
-      <div className="ad-tablewrap ad-import-rows">
-        <table className="ad-table">
+      <div className="aud-tablewrap aud-import-rows">
+        <table className="aud-table">
           <thead>
             <tr>
               <th>Payroll</th>
               <th>Date</th>
               <th>Payee</th>
               <th>Account</th>
-              <th className="ad-num">Amount</th>
+              <th className="aud-num">Amount</th>
               <th>Counts on</th>
             </tr>
           </thead>
@@ -1068,9 +1217,9 @@ function PayrollConfirmation({
                 <td>{r.vendor}</td>
                 <td className="text-sm">
                   {r.account ?? r.category}
-                  <span className="ad-table-sub">{PAYROLL_BUDGET_KIND_LABELS[r.kind]}</span>
+                  <span className="aud-table-sub">{PAYROLL_BUDGET_KIND_LABELS[r.kind]}</span>
                 </td>
-                <td className="ad-num">{r.amount == null ? '' : money(r.amount)}</td>
+                <td className="aud-num">{r.amount == null ? '' : money(r.amount)}</td>
                 <td className="text-sm">
                   {r.budgetLineName ?? (
                     <span className="text-danger">

@@ -138,7 +138,7 @@ export function AttachModal({
       <ErrorNote message={error} />
       <div className={`grid gap-6 ${picking ? 'md:grid-cols-2' : ''}`}>
         <div>
-          <h3 className="ad-group-title">Upload a file</h3>
+          <h3 className="aud-group-title">Upload a file</h3>
           {options.length === 1 ? (
             <p className="text-sm">
               <span className="font-bold">Document type:</span> {kindLabel(options[0]!)}
@@ -182,7 +182,7 @@ export function AttachModal({
         </div>
         {picking && (
           <div>
-            <h3 className="ad-group-title">Or pick one already uploaded</h3>
+            <h3 className="aud-group-title">Or pick one already uploaded</h3>
             <input
               className={`${inputClass} mb-2`}
               placeholder="Filter by name, kind or month"
@@ -211,7 +211,7 @@ export function AttachModal({
                   </button>
                 </li>
               ))}
-              {visible.length === 0 && <li className="ad-empty">Nothing uploaded yet.</li>}
+              {visible.length === 0 && <li className="aud-empty">Nothing uploaded yet.</li>}
             </ul>
           </div>
         )}

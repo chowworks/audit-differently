@@ -17,7 +17,7 @@ import './admin-highlights.css'
 type Key = keyof PayrollReading
 
 const READING_HOW =
-  "Both payroll match screens read each payroll file by these words: a register's pay date and pay period, the total its bank debit is stated under, a pay stub's gross and net pay and the name it pays, and which bank lines are money coming in. Add the words a payroll company prints that aren't here yet; a space also matches a hyphen. The day windows say how far a bank debit may be from its pay date, and a staff charge from its payroll run. Each change saves at once and is kept in the history below, with who made it and when; it holds for every match worked out after, and saved months stay as they were until matched again. Restore defaults puts every word and day back as the app ships them, and is kept in the history too. When a file still can't be read, the match screen asks the person for its payroll period."
+  "Both payroll match screens read each payroll file by these words: a register's pay date and pay period, the total its bank debit is stated under, a pay stub's gross and net pay and the name it pays, and which bank lines are money coming in. Add the words a payroll company prints that aren't here yet; a space also matches a hyphen. The day windows say how far a bank debit may be from its pay date, and a staff charge from its payroll run. Each change saves at once and is kept in the Admin change history, with who made it and when; it holds for every match worked out after, and saved months stay as they were until matched again. Restore defaults puts every word and day back as the app ships them, and is kept in the Admin change history too. When a file still can't be read, the match screen asks the person for its payroll period."
 
 /** The words and days as the app ships them (the server answers them in the defaults' order). */
 const isDefault = (r: PayrollReading) =>
@@ -29,7 +29,7 @@ const isDefault = (r: PayrollReading) =>
  * and a box to add one; then the day windows. Each change saves at once, kept with who made it and when; Restore
  * defaults puts them all back.
  */
-export function PayrollReadingSection({ onSaved }: { onSaved: () => void }) {
+export function PayrollReadingSection() {
   const api = useApi()
   const { data, error, setData } = useLoad<PayrollReadingDto>('/admin/payroll-reading')
   const [saving, setSaving] = useState<Key | 'all' | null>(null)
@@ -51,7 +51,6 @@ export function PayrollReadingSection({ onSaved }: { onSaved: () => void }) {
     try {
       setData(await api.put<PayrollReadingDto>('/admin/payroll-reading', reading))
       setSaved(key)
-      onSaved()
     } catch (e) {
       setData(before)
       const list = e instanceof ApiError ? (e.body as { problems?: unknown })?.problems : null
@@ -95,7 +94,7 @@ export function PayrollReadingSection({ onSaved }: { onSaved: () => void }) {
             onClick={() => {
               if (
                 confirm(
-                  'Put every word and day window back as the app ships them? Your changes stay in the history.'
+                  'Put every word and day window back as the app ships them? Your changes stay in the Admin change history.'
                 )
               )
                 void save('all', DEFAULT_PAYROLL_READING)
@@ -106,10 +105,10 @@ export function PayrollReadingSection({ onSaved }: { onSaved: () => void }) {
         }
       >
         <ErrorNote message={saveError} />
-        <div className="ad-hl-list">
+        <div className="aud-hl-list">
           {PAYROLL_READING_LISTS.map(({ key, title, line }) => (
-            <div key={key} className="ad-pr-row">
-              <div className="ad-hl-head">
+            <div key={key} className="aud-pr-row">
+              <div className="aud-hl-head">
                 <b>{title}</b>
                 <span className="text-xs text-soft">{line}</span>
                 <span className="text-xs text-soft" role="status">
@@ -117,14 +116,14 @@ export function PayrollReadingSection({ onSaved }: { onSaved: () => void }) {
                 </span>
               </div>
               <div className="grid gap-2">
-                <div className="ad-hl-chips">
+                <div className="aud-hl-chips">
                   {words(key).map((w) => (
-                    <span key={w} className="ad-hl-chip ad-hl-chip-on">
+                    <span key={w} className="aud-hl-chip aud-hl-chip-on">
                       {w}
                       {words(key).length > 1 && (
                         <button
                           type="button"
-                          className="ad-pr-x"
+                          className="aud-pr-x"
                           aria-label={`Remove ${w}`}
                           disabled={saving !== null}
                           onClick={() =>
@@ -148,7 +147,7 @@ export function PayrollReadingSection({ onSaved }: { onSaved: () => void }) {
                   }}
                 >
                   <input
-                    className={`${inputClass} ad-pr-add`}
+                    className={`${inputClass} aud-pr-add`}
                     placeholder="Add a word"
                     aria-label={`Add to ${title}`}
                     value={adding[key] ?? ''}
@@ -156,7 +155,7 @@ export function PayrollReadingSection({ onSaved }: { onSaved: () => void }) {
                   />
                   <button
                     type="submit"
-                    className="ad-btn ad-btn-navy ad-btn-sm"
+                    className="aud-btn aud-btn-navy aud-btn-sm"
                     disabled={saving !== null}
                   >
                     Add
@@ -171,10 +170,10 @@ export function PayrollReadingSection({ onSaved }: { onSaved: () => void }) {
         </div>
       </Card>
       <Card title="Payroll reading: day windows">
-        <div className="ad-hl-list">
+        <div className="aud-hl-list">
           {PAYROLL_READING_DAYS.map(({ key, title, line }) => (
-            <div key={key} className="ad-pr-row">
-              <div className="ad-hl-head">
+            <div key={key} className="aud-pr-row">
+              <div className="aud-hl-head">
                 <b>{title}</b>
                 <span className="text-xs text-soft">{line}</span>
                 <span className="text-xs text-soft" role="status">
@@ -188,7 +187,7 @@ export function PayrollReadingSection({ onSaved }: { onSaved: () => void }) {
                     type="number"
                     min={0}
                     max={60}
-                    className={`${inputClass} ad-pr-days`}
+                    className={`${inputClass} aud-pr-days`}
                     defaultValue={data.reading[key] as number}
                     aria-label={title}
                     onBlur={(e) => {

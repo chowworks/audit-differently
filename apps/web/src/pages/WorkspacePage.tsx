@@ -62,7 +62,7 @@ export function WorkspacePage({ view }: { view: WorkspaceView }) {
 
 /** Add an engagement: owners and bookkeepers. */
 export const AddEngagement = ({ workspaceId }: { workspaceId: string }) => (
-  <Link to={`/engagements/new?workspace=${workspaceId}`} className="ad-btn ad-btn-sm">
+  <Link to={`/engagements/new?workspace=${workspaceId}`} className="aud-btn aud-btn-sm">
     + Add Engagement
   </Link>
 )
@@ -78,10 +78,10 @@ function EngagementsPage({
   const active = engagements.filter((c) => c.status === 'active').length
   return (
     <>
-      <div className="ad-head">
+      <div className="aud-head">
         <div>
-          <h1 className="ad-h1">Engagements</h1>
-          <p className="ad-sub">
+          <h1 className="aud-h1">Engagements</h1>
+          <p className="aud-sub">
             {active} active of {engagements.length}. Click any engagement to zoom in for details.
           </p>
         </div>
@@ -110,13 +110,13 @@ function FinalReports({
 }) {
   return (
     <>
-      <div className="ad-head">
+      <div className="aud-head">
         <div>
-          <p className="ad-eyebrow">
+          <p className="aud-eyebrow">
             {w.name} {w.featuredDemo && <FullDemoChip />}
           </p>
-          <h1 className="ad-h1">Final reports</h1>
-          <p className="ad-sub">The months the team has submitted, and the records they cite.</p>
+          <h1 className="aud-h1">Final reports</h1>
+          <p className="aud-sub">The months the team has submitted, and the records they cite.</p>
         </div>
       </div>
       <div className="grid gap-4 lg:grid-cols-3">
@@ -150,10 +150,10 @@ function FinalReports({
 function PeoplePage({ w, onChange }: { w: WorkspaceDetail; onChange: () => Promise<void> }) {
   return (
     <>
-      <div className="ad-head">
+      <div className="aud-head">
         <div>
-          <h1 className="ad-h1">People</h1>
-          <p className="ad-sub">
+          <h1 className="aud-h1">People</h1>
+          <p className="aud-sub">
             Who can sign in to {w.name}, who works on each engagement, and what they did.
           </p>
         </div>
@@ -163,10 +163,10 @@ function PeoplePage({ w, onChange }: { w: WorkspaceDetail; onChange: () => Promi
           <People w={w} onChange={onChange} />
         </div>
         <Card eyebrow="Three roles" title="What each role can do">
-          <ul className="ad-roles-compact">
+          <ul className="aud-roles-compact">
             {ROLES.map((r) => (
               <li key={r}>
-                <span className="ad-role-icon">
+                <span className="aud-role-icon">
                   <Icon name={ROLE_ICON[r]} size={14} />
                 </span>
                 <b>{ROLE_LABELS[r]}</b>
@@ -186,8 +186,8 @@ function PeoplePage({ w, onChange }: { w: WorkspaceDetail; onChange: () => Promi
 function EmailedPage({ w, engagements }: { w: WorkspaceDetail; engagements: EngagementSummary[] }) {
   return (
     <>
-      <div className="ad-head">
-        <h1 className="ad-h1">Emailed documents</h1>
+      <div className="aud-head">
+        <h1 className="aud-h1">Emailed documents</h1>
       </div>
       <div className="grid gap-4">
         <EmailInBox address={w.receiptsEmail} steps />
@@ -252,7 +252,7 @@ export function People({
       }
     >
       <ErrorNote message={error} />
-      <table className="ad-table ad-people-table">
+      <table className="aud-table aud-people-table">
         <thead>
           <tr>
             <th>Person</th>
@@ -270,16 +270,16 @@ export function People({
               <td>
                 <span className="font-semibold">{m.displayName}</span>{' '}
                 {m.pending && <Chip tone="warn">invited</Chip>}
-                {m.email && <span className="ad-table-sub">{m.email}</span>}
+                {m.email && <span className="aud-table-sub">{m.email}</span>}
               </td>
               <td>
-                <span className="ad-role-chip">
-                  <span className="ad-role-icon">
+                <span className="aud-role-chip">
+                  <span className="aud-role-icon">
                     <Icon name={ROLE_ICON[m.role]} size={14} />
                   </span>
                   {w.canManage ? (
                     <select
-                      className="ad-input ad-input-sm"
+                      className="aud-input aud-input-sm"
                       aria-label={`Role of ${m.displayName}`}
                       value={m.role}
                       disabled={busy}
@@ -303,7 +303,7 @@ export function People({
                 </span>
               </td>
               {w.canManage && (
-                <td className="ad-num">
+                <td className="aud-num">
                   <Button
                     kind="ghost"
                     className="text-danger"
@@ -382,7 +382,7 @@ function InviteModal({
             </Field>
             {found?.length === 0 && <Empty>Nobody matches.</Empty>}
             {!!found?.length && (
-              <table className="ad-table mt-2">
+              <table className="aud-table mt-2">
                 <tbody>
                   {found.slice(0, 8).map((u) => {
                     const member = !!u.email && memberEmails.has(u.email.toLowerCase())
@@ -390,12 +390,12 @@ function InviteModal({
                       <tr key={u.id}>
                         <td>
                           <span className="font-semibold">{u.displayName ?? u.email ?? u.id}</span>
-                          {u.email && <span className="ad-table-sub">{u.email}</span>}
+                          {u.email && <span className="aud-table-sub">{u.email}</span>}
                           {!u.displayName && (
-                            <span className="ad-table-sub">No name on their account</span>
+                            <span className="aud-table-sub">No name on their account</span>
                           )}
                         </td>
-                        <td className="ad-num">
+                        <td className="aud-num">
                           {member ? (
                             <Chip tone="muted">already here</Chip>
                           ) : (
@@ -443,13 +443,13 @@ function InviteModal({
             required
           />
         </Field>
-        <fieldset className="ad-field">
+        <fieldset className="aud-field">
           <span>
-            Role<i className="ad-req">*</i>
+            Role<i className="aud-req">*</i>
           </span>
           <div className="grid gap-2">
             {ROLES.map((r) => (
-              <label key={r} className="ad-role-row">
+              <label key={r} className="aud-role-row">
                 <input
                   type="radio"
                   name="role"
@@ -457,7 +457,7 @@ function InviteModal({
                   checked={role === r}
                   onChange={() => setRole(r)}
                 />
-                <span className="ad-role-icon">
+                <span className="aud-role-icon">
                   <Icon name={ROLE_ICON[r]} size={14} />
                 </span>
                 <span>
@@ -684,7 +684,7 @@ export function Tags({
         />
       </Field>
       {/* A group of checkboxes: the field's look without a <label> around them. */}
-      <div className="ad-field mt-2">
+      <div className="aud-field mt-2">
         <span>Applies To</span>
         <div className="flex flex-wrap gap-3 text-sm">
           {TAG_TARGETS.map((x) => (
@@ -706,9 +706,9 @@ export function Tags({
         </div>
       </div>
       {/* A group of controls, not one: the field's look without a <label> around them. */}
-      <div className="ad-field mt-2">
+      <div className="aud-field mt-2">
         <span>Tag Values</span>
-        <ul className={`ad-taglist ${admin ? 'ad-taglist-solid' : ''}`}>
+        <ul className={`aud-taglist ${admin ? 'aud-taglist-solid' : ''}`}>
           {t.values.map((v, n) => (
             <li key={v.key ?? `new-${n}`} className={!(admin && v.key) ? undefined : 'pr-3'}>
               {/* Renaming keeps the value's key, so every record that has it shows the new name. */}
@@ -737,7 +737,7 @@ export function Tags({
         </ul>
         <div className="mt-2 flex gap-2">
           <input
-            className={`${inputClass} ad-input-sm`}
+            className={`${inputClass} aud-input-sm`}
             placeholder="Add a value, e.g. Under 18"
             aria-label={`Add a value to ${t.label || 'this tag group'}`}
             value={drafts[at] ?? ''}

@@ -14,7 +14,16 @@ const XLSX_TYPE = 'application/vnd.openxmlformats-officedocument.spreadsheetml.s
  * workbook opens at (a books line's note first), with Download under its own name. The bytes come through the API,
  * which logs the open; the file is read here, in the browser.
  */
-export function SheetViewer({ src, downloadName }: { src: string; downloadName: string }) {
+export function SheetViewer({
+  src,
+  downloadName,
+  bytes,
+}: {
+  src: string
+  downloadName: string
+  /** Bytes already fetched (an item's own copy, read once to tell its type): shown without fetching again. */
+  bytes?: ArrayBuffer
+}) {
   const api = useApi()
   const apiRef = useRef(api)
   apiRef.current = api
@@ -33,7 +42,7 @@ export function SheetViewer({ src, downloadName }: { src: string; downloadName: 
     setBook(null)
     ;(async () => {
       try {
-        const data = await apiRef.current.bytes(src)
+        const data = bytes ?? (await apiRef.current.bytes(src))
         if (done) return
         kept.current = new Blob([data], { type: XLSX_TYPE })
         // A workbook the size check doesn't pass is not opened here: it could freeze the tab. Download still works.
@@ -52,20 +61,20 @@ export function SheetViewer({ src, downloadName }: { src: string; downloadName: 
     return () => {
       done = true
     }
-  }, [src])
+  }, [src, bytes])
 
   // The first highlighted row in view when a sheet opens.
   useEffect(() => {
     const el = pane.current
     if (!el || !book) return
     el.scrollTop = 0
-    const first = el.querySelector<HTMLElement>('.ad-sheet-filled')
+    const first = el.querySelector<HTMLElement>('.aud-sheet-filled')
     if (first) el.scrollTop = Math.max(0, first.offsetTop - 40)
   }, [book, shown])
 
   const sheet = book?.sheets[shown]
   return (
-    <div className="ad-statement">
+    <div className="aud-statement">
       <ErrorNote
         message={
           refused
@@ -74,7 +83,7 @@ export function SheetViewer({ src, downloadName }: { src: string; downloadName: 
         }
       />
       {(book || refused) && (
-        <div className="ad-statement-bar">
+        <div className="aud-statement-bar">
           <div className="flex flex-wrap items-center gap-1">
             {book &&
               book.sheets.length > 1 &&
@@ -114,20 +123,20 @@ export function SheetViewer({ src, downloadName }: { src: string; downloadName: 
           </Button>
         </div>
       )}
-      <div ref={pane} className="ad-statement-pane ad-csv-pane">
+      <div ref={pane} className="aud-statement-pane aud-csv-pane">
         {!book && !error && !refused && <p className="text-sm text-soft">Opening the file…</p>}
         {book && !sheet && (
           <p className="text-sm text-soft">This workbook has no sheets to show.</p>
         )}
         {sheet && (
-          <table className="ad-csv">
+          <table className="aud-csv">
             <tbody>
               {sheet.rows.map((r, i) => (
                 <tr key={i}>
                   {r.map((cell, j) => {
                     const at = `${i}:${j}`
                     const cls = [
-                      sheet.filled.has(at) ? 'ad-sheet-filled' : '',
+                      sheet.filled.has(at) ? 'aud-sheet-filled' : '',
                       sheet.bold.has(at) ? 'font-semibold' : '',
                     ]
                       .filter(Boolean)

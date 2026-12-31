@@ -1,9 +1,9 @@
 /* Admin tools → Payroll proof highlighting: one long row per proof type (choices, preview); each tick saves. */
-.ad-hl-list {
+.aud-hl-list {
   display: grid;
   gap: 10px;
 }
-.ad-hl-row {
+.aud-hl-row {
   display: grid;
   grid-template-columns: minmax(120px, 170px) minmax(200px, 1fr) minmax(240px, 1.2fr);
   align-items: center;
@@ -13,20 +13,20 @@
   border-radius: var(--radius);
 }
 @media (max-width: 900px) {
-  .ad-hl-row {
+  .aud-hl-row {
     grid-template-columns: 1fr;
   }
 }
-.ad-hl-head {
+.aud-hl-head {
   display: grid;
   gap: 2px;
 }
-.ad-hl-chips {
+.aud-hl-chips {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
 }
-.ad-hl-chip {
+.aud-hl-chip {
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -41,13 +41,13 @@
   text-transform: none;
   cursor: pointer;
 }
-.ad-hl-chip-on {
+.aud-hl-chip-on {
   border-color: var(--navy);
   background: var(--surface-alt);
   font-weight: 600;
 }
 /* A fictional sample of the proof, with the chosen parts highlighted as an item's own copy shows them. */
-.ad-hl-doc {
+.aud-hl-doc {
   display: grid;
   gap: 2px;
   padding: 8px 10px;
@@ -58,23 +58,23 @@
   font-family: ui-monospace, Menlo, monospace;
   font-size: 12px;
 }
-.ad-hl-line {
+.aud-hl-line {
   line-height: 1.6;
 }
-.ad-hl-label {
+.aud-hl-label {
   display: inline-block;
   min-width: 96px;
   margin-right: 8px;
   color: var(--muted);
 }
-.ad-hl-on {
+.aud-hl-on {
   border-radius: 2px;
   background: rgba(255, 214, 0, 0.45);
   outline: 1px solid rgba(217, 140, 0, 0.9);
 }
 
 /* Admin tools → Payroll reading: a list of words (or a day window) per row, beside its title; each change saves. */
-.ad-pr-row {
+.aud-pr-row {
   display: grid;
   grid-template-columns: minmax(160px, 260px) minmax(0, 1fr);
   align-items: start;
@@ -84,11 +84,11 @@
   border-radius: var(--radius);
 }
 @media (max-width: 700px) {
-  .ad-pr-row {
+  .aud-pr-row {
     grid-template-columns: 1fr;
   }
 }
-.ad-pr-x {
+.aud-pr-x {
   margin-left: 2px;
   padding: 0 2px;
   border: 0;
@@ -98,12 +98,12 @@
   line-height: 1;
   cursor: pointer;
 }
-.ad-pr-x:hover:not(:disabled) {
+.aud-pr-x:hover:not(:disabled) {
   color: var(--danger);
 }
-.ad-pr-add {
+.aud-pr-add {
   max-width: 260px;
 }
-.ad-pr-days {
+.aud-pr-days {
   width: 90px;
 }

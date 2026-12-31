@@ -11,7 +11,6 @@ import {
   RULE_SET_IDS,
   WRITE_ROLES,
   inUseWords,
-  MAX_GRACE_DAYS,
   awardWindow,
   cents,
   cleanAwardTerms,
@@ -46,6 +45,7 @@ import {
   type EmailedReadValue,
   type SetupFlag,
   missingCustomFields,
+  ruleSetsOf,
 } from '@ad/types'
 import { Prisma } from '@prisma/client'
 import { ChecksService } from '../checks/checks.service'
@@ -61,7 +61,7 @@ import {
   type Caller,
 } from '../core/caller'
 import { changesOf, howMany, monthName, type Fields } from '../core/changes'
-import { maxFunders } from '../core/system-settings.service'
+import { maxFunders, systemValue } from '../core/system-settings.service'
 import { documentDto } from '../documents/document.dto'
 import { PrismaService } from '../prisma/prisma.service'
 import { countsOnBudget, participantPaySpend, payrollCovers } from '../reports/report-lines'
@@ -148,6 +148,11 @@ const ENGAGEMENT_FIELDS: Fields = {
   authorizerOrganization: { label: 'Authorizer organization' },
   eligibilityItems: { label: 'Participant files' },
   ruleSets: { label: 'Rule sets', show: 'list', labels: RULE_SET_LABELS },
+  ownRuleSets: {
+    label: 'Rule sets from',
+    show: 'text',
+    labels: { true: 'its own list', false: "the workspace's" },
+  },
   awardTerms: { label: "Award's own terms" },
   ...Object.fromEntries(
     DOCUMENT_KINDS.map((k) => [`waiver:${k}`, { label: `No ${waiverWord(k)}` }])
@@ -355,6 +360,7 @@ export class EngagementsService {
             monthlyReportId: true,
             payrollKey: true,
             payrollKind: true,
+            excludedFromGrant: true,
           },
         },
         wexPayments: { select: { grossAmount: true } },
@@ -575,6 +581,7 @@ export class EngagementsService {
           monthlyReportId: true,
           payrollKey: true,
           payrollKind: true,
+          excludedFromGrant: true,
           account: true,
           memo: true,
         },
@@ -729,7 +736,9 @@ export class EngagementsService {
       'Only an owner sets how long documents are kept'
     )
     const years = own ? (given as number | null) : null
-    const problem = own ? retentionError(given) : null
+    const problem = own
+      ? retentionError(given, await systemValue(this.prisma, 'max-retention-years'))
+      : null
     if (problem) throw new BadRequestException(problem)
     const words = (o: boolean, n: number | null) =>
       o
@@ -828,7 +837,12 @@ export class EngagementsService {
   }
 
   /** The columns an input may set, validated. `partial` leaves out what the input does not mention. */
-  private data(input: Partial<EngagementInput>, partial: boolean) {
+  private data(
+    input: Partial<EngagementInput>,
+    partial: boolean,
+    maxGrace: number,
+    saved?: { graceBefore: number; graceAfter: number }
+  ) {
     const bad = (m: string) => new BadRequestException(m)
     const out: Prisma.EngagementUncheckedUpdateInput = {}
     const has = (k: keyof EngagementInput) => !partial || k in input
@@ -926,12 +940,13 @@ export class EngagementsService {
     day('awardedOn')
     day('periodStart')
     day('periodEnd')
-    // The grace period (#92): whole days, 0 to MAX_GRACE_DAYS each side.
+    // The grace period (#92): whole days, 0 to the system setting each side. A value already saved stays as it is
+    // when the setting is lowered later: the limit holds for a new value only, so other edits still save.
     for (const k of ['graceBefore', 'graceAfter'] as const) {
       if (!has(k)) continue
       const n = input[k] == null || input[k] === ('' as unknown) ? 0 : Number(input[k])
-      if (!Number.isInteger(n) || n < 0 || n > MAX_GRACE_DAYS)
-        throw bad(`A grace period is a whole number of days from 0 to ${MAX_GRACE_DAYS}`)
+      if (!Number.isInteger(n) || n < 0 || (n > maxGrace && n !== saved?.[k]))
+        throw bad(`A grace period is a whole number of days from 0 to ${maxGrace}`)
       out[k] = n
     }
     if (has('reportDueDay')) {
@@ -957,6 +972,11 @@ export class EngagementsService {
       const list = input.ruleSets ?? []
       out.ruleSets = RULE_SET_IDS.filter((id) => list.includes(id))
     }
+    // Its own list replaces the workspace's (#116); following the workspace's again keeps no list of its own.
+    if (has('ownRuleSets') && input.ownRuleSets !== undefined) {
+      out.ownRuleSets = input.ownRuleSets === true
+      if (!out.ownRuleSets) out.ruleSets = []
+    }
     if (has('awardTerms') && input.awardTerms !== undefined) {
       const rawTerms = input.awardTerms
       out.awardTerms = cleanAwardTerms(rawTerms) as unknown as Prisma.InputJsonValue
@@ -974,7 +994,7 @@ export class EngagementsService {
       workspaceRole(caller, input.workspaceId, WRITE_ROLES),
       'Only an owner or bookkeeper of the workspace adds an engagement'
     )
-    const data = this.data(input, false)
+    const data = this.data(input, false, await systemValue(this.prisma, 'max-grace-days'))
     const w = (await this.prisma.workspace.findFirst({ where: { id: input.workspaceId } })) ?? {}
     if (input.tags !== undefined) data.tags = cleanTags(input.tags, w, 'engagement')
     if (emailed) {
@@ -1076,7 +1096,7 @@ export class EngagementsService {
     })
     if (!c) throw new NotFoundException()
     allow(workspaceRole(caller, c.workspaceId, WRITE_ROLES), 'Only an owner or bookkeeper edits it')
-    const data = this.data(input, true)
+    const data = this.data(input, true, await systemValue(this.prisma, 'max-grace-days'), c)
     if ('tags' in input) data.tags = cleanTags(input.tags, c.workspace, 'engagement', c.tags)
     // A Save of the details (it sends the kind) or of the custom values checks every required field of the kind it
     // leaves the engagement as; a change of anything else alone (a record kept, a waiver) does not (#95).
@@ -1103,6 +1123,8 @@ export class EngagementsService {
         JSON.stringify((c as { ruleSets?: string[] }).ruleSets ?? [])
     )
       delete data.ruleSets
+    if (data.ownRuleSets !== undefined && data.ownRuleSets === (c.ownRuleSets ?? false))
+      delete data.ownRuleSets
     if (
       data.awardTerms !== undefined &&
       JSON.stringify(data.awardTerms) ===
@@ -1178,16 +1200,23 @@ export class EngagementsService {
         throw new BadRequestException(duplicateWords(e, { ...input, number }))
       throw e
     }
-    // The award's dates decide what is outside them (#92): a change checks every month again, closed and submitted ones
-    // included, so no month keeps a flag lifted or misses one added. Rule sets and award terms do not: no check reads
-    // them until #116, which must then re-check the months and send the closed ones back, as a budget change does (#14).
+    // The award's dates decide what is outside them (#92), and its rule sets and award terms decide the cost rule checks
+    // (#116): a change to any of them checks every month again, closed and submitted ones included, so no month keeps a
+    // flag lifted or misses one added. The cost checks only need attention, so no month is sent back for them, and a
+    // decision already made stays on file.
     const dated = ['periodStart', 'periodEnd', 'graceBefore', 'graceAfter'] as const
-    if (dated.some((k) => data[k] !== undefined && String(data[k]) !== String(c[k]))) {
+    const ruled = ['ruleSets', 'ownRuleSets', 'awardTerms'] as const
+    if (
+      dated.some((k) => data[k] !== undefined && String(data[k]) !== String(c[k])) ||
+      // An unchanged rule set or award terms was dropped from data above, so any left is a change.
+      ruled.some((k) => data[k] !== undefined)
+    ) {
       const months = await this.prisma.monthlyReport.findMany({
         where: { engagementId: id, ...tenantWhere(caller) },
         select: { id: true },
       })
-      for (const m of months) await this.checks.refresh(m.id)
+      // Already saved: a month that fails to check keeps its old checks until its next change.
+      await this.checks.refreshEach(months.map((m) => m.id))
     }
     return this.detail(caller, id)
   }
@@ -1210,15 +1239,15 @@ export class EngagementsService {
     const customKeys = Object.keys(fields)
       .filter((k) => k.startsWith('custom:'))
       .map((k) => k.slice('custom:'.length))
+    // Going back to the workspace's rule sets clears the engagement's own list; the log says where they now come
+    // from, not "Rule sets: … → none", which reads as no rules at all.
+    const logged = { ...values } as Record<string, unknown>
+    if (data.ownRuleSets === false) delete logged.ruleSets
     // The funders' lines say whose contact changed, so the engagement's own contact field does not say it again.
     const shown = { ...fields }
     if (data.funders !== undefined) delete shown.funderContact
     const changes = [
-      ...changesOf(
-        loggable(before, true, customKeys),
-        loggable(values as Record<string, unknown>, true, customKeys),
-        shown
-      ),
+      ...changesOf(loggable(before, true, customKeys), loggable(logged, true, customKeys), shown),
       ...(data.funders === undefined
         ? []
         : fundersChanges(before as FundedAward, merged as FundedAward)),
@@ -1368,8 +1397,14 @@ export class EngagementsService {
       eligibilityItems: unknown
       customValues: unknown
       ruleSets?: string[]
+      ownRuleSets?: boolean
       awardTerms?: unknown
-      workspace: { name: string; featuredDemo: boolean; customFields?: unknown }
+      workspace: {
+        name: string
+        featuredDemo: boolean
+        customFields?: unknown
+        ruleSets?: string[]
+      }
       monthlyReports: Parameters<EngagementsService['reportSummary']>[0][]
       documents: (Parameters<typeof documentDto>[0] & {
         budgetModifications?: { status: string }[]
@@ -1425,7 +1460,13 @@ export class EngagementsService {
       participantsComplete,
       customValues: customValuesOf(c),
       customFields: customFieldsOf(c.workspace),
-      ruleSets: c.ruleSets ?? [],
+      // The rule sets it follows (#116): its own list, or its workspace's.
+      ruleSets: ruleSetsOf(
+        { ruleSets: c.ruleSets ?? [], ownRuleSets: c.ownRuleSets ?? false },
+        { ruleSets: c.workspace.ruleSets ?? [] }
+      ),
+      ownRuleSets: c.ownRuleSets ?? false,
+      workspaceRuleSets: c.workspace.ruleSets ?? [],
       awardTerms: cleanAwardTerms(c.awardTerms),
     }
   }
@@ -1442,6 +1483,7 @@ export class EngagementsService {
         monthlyReportId: string
         payrollKey: string | null
         payrollKind: string | null
+        excludedFromGrant: boolean
       }[]
       wexPayments: { grossAmount: unknown }[]
       checks: OpenCheck[]

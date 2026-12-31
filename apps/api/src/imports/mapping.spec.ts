@@ -12,6 +12,7 @@ import {
   dateOf,
   fingerprintOf,
   fingerprintsOf,
+  plainPrintsOf,
   guessColumns,
   transactionsOf,
 } from './mapping'
@@ -223,6 +224,27 @@ describe('transactionsOf', () => {
     expect(prints[0]).toBe(fingerprintOf(row))
     expect(prints[2]).toBe(fingerprintOf(row, 2))
     expect(fingerprintsOf([row, other, row])).toEqual(prints)
+    // Rows are counted by class, so another class's rows (their order, or one added) never change a row's fingerprint.
+    const x = { ...row, line: 1 }
+    const y = { ...row, line: 2 }
+    const cls = new Map([
+      [1, 'Youth'],
+      [2, 'Adult'],
+    ])
+    const group = (t: { line: number }) => cls.get(t.line) ?? ''
+    const ab = fingerprintsOf([x, y], group)
+    const ba = fingerprintsOf([y, x], group)
+    expect(new Set(ab).size).toBe(2)
+    expect([ba[1], ba[0]]).toEqual(ab)
+    expect(fingerprintsOf([x], group)).toEqual([ab[0]])
+    // A row of no class keeps the plain fingerprint.
+    const none = { ...row, line: 9 }
+    expect(fingerprintsOf([none], group)).toEqual([fingerprintOf(none)])
+    // Before classes counted, an identical row could have been any of their places: each is offered.
+    expect(plainPrintsOf([x, y])).toEqual([
+      [fingerprintOf(x), fingerprintOf(x, 2)],
+      [fingerprintOf(y), fingerprintOf(y, 2)],
+    ])
   })
 })
 

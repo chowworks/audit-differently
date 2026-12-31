@@ -9,6 +9,7 @@ import type { ExpenseInput, WexPaymentInput } from '@ad/types'
 import { member, OTHER, scoped, stranger, W } from '../core/testing/callers'
 import { expectNoneOf, fakeLog } from '../core/testing/log'
 import { StagedFile } from '../documents/staged-file'
+import { linkCaller } from '../shared-links/shared-view.service'
 import { payProved, ReportsService } from './reports.service'
 
 /** The gates on a month: members read it, owners and bookkeepers change a draft, nobody else sees it. */
@@ -326,6 +327,296 @@ describe('ReportsService', () => {
     expect(log.entries).toEqual([])
   })
 
+  describe('a cost rule check (#116): Keep it or Fix it, with a comment, changed on its own row', () => {
+    const open = {
+      id: 'k-1',
+      monthlyReportId: 'r-1',
+      expenseId: 'x-1',
+      code: 'cost-rule',
+      status: 'open',
+      expense: { itemNumber: '2118' },
+    }
+    function deciding(status = 'draft', found: object | null = open, updated = 1) {
+      const t = service(status)
+      const check = t.prisma.check as Record<string, jest.Mock>
+      check.findFirst = jest.fn().mockResolvedValue(found)
+      check.updateMany = jest.fn().mockResolvedValue({ count: updated })
+      ;(t.prisma as Record<string, unknown>).user = { findMany: jest.fn().mockResolvedValue([]) }
+      return { ...t, check }
+    }
+
+    it("keeps it with its comment, in the decider's name, and logs the decision without the comment", async () => {
+      const { service: s, check, log } = deciding('closed')
+      const who = member('bookkeeper')
+      await s.decideCheck(who, 'r-1', 'k-1', {
+        decision: 'keep',
+        comment: '  Invoice: 2.5 days at $760.  ',
+      })
+      expect(check.findFirst.mock.calls[0][0].where).toMatchObject({
+        id: 'k-1',
+        monthlyReportId: 'r-1',
+        code: { in: ['cost-rule'] },
+      })
+      const write = check.updateMany.mock.calls[0][0]
+      // By the expense's open check, whatever its id now: a check of the month meanwhile replaces the row.
+      expect(write.where).toEqual({
+        monthlyReportId: 'r-1',
+        expenseId: 'x-1',
+        code: 'cost-rule',
+        status: 'open',
+      })
+      expect(write.data).toMatchObject({
+        status: 'waived',
+        resolution: 'Invoice: 2.5 days at $760.',
+        resolvedById: who.userId,
+      })
+      expect(log.entries).toEqual([
+        {
+          workspaceId: W,
+          resource: 'expense',
+          subjectId: 'x-1',
+          action: 'update',
+          description: 'Kept the cost rule check on expense 2118 of September 2026',
+          changes: [{ field: 'Decision' }, { field: 'Comment' }],
+        },
+      ])
+      expectNoneOf(log.entries, ['760'])
+    })
+
+    it('finds no cleared check to decide: it no longer applies (#116)', async () => {
+      const { service: s, check } = deciding()
+      await s.decideCheck(member('owner'), 'r-1', 'k-1', { decision: 'keep', comment: 'Fine.' })
+      expect(check.findFirst.mock.calls[0][0].where).toMatchObject({
+        status: { not: 'cleared' },
+      })
+    })
+
+    it('records Fix it as resolved', async () => {
+      const { service: s, check } = deciding()
+      await s.decideCheck(member('owner'), 'r-1', 'k-1', {
+        decision: 'fix',
+        comment: 'Charged $815 a day.',
+      })
+      expect(check.updateMany.mock.calls[0][0].data.status).toBe('resolved')
+    })
+
+    it('excludes it from the grant: the expense is charged nothing, the month is checked again, and the log keeps no amount', async () => {
+      const { service: s, check, prisma, checks, log } = deciding()
+      const expenses = prisma.expense as Record<string, jest.Mock>
+      await s.decideCheck(member('owner'), 'r-1', 'k-1', {
+        decision: 'exclude',
+        comment: 'Paid from general funds: $340 lunch.',
+      })
+      expect(check.updateMany.mock.calls[0][0].data.status).toBe('excluded')
+      expect(expenses.update).toHaveBeenCalledWith({
+        where: { id: 'x-1' },
+        data: { excludedFromGrant: true },
+      })
+      expect(checks.refresh).toHaveBeenCalledWith('r-1')
+      expect(log.entries).toEqual([
+        expect.objectContaining({
+          description:
+            'Excluded expense 2118 of September 2026 from the grant on its cost rule check',
+          changes: [{ field: 'Decision' }, { field: 'Comment' }, { field: 'Charged to the grant' }],
+        }),
+      ])
+      expectNoneOf(log.entries, ['340', 'general funds'])
+    })
+
+    it('brings an excluded expense back to the grant when the decision changes, and only then', async () => {
+      const excluded = { ...open, status: 'excluded', resolvedAt: new Date('2026-10-02') }
+      const back = deciding('draft', excluded)
+      await back.service.decideCheck(member('owner'), 'r-1', 'k-1', {
+        decision: 'keep',
+        comment: 'The funder approved it after all.',
+      })
+      expect((back.prisma.expense as Record<string, jest.Mock>).update).toHaveBeenCalledWith({
+        where: { id: 'x-1' },
+        data: { excludedFromGrant: false },
+      })
+      expect(back.log.entries[0]).toMatchObject({
+        description:
+          'Changed the decision on the cost rule check on expense 2118 of September 2026 to Kept',
+      })
+      // Kept to Fixed: the expense stays charged, nothing to write and nothing more to check.
+      const kept = { ...open, status: 'waived', resolvedAt: new Date('2026-10-02') }
+      const same = deciding('draft', kept)
+      await same.service.decideCheck(member('owner'), 'r-1', 'k-1', {
+        decision: 'fix',
+        comment: 'Charged the per diem.',
+      })
+      expect((same.prisma.expense as Record<string, jest.Mock>).update).not.toHaveBeenCalled()
+      expect(same.checks.refresh).not.toHaveBeenCalled()
+    })
+
+    it('refuses Exclude it, or undoing it, on a locked month, and says a submitted one needs a corrected report', async () => {
+      const excluded = { ...open, status: 'excluded', resolvedAt: new Date('2026-10-02') }
+      for (const [status, found, decision, words] of [
+        ['closed', open, 'exclude', 'then decide again.'],
+        ['submitted', open, 'exclude', 'The funder then needs a corrected report.'],
+        ['closed', excluded, 'keep', 'then decide again.'],
+      ] as const) {
+        const { service: s, check, prisma, log } = deciding(status, found)
+        await expect(
+          s.decideCheck(member('owner'), 'r-1', 'k-1', { decision, comment: 'Ours.' })
+        ).rejects.toThrow(words)
+        expect(check.updateMany).not.toHaveBeenCalled()
+        expect((prisma.expense as Record<string, jest.Mock>).update).not.toHaveBeenCalled()
+        expect(log.entries).toEqual([])
+      }
+    })
+
+    it("finds the expense's open check when the month was checked again since the screen loaded", async () => {
+      const { service: s, check } = deciding()
+      check.findFirst = jest
+        .fn()
+        .mockResolvedValueOnce(null)
+        .mockResolvedValueOnce({ ...open, id: 'k-2' })
+      await s.decideCheck(member('owner'), 'r-1', 'k-1', {
+        decision: 'keep',
+        comment: 'Booking confirmation attached.',
+        expenseId: 'x-1',
+      })
+      expect(check.findFirst.mock.calls[1][0].where).toMatchObject({
+        monthlyReportId: 'r-1',
+        expenseId: 'x-1',
+        status: 'open',
+      })
+      expect(check.updateMany).toHaveBeenCalledTimes(1)
+    })
+
+    it('says in plain words when the check no longer applies', async () => {
+      const { service: s } = deciding('draft', null)
+      await expect(
+        s.decideCheck(member('owner'), 'r-1', 'k-1', {
+          decision: 'keep',
+          comment: 'Fine',
+          expenseId: 'x-1',
+        })
+      ).rejects.toThrow("This check no longer applies: the month's checks have changed.")
+    })
+
+    it('refuses Fix it on a closed or submitted month, whose expense cannot be changed', async () => {
+      for (const status of ['closed', 'submitted']) {
+        const { service: s, check, log } = deciding(status)
+        await expect(
+          s.decideCheck(member('owner'), 'r-1', 'k-1', { decision: 'fix', comment: 'Changed it.' })
+        ).rejects.toThrow('Reopen the month to change the expense, then decide again.')
+        expect(check.updateMany).not.toHaveBeenCalled()
+        expect(log.entries).toEqual([])
+      }
+    })
+
+    it('takes turns with a check of the month, and refuses Fix it on a month closed meanwhile', async () => {
+      const t = deciding('draft')
+      const month = t.prisma.monthlyReport as Record<string, jest.Mock>
+      const load = month.findFirst.getMockImplementation()!
+      // As loaded, a draft; as the decision's transaction reads it, closed by someone else meanwhile.
+      month.findFirst = jest
+        .fn()
+        .mockImplementationOnce(load)
+        .mockResolvedValueOnce({ status: 'closed' })
+      await expect(
+        t.service.decideCheck(member('owner'), 'r-1', 'k-1', {
+          decision: 'fix',
+          comment: 'Changed it.',
+        })
+      ).rejects.toThrow('Reopen the month to change the expense, then decide again.')
+      const raw = (t.prisma as unknown as { $queryRaw: jest.Mock }).$queryRaw
+      expect(raw.mock.calls.some((c) => String(c[1]).startsWith('month-checks:r-1'))).toBe(true)
+      expect(t.check.updateMany).not.toHaveBeenCalled()
+      expect(t.log.entries).toEqual([])
+    })
+
+    it('refuses without a comment, or one too long, and writes nothing', async () => {
+      const { service: s, check, log } = deciding()
+      await expect(
+        s.decideCheck(member('owner'), 'r-1', 'k-1', { decision: 'keep', comment: '   ' })
+      ).rejects.toThrow(BadRequestException)
+      await expect(
+        s.decideCheck(member('owner'), 'r-1', 'k-1', {
+          decision: 'keep',
+          comment: 'x'.repeat(1001),
+        })
+      ).rejects.toThrow(BadRequestException)
+      expect(check.updateMany).not.toHaveBeenCalled()
+      expect(log.entries).toEqual([])
+    })
+
+    it('lets an auditor decide nothing, and answers another workspace with 404', async () => {
+      const { service: s, check } = deciding('submitted')
+      await expect(
+        s.decideCheck(member('auditor'), 'r-1', 'k-1', { decision: 'keep', comment: 'Fine' })
+      ).rejects.toThrow(ForbiddenException)
+      await expect(
+        s.decideCheck(stranger(), 'r-1', 'k-1', { decision: 'keep', comment: 'Fine' })
+      ).rejects.toThrow(NotFoundException)
+      expect(check.updateMany).not.toHaveBeenCalled()
+    })
+
+    it('answers 404 for a check that is not a cost rule check on this month', async () => {
+      const { service: s } = deciding('draft', null)
+      await expect(
+        s.decideCheck(member('owner'), 'r-1', 'k-9', { decision: 'keep', comment: 'Fine' })
+      ).rejects.toThrow(NotFoundException)
+    })
+
+    it("changes a decision on its own row, in the new decider's name, and logs the change", async () => {
+      const at = new Date('2026-12-28T15:00:00Z')
+      const {
+        service: s,
+        check,
+        log,
+      } = deciding('submitted', {
+        ...open,
+        status: 'waived',
+        resolvedAt: at,
+      })
+      const who = member('bookkeeper')
+      await s.decideCheck(who, 'r-1', 'k-1', { decision: 'keep', comment: 'Rate sheet attached.' })
+      const write = check.updateMany.mock.calls[0][0]
+      // By its id and the decision it had: a decided check keeps its row through every later check.
+      expect(write.where).toEqual({ id: 'k-1', status: 'waived', resolvedAt: at })
+      expect(write.data).toMatchObject({
+        status: 'waived',
+        resolution: 'Rate sheet attached.',
+        resolvedById: who.userId,
+      })
+      expect(log.entries[0].description).toBe(
+        'Changed the decision on the cost rule check on expense 2118 of September 2026 to Kept'
+      )
+    })
+
+    it('refuses changing a decision to Fix it on a locked month, and says so when changed meanwhile', async () => {
+      const locked = deciding('closed', { ...open, status: 'waived', resolvedAt: new Date() })
+      await expect(
+        locked.service.decideCheck(member('owner'), 'r-1', 'k-1', {
+          decision: 'fix',
+          comment: 'Changed it.',
+        })
+      ).rejects.toThrow('Reopen the month to change the expense, then decide again.')
+      const changed = deciding('draft', { ...open, status: 'resolved', resolvedAt: new Date() }, 0)
+      await expect(
+        changed.service.decideCheck(member('owner'), 'r-1', 'k-1', {
+          decision: 'keep',
+          comment: 'Fine',
+        })
+      ).rejects.toThrow('Someone changed this decision meanwhile.')
+      expect(changed.log.entries).toEqual([])
+    })
+
+    it('says so when it was decided meanwhile', async () => {
+      const raced = deciding('draft', open, 0)
+      await expect(
+        raced.service.decideCheck(member('owner'), 'r-1', 'k-1', {
+          decision: 'keep',
+          comment: 'Fine',
+        })
+      ).rejects.toThrow(ConflictException)
+      expect(raced.log.entries).toEqual([])
+    })
+  })
+
   it('names each funder for the printed form, one or several (#96)', async () => {
     const funders = [
       { id: 'f-1', name: 'Demo Workforce Board', percent: 60, amount: 75000 },
@@ -633,6 +924,74 @@ describe('ReportsService', () => {
       }
     })
 
+    it("fills each month's form for a funder link, and for nothing else (#237)", async () => {
+      const s = service('submitted', {
+        submittedAt: new Date('2026-10-08T00:00:00Z'),
+        comments: 'Laptops arrived early',
+        expenses: [{ ...stored, documents: [] }],
+        explanations: [
+          { text: 'Audit billed in September', budgetLine: { name: 'Accounting', sortOrder: 0 } },
+        ],
+      })
+      ;(s.prisma as Record<string, unknown>).engagement = scoped(engagement)
+      // $200 on the same line in an earlier month.
+      s.prisma.expense.findMany.mockResolvedValue([
+        {
+          ...stored,
+          id: 'x-0',
+          monthlyReportId: 'r-0',
+          allocatedAmount: '200.00',
+          payrollKey: null,
+          payrollKind: null,
+        },
+      ] as never)
+      // Read as a link reads it: an auditor of the link's workspace, no person.
+      const funder = linkCaller(
+        {
+          id: 'l-1',
+          workspaceId: W,
+          recipientName: 'Pat Example',
+          recipientEmail: 'pat@example.org',
+        } as never,
+        'Riverbend Youth Services'
+      )
+      const [month] = (await s.service.finalReport(funder, 'e-1', { forms: true })).months
+      expect(month.form!.lines.find((l) => l.line === 'program-costs')).toMatchObject({
+        previouslyBilled: 200,
+        billedThisPeriod: 50,
+        cumulative: 250,
+        budget: 6000,
+        remaining: 5750,
+      })
+      expect(month.form!.comments).toBe('Laptops arrived early')
+      expect(month.form!.explanations).toEqual([
+        { line: 'Accounting', text: 'Audit billed in September' },
+      ])
+      const [plain] = (await s.service.finalReport(funder, 'e-1')).months
+      expect(plain).not.toHaveProperty('form')
+    })
+
+    // Several funders are listed by name under the form's title (#96); their shares and contacts are the team's.
+    it("names each funder on a funder link's form, and nothing else of them (#237)", async () => {
+      const funders = [
+        {
+          id: 'f-1',
+          name: 'Demo Workforce Board',
+          percent: 60,
+          amount: 75000,
+          contactEmail: 'board@example.org',
+        },
+        { id: 'f-2', name: 'Demo City Fund', percent: 40, amount: 50000 },
+      ]
+      const s = service('submitted', {
+        engagement: { ...report().engagement, funders, funderContact: 'board@example.org' },
+      })
+      ;(s.prisma as Record<string, unknown>).engagement = scoped(engagement)
+      const [month] = (await s.service.finalReport(member('owner'), 'e-1', { forms: true })).months
+      expect(month.form!.engagement.funders).toEqual(['Demo Workforce Board', 'Demo City Fund'])
+      expect(JSON.stringify(month.form)).not.toMatch(/board@example\.org|75000|"percent"/)
+    })
+
     it('leaves out a month reopened while the report was being built', async () => {
       const s = service('draft')
       ;(s.prisma as Record<string, unknown>).engagement = scoped(engagement)
@@ -645,6 +1004,15 @@ describe('ReportsService', () => {
       await expect(s.service.finalReport(stranger(), 'e-1')).rejects.toThrow(NotFoundException)
       expect(s.log.entries).toEqual([])
     })
+  })
+
+  it("runs a closed or submitted month's checks again too, for Check again (#116)", async () => {
+    for (const status of ['closed', 'submitted']) {
+      const { service: s, checks, writes } = service(status)
+      await s.recheck(member('owner'), 'r-1')
+      expect(checks.refresh).toHaveBeenCalledWith('r-1')
+      for (const w of writes) expect(w).not.toHaveBeenCalled()
+    }
   })
 
   it("lets an owner or bookkeeper run a draft's checks again, changing nothing in it", async () => {
@@ -1357,6 +1725,25 @@ describe('ReportsService', () => {
       'Signed off by phone',
       'missing a timesheet',
     ])
+  })
+
+  it('no longer takes "Shared, by payroll hours" on a new line, and keeps it on a line saved with it', async () => {
+    const { service: s, prisma } = service()
+    const byHours = {
+      ...expense,
+      allocationType: 'payroll' as const,
+      allocationNote: '40% of hours',
+    }
+    await expect(s.addExpense(member('bookkeeper'), 'r-1', byHours)).rejects.toThrow(
+      BadRequestException
+    )
+    await expect(s.updateExpense(member('bookkeeper'), 'x-1', byHours)).rejects.toThrow(
+      BadRequestException
+    )
+    expect(prisma.expense.create).not.toHaveBeenCalled()
+    prisma.expense.findFirst.mockResolvedValue({ ...stored, allocationType: 'payroll' })
+    await s.updateExpense(member('bookkeeper'), 'x-1', { ...byHours, allocatedAmount: 40 })
+    expect(prisma.expense.update).toHaveBeenCalled()
   })
 
   describe('tags', () => {

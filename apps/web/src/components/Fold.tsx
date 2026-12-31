@@ -25,18 +25,18 @@ export function Fold({
   return (
     <details
       id={id}
-      className={`ad-fold ${className}`}
+      className={`aud-fold ${className}`}
       open={open}
       onToggle={(e) => onToggle?.(e.currentTarget.open)}
     >
       <summary>
-        <span className="ad-fold-chev" aria-hidden="true">
+        <span className="aud-fold-chev" aria-hidden="true">
           ▶
         </span>
-        <span className="ad-fold-head">{head}</span>
-        {aside && <span className="ad-fold-aside">{aside}</span>}
+        <span className="aud-fold-head">{head}</span>
+        {aside && <span className="aud-fold-aside">{aside}</span>}
       </summary>
-      <div className="ad-fold-body">{children}</div>
+      <div className="aud-fold-body">{children}</div>
     </details>
   )
 }

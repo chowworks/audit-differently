@@ -277,7 +277,7 @@ export function MonthView({
                     <button
                       key={l.do}
                       type="button"
-                      className={`ad-linkbtn ${l.danger ? 'ad-linkbtn-danger' : ''}`}
+                      className={`aud-linkbtn ${l.danger ? 'aud-linkbtn-danger' : ''}`}
                       disabled={busy}
                       onClick={() => doIt(l.do)}
                     >
@@ -350,12 +350,12 @@ export function MonthView({
               )}
               {r.can.edit && (
                 <>
-                  <button type="button" className="ad-linkbtn" onClick={act.importTransactions}>
+                  <button type="button" className="aud-linkbtn" onClick={act.importTransactions}>
                     Import transactions
                   </button>
                   <button
                     type="button"
-                    className="ad-linkbtn"
+                    className="aud-linkbtn"
                     onClick={act.addExpense}
                     data-testid="add-expense"
                   >
@@ -379,7 +379,7 @@ export function MonthView({
                 </Button>
               )}
               {r.can.edit && (
-                <button type="button" className="ad-linkbtn" onClick={act.addPayroll}>
+                <button type="button" className="aud-linkbtn" onClick={act.addPayroll}>
                   + Add payroll
                 </button>
               )}
@@ -419,8 +419,8 @@ export function MonthView({
           shownIn(grid) === 0 && <Empty>No row here matches this filter.</Empty>
         )}
         {shownIn(grid) > 0 && (
-          <div className="ad-tablewrap">
-            <table className="ad-table">
+          <div className="aud-tablewrap">
+            <table className="aud-table">
               <thead>
                 {grid === 'expenses' ? (
                   <ExpenseHead actions={r.can.edit} />
@@ -441,6 +441,7 @@ export function MonthView({
                     noun={['expense', 'expenses']}
                     amountOf={(e) => e.allocatedAmount}
                     provedOf={(e) => !missingOf(requiredPurposes(e), e.documents).length}
+                    excludedOf={(e) => e.excludedFromGrant}
                     rowKey={(e) => e.id}
                     render={(e) => (
                       <ExpenseRow
@@ -591,8 +592,8 @@ function Budget({
       <thead>
         <tr>
           <th>Budget line</th>
-          <th className="ad-num">This month</th>
-          <th className="ad-num">Left</th>
+          <th className="aud-num">This month</th>
+          <th className="aud-num">Left</th>
         </tr>
       </thead>
       <tbody>
@@ -612,8 +613,8 @@ function Budget({
                 {l.label}
               </button>
             </td>
-            <td className="ad-num">{money(l.billedThisPeriod)}</td>
-            <td className={`ad-num ${l.remaining < 0 ? 'rl-c-neg' : ''}`}>{money(l.remaining)}</td>
+            <td className="aud-num">{money(l.billedThisPeriod)}</td>
+            <td className={`aud-num ${l.remaining < 0 ? 'rl-c-neg' : ''}`}>{money(l.remaining)}</td>
           </tr>
         ))}
       </tbody>
@@ -621,11 +622,11 @@ function Budget({
   )
   return (
     <section
-      className={`ad-tile rl-c-lines ${over ? 'ad-tile-warn' : ''}`}
+      className={`aud-tile rl-c-lines ${over ? 'aud-tile-warn' : ''}`}
       aria-label="Monthly budget status"
     >
       <span className="rl-c-lines-head">
-        <span className="ad-tile-label">Monthly budget status</span>
+        <span className="aud-tile-label">Monthly budget status</span>
         <b>{money(r.lines.reduce((t, l) => t + l.billedThisPeriod, 0))}</b>
       </span>
       {table(lines.slice(0, limit))}
@@ -634,7 +635,7 @@ function Budget({
       )}
       <span className="rl-c-lines-foot">
         {lines.length > limit && (
-          <button type="button" className="ad-linkbtn" onClick={() => setOpen(true)}>
+          <button type="button" className="aud-linkbtn" onClick={() => setOpen(true)}>
             Show all {lines.length} budget lines
           </button>
         )}

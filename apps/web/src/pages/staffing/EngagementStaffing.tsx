@@ -1,4 +1,5 @@
 import { Icon } from '@/components/icons'
+import { ExplainingAllocations } from '@/pages/WorkspacePayrollHours'
 import { useEffect, useState } from 'react'
 import { useLocation } from 'react-router-dom'
 import type {
@@ -84,7 +85,7 @@ function EngagementView({ staff, engagements, change, busy, tag, untag }: ViewPr
       {engagements.map((e) => {
         const people = staff.filter((p) => onIt(p, e.id))
         return (
-          <section key={e.id} className="ad-card ss-eng-card" style={{ borderTopColor: e.color }}>
+          <section key={e.id} className="aud-card ss-eng-card" style={{ borderTopColor: e.color }}>
             <header>
               <div>
                 <b>
@@ -362,12 +363,12 @@ function AddStaffModal({
               </b>
             </p>
             {badRows.length > 0 && (
-              <p className="ad-field-error" role="alert">
+              <p className="aud-field-error" role="alert">
                 Fix {badRows.length === 1 ? 'row' : 'rows'} {badRows.join(', ')} to add them.
               </p>
             )}
-            <div className="ad-tablewrap">
-              <table className="ad-table">
+            <div className="aud-tablewrap">
+              <table className="aud-table">
                 <thead>
                   <tr>
                     <th>Name</th>
@@ -383,7 +384,7 @@ function AddStaffModal({
                         {at
                           .filter((p) => p.field === field)
                           .map((p, j) => (
-                            <small key={j} className="ad-field-error block">
+                            <small key={j} className="aud-field-error block">
                               {besideField(p)}
                             </small>
                           ))}
@@ -497,7 +498,7 @@ function EditStaffModal({
         <Field label="Role" error={errorOf('role')}>
           <input className={inputClass} value={role} onChange={edited(setRole)} />
         </Field>
-        <div className="ad-actions justify-between">
+        <div className="aud-actions justify-between">
           {removing ? (
             <span className="flex flex-wrap items-center gap-2 text-sm">
               <b>Remove {person.name}?</b>
@@ -627,7 +628,7 @@ export function EngagementStaffing({ workspaceId: id }: { workspaceId: string })
               icon="📋"
               lead="Paste your staff, then tag them to the engagements they support."
             >
-              <ol className="ad-hand-steps">
+              <ol className="aud-hand-steps">
                 <li>
                   Press + Add All Staff and quickly paste all of your employee names and optionally
                   their role (Instructor, Bootcamp leader, etc).
@@ -686,6 +687,8 @@ export function EngagementStaffing({ workspaceId: id }: { workspaceId: string })
           </ul>
         </details>
       )}
+      {/* Someone on several engagements: how their pay is split when payroll names no program (2026-12-30). */}
+      <ExplainingAllocations />
       <div className="grid gap-4">
         <ErrorNote message={actionError} />
         {notice && (

@@ -24,6 +24,7 @@ import {
   nothingNew,
   notOnEngagements,
   otherMonthLines,
+  possibleDuplicates,
   provedCount,
   saveCounts,
   statementLineWords,
@@ -31,6 +32,7 @@ import {
   unreadWords,
 } from './workspace-expenses'
 import { RECEIPT_MAX_BYTES, mb } from '@/components/PayrollProof'
+import { BooksDuplicate } from '@/components/PossibleDuplicate'
 import './workspace-expenses.css'
 
 const StatementViewer = lazy(() =>
@@ -125,6 +127,7 @@ export function WorkspaceExpenses({
   const other = otherMonthLines(d.lines, period)
   const allSaved = nothingNew(d)
   const loose = unmatchedReceipts(d)
+  const duplicates = possibleDuplicates(d.lines)
 
   const chooseLine = async (body: Record<string, unknown>) => {
     setError(null)
@@ -286,6 +289,15 @@ export function WorkspaceExpenses({
             </div>
           ) : null}
 
+          {duplicates.length > 0 && (
+            <PossibleDuplicates
+              workspaceId={workspaceId}
+              period={period}
+              lines={duplicates}
+              onChanged={can ? load.setData : undefined}
+            />
+          )}
+
           {/* Review expenses (owner's ask, 2026-11-15): the same grid as the payroll steps. */}
           <StaffReview
             rows={billed.map((l) => {
@@ -406,7 +418,7 @@ export function WorkspaceExpenses({
         </div>
       </MatchPanel>
 
-      <div className="ad-actions justify-between">
+      <div className="aud-actions justify-between">
         <span className="flex items-center gap-3">
           <Button kind="ghost" disabled={!!busy} onClick={onBack}>
             {backLabel}
@@ -523,7 +535,7 @@ interface BillActions {
   pay: (transactionId: string, payment: BooksPaymentInput['payment']) => void
 }
 
-const missing = (words: string) => <small className="ad-match-note-missing">✕ {words}</small>
+const missing = (words: string) => <small className="aud-match-note-missing">✕ {words}</small>
 
 /** The account's own name, not its path in the books: "60203 Workers Comp". */
 const accountName = (a: string) => a.split(':').pop()!.trim()
@@ -551,12 +563,12 @@ function BillStack({
             {bills.length > 1 ? ` · ${money(b.amount)}` : ''}:
           </span>
           {b.dropped ? (
-            <span className="ad-match-foot">
+            <span className="aud-match-foot">
               <small className="text-soft">Dropped: its share is off the line</small>
               {actions && (
                 <button
                   type="button"
-                  className="ad-match-show"
+                  className="aud-match-show"
                   disabled={actions.busy}
                   onClick={() => actions.drop(b.transactionId, false)}
                 >
@@ -793,13 +805,13 @@ function UnmappedNames({
   return (
     <div className="grid gap-2">
       <h4 className="font-bold">Categories not mapped to a budget category yet</h4>
-      <div className="ad-tablewrap">
-        <table className="ad-table">
+      <div className="aud-tablewrap">
+        <table className="aud-table">
           <thead>
             <tr>
               <th>Financial Category</th>
               <th>Engagement</th>
-              <th className="ad-num">Lines</th>
+              <th className="aud-num">Lines</th>
               <th>Maps to</th>
             </tr>
           </thead>
@@ -814,7 +826,7 @@ function UnmappedNames({
                 <tr key={`${a.engagementId}|${a.name}`}>
                   <td>{a.name}</td>
                   <td>{a.engagementName}</td>
-                  <td className="ad-num">{a.lines}</td>
+                  <td className="aud-num">{a.lines}</td>
                   <td>
                     {can ? (
                       <select
@@ -867,17 +879,89 @@ function UnmappedNames({
 }
 
 /** The lines of one reason, read-only: when, who, the account and the class the books gave it. */
+/**
+ * The books lines with the same day and amount as a line typed or imported on the month (2026-12-30): left out so the
+ * cost is not counted twice, each with its chip; an owner keeps one that is a separate purchase, with a reason.
+ */
+function PossibleDuplicates({
+  workspaceId,
+  period,
+  lines,
+  onChanged,
+}: {
+  workspaceId: string
+  period: string
+  lines: BooksLineDto[]
+  onChanged?: (d: WorkspaceExpensesDto) => void
+}) {
+  const left = lines.filter((l) => l.status === 'possible-duplicate').length
+  return (
+    <section className="mx-work" aria-label="Possible duplicates">
+      <h3 className="mx-work-title">
+        Possible duplicates ({lines.length}){' '}
+        {left > 0 && (
+          <span className="mx-tally">
+            <span className="mx-tally-warn">{many(left, 'line')} left out</span>
+          </span>
+        )}
+      </h3>
+      <p className="mb-2 text-sm text-soft">
+        The month already has a line typed or imported with the same date and amount. These books
+        lines are left out so the cost is not counted twice. Click a chip to compare and keep one
+        that is a separate purchase.
+      </p>
+      <div className="aud-tablewrap">
+        <table className="aud-table">
+          <thead>
+            <tr>
+              <th>Date</th>
+              <th>Payee</th>
+              <th>Engagement</th>
+              <th className="aud-num">Amount</th>
+              <th>Already on the month</th>
+              <th>Check</th>
+            </tr>
+          </thead>
+          <tbody>
+            {lines.map((l) => (
+              <tr key={l.key}>
+                <td>{shortDate(l.date)}</td>
+                <td>{l.vendor || 'No vendor'}</td>
+                <td>{l.engagementName ?? ''}</td>
+                <td className="aud-num">{money(l.amount)}</td>
+                <td>
+                  {l.duplicateOf
+                    ? `${l.duplicateOf.itemNumber} · ${l.duplicateOf.vendor || 'No vendor'}`
+                    : ''}
+                </td>
+                <td>
+                  <BooksDuplicate
+                    workspaceId={workspaceId}
+                    period={period}
+                    line={l}
+                    onChanged={onChanged}
+                  />
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  )
+}
+
 function LineTable({ lines }: { lines: BooksLineDto[] }) {
   return (
-    <div className="ad-tablewrap">
-      <table className="ad-table wex-table">
+    <div className="aud-tablewrap">
+      <table className="aud-table wex-table">
         <thead>
           <tr>
             <th>Date</th>
             <th>Vendor</th>
             <th>Account</th>
             <th>Class</th>
-            <th className="ad-num">Amount</th>
+            <th className="aud-num">Amount</th>
           </tr>
         </thead>
         <tbody>
@@ -886,13 +970,13 @@ function LineTable({ lines }: { lines: BooksLineDto[] }) {
               <td className="whitespace-nowrap">{shortDate(l.date)}</td>
               <td>
                 <span className="font-semibold">{l.vendor || 'No vendor'}</span>
-                <span className="ad-table-sub">
+                <span className="aud-table-sub">
                   {l.type} {l.transactionId}
                 </span>
               </td>
               <td>{accountName(l.account)}</td>
               <td>{l.className || '—'}</td>
-              <td className="ad-num">{money(l.amount)}</td>
+              <td className="aud-num">{money(l.amount)}</td>
             </tr>
           ))}
         </tbody>

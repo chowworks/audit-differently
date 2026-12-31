@@ -210,7 +210,7 @@ export function EngagementFiles(props: {
           <p className="text-sm text-soft">
             Payroll files matched for the whole workspace are not repeated here.{' '}
             {role === 'owner' ? (
-              <Link to={workspacePath(c.workspaceId, 'files')} className="ad-linkbtn">
+              <Link to={workspacePath(c.workspaceId, 'files')} className="aud-linkbtn">
                 See the workspace&apos;s files
               </Link>
             ) : (
@@ -287,7 +287,7 @@ function EngagementFolder({ c, w }: { c: EngagementSummary; w: WorkspaceDetail }
             {open ? '▾' : '▸'}
           </span>
           <span className="wpc-folder-icon" aria-hidden />
-          <span className="ad-name2">{c.name}</span>
+          <span className="aud-name2">{c.name}</span>
         </button>
         <Link to={engagementPath(c.id, 'files')} className="wpc-add">
           Open its Files

@@ -5,7 +5,7 @@ export function DangerZone({ children }: { children: ReactNode }) {
   return (
     <section
       id="danger-zone"
-      className="ad-card ad-danger-zone"
+      className="aud-card aud-danger-zone"
       aria-labelledby="danger-zone-title"
     >
       <h2 id="danger-zone-title">
@@ -32,7 +32,7 @@ export function ActionRow({
   children: ReactNode
 }) {
   return (
-    <div className="ad-action-row">
+    <div className="aud-action-row">
       <div className="min-w-0">
         <b>{title}</b>
         <div>{children}</div>

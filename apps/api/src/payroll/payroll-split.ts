@@ -1,7 +1,8 @@
 import { programKey, type PayrollSplitDto, type StatementLine } from '@ad/types'
 import { personIn } from './match-proof'
 import { periodOn } from './pay-runs'
-import { programIn, type PayrollCharge } from './payroll-details'
+import { chargeOf, programIn, type PayrollCharge } from './payroll-details'
+import type { HoursCharge } from './hours-split'
 
 /**
  * Why a staff payroll line is less than the pay stub shows: the person's pay in the run is charged to several programs
@@ -30,6 +31,8 @@ export interface ProgramHours {
   program: string
   end: string | null
   hours: number
+  /** A row with no program that may be a total or hours of its own: the time report splits none of the run's pay. */
+  unclear?: true
 }
 
 const header = (c: string) => c.trim().toLowerCase().replace(/\s+/g, ' ')
@@ -40,7 +43,8 @@ const num = (c: string | undefined) => {
 
 /**
  * A time report's hours by person and program: its header row names a program column and one or more columns of hours
- * ("Salary Hours", "Holiday Hours Hours"; never "… Amount"), and each row with a program adds up its hours. None for a
+ * ("Salary Hours", "Holiday Hours Hours"; never "… Amount"), and each row adds up its hours (a row with no program as
+ * program ''). None for a
  * file without such a header (a PDF, a register).
  */
 export function hoursOf(
@@ -59,19 +63,43 @@ export function hoursOf(
   const named = keys.findIndex((k) => NAME_HEADERS.has(k))
   const name = named >= 0 ? named : 0
   const hourCols = keys.flatMap((k, i) => (/\bhours$/.test(k) ? [i] : []))
-  const out: ProgramHours[] = []
+  const rows: ProgramHours[] = []
   for (const l of lines.slice(at + 1)) {
     const cells = l.text.split(CELL)
-    const p = (cells[program] ?? '').trim()
     const who = (cells[name] ?? '').trim()
-    if (!p || !who) continue
-    out.push({
+    if (!who) continue
+    rows.push({
       name: who,
-      program: p,
+      program: (cells[program] ?? '').trim(),
       end: endOf(l),
       hours: Math.round(hourCols.reduce((t, i) => t + num(cells[i]), 0) * 100) / 100,
     })
   }
+  // A row with no program is the person's total when it is exactly the hours of two or more of their program rows printed
+  // right beside it; hours worked on no program when no program row of theirs is beside it. Anything else could be
+  // either: it is marked unclear, the time report splits none of that person's pay for the run, and the owner types
+  // the hours (nothing is guessed).
+  const out: ProgramHours[] = []
+  rows.forEach((r, i) => {
+    if (r.program) return out.push(r)
+    const same = (x: ProgramHours | undefined) =>
+      !!x && x.name === r.name && x.end === r.end && !!x.program
+    // The program rows right next to it, walked by index (a report may have many thousands of rows).
+    const near = (step: 1 | -1) => {
+      const b: ProgramHours[] = []
+      for (let j = i + step; same(rows[j]); j += step) b.push(rows[j]!)
+      return b
+    }
+    const sum = (b: ProgramHours[]) => cents(b.reduce((t, x) => t + x.hours, 0))
+    const after = near(1)
+    const before = near(-1)
+    // Exactly the hours of two or more program rows beside it: their total. Beside any other program rows it could be a
+    // total or hours of its own (on no program): unclear, so the owner types the hours. On its own: hours on no program.
+    const isTotal = (b: ProgramHours[]) => b.length > 1 && sum(b) === r.hours
+    if (isTotal(after) || isTotal(before)) return
+    if (after.length || before.length) return out.push({ ...r, unclear: true })
+    out.push(r)
+  })
   return out
 }
 
@@ -109,16 +137,48 @@ export function splitOf(input: {
     return own ?? (g ? g.names[0]! : texts[0]!)
   }
   const theirs = input.charges.filter(
-    (c) => !c.wex && c.end === input.end && c.pay === input.pay && personIn(c.name, input.printed)
+    (c) => !c.wex && c.end === input.end && c.pay === input.pay && chargeOf(c, input.printed)
   )
-  const rows = new Map<string, { key: string; texts: string[]; amount: number; mine: boolean }>()
+  const rows = new Map<
+    string,
+    {
+      key: string
+      texts: string[]
+      amount: number
+      mine: boolean
+      hours?: number
+      counted: Set<string>
+    }
+  >()
+  // Pay that named no program, split by hours (`splitByHours`): its rows carry their own hours.
+  // Pay the owner excluded is a row of its own, on no grant, and splits nothing by hours.
+  const split = (c: PayrollCharge) => {
+    const h = (c as HoursCharge).byHours
+    return h && !h.excluded ? h : undefined
+  }
+  // By hours only when every charge is: a run with pay that names its program beside pay split by hours is shown by
+  // its dollars, since the hours don't say how its dollars were shared.
+  const byHours = theirs.length && theirs.every((c) => !!split(c)) ? split(theirs[0]!) : undefined
+  const mixed = !byHours && theirs.some((c) => !!split(c))
   for (const c of theirs) {
     const text = (c.job ?? c.program ?? '').trim() || 'No program named'
-    const key = groupOf(text)
-    const row = rows.get(key) ?? { key, texts: [], amount: 0, mine: false }
+    // A share of typed hours is its engagement's row, even beside another engagement of the same name.
+    const engagementId = (c as HoursCharge).engagementId
+    const key = engagementId ? `@${engagementId}` : groupOf(text)
+    const row = rows.get(key) ?? { key, texts: [], amount: 0, mine: false, counted: new Set() }
     row.amount = cents(row.amount + c.amount)
     row.texts.push(text)
     if (input.mine.has(c)) row.mine = true
+    const h = split(c)
+    // One run's charges (pay and holiday, say) split by the same hours: each program name's hours once, and a program
+    // the time report names two ways (Youth Coding, YCP) the hours of both.
+    if (h) {
+      const name = (c as HoursCharge).engagementId ?? (programKey(text) || text)
+      if (!row.counted.has(name)) {
+        row.counted.add(name)
+        row.hours = cents((row.hours ?? 0) + h.hours)
+      }
+    }
     rows.set(key, row)
   }
   // The time report's project names come first: the plainest name of a program.
@@ -130,6 +190,7 @@ export function splitOf(input: {
       program: nameOf(r.key, [...reported.filter((t) => groupOf(t) === r.key), ...r.texts]),
       amount: r.amount,
       mine: r.mine,
+      hours: r.hours,
     }))
   if (list.length < 2 || !list.some((r) => r.mine)) return null
   const hoursOfRow = (key: string) => {
@@ -138,11 +199,12 @@ export function splitOf(input: {
     )
     return found.length ? cents(found.reduce((t, h) => t + h.hours, 0)) : null
   }
-  const hours = list.map((r) => hoursOfRow(r.key))
+  const hours = list.map((r) => (mixed ? null : byHours ? (r.hours ?? null) : hoursOfRow(r.key)))
   // Hours on every row, or on none: a split shown by hours must add up.
   const shown = hours.every((h) => h !== null && h > 0)
   return {
     kind: input.pay ? 'pay' : 'taxes',
+    ...(byHours ? { byHours: byHours.typed ? ('typed' as const) : ('time-report' as const) } : {}),
     who: input.who,
     start: input.start,
     end: input.end,

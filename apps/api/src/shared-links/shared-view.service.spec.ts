@@ -17,6 +17,8 @@ const link = {
   dateFrom: new Date('2026-07-01'),
   dateTo: new Date('2026-07-31'),
   engagement: { workspace: { name: 'Riverbend Youth Services' } },
+  kind: 'transactions',
+  months: [] as string[],
 }
 
 type Access = {
@@ -27,18 +29,23 @@ type Access = {
   attempts: number
   sessionHash: string | null
   sessionStartedAt: Date | null
+  sessionEndsAt?: Date | null
   lastSeenAt: Date | null
   createdAt: Date
 }
 
-function setup(opts: { documents?: string[] } = {}) {
+function setup(opts: { documents?: string[]; funder?: string[] } = {}) {
+  const shared = opts.funder
+    ? { ...link, kind: 'funder', months: opts.funder, items: [] as typeof link.items }
+    : link
   const rows: Access[] = []
   const matches = (r: Access, w: Record<string, unknown>) =>
     Object.entries(w).every(([k, v]) => {
       const have = (r as unknown as Record<string, unknown>)[k]
       if (v && typeof v === 'object' && !(v instanceof Date)) {
-        const o = v as { gt?: Date; lt?: number; not?: string }
+        const o = v as { gt?: Date; lt?: number; gte?: number; not?: string }
         if (o.gt !== undefined) return (have as Date) > o.gt
+        if (o.gte !== undefined) return (have as number) >= o.gte
         if (o.lt !== undefined) return (have as number) < o.lt
         if (o.not !== undefined) return have !== o.not
       }
@@ -77,8 +84,9 @@ function setup(opts: { documents?: string[] } = {}) {
     update: jest.fn(async () => ({})),
   }
   const prisma = {
+    systemSetting: { findFirst: jest.fn().mockResolvedValue(null) },
     $queryRaw: jest.fn(async () => [{ id: link.id, workspaceId: link.workspaceId }]),
-    shareLink: { findUnique: jest.fn(async () => link) },
+    shareLink: { findUnique: jest.fn(async () => shared) },
     shareLinkAccess: access,
   }
   const expense = {
@@ -94,11 +102,22 @@ function setup(opts: { documents?: string[] } = {}) {
     finalReport: jest.fn(
       async () =>
         ({
-          months: [{ period: '2026-07', expenses: [expense], wexPayments: [], lines: [] }],
+          engagement: { name: 'Youth Jobs', workspaceName: 'Riverbend Youth Services' },
+          months: ['2026-07', '2026-08'].map((period, n) => ({
+            period,
+            expenses: [
+              n ? { ...expense, id: 'X2', documents: [{ document: { id: 'doc-aug' } }] } : expense,
+            ],
+            wexPayments: [],
+            lines: [],
+            form: { period },
+            signedCopy: { id: `signed-${period}` },
+          })),
         }) as unknown as FinalReport
     ),
   }
   const documents = { file: jest.fn(async () => ({ bytes: new Uint8Array() })) }
+  const forecast = { submittedOnly: jest.fn(async () => null) }
   const log = { log: jest.fn(async () => undefined) }
   const service = new SharedViewService(
     prisma as never,
@@ -106,7 +125,8 @@ function setup(opts: { documents?: string[] } = {}) {
     documents as never,
     {} as never,
     log as never,
-    {} as never
+    {} as never,
+    forecast as never
   )
   const add = (code: string, at: number, extra: Partial<Access> = {}) => {
     const id = `a-${rows.length + 1}`
@@ -124,7 +144,7 @@ function setup(opts: { documents?: string[] } = {}) {
     })
     return id
   }
-  return { service, rows, add, documents, log, reports }
+  return { service, rows, add, documents, log, reports, prisma }
 }
 
 const token = newToken()
@@ -153,6 +173,21 @@ describe('a shared link code', () => {
   it('stops comparing after five tries', async () => {
     const { service, add } = setup()
     add('222222', Date.now() - MIN, { attempts: 5 })
+    await expect(service.verify(token, '222222')).rejects.toThrow('expired')
+  })
+  it('spends a code on its last try, so raising the tries later never revives it', async () => {
+    const { service, add, prisma } = setup()
+    add('222222', Date.now() - MIN, { attempts: 4 })
+    await expect(service.verify(token, '111111')).rejects.toThrow('no longer works')
+    prisma.systemSetting.findFirst.mockResolvedValue({ value: 10 })
+    await expect(service.verify(token, '222222')).rejects.toThrow('expired')
+  })
+  it('spends a code refused as out of tries after the setting was lowered, for good', async () => {
+    const { service, add, prisma } = setup()
+    add('222222', Date.now() - MIN, { attempts: 4 })
+    prisma.systemSetting.findFirst.mockResolvedValue({ value: 3 })
+    await expect(service.verify(token, '222222')).rejects.toThrow('expired')
+    prisma.systemSetting.findFirst.mockResolvedValue({ value: 10 })
     await expect(service.verify(token, '222222')).rejects.toThrow('expired')
   })
 })
@@ -189,10 +224,62 @@ describe('a shared link session', () => {
       UnauthorizedException
     )
   })
+  it('keeps the end a session was opened with when the setting is raised later', async () => {
+    const { service, add, rows, prisma } = setup()
+    add('222222', Date.now() - MIN)
+    const { session, minutes } = await service.verify(token, '222222')
+    expect(minutes).toBe(60)
+    expect(rows[0].sessionEndsAt?.getTime()).toBe(rows[0].sessionStartedAt!.getTime() + 60 * MIN)
+    // Closed 30 minutes ago; an admin then raises the session length to 2 hours.
+    rows[0].sessionStartedAt = new Date(Date.now() - 90 * MIN)
+    rows[0].sessionEndsAt = new Date(Date.now() - 30 * MIN)
+    prisma.systemSetting.findFirst.mockResolvedValue({ value: 120 })
+    await expect(service.file(token, session, 'doc-1')).rejects.toBeInstanceOf(
+      UnauthorizedException
+    )
+  })
   it('refuses a session the link never opened', async () => {
     const { service } = setup()
     await expect(service.file(token, newToken(), 'doc-1')).rejects.toBeInstanceOf(
       UnauthorizedException
+    )
+  })
+})
+
+describe('a funder link', () => {
+  const opened = (funder: string[]) => {
+    const s = setup({ funder })
+    const session = newToken()
+    s.add('0', Date.now() - 5 * MIN, { sessionHash: sha256(session), sessionStartedAt: new Date() })
+    return { ...s, session }
+  }
+  it("shows its months' forms and every transaction on them, and no other month's", async () => {
+    const { service, session } = opened(['2026-07'])
+    const r = await service.report(token, session)
+    expect(r.funder?.months.map((m) => m.period)).toEqual(['2026-07'])
+    expect(r.items.map((i) => i.key)).toEqual(['expense:X1'])
+  })
+  it('opens the signed copy and documents of its months alone', async () => {
+    const { service, session, documents } = opened(['2026-07'])
+    await service.file(token, session, 'signed-2026-07')
+    await service.file(token, session, 'doc-1')
+    for (const other of ['signed-2026-08', 'doc-aug'])
+      await expect(service.file(token, session, other)).rejects.toBeInstanceOf(NotFoundException)
+    expect(documents.file).toHaveBeenCalledTimes(2)
+  })
+  it('drops a month that is not submitted today', async () => {
+    const { service, session } = opened(['2026-06'])
+    const r = await service.report(token, session)
+    expect(r.funder?.months).toEqual([])
+    expect(r.items).toEqual([])
+  })
+  it('gives a link of transactions no form, burn down or signed copy', async () => {
+    const { service, add } = setup()
+    const session = newToken()
+    add('0', Date.now() - 5 * MIN, { sessionHash: sha256(session), sessionStartedAt: new Date() })
+    expect((await service.report(token, session)).funder).toBeNull()
+    await expect(service.file(token, session, 'signed-2026-07')).rejects.toBeInstanceOf(
+      NotFoundException
     )
   })
 })

@@ -1,13 +1,13 @@
 /* The bank statement viewer (StatementViewer.tsx): every page drawn by pdf.js, one under another in a pane that
    scrolls, with the marked line highlighted. */
-.ad-statement-bar {
+.aud-statement-bar {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 0.5rem;
   margin-bottom: 8px;
 }
-.ad-statement-pane {
+.aud-statement-pane {
   position: relative;
   max-height: 72vh;
   /* Room for the scrollbar kept from the start, so pages drawn to the pane's width never scroll sideways. */
@@ -15,15 +15,15 @@
   overflow-y: auto;
   overscroll-behavior: contain;
 }
-.ad-statement-pageblock + .ad-statement-pageblock {
+.aud-statement-pageblock + .aud-statement-pageblock {
   margin-top: 16px;
 }
-.ad-statement-pageno {
+.aud-statement-pageno {
   margin: 0 0 4px;
   font-size: 0.75rem;
   color: var(--muted);
 }
-.ad-statement-page {
+.aud-statement-page {
   position: relative;
   width: 100%;
   border: 1px solid var(--line);
@@ -31,18 +31,18 @@
   overflow: hidden;
   background: #fff;
 }
-.ad-statement-page canvas {
+.aud-statement-page canvas {
   display: block;
 }
-.ad-statement-overlay {
+.aud-statement-overlay {
   position: absolute;
   inset: 0;
 }
-.ad-statement-draw {
+.aud-statement-draw {
   cursor: crosshair;
   touch-action: none;
 }
-.ad-statement-mark {
+.aud-statement-mark {
   position: absolute;
   background: rgba(255, 214, 0, 0.35);
   outline: 2px solid rgba(217, 140, 0, 0.9);

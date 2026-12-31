@@ -300,7 +300,7 @@ export function MonthSummary({
           </p>
         )}
 
-        <div className="ad-actions justify-end">
+        <div className="aud-actions justify-end">
           <Button kind="primary" onClick={onDone}>
             Done: back to {periodLabel(period)}
           </Button>

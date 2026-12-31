@@ -82,7 +82,7 @@ export function AddStaffFoundModal({
         </Field>
         {engagements.length > 0 && (
           // Not a <label>: the picker is its own button and search box.
-          <div className="ad-field">
+          <div className="aud-field">
             <span>Engagements they work on</span>
             <MultiSelect
               label="Engagements they work on"

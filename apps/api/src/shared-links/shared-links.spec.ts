@@ -1,9 +1,15 @@
-import { BadRequestException } from '@nestjs/common'
+import { BadRequestException, ForbiddenException, NotFoundException } from '@nestjs/common'
 import type { AttachedDocument, ReportItem, SharedItemSnapshot } from '@ad/types'
 import { codeHash, emailHint, newCode, newToken, sameHash, sha256, wellFormed } from './secrets'
-import { parseCodeBody, parseExtendBody, parseSharedLinkBody } from './shared-link-body'
+import {
+  parseCodeBody,
+  parseExtendBody,
+  parseFunderLinkBody,
+  parseSharedLinkBody,
+} from './shared-link-body'
+import { formOf } from '../reports/reports.service'
 import { codeEmail, linkEmail } from './shared-link-mail'
-import { personalDocumentsOf, snapshotOf } from './shared-links.service'
+import { SharedLinksService, personalDocumentsOf, snapshotOf } from './shared-links.service'
 import { linkCaller, scopeItems } from './shared-view.service'
 
 const doc = (id: string, sensitivity: 'financial' | 'personal') =>
@@ -25,6 +31,7 @@ const item = (key: string, date: string, documents: AttachedDocument[] = []): Re
   amount: 12.5,
   documents,
   noteFirst: false,
+  allocationType: null,
 })
 
 describe('shared link secrets', () => {
@@ -191,5 +198,210 @@ describe('extending a link', () => {
     ])
       expect(() => parseExtendBody({ until }, now)).toThrow(BadRequestException)
     expect(() => parseExtendBody({}, now)).toThrow(BadRequestException)
+  })
+})
+
+describe('a new funder link', () => {
+  const who = { recipientName: 'Dana Lee', recipientEmail: 'dana@example.org' }
+  it('reads the months, oldest first', () => {
+    expect(parseFunderLinkBody({ ...who, months: ['2026-08', '2026-07'] }).months).toEqual([
+      '2026-07',
+      '2026-08',
+    ])
+  })
+  it('refuses no month, one twice or one that is not a month', () => {
+    for (const months of [[], ['2026-07', '2026-07'], ['2026-13']])
+      expect(() => parseFunderLinkBody({ ...who, months })).toThrow(BadRequestException)
+  })
+  it("lasts the system settings' days, and no longer than their most", () => {
+    const now = Date.parse('2026-12-22T12:00:00Z')
+    const day = 86_400_000
+    const limits = { 'shared-link-days': 3, 'shared-link-max-days': 10 }
+    const body = { ...who, months: ['2026-07'] }
+    expect(parseFunderLinkBody(body, now, limits).until.getTime()).toBe(now + 3 * day)
+    const late = new Date(now + 20 * day).toISOString()
+    expect(() => parseFunderLinkBody({ ...body, until: late }, now, limits)).toThrow(
+      BadRequestException
+    )
+  })
+  it('emails the monthly reports by number', () => {
+    const m = linkEmail({
+      to: who.recipientEmail,
+      recipientName: who.recipientName,
+      sharedBy: 'owner@example.org',
+      workspaceName: 'Harbor Tech',
+      engagementName: 'Youth Jobs 2026',
+      transactions: 0,
+      months: 2,
+      url: 'https://app.example.org/shared/abc',
+      expiresAt: new Date('2026-12-29T12:00:00Z'),
+    })
+    expect(m.subject).toBe('Harbor Tech shared 2 monthly reports with you')
+    expect(m.text).not.toContain('0 transactions')
+  })
+})
+
+describe('sharing months with the funder', () => {
+  const caller = (role: string) =>
+    ({
+      userId: 'u-1',
+      displayName: 'Dana Okafor',
+      email: 'dana@example.org',
+      memberships: [{ workspaceId: 'W1', workspaceName: 'Harbor Tech', role }],
+      workspaceIds: ['W1'],
+    }) as never
+  const input = {
+    recipientName: 'Pat Rivera',
+    recipientEmail: 'pat@example.org',
+    confirmPersonal: false,
+    until: new Date('2026-12-29T12:00:00Z'),
+    months: ['2026-12'],
+  }
+  const setup = (sensitivity = 'financial', found = true) => {
+    const create = jest.fn(async ({ data }: { data: Record<string, unknown> }) => ({
+      id: 'L1',
+      workspaceId: 'W1',
+      createdAt: new Date('2026-12-22T12:00:00Z'),
+      turnedOffAt: null,
+      ...data,
+    }))
+    const said: string[] = []
+    const engagement = found
+      ? { id: 'e-1', name: 'Youth Jobs', workspaceId: 'W1', workspace: { name: 'Harbor Tech' } }
+      : null
+    const send = jest.fn<Promise<boolean>, [string, { subject: string }]>(async () => true)
+    const service = new SharedLinksService(
+      {
+        engagement: { findFirst: async () => engagement },
+        user: { findMany: async () => [] },
+      } as never,
+      {
+        finalReport: async () => ({
+          months: ['2026-11', '2026-12'].map((period) => ({
+            period,
+            wexPayments: [],
+            expenses: [
+              {
+                id: period,
+                reportLine: 'program-costs',
+                date: `${period}-10`,
+                vendor: 'Northwind Supply',
+                itemNumber: '1',
+                allocatedAmount: 10,
+                documents: [{ document: { id: `d-${period}`, sensitivity } }],
+              },
+            ],
+          })),
+        }),
+      } as never,
+      {
+        change: async (
+          _c: unknown,
+          write: (tx: unknown) => Promise<unknown>,
+          line: (l: unknown) => { description: string }
+        ) => {
+          const l = await write({ shareLink: { create } })
+          said.push(line(l).description)
+          return l
+        },
+      } as never,
+      {
+        app: () => 'https://app.example.org',
+        appUrl: () => 'https://app.example.org',
+        send,
+      } as never
+    )
+    return { service, create, said, send }
+  }
+
+  it('keeps the months alone, to the last day of the last one, and emails the person', async () => {
+    const { service, create, said, send } = setup()
+    const r = await service.createForFunder(caller('owner'), 'e-1', input)
+    expect(r.link).toMatchObject({
+      kind: 'funder',
+      months: ['2026-12'],
+      from: '2026-12-01',
+      to: '2026-12-31',
+      items: [],
+    })
+    expect(create).toHaveBeenCalledTimes(1)
+    expect(said[0]).toContain('monthly report of')
+    expect(send.mock.calls[0][0]).toBe('pat@example.org')
+    expect(send.mock.calls[0][1].subject).toContain('1 monthly report')
+  })
+  it('is for owners of the workspace alone', async () => {
+    for (const role of ['bookkeeper', 'auditor']) {
+      const { service, create } = setup()
+      await expect(service.createForFunder(caller(role), 'e-1', input)).rejects.toBeInstanceOf(
+        ForbiddenException
+      )
+      expect(create).not.toHaveBeenCalled()
+    }
+    await expect(
+      setup('financial', false).service.createForFunder(caller('owner'), 'e-1', input)
+    ).rejects.toBeInstanceOf(NotFoundException)
+  })
+  it('refuses a month that is not submitted', async () => {
+    const { service, create } = setup()
+    await expect(
+      service.createForFunder(caller('owner'), 'e-1', { ...input, months: ['2026-10', '2026-12'] })
+    ).rejects.toThrow('1 month you chose is not submitted now')
+    expect(create).not.toHaveBeenCalled()
+  })
+  it('asks for the confirm tick before personal documents are shared', async () => {
+    const { service, create } = setup('personal')
+    await expect(service.createForFunder(caller('owner'), 'e-1', input)).rejects.toThrow(
+      '1 personal document'
+    )
+    expect(create).not.toHaveBeenCalled()
+    await service.createForFunder(caller('owner'), 'e-1', { ...input, confirmPersonal: true })
+    expect(create.mock.calls[0][0].data.personalDocuments).toBe(1)
+  })
+  it('logs the calendar day the owner picked, not the next day in UTC', async () => {
+    const now = Date.parse('2026-12-30T20:00:00Z')
+    for (const raw of ['2027-01-06T23:59:59-05:00', '2027-01-06T23:59:59-08:00']) {
+      const parsed = parseFunderLinkBody(
+        {
+          recipientName: 'Pat Rivera',
+          recipientEmail: 'pat@example.org',
+          months: ['2026-12'],
+          until: raw,
+        },
+        now
+      )
+      const { service, said } = setup()
+      await service.createForFunder(caller('owner'), 'e-1', parsed)
+      expect(said[0]).toContain('until 2027-01-06')
+    }
+  })
+})
+
+describe("a month's form, as a funder sees it", () => {
+  it('leaves out what the team keeps to itself', () => {
+    const form = formOf(
+      {
+        period: '2026-07',
+        tagTypes: [
+          { key: 'source', appliesTo: ['engagement'] },
+          { key: 'team', appliesTo: ['expense'] },
+        ],
+        lines: [],
+        closingNote: 'team only',
+        sentBackReason: 'team only',
+        checks: ['team only'],
+        engagement: {
+          name: 'Youth Jobs',
+          notes: 'team only',
+          tags: ['source:state', 'team:internal'],
+          workspace: { name: 'Harbor Tech', receiptsAddress: 'team only' },
+        },
+      } as never,
+      'On the form',
+      [{ line: 'Supplies', text: 'Bought early' }]
+    )
+    expect(JSON.stringify(form)).not.toContain('team only')
+    expect(form.comments).toBe('On the form')
+    expect(form.explanations).toEqual([{ line: 'Supplies', text: 'Bought early' }])
+    expect(form.engagement.tags).toEqual(['source:state'])
   })
 })

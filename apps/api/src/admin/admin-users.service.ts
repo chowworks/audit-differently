@@ -1,12 +1,12 @@
 import { BadRequestException, Injectable, Logger, NotFoundException } from '@nestjs/common'
 import {
-  MAX_PLATFORM_ADMINS,
   PLATFORM_ADMIN,
   type AdminListDto,
   type AdminUserDto,
   type PlatformRoleChangeDto,
 } from '@ad/types'
 import { ClerkService } from '../auth/clerk.service'
+import { systemValue } from '../core/system-settings.service'
 import { PrismaService } from '../prisma/prisma.service'
 
 /** The most people one wildcard search returns (Clerk's page size). */
@@ -64,11 +64,11 @@ export class AdminUsersService {
     return list
   }
 
-  /** The 50 newest attempts to make or unmake an admin, kept or failed. */
+  /** The newest attempts to make or unmake an admin, kept or failed, for the Admin change history. */
   async changes(): Promise<PlatformRoleChangeDto[]> {
     const rows = await this.prisma.platformRoleChange.findMany({
       orderBy: { at: 'desc' },
-      take: 50,
+      take: 300,
     })
     return rows.map((r) => ({
       id: r.id,
@@ -95,8 +95,9 @@ export class AdminUsersService {
     if (!target) throw new NotFoundException('No such person')
     if (role === PLATFORM_ADMIN && target.role !== PLATFORM_ADMIN) {
       const { admins } = await this.clerk.listAdmins()
-      if (admins.length >= MAX_PLATFORM_ADMINS)
-        throw new BadRequestException(`There can be at most ${MAX_PLATFORM_ADMINS} platform admins`)
+      const most = await systemValue(this.prisma, 'max-platform-admins')
+      if (admins.length >= most)
+        throw new BadRequestException(`There can be at most ${most} platform admins`)
     }
     const actor = await this.clerk.getUserSummary(actorId)
     const record = {
