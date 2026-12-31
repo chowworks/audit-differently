@@ -4,7 +4,7 @@ import { Mark } from '@/components/Mark'
 import { SiteFooter } from '@/components/SiteFooter'
 import { AccountButton, Header } from '@/nav/Header'
 import { placeOf } from '@/nav/places'
-import { useEscOut, ZoomOutButton, ZoomProvider } from '@/nav/zoom'
+import { PlainZoomProvider, useEscOut, ZoomOutButton, ZoomProvider } from '@/nav/zoom'
 import { SettingsSheet } from '@/pages/SettingsSheet'
 import { SkipLink } from '@/components/ui'
 import '@/nav/header.css'
@@ -73,7 +73,9 @@ export function PlainShell({
         </header>
       </div>
       <main id="main" tabIndex={-1} className="nv-main">
-        {children}
+        <PlainZoomProvider out={out} canGoOut={!!under} go={(to) => navigate(to)}>
+          {children}
+        </PlainZoomProvider>
       </main>
       <SiteFooter />
     </>

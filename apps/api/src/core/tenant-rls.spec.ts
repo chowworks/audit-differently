@@ -3541,10 +3541,54 @@ suite('tenant isolation', () => {
           await insert(db, 'Document', {
             id: `D-m${n}`,
             workspaceId: 'W1',
+            kind: 'invoice',
             storageKey: `W1/workspace/m${n}`,
           })
           await insert(db, 'ExpenseDocument', { expenseId: `X-m${n}`, documentId: `D-m${n}` })
         }
+        await insert(db, 'Document', {
+          id: 'D-m-paystub',
+          workspaceId: 'W1',
+          kind: 'paystub',
+          sensitivity: 'personal',
+          storageKey: 'W1/workspace/m-paystub',
+        })
+        await insert(db, 'Document', {
+          id: 'D-m-timesheet',
+          workspaceId: 'W1',
+          kind: 'timesheet',
+          storageKey: 'W1/workspace/m-timesheet',
+        })
+        await insert(db, 'Document', {
+          id: 'D-m-register',
+          workspaceId: 'W1',
+          kind: 'payroll-register',
+          storageKey: 'W1/workspace/m-register',
+        })
+        await insert(db, 'Document', {
+          id: 'D-m-signed',
+          workspaceId: 'W1',
+          engagementId: 'E-mon',
+          kind: 'signed-report',
+          period: '2026-07',
+          storageKey: 'W1/E-mon/2026-07/signed.pdf',
+        })
+        await insert(db, 'Document', {
+          id: 'D-m-elig',
+          workspaceId: 'W1',
+          engagementId: 'E-mon',
+          kind: 'eligibility-record',
+          sensitivity: 'personal',
+          storageKey: 'W1/E-mon/general/elig.pdf',
+        })
+        await insert(db, 'Document', {
+          id: 'D-m-enr',
+          workspaceId: 'W1',
+          engagementId: 'E-mon',
+          kind: 'enrollment-form',
+          sensitivity: 'personal',
+          storageKey: 'W1/E-mon/general/enr.pdf',
+        })
         await insert(db, 'Expense', {
           id: 'X-mx',
           engagementId: 'E-mon',
@@ -3558,22 +3602,35 @@ suite('tenant isolation', () => {
           ['P-unpaid', '2'],
         ])
           await insert(db, 'Participant', { id, engagementId: 'E-mon', participantId: number })
+        await insert(db, 'ParticipantDocument', { participantId: 'P-paid', documentId: 'D-m-elig' })
+        await insert(db, 'ParticipantDocument', { participantId: 'P-paid', documentId: 'D-m-enr' })
         await insert(db, 'ParticipantDocument', { participantId: 'P-unpaid', documentId: 'D-m2' })
         await insert(db, 'WexPayment', {
           id: 'WX-m1',
           monthlyReportId: 'R-m1',
           participantId: 'P-paid',
         })
+        for (const [documentId, purpose] of [
+          ['D-m-paystub', 'payment'],
+          ['D-m-timesheet', 'timesheet'],
+          ['D-m-register', 'register'],
+        ])
+          await insert(db, 'WexPaymentDocument', { wexPaymentId: 'WX-m1', documentId, purpose })
         await db.exec(`UPDATE "MonthlyReport" SET "status" = 'submitted' WHERE id = 'R-m1'`)
       })
       afterAll(async () => {
         await db.exec(`UPDATE "MonthlyReport" SET "status" = 'draft' WHERE id = 'R-m1'`)
+        await db.exec(`DELETE FROM "WexPaymentDocument" WHERE "wexPaymentId" = 'WX-m1'`)
         await db.exec(`DELETE FROM "WexPayment" WHERE id = 'WX-m1'`)
-        await db.exec(`DELETE FROM "ParticipantDocument" WHERE "participantId" = 'P-unpaid'`)
+        await db.exec(
+          `DELETE FROM "ParticipantDocument" WHERE "participantId" IN ('P-paid','P-unpaid')`
+        )
         await db.exec(`DELETE FROM "Participant" WHERE id IN ('P-paid','P-unpaid')`)
         await db.exec(`DELETE FROM "ExpenseDocument" WHERE "documentId" IN ('D-m1','D-m2')`)
         await db.exec(`DELETE FROM "Expense" WHERE id = 'X-mx'`)
-        await db.exec(`DELETE FROM "Document" WHERE id IN ('D-m1','D-m2')`)
+        await db.exec(
+          `DELETE FROM "Document" WHERE id IN ('D-m1','D-m2','D-m-paystub','D-m-timesheet','D-m-register','D-m-signed','D-m-elig','D-m-enr')`
+        )
         await db.exec(`UPDATE "MonthlyReport" SET "status" = 'submitted' WHERE id = 'R-m1'`)
       })
 
@@ -3584,8 +3641,38 @@ suite('tenant isolation', () => {
           expect(await ids('Participant')).toEqual(['P-paid'])
           expect(await count('ExpenseDocument')).toBe(1)
           expect(await count('ParticipantDocument')).toBe(0)
-          expect(await count('WexPaymentDocument')).toBe(0)
+          expect(await count('WexPaymentDocument')).toBe(3)
         })
+      })
+
+      it("hides participants' eligibility records and enrollment forms while keeping the monitor page's documents", async () => {
+        await asMonitor('E-mon', async () => {
+          const docs = await ids('Document')
+          expect(docs).toEqual(
+            expect.arrayContaining([
+              'D-m1',
+              'D-m-paystub',
+              'D-m-timesheet',
+              'D-m-register',
+              'D-m-signed',
+            ])
+          )
+          expect(docs).not.toContain('D-m-elig')
+          expect(docs).not.toContain('D-m-enr')
+          expect(await count('ParticipantDocument')).toBe(0)
+        })
+        // Shared links and ordinary members keep reading eligibility documents and links as before.
+        for (const ctx of [
+          { workspaces: ['W1'], sharedLink: 'SL-W1' },
+          { workspaces: ['W1'], user: 'owner-W1' },
+          { workspaces: ['W1'], user: 'aud-W1' },
+        ]) {
+          await as(ctx, async () => {
+            const docs = await ids('Document')
+            expect(docs).toEqual(expect.arrayContaining(['D-m-elig', 'D-m-enr']))
+            expect(await count('ParticipantDocument')).toBeGreaterThanOrEqual(3)
+          })
+        }
       })
 
       it("shows none of the team's working records, people or log", async () => {
@@ -3606,11 +3693,10 @@ suite('tenant isolation', () => {
               AND NOT EXISTS (SELECT 1 FROM pg_policies p WHERE p.tablename = c.relname AND p.policyname = 'monitor_reads')
             ORDER BY 1`
         )
-        // A new table is named here, or given a "monitor_reads" policy. These are the workspace and its documents, which
-        // the API narrows to what the page shows, and the platform's own tables, which hold no workspace's records.
+        // A new table is named here, or given a "monitor_reads" policy. These are the workspace itself and the
+        // platform's own tables, which hold no workspace's records.
         expect(r.rows.map((x) => x.tablename)).toEqual([
           'AdminAction',
-          'Document',
           'ExpenseMatchingSetting',
           'HighlightSetting',
           'PayrollReadingSetting',

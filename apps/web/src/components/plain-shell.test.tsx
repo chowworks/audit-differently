@@ -3,6 +3,7 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { MemoryRouter, useLocation } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { MonitoredList } from '@/pages/MonitorPages'
 import { PlainShell } from './Shell'
 
 vi.mock('@/nav/Header', () => ({ Header: () => null, AccountButton: () => null }))
@@ -58,6 +59,18 @@ describe('zooming out for a person who is only a monitor (#237)', () => {
   it('leaves Esc to a document open over the page', () => {
     show('/monitor/e1', <div role="dialog" />)
     esc()
+    expect(at()).toBe('/monitor/e1')
+  })
+
+  it('opens an engagement by a click anywhere on its row', () => {
+    const row = { id: 'e1', name: 'Summer Youth', number: null, funder: null }
+    show(
+      '/monitor',
+      <MonitoredList
+        list={[{ ...row, workspaceName: 'Harbor Tech', submittedMonths: 0, lastMonth: null }]}
+      />
+    )
+    act(() => document.querySelector<HTMLTableCellElement>('tbody td:last-child')!.click())
     expect(at()).toBe('/monitor/e1')
   })
 

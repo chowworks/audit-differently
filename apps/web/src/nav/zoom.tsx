@@ -85,6 +85,11 @@ export function useEscOut(out: () => void) {
   }, [out])
 }
 
+/** The plain frame's zoom (a person in no workspace): the same moves a page asks for, with nothing animated. */
+export function PlainZoomProvider({ children, ...zoom }: Zoom & { children: ReactNode }) {
+  return <ZoomContext.Provider value={zoom}>{children}</ZoomContext.Provider>
+}
+
 /** The header's Zoom out, the same for everyone who has a level to go back to. */
 export function ZoomOutButton({ onClick, disabled }: { onClick: () => void; disabled?: boolean }) {
   return (

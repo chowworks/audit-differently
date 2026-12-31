@@ -11,7 +11,16 @@ import {
 import { useApi, useLoad } from '@/hooks/useApi'
 import { useSystemValues } from '@/hooks/useSystemValues'
 import { localDate, money, periodLabel, shortDate, shortTime } from '@/lib/format'
-import { Button, Card, ErrorNote, Field, Modal, Notice, inputClass } from '@/components/ui'
+import {
+  Button,
+  Card,
+  ConfirmTick,
+  ErrorNote,
+  Field,
+  Modal,
+  Notice,
+  inputClass,
+} from '@/components/ui'
 import { HandCard } from '@/components/HandCard'
 import { short } from './TransactionView'
 import { MultiSelect } from '@/components/MultiSelect'
@@ -353,23 +362,15 @@ export function ShareModal({
               </li>
             </ol>
           </HandCard>
-          <label className="mt-3 flex items-start gap-2 text-sm">
-            <input
-              type="checkbox"
-              checked={confirm}
-              onChange={(e) => setConfirm(e.target.checked)}
-              className="mt-1"
-            />
-            <span>
-              <b>
-                I confirm {person} may see and download the selected{' '}
-                {funder ? 'monthly reports, transactions' : 'transactions'} and documents.
-              </b>
-              {tried && problems.confirm && (
-                <small className="aud-field-error block">{problems.confirm}</small>
-              )}
-            </span>
-          </label>
+          <ConfirmTick
+            className="mt-3"
+            checked={confirm}
+            onChange={setConfirm}
+            error={tried ? problems.confirm : null}
+          >
+            I confirm {person} may see and download the selected{' '}
+            {funder ? 'monthly reports, transactions' : 'transactions'} and documents.
+          </ConfirmTick>
         </div>
         <div className="mt-4 flex justify-end gap-2">
           <Button kind="ghost" onClick={onClose}>

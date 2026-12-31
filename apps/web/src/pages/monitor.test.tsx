@@ -1,8 +1,35 @@
+// @vitest-environment jsdom
+import { act } from 'react'
+import { createRoot, type Root } from 'react-dom/client'
 import { renderToString } from 'react-dom/server'
 import { MemoryRouter } from 'react-router-dom'
-import { describe, expect, it } from 'vitest'
-import { MonitorFields, monitorProblems, suggested } from './MonitorEngagements'
-import { MonitoredTable } from './MonitorPages'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import {
+  MonitorEngagementsModal,
+  MonitorFields,
+  monitorProblems,
+  suggested,
+} from './MonitorEngagements'
+import { MonitoredList } from './MonitorPages'
+import { People } from './WorkspacePage'
+
+const apiMock = { post: vi.fn(), put: vi.fn(), patch: vi.fn(), del: vi.fn() }
+vi.mock('@/hooks/useApi', () => ({
+  useApi: () => apiMock,
+  useLoad: (path: string | null) =>
+    path?.endsWith('/monitor-choices')
+      ? { data: choices, error: null }
+      : { data: null, error: null },
+}))
+
+;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+
+let root: Root | null = null
+afterEach(() => {
+  act(() => root?.unmount())
+  root = null
+  document.body.innerHTML = ''
+})
 
 const choices = [
   { id: 'e1', name: 'Summer Youth Employment', contactEmails: ['grants@example.org'] },
@@ -42,16 +69,95 @@ describe("inviting a funder's monitor (#237)", () => {
     expect(html).toContain('Some are personal')
     expect(html).not.toContain('checked=""')
   })
+
+  it('sends confirmPersonal: true when inviting a monitor or saving their engagements', async () => {
+    apiMock.post.mockReset().mockResolvedValue({})
+    apiMock.put.mockReset().mockResolvedValue({})
+    const host = document.body.appendChild(document.createElement('div'))
+    root = createRoot(host)
+
+    // 1) Change engagements modal
+    act(() =>
+      root!.render(
+        <MonitorEngagementsModal
+          workspaceId="w1"
+          member={{
+            userId: 'u-mon',
+            displayName: 'Gale',
+            email: 'grants@example.org',
+            role: 'monitor',
+            pending: false,
+            engagements: [{ id: 'e1', name: 'Summer Youth Employment' }],
+          }}
+          onClose={() => undefined}
+          onSaved={async () => undefined}
+        />
+      )
+    )
+    const confirmTick = () =>
+      [...host.querySelectorAll('label')]
+        .find((l) => l.textContent?.includes('I confirm'))!
+        .querySelector<HTMLInputElement>('input[type="checkbox"]')!
+    act(() => confirmTick().click())
+    const form = host.querySelector('form')!
+    await act(async () => {
+      form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
+    })
+    expect(apiMock.put).toHaveBeenCalledWith('/workspaces/w1/members/u-mon/engagements', {
+      engagementIds: ['e1'],
+      confirmPersonal: true,
+    })
+
+    // 2) Invite modal for a monitor
+    act(() =>
+      root!.render(
+        <People
+          w={{ id: 'w1', name: 'Harbor Tech', canManage: true, members: [], tagTypes: [] }}
+          onChange={async () => undefined}
+        />
+      )
+    )
+    const inviteBtn = [...host.querySelectorAll('button')].find((b) =>
+      b.textContent?.includes('Invite someone')
+    )!
+    act(() => inviteBtn.click())
+    const emailInput = host.querySelector<HTMLInputElement>('input[type="email"]')!
+    const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!
+    act(() => {
+      setValue.call(emailInput, 'grants@example.org')
+      emailInput.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    const monitorRadio = host.querySelector<HTMLInputElement>(
+      'input[type="radio"][value="monitor"]'
+    )!
+    act(() => monitorRadio.click())
+    const addSuggested = [...host.querySelectorAll('button')].find((b) =>
+      b.textContent?.includes('Add Summer Youth Employment')
+    )!
+    act(() => addSuggested.click())
+    act(() => confirmTick().click())
+    const inviteForm = host.querySelector('form')!
+    await act(async () => {
+      inviteForm.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
+    })
+    expect(apiMock.post).toHaveBeenCalledWith('/workspaces/w1/members', {
+      email: 'grants@example.org',
+      displayName: '',
+      role: 'monitor',
+      engagementIds: ['e1'],
+      confirmPersonal: true,
+    })
+  })
 })
 
 describe("a monitor's home", () => {
-  const show = (list: Parameters<typeof MonitoredTable>[0]['list']) =>
+  const show = (list: Parameters<typeof MonitoredList>[0]['list']) =>
     renderToString(
       <MemoryRouter>
-        <MonitoredTable list={list} />
+        <MonitoredList list={list} />
       </MemoryRouter>
     )
-  it('lists each engagement with its workspace and opens its own page', () => {
+  it("is the auditor's final reports list, with the columns a monitor has", () => {
     const html = show([
       {
         id: 'e1',
@@ -64,11 +170,61 @@ describe("a monitor's home", () => {
       },
     ])
     expect(html).toContain('href="/monitor/e1"')
+    expect(html).toContain('aria-label="Search or filter the rows"')
+    expect(html).toContain('>Reported by</th>')
+    expect(html).toContain('>Last submitted</th>')
+    expect(html).not.toContain('>Award</th>')
     expect(html).toContain('Harbor Tech')
+    expect(html).toContain('State Workforce Agency')
+    expect(html).toContain('October 2026')
     expect(html).toContain('1 month<')
-    expect(html).toContain('Latest: October 2026')
+    expect(html).toContain('What you see here')
   })
   it('says so when nothing is open to them', () => {
     expect(show([])).toContain('No engagement is open to you')
+  })
+  it('finds rows by the team that reports them', () => {
+    const host = document.body.appendChild(document.createElement('div'))
+    root = createRoot(host)
+    act(() =>
+      root!.render(
+        <MemoryRouter>
+          <MonitoredList
+            list={[
+              {
+                id: 'e1',
+                name: 'Summer Youth Employment',
+                number: 'SYE-1',
+                funder: 'State Workforce Agency',
+                workspaceName: 'Harbor Tech',
+                submittedMonths: 1,
+                lastMonth: '2026-10',
+              },
+              {
+                id: 'e2',
+                name: 'Adult Skills',
+                number: null,
+                funder: 'State Workforce Agency',
+                workspaceName: 'Riverside Training',
+                submittedMonths: 0,
+                lastMonth: null,
+              },
+            ]}
+          />
+        </MemoryRouter>
+      )
+    )
+    const input = document.querySelector<HTMLInputElement>(
+      'input[aria-label="Search or filter the rows"]'
+    )!
+    expect(input.placeholder).toContain('team')
+    const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!
+    act(() => {
+      setValue.call(input, 'Harbor Tech')
+      input.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    const rows = [...document.querySelectorAll('tbody tr')].map((r) => r.textContent)
+    expect(rows).toHaveLength(1)
+    expect(rows[0]).toContain('Summer Youth Employment')
   })
 })

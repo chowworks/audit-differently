@@ -16,7 +16,6 @@ import {
   type WorkspaceDetail,
   type WorkspaceMemberDto,
 } from '@ad/types'
-import { HandCard } from '@/components/HandCard'
 import { Icon, type IconName } from '@/components/icons'
 import { Placeholder } from '@/components/Placeholder'
 import { EmailInBox, ReceiptsInbox } from '@/components/ReceiptsInbox'
@@ -37,6 +36,7 @@ import { useDataChanged } from '@/hooks/useChanged'
 import { usePeopleSearch } from '@/hooks/usePeopleSearch'
 import { useEngagementsOf, useNav } from '@/nav/NavData'
 import { EngagementsTable } from '@/pages/EngagementsTable'
+import { ReportsLayout } from '@/pages/ReportsLayout'
 import { OwnerHome, useWatch } from '@/pages/OwnerHome'
 import { AccessLog } from '@/components/AccessLog'
 import { EngagementStaffing } from '@/pages/staffing/EngagementStaffing'
@@ -122,37 +122,24 @@ function FinalReports({
   engagements: EngagementSummary[]
 }) {
   return (
-    <>
-      <div className="aud-head">
-        <div>
-          <p className="aud-eyebrow">
-            {w.name} {w.featuredDemo && <FullDemoChip />}
-          </p>
-          <h1 className="aud-h1">Final reports</h1>
-          <p className="aud-sub">The months the team has submitted, and the records they cite.</p>
-        </div>
-      </div>
-      <div className="grid gap-4 lg:grid-cols-3">
-        <div className="min-w-0 lg:col-span-2">
-          <Card title="Engagements">
-            <EngagementsTable
-              key={w.id}
-              workspaceId={w.id}
-              role="auditor"
-              engagements={engagements}
-              fields={w.customFields ?? []}
-              watch={null}
-            />
-          </Card>
-        </div>
-        <HandCard title="What you see here" icon="🗄️" lead="Each engagement's submitted months.">
-          <p>
-            The report the team submitted to the funder, its expenses and payroll, and the proof
-            behind them. A month the team reopens to correct shows again once it is submitted.
-          </p>
-        </HandCard>
-      </div>
-    </>
+    <ReportsLayout
+      eyebrow={
+        <>
+          {w.name} {w.featuredDemo && <FullDemoChip />}
+        </>
+      }
+      title="Final reports"
+      sub="The months the team has submitted, and the records they cite."
+    >
+      <EngagementsTable
+        key={w.id}
+        workspaceId={w.id}
+        role="auditor"
+        engagements={engagements}
+        fields={w.customFields ?? []}
+        watch={null}
+      />
+    </ReportsLayout>
   )
 }
 
@@ -402,6 +389,7 @@ function InviteModal({
     displayName: string
     role: Role
     engagementIds?: string[]
+    confirmPersonal?: boolean
   }) => Promise<boolean>
 }) {
   const [name, setName] = useState('')
@@ -428,7 +416,10 @@ function InviteModal({
       email,
       displayName: name,
       role,
-      ...(monitoring && { engagementIds: draft.engagementIds }),
+      ...(monitoring && {
+        engagementIds: draft.engagementIds,
+        confirmPersonal: draft.confirmed,
+      }),
     })
     if (!ok) setBusy(false)
   }

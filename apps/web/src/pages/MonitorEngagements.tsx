@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import type { MonitorChoice, WorkspaceDetail, WorkspaceMemberDto } from '@ad/types'
 import { MultiSelect } from '@/components/MultiSelect'
-import { Button, Empty, ErrorNote, Modal } from '@/components/ui'
+import { Button, ConfirmTick, Empty, ErrorNote, Field, Modal } from '@/components/ui'
 import { useApi, useLoad } from '@/hooks/useApi'
 
 /** What an owner decides for a monitor (#237): the engagements, and that they mean to open them. */
@@ -47,21 +47,19 @@ export function MonitorFields({
   const set = (engagementIds: string[]) => onChange({ engagementIds, confirmed: false })
   return (
     <>
-      <fieldset className="aud-field">
-        <span>
-          Engagements they may open<i className="aud-req">*</i>
-        </span>
-        <MultiSelect
+      <div>
+        <Field
           label="Engagements they may open"
-          options={choices.map((c) => ({ value: c.id, label: c.name }))}
-          value={value.engagementIds}
-          onChange={set}
-        />
-        {tried && problems.engagements && (
-          <small className="aud-field-error" role="alert">
-            {problems.engagements}
-          </small>
-        )}
+          error={tried ? problems.engagements : null}
+          required
+        >
+          <MultiSelect
+            label="Engagements they may open"
+            options={choices.map((c) => ({ value: c.id, label: c.name }))}
+            value={value.engagementIds}
+            onChange={set}
+          />
+        </Field>
         {offers.length > 0 && (
           <div className="mt-2 text-sm">
             <p className="mb-1">This email is the funder contact on:</p>
@@ -79,25 +77,14 @@ export function MonitorFields({
             </div>
           </div>
         )}
-      </fieldset>
-      <div className="aud-field">
-        <label className="flex items-start gap-2 text-sm">
-          <input
-            type="checkbox"
-            className="mt-1"
-            checked={value.confirmed}
-            onChange={(e) => onChange({ ...value, confirmed: e.target.checked })}
-          />
-          <span>
-            {`I confirm ${email.trim() || 'this person'} may see and download every submitted month of these engagements, now and later, with its transactions and their documents. Some are personal, such as pay stubs.`}
-          </span>
-        </label>
-        {tried && problems.confirmed && (
-          <small className="aud-field-error" role="alert">
-            {problems.confirmed}
-          </small>
-        )}
       </div>
+      <ConfirmTick
+        checked={value.confirmed}
+        onChange={(confirmed) => onChange({ ...value, confirmed })}
+        error={tried ? problems.confirmed : null}
+      >
+        {`I confirm ${email.trim() || 'this person'} may see and download every submitted month of these engagements, now and later, with its transactions and their documents. Some are personal, such as pay stubs.`}
+      </ConfirmTick>
     </>
   )
 }
@@ -132,7 +119,7 @@ export function MonitorEngagementsModal({
     try {
       await api.put<WorkspaceDetail>(
         `/workspaces/${workspaceId}/members/${member.userId}/engagements`,
-        { engagementIds: draft.engagementIds }
+        { engagementIds: draft.engagementIds, confirmPersonal: draft.confirmed }
       )
       await onSaved()
       onClose()

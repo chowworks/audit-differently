@@ -1143,6 +1143,7 @@ describe('WorkspacesService', () => {
       email: 'grants@example.org',
       role: 'monitor' as Role,
       engagementIds: ['e-1'],
+      confirmPersonal: true,
     }
     function monitored() {
       const s = service()
@@ -1203,9 +1204,9 @@ describe('WorkspacesService', () => {
     it('has their engagements changed by owners alone, only what differs', async () => {
       const { service: workspaces, prisma, monitorEngagement, log } = monitored()
       prisma.membership.findFirst.mockResolvedValue(seat([rows[0]!]) as never)
-      await workspaces.setMonitorEngagements(owner, W, 'u-mon', ['e-1'])
+      await workspaces.setMonitorEngagements(owner, W, 'u-mon', ['e-1'], true)
       expect(log.entries).toEqual([])
-      await workspaces.setMonitorEngagements(owner, W, 'u-mon', ['e-2'])
+      await workspaces.setMonitorEngagements(owner, W, 'u-mon', ['e-2'], true)
       expect(monitorEngagement.deleteMany).toHaveBeenCalledWith({
         where: { membershipId: 'm-1', engagementId: { notIn: ['e-2'] } },
       })
@@ -1219,10 +1220,10 @@ describe('WorkspacesService', () => {
       ])
       for (const who of [admin(), member('bookkeeper'), member('auditor')])
         await expect(
-          workspaces.setMonitorEngagements(who, W, 'u-mon', ['e-1'])
+          workspaces.setMonitorEngagements(who, W, 'u-mon', ['e-1'], true)
         ).rejects.toBeInstanceOf(ForbiddenException)
       await expect(
-        workspaces.setMonitorEngagements(stranger(), W, 'u-mon', ['e-1'])
+        workspaces.setMonitorEngagements(stranger(), W, 'u-mon', ['e-1'], true)
       ).rejects.toBeInstanceOf(NotFoundException)
     })
 
@@ -1232,7 +1233,7 @@ describe('WorkspacesService', () => {
       prisma.membership.findFirst
         .mockResolvedValueOnce(seat([rows[0]!]) as never)
         .mockResolvedValue(seat([rows[1]!]) as never)
-      await workspaces.setMonitorEngagements(owner, W, 'u-mon', ['e-1', 'e-2'])
+      await workspaces.setMonitorEngagements(owner, W, 'u-mon', ['e-1', 'e-2'], true)
       expect(monitorEngagement.deleteMany).toHaveBeenCalledWith({
         where: { membershipId: 'm-1', engagementId: { notIn: ['e-1', 'e-2'] } },
       })
@@ -1265,11 +1266,29 @@ describe('WorkspacesService', () => {
       prisma.membership.findFirst
         .mockResolvedValueOnce(seat([rows[0]!]) as never)
         .mockResolvedValue(seat(rows) as never)
-      await workspaces.setMonitorEngagements(owner, W, 'u-mon', ['e-1'])
+      await workspaces.setMonitorEngagements(owner, W, 'u-mon', ['e-1'], true)
       expect(monitorEngagement.deleteMany).toHaveBeenCalledWith({
         where: { membershipId: 'm-1', engagementId: { notIn: ['e-1'] } },
       })
       expect(log.entries).toHaveLength(1)
+    })
+
+    it('refuses a monitor invite or engagement save without confirmPersonal: true', async () => {
+      const { service: workspaces, prisma, monitorEngagement } = monitored()
+      for (const confirmPersonal of [undefined, false]) {
+        await expect(
+          workspaces.addMember(owner, W, { ...invite, confirmPersonal })
+        ).rejects.toThrow(BadRequestException)
+      }
+      expect(prisma.membership.create).not.toHaveBeenCalled()
+      prisma.membership.findFirst.mockResolvedValue(seat([rows[0]!]) as never)
+      for (const confirmPersonal of [undefined, false]) {
+        await expect(
+          workspaces.setMonitorEngagements(owner, W, 'u-mon', ['e-2'], confirmPersonal)
+        ).rejects.toThrow(BadRequestException)
+      }
+      expect(monitorEngagement.createMany).not.toHaveBeenCalled()
+      expect(monitorEngagement.deleteMany).not.toHaveBeenCalled()
     })
 
     it('is never made, or made a member, by a change of role', async () => {

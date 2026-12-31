@@ -327,9 +327,9 @@ export class ReportsService {
     const months: FinalReportMonth[] = []
     // One month after another: each reads its earlier months' totals, and the pool stays free for other requests.
     for (const { id } of c.monthlyReports) {
-      const r = await this.load(caller, id)
-      // Reopened since the list was read: a draft again, and not in the report (its items are the team's work).
-      if (r.status !== 'submitted') continue
+      const r = await this.find(caller, id)
+      // Reopened since the list was read: a draft again (or hidden by a monitor's policy), and not in the report (its items are the team's work).
+      if (!r || r.status !== 'submitted') continue
       const d = await this.detail(caller, r, { submittedOnly: true })
       months.push({
         id: d.id,

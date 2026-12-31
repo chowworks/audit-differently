@@ -999,6 +999,17 @@ describe('ReportsService', () => {
       expect(seen.months).toEqual([])
     })
 
+    it('leaves out a month hidden by monitor row-level security after being reopened mid-report', async () => {
+      const s = service('submitted')
+      ;(s.prisma as Record<string, unknown>).engagement = scoped(engagement)
+      s.prisma.monthlyReport.findFirst.mockResolvedValue(null as never)
+      const seen = await s.service.finalReport(member('auditor'), 'e-1', {
+        quiet: true,
+        forms: true,
+      })
+      expect(seen.months).toEqual([])
+    })
+
     it('answers a member of another workspace with 404 and logs nothing', async () => {
       const s = withEngagement()
       await expect(s.service.finalReport(stranger(), 'e-1')).rejects.toThrow(NotFoundException)

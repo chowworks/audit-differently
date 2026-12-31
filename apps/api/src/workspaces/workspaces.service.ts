@@ -89,6 +89,14 @@ export const ROLE_FIELDS: Fields = { role: { label: 'Role', show: 'text', labels
 /** A monitor's engagements (#237), by name. */
 const MONITOR_FIELDS: Fields = { engagements: { label: 'Engagements', show: 'list' } }
 
+/** Refuses granting or changing a monitor's engagements until the owner confirmed personal documents (#237). */
+const confirmMonitor = (who: string, confirmed?: boolean) => {
+  if (confirmed !== true)
+    throw new BadRequestException(
+      `Confirm that ${who} may see and download every submitted month of these engagements, including personal documents such as pay stubs.`
+    )
+}
+
 /** A role inside a sentence of the log: "as auditor". */
 export const roleWord = (role: string) => (ROLE_LABELS[role as Role] ?? role).toLowerCase()
 
@@ -766,7 +774,13 @@ export class WorkspacesService {
   async addMember(
     caller: Caller,
     id: string,
-    input: { email: string; displayName?: string; role: Role; engagementIds?: string[] }
+    input: {
+      email: string
+      displayName?: string
+      role: Role
+      engagementIds?: string[]
+      confirmPersonal?: boolean
+    }
   ): Promise<void> {
     await this.load(caller, id)
     allow(runs(caller, id), 'Only an owner invites people')
@@ -779,6 +793,7 @@ export class WorkspacesService {
     if (!monitor && input.engagementIds?.length)
       throw new BadRequestException('Only a monitor is given engagements')
     const engagements = monitor ? await this.monitored(id, input.engagementIds ?? []) : []
+    if (monitor) confirmMonitor(email, input.confirmPersonal)
     const self = await this.ownAddress(caller, email)
     // An owner cannot see people outside their workspaces, so the lookup and the placeholder are trusted work.
     const invited = caller.admin
@@ -868,7 +883,8 @@ export class WorkspacesService {
     caller: Caller,
     id: string,
     userId: string,
-    given: string[]
+    given: string[],
+    confirmPersonal = false
   ): Promise<void> {
     await this.load(caller, id)
     allow(
@@ -881,6 +897,7 @@ export class WorkspacesService {
     })
     if (!m) throw new NotFoundException('Not a monitor of this workspace')
     const after = await this.monitored(id, given)
+    confirmMonitor(personEmail(m.user, userId), confirmPersonal)
     // Not `log.change`, which always writes a line: whether anything changes is known only once the seat is held.
     await this.prisma.$transaction(async (tx) => {
       // Two owners saving at once take turns on the seat: the second replaces what the first chose.

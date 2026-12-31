@@ -414,10 +414,13 @@ of two.
   remove them and invite again. `workspaces_of_user` leaves a monitor out, so every ordinary route and policy
   answers them nothing (`MEMBER_ROLES` are the roles that make a member; `Me.monitor` says a person is one). Their
   home (`/monitor`) lists their engagements across workspaces, and each opens the funder link's page over every submitted
-  month, personal documents and zip included (`apps/api/src/shared-links/monitor.service.ts`). That request runs as
+  month, pay stubs and zip included (never participants' eligibility records or enrollment forms;
+  `apps/api/src/shared-links/monitor.service.ts`). That request runs as
   `runAsMonitor`: one confirmed engagement, read only through the shared-link mark, with submitted months alone
-  readable (the `monitor_reads` policies). The database narrows documents to the workspace; the API narrows them to
-  what the page shows. Every open is logged under the monitor's own email.
+  readable (the `monitor_reads` policies). The database narrows documents to the workspace and denies monitors
+  `ParticipantDocument` rows plus eligibility-record and enrollment-form `Document` rows (migration
+  `20261231001400`); the API narrows the remaining documents to what the page shows. Every open is logged under the
+  monitor's own email.
 - Code that runs without a signed-in caller (jobs, webhooks, startup) must say what it acts as:
   `runAsSystem` from `apps/api/src/core/tenant-context.ts`, kept to short, reviewed paths (today: the
   placeholder User row of an owner's invitation, and handing that placeholder's memberships to the real account

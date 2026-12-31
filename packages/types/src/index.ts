@@ -923,7 +923,7 @@ export const ROLE_HELP: Record<Role, string> = {
   auditor:
     'Reads the submitted months and the records they cite, personal records included, and changes nothing.',
   monitor:
-    "The funder's own person. Reads the submitted months of the engagements you choose, each with its form, transactions and proof, personal records included. Sees nothing else and changes nothing.",
+    "The funder's own person. Reads the submitted months of the engagements you choose, each with its form, transactions and proof, pay stubs included, never eligibility records or enrollment forms. Sees nothing else and changes nothing.",
 }
 /**
  * The roles that make a person a member of the workspace. A monitor (#237) is on its people list, but reads only the

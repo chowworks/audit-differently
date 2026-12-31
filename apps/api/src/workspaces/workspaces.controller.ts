@@ -142,9 +142,9 @@ export class WorkspacesController {
     @Param('userId') member: string,
     @Body() body: unknown
   ): Promise<WorkspaceDetail> {
-    const engagementIds = parseMonitorEngagementsBody(body)
+    const { engagementIds, confirmPersonal } = parseMonitorEngagementsBody(body)
     const caller = await this.callers.load(userId)
-    await this.workspaces.setMonitorEngagements(caller, id, member, engagementIds)
+    await this.workspaces.setMonitorEngagements(caller, id, member, engagementIds, confirmPersonal)
     return this.workspaces.get(caller, id)
   }
 
