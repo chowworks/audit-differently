@@ -877,45 +877,39 @@ export class WorkspacesService {
     )
     const m = await this.prisma.membership.findFirst({
       where: { userId, workspaceId: id, role: 'monitor' },
-      include: {
-        user: true,
-        monitorEngagements: { include: { engagement: { select: { id: true, name: true } } } },
-      },
+      include: { user: true },
     })
     if (!m) throw new NotFoundException('Not a monitor of this workspace')
     const after = await this.monitored(id, given)
-    const named = (grants: { engagement: { id: string; name: string } }[]) =>
-      grants.map((g) => g.engagement).sort((a, b) => a.name.localeCompare(b.name))
-    const same = (list: { id: string }[]) =>
-      list.length === after.length && after.every((a) => list.some((b) => b.id === a.id))
-    if (same(named(m.monitorEngagements))) return
-    await this.log.change(
-      caller,
-      async (tx) => {
-        // Two owners saving at once take turns on the seat: the second replaces what the first chose.
-        await tx.$queryRaw`SELECT 1 AS "locked" FROM "Membership" WHERE "id" = ${m.id} FOR UPDATE`
-        const now = await tx.membership.findFirst({
-          where: { id: m.id },
-          include: {
-            monitorEngagements: { include: { engagement: { select: { name: true, id: true } } } },
-          },
-        })
-        if (!now) throw new NotFoundException('Not a monitor of this workspace')
-        await tx.monitorEngagement.deleteMany({
-          where: { membershipId: m.id, engagementId: { notIn: after.map((e) => e.id) } },
-        })
-        await tx.monitorEngagement.createMany({
-          data: after.map((e) => ({
-            membershipId: m.id,
-            engagementId: e.id,
-            createdById: caller.userId,
-          })),
-          // Kept ones stay as they were first confirmed.
-          skipDuplicates: true,
-        })
-        return named(now.monitorEngagements)
-      },
-      (before) => ({
+    // Not `log.change`, which always writes a line: whether anything changes is known only once the seat is held.
+    await this.prisma.$transaction(async (tx) => {
+      // Two owners saving at once take turns on the seat: the second replaces what the first chose.
+      await tx.$queryRaw`SELECT 1 AS "locked" FROM "Membership" WHERE "id" = ${m.id} FOR UPDATE`
+      const now = await tx.membership.findFirst({
+        where: { id: m.id },
+        include: {
+          monitorEngagements: { include: { engagement: { select: { name: true, id: true } } } },
+        },
+      })
+      if (!now) throw new NotFoundException('Not a monitor of this workspace')
+      const before = now.monitorEngagements
+        .map((g) => g.engagement)
+        .sort((a, b) => a.name.localeCompare(b.name))
+      if (before.length === after.length && after.every((a) => before.some((b) => b.id === a.id)))
+        return
+      await tx.monitorEngagement.deleteMany({
+        where: { membershipId: m.id, engagementId: { notIn: after.map((e) => e.id) } },
+      })
+      await tx.monitorEngagement.createMany({
+        data: after.map((e) => ({
+          membershipId: m.id,
+          engagementId: e.id,
+          createdById: caller.userId,
+        })),
+        // Kept ones stay as they were first confirmed.
+        skipDuplicates: true,
+      })
+      await this.log.also(tx, caller, {
         workspaceId: id,
         resource: 'member',
         subjectId: userId,
@@ -927,7 +921,7 @@ export class WorkspacesService {
           MONITOR_FIELDS
         ),
       })
-    )
+    })
   }
 
   async setRole(caller: Caller, id: string, userId: string, role: Role): Promise<void> {

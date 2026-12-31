@@ -1151,7 +1151,11 @@ describe('WorkspacesService', () => {
           rows.filter((r) => where.id.in.includes(r.id))
       )
       const monitorEngagement = { createMany: jest.fn(), deleteMany: jest.fn() }
-      Object.assign(s.prisma, { monitorEngagement, $queryRaw: jest.fn() })
+      Object.assign(s.prisma, {
+        monitorEngagement,
+        $queryRaw: jest.fn(),
+        $transaction: jest.fn((write: (tx: unknown) => Promise<unknown>) => write(s.prisma)),
+      })
       return { ...s, monitorEngagement }
     }
     const seat = (engagements: typeof rows) => ({
@@ -1253,6 +1257,19 @@ describe('WorkspacesService', () => {
           ],
         }),
       ])
+    })
+
+    it('takes away what another owner added meanwhile, even when this owner changed nothing', async () => {
+      const { service: workspaces, prisma, monitorEngagement, log } = monitored()
+      // Read as they had e-1; by the time this save holds the seat, another owner has added e-2.
+      prisma.membership.findFirst
+        .mockResolvedValueOnce(seat([rows[0]!]) as never)
+        .mockResolvedValue(seat(rows) as never)
+      await workspaces.setMonitorEngagements(owner, W, 'u-mon', ['e-1'])
+      expect(monitorEngagement.deleteMany).toHaveBeenCalledWith({
+        where: { membershipId: 'm-1', engagementId: { notIn: ['e-1'] } },
+      })
+      expect(log.entries).toHaveLength(1)
     })
 
     it('is never made, or made a member, by a change of role', async () => {

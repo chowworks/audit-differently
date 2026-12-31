@@ -69,6 +69,22 @@ const doorsTo = (p: Place): string[] =>
     p.workspaceId && p.level === 1 && `[data-zoom~="ws:${p.workspaceId}"]`,
   ].filter((x): x is string => !!x)
 
+/** Esc is Zoom out, unless something open on the page takes it first or a field is being typed in. */
+export function useEscOut(out: () => void) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented) return
+      if ((e.target as Element | null)?.closest?.('input, select, textarea, [contenteditable]'))
+        return
+      if (document.querySelector('[role="dialog"], dialog[open], [role="menu"], .nv-pop')) return
+      if (document.querySelector('main [aria-haspopup][aria-expanded="true"]')) return
+      out()
+    }
+    window.addEventListener('keydown', onKey, true)
+    return () => window.removeEventListener('keydown', onKey, true)
+  }, [out])
+}
+
 export function ZoomProvider({
   main,
   header,
@@ -376,19 +392,7 @@ export function ZoomProvider({
 
   useEffect(() => settle, [settle])
 
-  // Esc is Zoom out, unless something open on the page takes it first or a field is being typed in.
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape' || e.defaultPrevented) return
-      if ((e.target as Element | null)?.closest?.('input, select, textarea, [contenteditable]'))
-        return
-      if (document.querySelector('[role="dialog"], dialog[open], [role="menu"], .nv-pop')) return
-      if (document.querySelector('main [aria-haspopup][aria-expanded="true"]')) return
-      out()
-    }
-    window.addEventListener('keydown', onKey, true)
-    return () => window.removeEventListener('keydown', onKey, true)
-  }, [out])
+  useEscOut(out)
 
   const value = useMemo(() => ({ out, canGoOut: !!up, go }), [go, out, up])
   return <ZoomContext.Provider value={value}>{children}</ZoomContext.Provider>

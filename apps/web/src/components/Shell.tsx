@@ -1,9 +1,10 @@
-import { useRef, useState } from 'react'
-import { Link, useLocation } from 'react-router-dom'
+import { useCallback, useRef, useState } from 'react'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { Mark } from '@/components/Mark'
 import { SiteFooter } from '@/components/SiteFooter'
 import { AccountButton, Header } from '@/nav/Header'
-import { ZoomProvider } from '@/nav/zoom'
+import { placeOf } from '@/nav/places'
+import { useEscOut, ZoomProvider } from '@/nav/zoom'
 import { SettingsSheet } from '@/pages/SettingsSheet'
 import { SkipLink } from '@/components/ui'
 import '@/nav/header.css'
@@ -29,7 +30,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
 
 /**
  * A person in no workspace: no path and no tabs, only the one place they have. A platform admin's is Admin tools, a
- * funder's monitor's (#237) the engagements they monitor.
+ * funder's monitor's (#237) the engagements they monitor, which Zoom out goes back to from one of them.
  */
 export function PlainShell({
   home,
@@ -42,6 +43,12 @@ export function PlainShell({
 }) {
   const [open, setOpen] = useState(false)
   const { pathname } = useLocation()
+  const navigate = useNavigate()
+  const { under } = placeOf(pathname, '', [])
+  const out = useCallback(() => {
+    if (under) navigate(under)
+  }, [navigate, under])
+  useEscOut(out)
   return (
     <>
       <SkipLink />
@@ -55,6 +62,18 @@ export function PlainShell({
               </span>
             </Link>
             <div className="nv-right">
+              {under && (
+                <button
+                  type="button"
+                  className="nv-zout"
+                  onClick={out}
+                  aria-label="Zoom out one level"
+                >
+                  <i aria-hidden="true">−</i>
+                  <span>Zoom out</span>
+                  <kbd>Esc</kbd>
+                </button>
+              )}
               <AccountButton
                 open={open}
                 toggle={() => setOpen(!open)}
