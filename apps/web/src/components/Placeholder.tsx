@@ -4,18 +4,18 @@
  */
 export function Placeholder({ cards = 2, title = true }: { cards?: number; title?: boolean }) {
   return (
-    <div className="ad-ph" role="status">
+    <div className="aud-ph" role="status">
       <span className="sr-only">Loading…</span>
       {title && (
         <>
-          <i className="ad-ph-kick" />
-          <i className="ad-ph-title" />
-          <i className="ad-ph-line" />
+          <i className="aud-ph-kick" />
+          <i className="aud-ph-title" />
+          <i className="aud-ph-line" />
         </>
       )}
       {Array.from({ length: cards }, (_, i) => (
-        <div key={i} className="ad-card ad-ph-card">
-          <i className="ad-ph-head" />
+        <div key={i} className="aud-card aud-ph-card">
+          <i className="aud-ph-head" />
           {[88, 72, 80].map((w) => (
             <i key={w} style={{ width: `${w}%` }} />
           ))}
@@ -28,7 +28,7 @@ export function Placeholder({ cards = 2, title = true }: { cards?: number; title
 /** The rows of a card that is there already, while they load: a month's expenses, its files. */
 export function PlaceholderRows({ rows = 6 }: { rows?: number }) {
   return (
-    <div className="ad-ph" role="status">
+    <div className="aud-ph" role="status">
       <span className="sr-only">Loading…</span>
       {Array.from({ length: rows }, (_, i) => (
         <i key={i} style={{ width: `${[88, 72, 80][i % 3]}%` }} />

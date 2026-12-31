@@ -258,9 +258,15 @@ export class AuditPackageService {
     // An auditor's package holds the submitted months only (#185): the rest is work in progress. Everyone else's, and
     // the deletion export, every month.
     const auditor = options.final || isAuditor(caller, found.workspaceId)
-    const monthlyReports = found.monthlyReports.filter((r) =>
-      options.final ? r.status === 'submitted' : seesMonth(caller, found.workspaceId, r.status)
-    )
+    const monthlyReports = found.monthlyReports
+      .filter((r) =>
+        options.final ? r.status === 'submitted' : seesMonth(caller, found.workspaceId, r.status)
+      )
+      // An expense excluded from the grant (#116) is the organization's own: in no package but the owner's export
+      // before a delete, which keeps everything the owner may see, marked as excluded.
+      .map((r) =>
+        options.complete ? r : { ...r, expenses: r.expenses.filter((e) => !e.excludedFromGrant) }
+      )
     // Their participants, those the submitted months pay: the rest are not in the final report.
     const paid = new Set(monthlyReports.flatMap((r) => r.wexPayments.map((w) => w.participantId)))
     const c = {
@@ -398,7 +404,9 @@ export class AuditPackageService {
     // Each month: the signed report, the ledger, each program cost's proof, and the payroll verification of
     // each participant paid. A statement or register is filed once per month and named from every line it backs.
     for (const r of c.monthlyReports) {
-      const billed = r.expenses.reduce((t, e) => t + Number(e.allocatedAmount), 0)
+      const billed = r.expenses
+        .filter((e) => !e.excludedFromGrant)
+        .reduce((t, e) => t + Number(e.allocatedAmount), 0)
       const month = monthName(r.period)
       const folder = `Months/${month} - ${money(billed)}`
       const placed = new Map<string, string>()
@@ -516,7 +524,9 @@ export class AuditPackageService {
           Number(e.totalCost).toFixed(2),
           allocated.toFixed(2),
           e.allocationType,
-          e.allocationNote ?? '',
+          e.excludedFromGrant
+            ? `Excluded from the grant: paid by the organization. ${e.allocationNote ?? ''}`.trim()
+            : (e.allocationNote ?? ''),
           (e.budgetLineId && lineNames.get(e.budgetLineId)) ?? 'Needs a budget line',
           e.reportLine,
           paths.join('; '),

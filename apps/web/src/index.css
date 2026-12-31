@@ -34,6 +34,9 @@
   --yellow: #f2c418;
   --yellow-tint: #ffe27a;
   --yellow-ink: #3d3000;
+  /* A cost rule warning's chip (#116): the red "missing" chip's look in yellow, a line dark enough to see on white. */
+  --yellow-line: #c99a00;
+  --yellow-soft: #fff4c2;
   --alert: #d63a3a;
   --danger: #9b1c1c;
   --danger-tint: #fbe9e9;
@@ -47,6 +50,8 @@
     background: var(--paper);
     color: var(--ink);
     font-family: Manrope, system-ui, sans-serif;
+    /* Manrope's standard ligatures turn "(c)" into ©, which misprints citations such as 2 CFR 200.475(c). */
+    font-variant-ligatures: no-common-ligatures;
     font-size: 15px;
     line-height: 1.5;
     -webkit-font-smoothing: antialiased;
@@ -59,7 +64,7 @@
   }
   /* A link in a sentence is underlined, so it doesn't stand out by its colour alone (#118, WCAG 1.4.1). Links styled
      as buttons, tabs or tiles carry a class and keep their own look. */
-  :is(main, .ad-modal) a:not([class]) {
+  :is(main, .aud-modal) a:not([class]) {
     text-decoration: underline;
     text-underline-offset: 2px;
   }
@@ -68,13 +73,13 @@
     outline-offset: 3px;
   }
   /* A dialog takes the focus itself as it opens, so a screen reader reads its title; no ring round the whole box. */
-  .ad-modal:focus,
-  .ad-panel:focus,
+  .aud-modal:focus,
+  .aud-panel:focus,
   main[tabindex='-1']:focus {
     outline: none;
   }
   /* "Skip to the page" (#118): the first thing Tab reaches, shown only while it has the focus. */
-  .ad-skip {
+  .aud-skip {
     position: absolute;
     left: 12px;
     top: -60px;
@@ -86,24 +91,24 @@
     font-weight: 700;
     box-shadow: 0 4px 16px rgb(11 31 46 / 0.25);
   }
-  .ad-skip:focus {
+  .aud-skip:focus {
     top: 12px;
   }
 }
 
 @layer components {
   /* Page frame */
-  .ad-wrap {
+  .aud-wrap {
     max-width: 1240px;
     margin: 0 auto;
     padding-left: 32px;
     padding-right: 32px;
   }
-  .ad-top {
+  .aud-top {
     background: var(--header-bg);
     color: var(--header-ink);
   }
-  .ad-header {
+  .aud-header {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
@@ -112,25 +117,25 @@
     padding-top: 22px;
     padding-bottom: 22px;
   }
-  .ad-brand {
+  .aud-brand {
     display: inline-flex;
     align-items: center;
     gap: 10px;
     color: var(--header-ink);
     text-decoration: none;
   }
-  .ad-brand:hover {
+  .aud-brand:hover {
     color: var(--header-ink);
   }
-  .ad-wordmark {
+  .aud-wordmark {
     font-weight: 800;
     font-size: 20px;
     letter-spacing: -0.03em;
   }
-  .ad-slash {
+  .aud-slash {
     color: var(--brand);
   }
-  .ad-nav {
+  .aud-nav {
     display: flex;
     flex-wrap: wrap;
     gap: 6px 22px;
@@ -140,25 +145,25 @@
     font-weight: 600;
     font-size: 15px;
   }
-  .ad-nav a {
+  .aud-nav a {
     color: var(--header-ink);
     text-decoration: none;
   }
-  .ad-nav a:hover {
+  .aud-nav a:hover {
     color: var(--brand);
   }
-  .ad-nav a[aria-current='page'] {
+  .aud-nav a[aria-current='page'] {
     text-decoration: underline;
     text-decoration-color: var(--brand);
     text-decoration-thickness: 2px;
     text-underline-offset: 7px;
   }
 
-  .ad-main {
+  .aud-main {
     padding-top: 16px;
     padding-bottom: 64px;
   }
-  .ad-footer {
+  .aud-footer {
     border-top: 1px solid var(--line);
     padding-top: 16px;
     padding-bottom: 28px;
@@ -170,7 +175,7 @@
     color: var(--muted);
     font-size: 14px;
   }
-  .ad-footer ul {
+  .aud-footer ul {
     display: flex;
     flex-wrap: wrap;
     gap: 4px 20px;
@@ -178,18 +183,18 @@
     margin: 0;
     padding: 0;
   }
-  .ad-footer a {
+  .aud-footer a {
     color: var(--ink);
     font-weight: 600;
   }
-  .ad-footer-end {
+  .aud-footer-end {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: 8px 24px;
   }
   /* Fixed box: if the badge cannot load, the footer keeps its shape. */
-  .ad-footer-status {
+  .aud-footer-status {
     display: block;
     flex: none;
     width: 250px;
@@ -200,7 +205,7 @@
   }
 
   /* Type */
-  .ad-h1 {
+  .aud-h1 {
     margin: 0;
     font-weight: 800;
     font-size: 28px;
@@ -208,25 +213,25 @@
     letter-spacing: -0.02em;
     color: var(--navy);
   }
-  .ad-sub {
+  .aud-sub {
     margin-top: 6px;
     color: var(--muted);
     font-size: 15px;
     max-width: 60em;
   }
-  .ad-crumbs {
+  .aud-crumbs {
     margin-bottom: 12px;
     font-size: 14px;
     color: var(--muted);
   }
-  .ad-crumbs a {
+  .aud-crumbs a {
     color: var(--accent);
     text-decoration: none;
   }
-  .ad-crumbs a:hover {
+  .aud-crumbs a:hover {
     text-decoration: underline;
   }
-  .ad-head {
+  .aud-head {
     display: flex;
     flex-wrap: wrap;
     justify-content: space-between;
@@ -235,12 +240,12 @@
     margin-bottom: 24px;
   }
   /* Admin tools: one tile per tool, 3 across on a desktop, 2 on a tablet, 1 on a phone. */
-  .ad-tools {
+  .aud-tools {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 20px;
   }
-  .ad-tool {
+  .aud-tool {
     display: flex;
     flex-direction: column;
     align-items: flex-start;
@@ -252,11 +257,11 @@
     color: var(--ink);
     text-decoration: none;
   }
-  a.ad-tool:hover {
+  a.aud-tool:hover {
     color: var(--ink);
     border-color: var(--accent);
   }
-  .ad-tool-icon {
+  .aud-tool-icon {
     display: grid;
     place-items: center;
     width: 56px;
@@ -266,39 +271,39 @@
     background: var(--tint);
     color: var(--accent);
   }
-  .ad-tool-title {
+  .aud-tool-title {
     font-size: 17px;
     font-weight: 700;
   }
-  .ad-tool-text {
+  .aud-tool-text {
     color: var(--muted);
     font-size: 14px;
     min-height: 3em;
   }
-  .ad-tool-open {
+  .aud-tool-open {
     margin-top: auto;
     padding-top: 4px;
     color: var(--accent);
     font-weight: 700;
   }
-  a.ad-tool:hover .ad-tool-open {
+  a.aud-tool:hover .aud-tool-open {
     text-decoration: underline;
   }
   /* A list's refresh controls: last updated, Refresh, Auto-refresh. */
-  .ad-refresh {
+  .aud-refresh {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: 6px 12px;
     font-size: 13px;
   }
-  .ad-refresh-auto {
+  .aud-refresh-auto {
     display: inline-flex;
     align-items: center;
     gap: 6px;
     font-weight: 600;
   }
-  .ad-refresh-select {
+  .aud-refresh-select {
     padding: 4px 8px;
     border: 1px solid var(--line);
     border-radius: 8px;
@@ -308,99 +313,99 @@
     font-weight: 500;
   }
   /* An admin tool's header (AdminToolHead) and its "How this works" (AdminHow). */
-  .ad-toolhead {
+  .aud-toolhead {
     display: flex;
     align-items: center;
     gap: 16px;
     margin: 4px 0 20px;
   }
-  .ad-toolhead .ad-sub {
+  .aud-toolhead .aud-sub {
     margin-top: 2px;
   }
-  .ad-toolhow {
+  .aud-toolhow {
     margin-top: 12px;
     color: var(--muted);
     font-size: 13px;
   }
-  .ad-toolhow summary {
+  .aud-toolhow summary {
     cursor: pointer;
     color: var(--accent);
     font-weight: 600;
   }
-  .ad-toolhow p {
+  .aud-toolhow p {
     margin: 8px 0 0;
     max-width: 70em;
   }
-  .ad-toolhow ol,
-  .ad-toolhow ul {
+  .aud-toolhow ol,
+  .aud-toolhow ul {
     margin: 6px 0 0;
     padding-left: 20px;
     max-width: 70em;
     list-style: disc;
   }
-  .ad-toolhow li + li {
+  .aud-toolhow li + li {
     margin-top: 2px;
   }
   /* Email administration: its sections, each a heading with a rule under it, spaced well apart. */
-  .ad-admin-sections {
+  .aud-admin-sections {
     display: grid;
     gap: 36px;
   }
-  .ad-admin-section {
+  .aud-admin-section {
     min-width: 0;
   }
-  .ad-admin-cards {
+  .aud-admin-cards {
     display: grid;
     gap: 20px;
   }
-  .ad-admin-cards > * {
+  .aud-admin-cards > * {
     min-width: 0; /* a card is otherwise as wide as its table, and the page scrolls sideways */
   }
   /* The release confirm's facts, each labelled on its own line. */
-  .ad-release-facts {
+  .aud-release-facts {
     display: grid;
     gap: 4px;
     margin: 0;
     font-size: 14px;
   }
-  .ad-release-facts div {
+  .aud-release-facts div {
     display: flex;
     flex-wrap: wrap;
     gap: 6px;
   }
-  .ad-release-facts dt {
+  .aud-release-facts dt {
     font-weight: 700;
   }
-  .ad-release-facts dd {
+  .aud-release-facts dd {
     margin: 0;
     overflow-wrap: anywhere;
   }
-  .ad-tool-more {
+  .aud-tool-more {
     border-style: dashed;
     background: transparent;
   }
-  .ad-tool-more .ad-tool-title {
+  .aud-tool-more .aud-tool-title {
     color: var(--muted);
   }
   /* Matching statistics (AdminMatchStatsPage): two small line graphs side by side, then the table. */
-  .ad-stats-charts {
+  .aud-stats-charts {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
     gap: 16px;
     margin: 16px 0;
   }
-  .ad-stats-chart {
+  .aud-stats-chart {
     margin: 0;
     padding: 12px;
     border: 1px solid var(--line);
     border-radius: var(--radius);
     background: var(--surface);
   }
-  .ad-stats-chart-title {
+  .aud-stats-chart-title {
     font-weight: 700;
     font-size: 14px;
   }
-  .ad-stats-legend {
+  .aud-stats-legend {
     display: flex;
     flex-wrap: wrap;
     gap: 4px 14px;
@@ -410,8 +415,8 @@
     font-size: 12px;
     color: var(--muted);
   }
-  .ad-stats-legend i,
-  .ad-stats-tip i {
+  .aud-stats-legend i,
+  .aud-stats-tip i {
     display: inline-block;
     width: 10px;
     height: 10px;
@@ -419,28 +424,28 @@
     border-radius: 50%;
     vertical-align: -1px;
   }
-  .ad-stats-plot {
+  .aud-stats-plot {
     position: relative;
   }
-  .ad-stats-plot svg {
+  .aud-stats-plot svg {
     display: block;
     width: 100%;
     height: auto;
   }
-  .ad-stats-grid {
+  .aud-stats-grid {
     stroke: var(--line);
     stroke-width: 1;
   }
-  .ad-stats-cross {
+  .aud-stats-cross {
     stroke: var(--muted);
     stroke-width: 1;
     stroke-dasharray: 3 3;
   }
-  .ad-stats-axis {
+  .aud-stats-axis {
     fill: var(--muted);
     font-size: 11px;
   }
-  .ad-stats-tip {
+  .aud-stats-tip {
     position: absolute;
     top: 0;
     transform: translateX(-50%);
@@ -456,13 +461,13 @@
     white-space: nowrap;
     pointer-events: none;
   }
-  .ad-actions {
+  .aud-actions {
     display: flex;
     flex-wrap: wrap;
     gap: 8px;
     align-items: center;
   }
-  .ad-group-title {
+  .aud-group-title {
     margin: 0 0 8px;
     color: var(--muted);
     font-size: 12px;
@@ -470,25 +475,25 @@
     letter-spacing: 0.06em;
     text-transform: uppercase;
   }
-  .ad-mono {
+  .aud-mono {
     font-family: 'IBM Plex Mono', ui-monospace, monospace;
     font-size: 0.92em;
     letter-spacing: 0.01em;
   }
-  .ad-num {
+  .aud-num {
     font-variant-numeric: tabular-nums;
     text-align: right;
     white-space: nowrap;
   }
 
   /* Tiles: the four numbers that matter */
-  .ad-tiles {
+  .aud-tiles {
     display: grid;
     grid-template-columns: repeat(4, 1fr);
     gap: 16px;
     margin-bottom: 24px;
   }
-  .ad-tile {
+  .aud-tile {
     display: flex;
     flex-direction: column;
     gap: 4px;
@@ -498,11 +503,11 @@
     border-radius: var(--radius);
     background: var(--surface);
   }
-  .ad-tile-warn {
+  .aud-tile-warn {
     border-top-color: var(--danger);
   }
   /* A tile that opens the list behind its number (#89). */
-  .ad-tile-link {
+  .aud-tile-link {
     color: inherit;
     text-decoration: none;
     transition:
@@ -510,29 +515,29 @@
       box-shadow 0.15s,
       transform 0.15s;
   }
-  .ad-tile-link:hover {
+  .aud-tile-link:hover {
     border-color: var(--navy);
     box-shadow: 0 2px 8px rgb(11 31 46 / 0.12);
     transform: translateY(-1px);
   }
-  .ad-tile-link:focus-visible {
+  .aud-tile-link:focus-visible {
     outline: 2px solid var(--navy);
     outline-offset: 2px;
   }
-  .ad-tile-go {
+  .aud-tile-go {
     float: right;
     font-weight: 800;
     color: var(--muted);
   }
-  .ad-tile-link:hover .ad-tile-go {
+  .aud-tile-link:hover .aud-tile-go {
     color: var(--navy);
   }
-  .ad-tile-label {
+  .aud-tile-label {
     font-size: 14px;
     font-weight: 600;
     color: var(--muted);
   }
-  .ad-tile-value {
+  .aud-tile-value {
     font-weight: 800;
     font-size: 32px;
     line-height: 1.1;
@@ -540,18 +545,18 @@
     color: var(--navy);
     font-variant-numeric: tabular-nums;
   }
-  .ad-tile-note {
+  .aud-tile-note {
     font-size: 13px;
     color: var(--muted);
   }
 
   /* Cards */
-  .ad-card {
+  .aud-card {
     border: 1px solid var(--line);
     border-radius: var(--radius);
     background: var(--surface);
   }
-  .ad-card-head {
+  .aud-card-head {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
@@ -559,19 +564,19 @@
     gap: 8px 16px;
     padding: 16px 24px 0;
   }
-  .ad-card-title {
+  .aud-card-title {
     margin: 0;
     color: var(--navy);
     font-weight: 700;
     font-size: 18px;
     line-height: 1.2;
   }
-  .ad-card-named {
+  .aud-card-named {
     display: flex;
     align-items: center;
     gap: 12px;
   }
-  .ad-card-icon {
+  .aud-card-icon {
     display: grid;
     flex: none;
     place-items: center;
@@ -581,7 +586,7 @@
     background: var(--tint);
     color: var(--navy);
   }
-  .ad-card-aside {
+  .aud-card-aside {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
@@ -589,104 +594,104 @@
     font-size: 14px;
     color: var(--muted);
   }
-  .ad-card-body {
+  .aud-card-body {
     padding: 14px 24px 22px;
   }
 
   /* Tables */
-  .ad-tablewrap {
+  .aud-tablewrap {
     overflow-x: auto;
     /* Holds a column header's hidden label (sr-only is absolute) inside the scroll, or the page scrolls sideways. */
     position: relative;
   }
-  .ad-table {
+  .aud-table {
     width: 100%;
     border-collapse: collapse;
     font-size: 14px;
   }
-  .ad-table th,
-  .ad-table td {
+  .aud-table th,
+  .aud-table td {
     padding: 10px 12px;
     border-bottom: 1px solid var(--line);
     text-align: left;
     vertical-align: top;
   }
-  .ad-table th:first-child,
-  .ad-table td:first-child {
+  .aud-table th:first-child,
+  .aud-table td:first-child {
     padding-left: 0;
   }
-  .ad-table th:last-child,
-  .ad-table td:last-child {
+  .aud-table th:last-child,
+  .aud-table td:last-child {
     padding-right: 0;
   }
-  .ad-table thead th {
+  .aud-table thead th {
     border-bottom: 2px solid var(--rule);
     color: var(--navy);
     font-weight: 700;
     white-space: nowrap;
   }
-  .ad-table tbody tr:last-child td,
-  .ad-table tbody tr:last-child th {
+  .aud-table tbody tr:last-child td,
+  .aud-table tbody tr:last-child th {
     border-bottom: 0;
   }
   /* A row's own header (scope="row", a chart's table): the row's name, not a column heading. */
-  .ad-table tbody th {
+  .aud-table tbody th {
     font-weight: 600;
   }
-  .ad-table tbody tr.ad-row-go {
+  .aud-table tbody tr.aud-row-go {
     cursor: pointer;
   }
-  .ad-table tbody tr:hover {
+  .aud-table tbody tr:hover {
     background: var(--surface-alt);
   }
-  .ad-table .ad-num {
+  .aud-table .aud-num {
     font-variant-numeric: tabular-nums;
     text-align: right;
     white-space: nowrap;
   }
-  .ad-table tfoot td {
+  .aud-table tfoot td {
     border-top: 2px solid var(--rule);
     border-bottom: 0;
     font-weight: 800;
   }
-  .ad-table-sub {
+  .aud-table-sub {
     display: block;
     font-size: 12.5px;
     color: var(--muted);
   }
   /* A table that fits its card: long text wraps instead of widening it (addresses through EmailText). */
-  .ad-table-fit td {
+  .aud-table-fit td {
     overflow-wrap: break-word;
   }
   /* A row's buttons, stacked in a narrow last column. */
-  .ad-row-actions {
+  .aud-row-actions {
     display: flex;
     flex-direction: column;
     align-items: stretch;
     gap: 6px;
     min-width: 92px;
   }
-  .ad-row-actions > * {
+  .aud-row-actions > * {
     justify-content: center;
     text-align: center;
   }
-  .ad-row-actions:empty {
+  .aud-row-actions:empty {
     display: none;
   }
   /* A workspace's heading inside a grouped table (Receipts addresses → Previously used addresses). */
-  .ad-table .ad-table-group th {
+  .aud-table .aud-table-group th {
     padding-top: 16px;
     border-bottom: 1px solid var(--line);
     color: var(--navy);
     font-weight: 800;
     white-space: normal;
   }
-  .ad-row-flash {
+  .aud-row-flash {
     background: var(--warn-tint) !important;
   }
 
   /* Chips: outlined, upper-case, in the tone's colour; fill for the strongest state */
-  .ad-chip {
+  .aud-chip {
     display: inline-flex;
     align-items: center;
     gap: 4px;
@@ -701,54 +706,54 @@
     white-space: nowrap;
     background: var(--surface);
   }
-  .ad-chip a,
-  .ad-chip button {
+  .aud-chip a,
+  .aud-chip button {
     color: inherit;
     text-decoration: none;
   }
-  .ad-chip a:hover,
-  .ad-chip button:hover {
+  .aud-chip a:hover,
+  .aud-chip button:hover {
     text-decoration: underline;
     color: inherit;
   }
-  .ad-chip-ok {
+  .aud-chip-ok {
     color: var(--ok);
     border-color: var(--ok);
   }
-  .ad-chip-warn {
+  .aud-chip-warn {
     color: var(--yellow-ink);
     background: var(--yellow-tint);
     border-color: var(--yellow);
   }
-  .ad-chip-danger {
+  .aud-chip-danger {
     color: var(--danger);
     border-color: var(--danger);
   }
-  .ad-chip-info,
-  .ad-chip-accent {
+  .aud-chip-info,
+  .aud-chip-accent {
     color: var(--accent);
     border-color: var(--accent);
   }
-  .ad-chip-fill {
+  .aud-chip-fill {
     color: var(--on-dark);
   }
-  .ad-chip-fill.ad-chip-ok {
+  .aud-chip-fill.aud-chip-ok {
     background: var(--ok);
   }
-  .ad-chip-fill.ad-chip-warn {
+  .aud-chip-fill.aud-chip-warn {
     background: var(--warn);
   }
-  .ad-chip-fill.ad-chip-danger {
+  .aud-chip-fill.aud-chip-danger {
     background: var(--danger);
   }
-  .ad-chip-fill.ad-chip-info,
-  .ad-chip-fill.ad-chip-accent {
+  .aud-chip-fill.aud-chip-info,
+  .aud-chip-fill.aud-chip-accent {
     background: var(--accent);
   }
-  .ad-chip-fill.ad-chip-muted {
+  .aud-chip-fill.aud-chip-muted {
     background: var(--muted);
   }
-  .ad-chip-x {
+  .aud-chip-x {
     margin-left: 2px;
     padding: 0 2px;
     border: 0;
@@ -759,10 +764,10 @@
     cursor: pointer;
     line-height: 1;
   }
-  .ad-chip-x:hover {
+  .aud-chip-x:hover {
     color: var(--danger);
   }
-  .ad-chip-missing {
+  .aud-chip-missing {
     border-style: dashed;
     color: var(--danger);
     border-color: var(--danger);
@@ -774,14 +779,27 @@
     letter-spacing: 0.04em;
     text-transform: uppercase;
   }
-  .ad-chip-missing:hover {
+  .aud-chip-missing:hover {
     background: var(--surface);
+  }
+  .aud-chip-missing.aud-chip-caution {
+    color: var(--yellow-ink);
+    border-color: var(--yellow-line);
+    background: var(--yellow-soft);
+  }
+  .aud-chip-missing.aud-chip-caution:hover {
+    background: var(--surface);
+  }
+  /* A chip that opens something (a decided cost rule check's dialog). */
+  button.aud-chip {
+    cursor: pointer;
+    font-family: inherit;
   }
 
   /* Buttons */
-  .ad-btn,
-  .ad-btn-secondary,
-  .ad-btn-quiet {
+  .aud-btn,
+  .aud-btn-secondary,
+  .aud-btn-quiet {
     display: inline-flex;
     align-items: center;
     gap: 6px;
@@ -791,63 +809,63 @@
     text-decoration: none;
     white-space: nowrap;
   }
-  .ad-btn:disabled,
-  .ad-btn-secondary:disabled,
-  .ad-btn-quiet:disabled {
+  .aud-btn:disabled,
+  .aud-btn-secondary:disabled,
+  .aud-btn-quiet:disabled {
     cursor: not-allowed;
     opacity: 0.5;
   }
-  .ad-btn {
+  .aud-btn {
     padding: 10px 20px;
     border: 1px solid var(--primary);
     border-radius: var(--radius);
     background: var(--primary);
     color: var(--on-dark);
   }
-  .ad-btn:hover:not(:disabled) {
+  .aud-btn:hover:not(:disabled) {
     background: var(--primary-hover);
     border-color: var(--primary-hover);
     color: var(--on-dark);
   }
   /* Solid in the header's navy (the admin tools' buttons). */
-  .ad-btn.ad-btn-navy {
+  .aud-btn.aud-btn-navy {
     border-color: var(--navy);
     background: var(--navy);
     color: var(--on-dark);
   }
-  .ad-btn.ad-btn-navy:hover:not(:disabled) {
+  .aud-btn.aud-btn-navy:hover:not(:disabled) {
     border-color: var(--navy);
     background: var(--navy);
     color: var(--on-dark);
     filter: brightness(1.35);
   }
-  .ad-btn-secondary {
+  .aud-btn-secondary {
     padding: 9px 18px;
     border: 1px solid var(--navy);
     border-radius: var(--radius);
     background: transparent;
     color: var(--navy);
   }
-  .ad-btn-secondary:hover:not(:disabled) {
+  .aud-btn-secondary:hover:not(:disabled) {
     background: var(--tint);
     color: var(--navy);
   }
-  .ad-btn-danger {
+  .aud-btn-danger {
     border-color: var(--danger);
     color: var(--danger);
   }
-  .ad-btn-danger:hover:not(:disabled) {
+  .aud-btn-danger:hover:not(:disabled) {
     background: var(--danger-tint);
     color: var(--danger);
   }
   /* A page's Danger zone (components/DangerZone.tsx): what can't be undone, one row each. */
-  .ad-danger-zone {
+  .aud-danger-zone {
     margin-top: 28px;
     padding: 16px 24px 6px;
     border-color: color-mix(in srgb, var(--danger) 45%, white);
     scroll-margin-top: 112px;
   }
-  .ad-danger-zone h2 {
+  .aud-danger-zone h2 {
     display: flex;
     align-items: center;
     gap: 12px;
@@ -856,7 +874,7 @@
     font-size: 18px;
     font-weight: 800;
   }
-  .ad-danger-zone h2 span {
+  .aud-danger-zone h2 span {
     display: grid;
     place-items: center;
     width: 34px;
@@ -864,17 +882,17 @@
     border-radius: 50%;
     background: var(--danger-tint);
   }
-  .ad-danger-zone h2 svg {
+  .aud-danger-zone h2 svg {
     fill: none;
     stroke: currentColor;
     stroke-width: 2;
     stroke-linecap: round;
     stroke-linejoin: round;
   }
-  .ad-danger-zone .ad-action-row {
+  .aud-danger-zone .aud-action-row {
     border-top: 1px solid var(--line);
   }
-  .ad-action-row {
+  .aud-action-row {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
@@ -883,14 +901,14 @@
     padding: 12px 0;
     font-size: 14px;
   }
-  .ad-action-row > div {
+  .aud-action-row > div {
     flex: 1 1 320px;
   }
-  .ad-action-row b {
+  .aud-action-row b {
     color: var(--navy);
     font-size: 15px;
   }
-  .ad-btn-quiet {
+  .aud-btn-quiet {
     padding: 6px 10px;
     border: 0;
     border-radius: 8px;
@@ -899,51 +917,51 @@
     font-size: 14px;
     font-weight: 600;
   }
-  .ad-btn-quiet:hover:not(:disabled) {
+  .aud-btn-quiet:hover:not(:disabled) {
     background: var(--surface-alt);
     text-decoration: underline;
     color: var(--accent);
   }
-  .ad-btn-sm {
+  .aud-btn-sm {
     padding: 6px 14px;
     font-size: 14px;
   }
 
   /* Forms */
-  .ad-field {
+  .aud-field {
     display: grid;
     align-content: start; /* side by side, a hint or error under one never stretches its neighbour's input */
     gap: 6px;
     min-width: 0;
     font-size: 14px;
   }
-  .ad-field > span:first-child {
+  .aud-field > span:first-child {
     font-weight: 700;
     color: var(--ink);
   }
-  .ad-field small {
+  .aud-field small {
     font-size: 13px;
     color: var(--muted);
   }
-  .ad-field-error-sum {
+  .aud-field-error-sum {
     margin: 0;
     font-size: 14px;
     font-weight: 700;
     color: var(--danger);
   }
-  .ad-field small.ad-field-error {
+  .aud-field small.aud-field-error {
     color: var(--danger);
     font-weight: 700;
   }
-  .ad-field:has(.ad-field-error) .ad-input {
+  .aud-field:has(.aud-field-error) .aud-input {
     border-color: var(--danger);
   }
   /* A group of boxes under one heading (a rule-set request's links): only the box with the problem is red. */
-  .ad-field-group:has(.ad-field-error) .ad-input:not([aria-invalid='true']) {
+  .aud-field-group:has(.aud-field-error) .aud-input:not([aria-invalid='true']) {
     border-color: var(--muted);
   }
   /* A problem under a box in a table cell, as a field shows one (budget modifications, #93). */
-  td small.ad-field-error {
+  td small.aud-field-error {
     display: block;
     margin-top: 2px;
     font-size: 13px;
@@ -951,52 +969,52 @@
     color: var(--danger);
     text-align: left;
   }
-  td:has(> small.ad-field-error) .ad-input {
+  td:has(> small.aud-field-error) .aud-input {
     border-color: var(--danger);
   }
   /* Budget modifications (#93): the modified amounts in their own colour, and the change boxes. */
-  .ad-mod {
+  .aud-mod {
     color: var(--modified);
     font-weight: 700;
   }
-  .ad-mod-input {
+  .aud-mod-input {
     width: 130px;
     text-align: right;
   }
   /* Where the document says a change: its own row under the change, across the table (#193). */
-  .ad-table tr.ad-mod-has-src > td {
+  .aud-table tr.aud-mod-has-src > td {
     border-bottom: 0;
   }
-  .ad-table tr.ad-mod-src > td {
+  .aud-table tr.aud-mod-src > td {
     padding-top: 0;
   }
   /* The budget bar: approved spent, the modified part (spent darker), and a cut shown struck through. */
-  .ad-budget-bar {
+  .aud-budget-bar {
     position: relative;
   }
-  .ad-budget-bar > i {
+  .aud-budget-bar > i {
     position: absolute;
     top: 0;
     bottom: 0;
     border-radius: 0;
   }
-  .ad-budget-bar > .ad-bar-spent {
+  .aud-budget-bar > .aud-bar-spent {
     background: var(--brand);
   }
-  .ad-budget-bar > .ad-bar-mod {
+  .aud-budget-bar > .aud-bar-mod {
     background: color-mix(in srgb, var(--modified) 30%, transparent);
   }
-  .ad-budget-bar > .ad-bar-mod-spent {
+  .aud-budget-bar > .aud-bar-mod-spent {
     background: var(--modified);
   }
-  .ad-budget-bar > .ad-bar-cut {
+  .aud-budget-bar > .aud-bar-cut {
     background: repeating-linear-gradient(
       45deg,
       color-mix(in srgb, var(--danger) 45%, transparent) 0 3px,
       transparent 3px 6px
     );
   }
-  .ad-swatch {
+  .aud-swatch {
     display: inline-block;
     width: 10px;
     height: 10px;
@@ -1005,11 +1023,11 @@
     vertical-align: -1px;
   }
   /* The expense and payroll form: numbered groups, required fields first. */
-  .ad-entry {
+  .aud-entry {
     display: grid;
     gap: 16px;
   }
-  .ad-entry-group {
+  .aud-entry-group {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 12px 16px;
@@ -1018,13 +1036,13 @@
     border: 1px solid var(--line);
     border-radius: var(--radius);
   }
-  .ad-entry-group > legend {
+  .aud-entry-group > legend {
     padding: 0 6px;
     font-size: 15px;
     font-weight: 700;
     color: var(--navy);
   }
-  .ad-entry-group > legend b {
+  .aud-entry-group > legend b {
     display: inline-grid;
     place-items: center;
     width: 22px;
@@ -1035,16 +1053,16 @@
     color: var(--on-dark);
     font-size: 12px;
   }
-  .ad-entry-group .sm\:col-span-2 {
+  .aud-entry-group .sm\:col-span-2 {
     grid-column: 1 / -1;
   }
   @media (max-width: 560px) {
-    .ad-entry-group {
+    .aud-entry-group {
       grid-template-columns: 1fr;
     }
   }
   /* Every place AI can be used, by the person's choice only: a marked box, never a quiet checkbox. */
-  .ad-ai-optin {
+  .aud-ai-optin {
     display: grid;
     gap: 6px;
     justify-items: start;
@@ -1053,10 +1071,10 @@
     border-radius: var(--radius);
     background: #f6f3ff;
   }
-  .ad-ai-optin.flex {
+  .aud-ai-optin.flex {
     display: flex;
   }
-  .ad-ai-tag {
+  .aud-ai-tag {
     padding: 2px 8px;
     border-radius: 999px;
     background: #6d28d9;
@@ -1066,14 +1084,14 @@
   }
   /* The end of a flow (an import done): a green check, what happened as the heading, the numbers as tiles, then a
      "What to do next" card. */
-  .ad-done {
+  .aud-done {
     display: grid;
     justify-items: center;
     gap: 6px;
     padding: 8px 0 4px;
     text-align: center;
   }
-  .ad-done-check {
+  .aud-done-check {
     display: grid;
     place-items: center;
     width: 56px;
@@ -1085,39 +1103,39 @@
     font-weight: 800;
     line-height: 1;
   }
-  .ad-done h3 {
+  .aud-done h3 {
     margin: 6px 0 0;
     color: var(--navy);
     font-size: 22px;
     font-weight: 800;
   }
-  .ad-done p {
+  .aud-done p {
     margin: 0;
     color: var(--muted);
     font-size: 15px;
   }
   /* The import's "negative amounts" box sits under the total cost column, in its column. */
   @media (min-width: 640px) {
-    .ad-entry-group > .ad-flip {
+    .aud-entry-group > .aud-flip {
       grid-column: 2;
       margin-top: -6px;
     }
   }
-  .ad-done-tiles {
+  .aud-done-tiles {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 12px;
   }
-  .ad-tile.ad-tile-ok {
+  .aud-tile.aud-tile-ok {
     border-top-color: var(--ok);
   }
   @media (max-width: 560px) {
-    .ad-done-tiles {
+    .aud-done-tiles {
       grid-template-columns: 1fr;
     }
   }
   /* "Replace this month's payroll files": the option, and the line that says it is under way. */
-  .ad-replace-opt {
+  .aud-replace-opt {
     display: flex;
     gap: 10px;
     align-items: flex-start;
@@ -1127,13 +1145,13 @@
     font-size: 14px;
     cursor: pointer;
   }
-  .ad-replace-opt small {
+  .aud-replace-opt small {
     display: block;
     color: var(--muted);
     font-size: 13px;
   }
   /* What a payroll zip holds, folder by folder, once opened: the month page's tiles, one per folder. */
-  .ad-zip-head {
+  .aud-zip-head {
     display: flex;
     flex-wrap: wrap;
     align-items: baseline;
@@ -1141,32 +1159,32 @@
     margin-top: 4px;
     color: var(--ok);
   }
-  .ad-zip-summary {
+  .aud-zip-summary {
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 12px;
   }
   /* Compact: a count per folder, not a dashboard. */
-  .ad-zip-summary .ad-tile {
+  .aud-zip-summary .aud-tile {
     gap: 0;
     padding: 8px 12px;
     border-top-width: 3px;
   }
-  .ad-zip-summary .ad-tile-value {
+  .aud-zip-summary .aud-tile-value {
     font-size: 20px;
     line-height: 1.2;
   }
-  .ad-zip-summary .ad-tile-label,
-  .ad-zip-summary .ad-tile-note {
+  .aud-zip-summary .aud-tile-label,
+  .aud-zip-summary .aud-tile-note {
     font-size: 12px;
   }
   @media (max-width: 640px) {
-    .ad-zip-summary {
+    .aud-zip-summary {
       grid-template-columns: repeat(2, minmax(0, 1fr));
     }
   }
   /* A search box, as the month page's grids have it: a magnifier inside the box, the box outlined on focus. */
-  .ad-search {
+  .aud-search {
     display: flex;
     flex: 1 1 240px;
     align-items: center;
@@ -1177,17 +1195,17 @@
     border-radius: var(--radius);
     background: var(--surface);
   }
-  .ad-search:focus-within {
+  .aud-search:focus-within {
     outline: 2px solid var(--navy);
     outline-offset: 1px;
   }
-  .ad-search-icon {
+  .aud-search-icon {
     flex: none;
     width: 18px;
     height: 18px;
     color: var(--muted);
   }
-  .ad-search input {
+  .aud-search input {
     flex: 1;
     min-width: 0;
     padding: 2px 0;
@@ -1199,7 +1217,7 @@
     font-size: 14px;
   }
   /* Bulk actions above a grid: select all, how many are selected, and what to set on them. */
-  .ad-bulkbar {
+  .aud-bulkbar {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
@@ -1209,23 +1227,23 @@
     border-radius: var(--radius);
     background: var(--surface-alt);
   }
-  .ad-bulkbar select {
+  .aud-bulkbar select {
     width: auto;
     min-width: 0;
     max-width: 210px;
   }
-  .ad-bulkbar > * {
+  .aud-bulkbar > * {
     flex: none;
   }
-  .ad-bulkbar > .ad-search {
+  .aud-bulkbar > .aud-search {
     flex: 1 1 200px;
   }
   @media (min-width: 720px) {
-    .ad-bulkbar {
+    .aud-bulkbar {
       flex-wrap: nowrap;
     }
   }
-  .ad-import-sample {
+  .aud-import-sample {
     display: grid;
     gap: 8px;
     justify-items: start;
@@ -1234,24 +1252,24 @@
     border-radius: var(--radius);
     background: var(--surface-alt);
   }
-  .ad-import-sample > summary {
+  .aud-import-sample > summary {
     font-weight: 700;
     color: var(--navy);
     cursor: pointer;
   }
-  .ad-import-sample ul {
+  .aud-import-sample ul {
     margin: 0;
     padding-left: 18px;
     list-style: disc;
   }
   /* Add payroll's first question: who was paid. Two choices side by side, the chosen one outlined in navy. */
-  .ad-payee {
+  .aud-payee {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 10px;
     margin-bottom: 16px;
   }
-  .ad-payee label {
+  .aud-payee label {
     display: flex;
     align-items: center;
     gap: 8px;
@@ -1262,16 +1280,16 @@
     font-weight: 700;
     cursor: pointer;
   }
-  .ad-payee label.ad-payee-on {
+  .aud-payee label.aud-payee-on {
     border: 2px solid var(--navy);
     background: var(--surface-alt);
   }
-  .ad-entry-next {
+  .aud-entry-next {
     margin: 0;
     font-size: 13px;
     color: var(--muted);
   }
-  .ad-input {
+  .aud-input {
     width: 100%;
     padding: 9px 12px;
     border: 1px solid var(--muted);
@@ -1281,12 +1299,12 @@
     font: inherit;
     font-size: 14px;
   }
-  .ad-input:focus {
+  .aud-input:focus {
     outline: 2px solid var(--navy);
     outline-offset: 1px;
     border-color: var(--navy);
   }
-  .ad-input-sm {
+  .aud-input-sm {
     width: auto;
     max-width: 100%;
     padding: 6px 10px;
@@ -1294,7 +1312,7 @@
     font-weight: 600;
   }
   /* A read-only field value: sits under its label like an input, but filled and non-editable. */
-  .ad-static {
+  .aud-static {
     padding: 9px 12px;
     border-radius: var(--radius);
     background: var(--tint);
@@ -1302,13 +1320,13 @@
     font-size: 14px;
     font-weight: 600;
   }
-  textarea.ad-input {
+  textarea.aud-input {
     resize: vertical;
     line-height: 1.5;
   }
 
   /* What went wrong (ErrorNote): a soft red band with the warning sign */
-  .ad-error {
+  .aud-error {
     display: flex;
     gap: 10px;
     align-items: flex-start;
@@ -1323,7 +1341,7 @@
 
   /* Notices */
   /* A save confirmed beside its button (SavedMark): a green check, then it fades */
-  .ad-saved {
+  .aud-saved {
     display: inline-flex;
     align-items: center;
     gap: 6px;
@@ -1334,10 +1352,10 @@
     transition: opacity 0.3s ease;
     white-space: nowrap;
   }
-  .ad-saved-on {
+  .aud-saved-on {
     opacity: 1;
   }
-  .ad-saved-check {
+  .aud-saved-check {
     display: inline-grid;
     place-items: center;
     width: 18px;
@@ -1348,14 +1366,14 @@
     font-size: 11px;
   }
   /* The contact form's confirmation */
-  .ad-sent {
+  .aud-sent {
     display: flex;
     flex-direction: column;
     align-items: center;
     padding: 24px 0 8px;
     text-align: center;
   }
-  .ad-sent-mark {
+  .aud-sent-mark {
     display: grid;
     place-items: center;
     width: 56px;
@@ -1366,23 +1384,23 @@
     color: var(--ok);
     box-shadow: 0 0 0 6px color-mix(in srgb, var(--ok-tint) 50%, transparent);
   }
-  .ad-sent-title {
+  .aud-sent-title {
     margin: 0 0 6px;
     color: var(--navy);
     font-weight: 700;
     font-size: 20px;
     line-height: 1.2;
   }
-  .ad-sent-text {
+  .aud-sent-text {
     max-width: 420px;
     margin: 0;
     color: var(--muted);
   }
-  .ad-sent-text strong {
+  .aud-sent-text strong {
     color: var(--ink);
     overflow-wrap: anywhere;
   }
-  .ad-sent-actions {
+  .aud-sent-actions {
     display: flex;
     flex-wrap: wrap;
     justify-content: center;
@@ -1390,23 +1408,23 @@
     margin-top: 22px;
   }
   /* After a demo request: the full story video, to watch while they wait */
-  .ad-sent-video {
+  .aud-sent-video {
     width: 100%;
     margin-top: 28px;
     padding-top: 24px;
     border-top: 1px solid var(--line);
   }
-  .ad-sent-video .ad-sent-text {
+  .aud-sent-video .aud-sent-text {
     margin: 0 auto 14px;
   }
-  .ad-sent-player {
+  .aud-sent-player {
     display: block;
     width: 100%;
     aspect-ratio: 16 / 9;
     border-radius: 12px;
     background: var(--navy);
   }
-  .ad-empty {
+  .aud-empty {
     padding: 24px 0;
     text-align: center;
     color: var(--muted);
@@ -1414,7 +1432,7 @@
   }
 
   /* Dialog (markup from Learn Differently's Modal) */
-  .ad-backdrop {
+  .aud-backdrop {
     position: fixed;
     inset: 0;
     z-index: 1000;
@@ -1424,7 +1442,7 @@
     padding: 24px;
     background: rgba(10, 20, 40, 0.55);
   }
-  .ad-modal {
+  .aud-modal {
     display: flex;
     flex-direction: column;
     width: min(600px, 100%);
@@ -1434,14 +1452,14 @@
     border-radius: var(--radius);
     box-shadow: 0 12px 40px rgba(0, 0, 0, 0.3);
   }
-  .ad-modal-wide {
+  .aud-modal-wide {
     width: min(960px, 100%);
   }
-  .ad-modal-full {
+  .aud-modal-full {
     width: min(1240px, 100%);
   }
   /* The Terms, read in place (components/TermsBox.tsx). */
-  .ad-terms-box {
+  .aud-terms-box {
     max-height: 260px;
     overflow-y: auto;
     padding: 12px 16px;
@@ -1451,19 +1469,19 @@
     font-size: 13.5px;
     line-height: 1.5;
   }
-  .ad-terms-box h2 {
+  .aud-terms-box h2 {
     margin: 14px 0 4px;
     font-size: 14.5px;
     font-weight: 700;
   }
-  .ad-terms-box h2:first-child {
+  .aud-terms-box h2:first-child {
     margin-top: 0;
   }
-  .ad-terms-box p {
+  .aud-terms-box p {
     margin: 0 0 8px;
   }
   /* A deliberately quiet text button for a destructive action that should not catch the eye. */
-  .ad-quiet-delete {
+  .aud-quiet-delete {
     padding: 0;
     border: 0;
     background: none;
@@ -1472,15 +1490,15 @@
     text-decoration: underline;
     cursor: pointer;
   }
-  .ad-quiet-delete:hover:not(:disabled) {
+  .aud-quiet-delete:hover:not(:disabled) {
     color: var(--danger);
   }
-  .ad-quiet-delete:disabled {
+  .aud-quiet-delete:disabled {
     opacity: 0.5;
     cursor: not-allowed;
     text-decoration: none;
   }
-  .ad-terms-scroll {
+  .aud-terms-scroll {
     margin: 0;
     padding: 8px 12px;
     border-radius: 8px;
@@ -1490,13 +1508,13 @@
     font-size: 14px;
     font-weight: 700;
   }
-  .ad-terms-done {
+  .aud-terms-done {
     margin: 0;
     color: var(--accent, #1a7a42);
     font-size: 14px;
     font-weight: 700;
   }
-  .ad-modal-head {
+  .aud-modal-head {
     display: flex;
     justify-content: space-between;
     align-items: center;
@@ -1504,13 +1522,13 @@
     padding: 14px 20px;
     border-bottom: 1px solid var(--line);
   }
-  .ad-modal-title {
+  .aud-modal-title {
     margin: 0;
     color: var(--navy);
     font-weight: 700;
     font-size: 18px;
   }
-  .ad-modal-close {
+  .aud-modal-close {
     border: 0;
     background: transparent;
     color: var(--muted);
@@ -1520,53 +1538,53 @@
     padding: 4px 8px;
     border-radius: 8px;
   }
-  .ad-modal-close:hover {
+  .aud-modal-close:hover {
     background: var(--surface-alt);
     color: var(--ink);
   }
-  .ad-modal-body {
+  .aud-modal-body {
     flex: 1 1 auto;
     overflow-y: auto;
     padding: 16px 20px 20px;
   }
   /* Change the receipts address: the point and its steps, the field, then the buttons, evenly spaced. */
-  .ad-change-address {
+  .aud-change-address {
     display: grid;
     gap: 20px;
   }
-  .ad-change-address .ad-error {
+  .aud-change-address .aud-error {
     margin: 0;
   }
-  .ad-change-address-lead {
+  .aud-change-address-lead {
     display: grid;
     gap: 8px;
     font-size: 14px;
   }
-  .ad-change-address-lead p {
+  .aud-change-address-lead p {
     margin: 0;
     font-size: 15px;
   }
-  .ad-change-address-lead .ad-mono {
+  .aud-change-address-lead .aud-mono {
     overflow-wrap: anywhere;
   }
-  .ad-change-address-lead ol {
+  .aud-change-address-lead ol {
     display: grid;
     gap: 4px;
     margin: 0;
     padding-left: 20px;
     list-style: decimal;
   }
-  .ad-change-address-input {
+  .aud-change-address-input {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: 8px;
   }
-  .ad-change-address-input .ad-input {
+  .aud-change-address-input .aud-input {
     flex: 1 1 160px;
     min-width: 0;
   }
-  .ad-change-address-foot {
+  .aud-change-address-foot {
     display: flex;
     justify-content: flex-end;
     gap: 8px;
@@ -1575,24 +1593,24 @@
   }
 
   /* Workflow: progress, the step list, record chips, the "need a hand" card, dated rows, checklists */
-  .ad-progress {
+  .aud-progress {
     height: 8px;
     border-radius: 999px;
     background: var(--surface-alt);
     overflow: hidden;
   }
-  .ad-progress > i {
+  .aud-progress > i {
     display: block;
     height: 100%;
     border-radius: 999px;
     background: var(--brand);
   }
-  .ad-steps {
+  .aud-steps {
     list-style: none;
     margin: 0;
     padding: 0;
   }
-  .ad-step {
+  .aud-step {
     display: grid;
     grid-template-columns: 36px 1fr;
     gap: 0 16px;
@@ -1600,10 +1618,10 @@
     border-bottom: 1px solid var(--line);
     scroll-margin-top: 16px;
   }
-  .ad-step:last-child {
+  .aud-step:last-child {
     border-bottom: 0;
   }
-  .ad-step-dot {
+  .aud-step-dot {
     display: grid;
     place-items: center;
     width: 32px;
@@ -1615,89 +1633,89 @@
     font-size: 14px;
     font-weight: 800;
   }
-  .ad-step-optional .ad-step-dot {
+  .aud-step-optional .aud-step-dot {
     background: transparent;
     border: 1.5px dashed var(--line);
     color: var(--muted);
   }
-  .ad-step-done .ad-step-dot {
+  .aud-step-done .aud-step-dot {
     border-color: var(--brand);
     background: var(--brand);
     color: var(--ink);
   }
-  .ad-step-current .ad-step-dot {
+  .aud-step-current .aud-step-dot {
     border-color: var(--navy);
     color: var(--navy);
   }
-  .ad-step-later .ad-step-head,
-  .ad-step-later .ad-step-title,
-  .ad-step-later .ad-step-blurb {
+  .aud-step-later .aud-step-head,
+  .aud-step-later .aud-step-title,
+  .aud-step-later .aud-step-blurb {
     opacity: 0.65;
   }
   /* A step before where the engagement starts: greyed out, not used. */
-  .ad-step-skipped .ad-step-dot {
+  .aud-step-skipped .aud-step-dot {
     background: transparent;
     border: 1.5px dashed var(--line);
   }
   /* One line: number, title, chip and the button to bring it back. */
-  .ad-step.ad-step-skipped {
+  .aud-step.aud-step-skipped {
     grid-template-columns: 24px 1fr;
     padding: 8px 0;
   }
-  .ad-step-skipped .ad-step-dot {
+  .aud-step-skipped .aud-step-dot {
     width: 22px;
     height: 22px;
     font-size: 11px;
   }
-  .ad-step-skipped .ad-step-body {
+  .aud-step-skipped .aud-step-body {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: 4px 10px;
   }
-  .ad-step-skipped .ad-step-n,
-  .ad-step-skipped .ad-step-title {
+  .aud-step-skipped .aud-step-n,
+  .aud-step-skipped .aud-step-title {
     opacity: 0.5;
   }
-  .ad-step-skipped .ad-step-title {
+  .aud-step-skipped .aud-step-title {
     font-size: 14px;
   }
-  .ad-step-head {
+  .aud-step-head {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: 6px 12px;
     min-height: 32px;
   }
-  .ad-step-n {
+  .aud-step-n {
     color: var(--muted);
     font-size: 12px;
     font-weight: 700;
     letter-spacing: 0.06em;
     text-transform: uppercase;
   }
-  .ad-step-title {
+  .aud-step-title {
     margin: 0;
     color: var(--navy);
     font-size: 17px;
     font-weight: 700;
   }
-  .ad-step-blurb {
+  .aud-step-blurb {
     margin: 4px 0 10px;
     max-width: 60em;
     color: var(--muted);
     font-size: 14px;
   }
-  .ad-records {
+  .aud-records {
     display: flex;
     flex-wrap: wrap;
     gap: 6px;
   }
-  .ad-hand {
+  .aud-hand {
     padding: 18px 20px;
     border-radius: var(--radius);
   }
-  .ad-hand-icon {
+  .aud-hand-icon {
     display: grid;
     place-items: center;
     width: 28px;
@@ -1709,72 +1727,81 @@
     font-weight: 800;
   }
   /* An emoji sign stands on its own, large, with no circle behind it, so it reads at a glance. */
-  .ad-hand-icon.ad-hand-icon-emoji {
+  .aud-hand-icon.aud-hand-icon-emoji {
     width: auto;
     height: auto;
     background: none;
     font-size: 30px;
     line-height: 1;
   }
-  .ad-hand-head {
+  .aud-hand-head {
     display: flex;
     align-items: center;
     gap: 10px;
     margin-bottom: 6px;
   }
-  .ad-hand :is(h1, h2) {
+  .aud-hand :is(h1, h2) {
     margin: 0;
     color: var(--navy);
     font-size: 16px;
     font-weight: 800;
   }
-  .ad-hand p {
+  .aud-hand p {
     margin: 0;
     color: var(--ink);
     font-size: 14px;
   }
-  .ad-hand p + p {
+  .aud-hand p + p {
     margin-top: 8px;
   }
-  .ad-hand-more {
+  .aud-hand-more {
     display: inline-block;
     margin-top: 10px;
     font-size: 14px;
     font-weight: 700;
   }
   /* Navy, like the header band */
-  .ad-hand {
+  .aud-hand {
     background: var(--navy);
     color: var(--on-dark);
   }
-  .ad-hand :is(h1, h2),
-  .ad-hand p {
+  .aud-hand :is(h1, h2),
+  .aud-hand p {
     color: var(--on-dark);
   }
-  .ad-hand p {
+  .aud-hand p {
     opacity: 0.88;
   }
-  .ad-hand a:not(.ad-btn),
-  .ad-hand .ad-btn-quiet {
+  .aud-hand a:not(.aud-btn),
+  .aud-hand .aud-btn-quiet {
     color: var(--brand);
   }
-  .ad-hand-address {
+  .aud-hand .aud-btn-secondary {
+    border-color: rgba(255, 255, 255, 0.45);
+    color: var(--on-dark);
+  }
+  .aud-hand .aud-btn-secondary:hover:not(:disabled) {
+    background: rgba(255, 255, 255, 0.12);
+    border-color: rgba(255, 255, 255, 0.7);
+    color: var(--on-dark);
+  }
+  .aud-hand-address {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: 10px;
     margin-top: 10px !important;
   }
-  .ad-hand-address-label {
+  .aud-hand-address-label {
     min-width: 56px;
     font-size: 13px;
     font-weight: 700;
     opacity: 0.88;
   }
-  .ad-hand-address + .ad-hand-address {
+  .aud-hand-address + .aud-hand-address {
     margin-top: 6px !important;
   }
-  .ad-hand-word {
+  .aud-hand-word {
     display: inline-block;
     margin: 2px 0;
     padding: 1px 8px;
@@ -1786,14 +1813,14 @@
     font-size: 14px;
     font-weight: 700;
   }
-  .ad-hand-address .ad-mono {
+  .aud-hand-address .aud-mono {
     padding: 4px 10px;
     border-radius: 999px;
     background: rgba(255, 255, 255, 0.12);
     color: var(--on-dark);
     font-size: 14px;
   }
-  .ad-hand-address button {
+  .aud-hand-address button {
     padding: 4px 12px;
     border: 0;
     border-radius: 999px;
@@ -1804,16 +1831,16 @@
     font-weight: 700;
     cursor: pointer;
   }
-  .ad-hand .ad-hand-steps + p {
+  .aud-hand .aud-hand-steps + p {
     margin-top: 8px;
   }
   /* The emailed documents card's questions (#197): split by a hairline, each with "How it works" closed. */
-  .ad-hand-q {
+  .aud-hand-q {
     margin-top: 16px;
     padding-top: 14px;
     border-top: 1px solid rgba(255, 255, 255, 0.14);
   }
-  .ad-hand-q h3 {
+  .aud-hand-q h3 {
     margin: 0;
     color: var(--on-dark);
     font-size: 15px;
@@ -1821,18 +1848,18 @@
   }
   /* Both questions side by side where their steps show. */
   @media (min-width: 900px) {
-    .ad-hand-two {
+    .aud-hand-two {
       display: grid;
       grid-template-columns: 1fr 1fr;
       gap: 0 40px;
     }
   }
   /* "How it works" on navy: the "How to …?" line (.ss-help) as a pill that answers a click. */
-  .ad-hand-help {
+  .aud-hand-help {
     margin-top: 10px;
     font-size: 13px;
   }
-  .ad-hand-help summary {
+  .aud-hand-help summary {
     display: inline-flex;
     align-items: center;
     gap: 8px;
@@ -1845,24 +1872,24 @@
     list-style: none;
     user-select: none;
   }
-  .ad-hand-help summary::-webkit-details-marker {
+  .aud-hand-help summary::-webkit-details-marker {
     display: none;
   }
-  .ad-hand-help summary:hover {
+  .aud-hand-help summary:hover {
     background: rgba(255, 255, 255, 0.1);
     border-color: rgba(255, 255, 255, 0.4);
   }
-  .ad-hand-help summary:active {
+  .aud-hand-help summary:active {
     transform: scale(0.97);
   }
-  .ad-hand-help summary:focus-visible {
+  .aud-hand-help summary:focus-visible {
     outline-color: var(--on-dark);
   }
-  .ad-hand-help[open] summary {
+  .aud-hand-help[open] summary {
     background: rgba(255, 255, 255, 0.14);
     border-color: var(--brand);
   }
-  .ad-hand-i {
+  .aud-hand-i {
     display: inline-grid;
     place-items: center;
     width: 22px;
@@ -1873,18 +1900,18 @@
     font-size: 12px;
     font-weight: 800;
   }
-  .ad-hand-chev {
+  .aud-hand-chev {
     margin-left: 2px;
     opacity: 0.9;
     transition: transform 0.2s;
   }
-  .ad-hand-help[open] .ad-hand-chev {
+  .aud-hand-help[open] .aud-hand-chev {
     transform: rotate(180deg);
   }
-  .ad-hand-help[open] .ad-hand-steps {
-    animation: ad-hand-drop 0.2s ease-out;
+  .aud-hand-help[open] .aud-hand-steps {
+    animation: aud-hand-drop 0.2s ease-out;
   }
-  @keyframes ad-hand-drop {
+  @keyframes aud-hand-drop {
     from {
       opacity: 0;
       transform: translateY(-4px);
@@ -1895,32 +1922,32 @@
     }
   }
   @media (prefers-reduced-motion: reduce) {
-    .ad-hand-chev {
+    .aud-hand-chev {
       transition: none;
     }
-    .ad-hand-help[open] .ad-hand-steps {
+    .aud-hand-help[open] .aud-hand-steps {
       animation: none;
     }
-    .ad-hand-help summary:active {
+    .aud-hand-help summary:active {
       transform: none;
     }
   }
   /* The months a payroll mapping save sent back to draft, in its done dialog. */
-  .ad-back-list {
+  .aud-back-list {
     display: grid;
     gap: 6px;
     margin: 0;
     padding: 0;
     list-style: none;
   }
-  .ad-back-list li {
+  .aud-back-list li {
     padding: 10px 14px;
     border-radius: 10px;
     background: var(--warn-tint);
     font-size: 14px;
   }
   /* The popup's one-line next step (owner's choice, 2026-11-28). */
-  .ad-back-next {
+  .aud-back-next {
     padding: 10px 14px;
     border-radius: 10px;
     background: var(--navy);
@@ -1928,7 +1955,7 @@
     font-size: 14px;
   }
   /* Set up your new workspace (#143): one line on an owner's Home with a progress ring; its steps open under it. */
-  .ad-setup {
+  .aud-setup {
     position: relative;
     overflow: hidden;
     padding: 8px 18px;
@@ -1939,12 +1966,12 @@
       radial-gradient(circle at 0% 100%, rgba(242, 190, 34, 0.16), transparent 40%),
       linear-gradient(135deg, #f3fbf6, #ffffff 60%);
   }
-  .ad-setup-head {
+  .aud-setup-head {
     display: flex;
     align-items: center;
     gap: 14px;
   }
-  .ad-setup-ring {
+  .aud-setup-ring {
     flex: none;
     display: grid;
     place-items: center;
@@ -1953,7 +1980,7 @@
     border-radius: 50%;
     background: conic-gradient(var(--brand) calc(var(--pct) * 1%), #dcefe3 0);
   }
-  .ad-setup-ring > span {
+  .aud-setup-ring > span {
     display: grid;
     place-items: center;
     width: 36px;
@@ -1963,25 +1990,25 @@
     color: var(--muted);
     font-size: 12px;
   }
-  .ad-setup-ring b {
+  .aud-setup-ring b {
     color: var(--brand-text);
     font-size: 14px;
     line-height: 1;
   }
-  .ad-setup-about {
+  .aud-setup-about {
     max-width: 760px;
     margin-bottom: 6px;
     color: var(--ink);
     font-size: 15px;
   }
-  .ad-setup-steps {
+  .aud-setup-steps {
     display: grid;
     gap: 8px;
     margin: 0;
     padding: 0;
     list-style: none;
   }
-  .ad-setup-step {
+  .aud-setup-step {
     display: flex;
     align-items: flex-start;
     gap: 12px;
@@ -1997,20 +2024,20 @@
       box-shadow 0.15s ease,
       border-color 0.15s ease;
   }
-  .ad-setup-step:hover {
+  .aud-setup-step:hover {
     transform: translateY(-2px);
     border-color: var(--brand);
     box-shadow: 0 8px 20px -12px rgba(26, 122, 66, 0.6);
   }
-  .ad-setup-step.is-next {
+  .aud-setup-step.is-next {
     border: 2px solid var(--brand);
     box-shadow: 0 0 0 4px rgba(39, 179, 94, 0.14);
   }
-  .ad-setup-step.is-done {
+  .aud-setup-step.is-done {
     background: var(--ok-tint);
     border-color: transparent;
   }
-  .ad-setup-sign {
+  .aud-setup-sign {
     flex: none;
     display: grid;
     place-items: center;
@@ -2020,30 +2047,30 @@
     background: var(--surface-alt);
     font-size: 20px;
   }
-  .ad-setup-step.is-next .ad-setup-sign {
+  .aud-setup-step.is-next .aud-setup-sign {
     background: #fff4cc;
   }
-  .ad-setup-step.is-done .ad-setup-sign {
+  .aud-setup-step.is-done .aud-setup-sign {
     background: var(--brand);
     color: var(--ink);
     font-weight: 800;
   }
-  .ad-setup-text {
+  .aud-setup-text {
     display: grid;
     gap: 2px;
     min-width: 0;
     font-size: 14px;
     color: var(--muted);
   }
-  .ad-setup-text b {
+  .aud-setup-text b {
     color: var(--ink);
     font-size: 15px;
   }
-  .ad-setup-step.is-done .ad-setup-text b {
+  .aud-setup-step.is-done .aud-setup-text b {
     text-decoration: line-through;
     text-decoration-color: rgba(26, 122, 66, 0.5);
   }
-  .ad-setup-num {
+  .aud-setup-num {
     display: flex;
     align-items: center;
     gap: 6px;
@@ -2052,24 +2079,24 @@
     letter-spacing: 0.04em;
     text-transform: uppercase;
   }
-  .ad-setup-next,
-  .ad-setup-done {
+  .aud-setup-next,
+  .aud-setup-done {
     padding: 1px 8px;
     border-radius: 999px;
     font-size: 11px;
     letter-spacing: 0;
     text-transform: none;
   }
-  .ad-setup-next {
+  .aud-setup-next {
     background: var(--brand);
     /* Dark text: white on this green is 2.7 to 1 (#118). */
     color: var(--ink);
   }
-  .ad-setup-done {
+  .aud-setup-done {
     background: var(--surface);
     color: var(--ok);
   }
-  .ad-setup-go {
+  .aud-setup-go {
     margin-left: auto;
     align-self: center;
     color: var(--brand-text);
@@ -2077,16 +2104,16 @@
     font-weight: 800;
     transition: transform 0.15s ease;
   }
-  .ad-setup-step:hover .ad-setup-go {
+  .aud-setup-step:hover .aud-setup-go {
     transform: translateX(3px);
   }
   @media (prefers-reduced-motion: reduce) {
-    .ad-setup-step,
-    .ad-setup-go {
+    .aud-setup-step,
+    .aud-setup-go {
       transition: none;
     }
   }
-  .ad-hand-steps {
+  .aud-hand-steps {
     margin: 10px 0 0;
     padding-left: 20px;
     list-style: decimal;
@@ -2094,47 +2121,47 @@
     opacity: 0.88;
   }
   /* A button waiting for input inside the navy card: dimmed on navy, not a muddy green */
-  .ad-hand form button:disabled {
+  .aud-hand form button:disabled {
     background: rgba(255, 255, 255, 0.15);
     border-color: transparent;
     color: rgba(255, 255, 255, 0.6);
     opacity: 1;
   }
-  .ad-rows {
+  .aud-rows {
     list-style: none;
     margin: 0;
     padding: 0;
   }
-  .ad-row {
+  .aud-row {
     display: flex;
     align-items: flex-start;
     gap: 12px;
     padding: 10px 0;
     border-bottom: 1px solid var(--line);
   }
-  .ad-row:last-child {
+  .aud-row:last-child {
     border-bottom: 0;
   }
-  .ad-row-main {
+  .aud-row-main {
     flex: 1;
     min-width: 0;
     font-size: 14px;
   }
-  .ad-row-main b {
+  .aud-row-main b {
     display: block;
   }
-  .ad-row-main b a {
+  .aud-row-main b a {
     color: var(--navy);
     text-decoration: none;
   }
-  .ad-row-main b a:hover {
+  .aud-row-main b a:hover {
     text-decoration: underline;
   }
-  .ad-row-main span {
+  .aud-row-main span {
     color: var(--muted);
     font-size: 13px;
   }
-  .ad-check-dot {
+  .aud-check-dot {
     display: grid;
     place-items: center;
     flex: none;
@@ -2146,16 +2173,16 @@
     font-size: 12px;
     font-weight: 800;
   }
-  .ad-check-dot.on {
+  .aud-check-dot.on {
     border-color: var(--brand);
     background: var(--brand);
     color: var(--ink);
   }
-  .ad-check-dot.bad {
+  .aud-check-dot.bad {
     border-color: var(--danger);
     color: var(--danger);
   }
-  .ad-eyebrow {
+  .aud-eyebrow {
     margin: 0 0 6px;
     color: var(--muted);
     font-size: 12px;
@@ -2163,12 +2190,12 @@
     letter-spacing: 0.08em;
     text-transform: uppercase;
   }
-  .ad-grant-card {
+  .aud-grant-card {
     display: grid;
     gap: 10px;
   }
   /* Sections of a long page */
-  .ad-section-head {
+  .aud-section-head {
     display: flex;
     align-items: center;
     gap: 10px;
@@ -2176,22 +2203,22 @@
     padding-bottom: 10px;
     border-bottom: 1px solid var(--line);
   }
-  .ad-section-head h2 {
+  .aud-section-head h2 {
     margin: 0;
     color: var(--navy);
     font-size: 18px;
     font-weight: 800;
   }
-  .ad-req {
+  .aud-req {
     margin-left: 3px;
     color: var(--danger);
     font-style: normal;
   }
-  .ad-money {
+  .aud-money {
     position: relative;
     display: block;
   }
-  .ad-money > span {
+  .aud-money > span {
     position: absolute;
     left: 12px;
     top: 50%;
@@ -2199,16 +2226,16 @@
     color: var(--muted);
     font-weight: 600;
   }
-  .ad-money input {
+  .aud-money input {
     padding-left: 26px;
     font-variant-numeric: tabular-nums;
   }
   /* The figure at the right of an engagement header */
-  .ad-figure {
+  .aud-figure {
     display: grid;
     gap: 6px;
   }
-  .ad-figure-rows {
+  .aud-figure-rows {
     display: grid;
     grid-template-columns: auto auto;
     gap: 4px 18px;
@@ -2216,50 +2243,50 @@
     margin: 4px 0 0;
     font-size: 14px;
   }
-  .ad-figure-rows dt {
+  .aud-figure-rows dt {
     color: var(--muted);
   }
-  .ad-figure-rows dd {
+  .aud-figure-rows dd {
     margin: 0;
     color: var(--ink);
     font-weight: 700;
     font-variant-numeric: tabular-nums;
     text-align: right;
   }
-  .ad-progress-sm {
+  .aud-progress-sm {
     width: 120px;
     height: 6px;
   }
-  .ad-roles-compact {
+  .aud-roles-compact {
     display: grid;
     gap: 10px;
     list-style: none;
     margin: 0;
     padding: 0;
   }
-  .ad-roles-compact li {
+  .aud-roles-compact li {
     display: grid;
     grid-template-columns: 28px 1fr;
     gap: 0 10px;
     align-items: start;
   }
-  .ad-roles-compact .ad-role-icon {
+  .aud-roles-compact .aud-role-icon {
     width: 28px;
     height: 28px;
     border-radius: 8px;
     grid-row: span 2;
   }
-  .ad-roles-compact b {
+  .aud-roles-compact b {
     color: var(--navy);
     font-size: 14px;
     line-height: 1.3;
   }
-  .ad-roles-compact span:last-child {
+  .aud-roles-compact span:last-child {
     color: var(--muted);
     font-size: 12.5px;
     line-height: 1.35;
   }
-  .ad-role-row {
+  .aud-role-row {
     display: flex;
     align-items: center;
     gap: 10px;
@@ -2269,31 +2296,31 @@
     cursor: pointer;
     font-size: 14px;
   }
-  .ad-role-row input {
+  .aud-role-row input {
     position: absolute;
     width: 1px;
     height: 1px;
     overflow: hidden;
     clip: rect(0 0 0 0);
   }
-  .ad-role-row:has(input:checked) {
+  .aud-role-row:has(input:checked) {
     border-color: var(--navy);
     background: var(--tint);
     box-shadow: inset 0 0 0 1px var(--navy);
   }
-  .ad-role-row b {
+  .aud-role-row b {
     color: var(--navy);
   }
-  .ad-role-row span {
+  .aud-role-row span {
     color: var(--muted);
     font-size: 12.5px;
   }
-  .ad-wizard .ad-step-skip .ad-step-body {
+  .aud-wizard .aud-step-skip .aud-step-body {
     opacity: 0.55;
   }
   /* Import transactions (ImportTransactionsModal): where the person is, and long row lists that scroll */
   /* A dialog's steps, as the month page's stepper: a bar on top of each, a numbered circle, the name. */
-  .ad-stepper {
+  .aud-stepper {
     display: grid;
     grid-auto-columns: minmax(0, 1fr);
     grid-auto-flow: column;
@@ -2302,7 +2329,7 @@
     padding: 0;
     list-style: none;
   }
-  .ad-stepper > li {
+  .aud-stepper > li {
     display: flex;
     align-items: center;
     gap: 8px;
@@ -2312,7 +2339,7 @@
     color: var(--muted);
     font-size: 14px;
   }
-  .ad-stepper-mark {
+  .aud-stepper-mark {
     flex: none;
     display: grid;
     place-items: center;
@@ -2325,49 +2352,49 @@
     font-weight: 800;
   }
   /* A longer step name ("Unmatched payments") wraps rather than being cut off. */
-  .ad-stepper-label {
+  .aud-stepper-label {
     line-height: 1.25;
     font-weight: 700;
   }
-  .ad-stepper > li.ad-stepper-done {
+  .aud-stepper > li.aud-stepper-done {
     border-top-color: var(--ok);
     color: var(--ink);
   }
-  .ad-stepper-done .ad-stepper-mark {
+  .aud-stepper-done .aud-stepper-mark {
     border-color: var(--ok);
     background: var(--ok);
     color: var(--on-dark);
   }
-  .ad-stepper-check {
+  .aud-stepper-check {
     color: var(--ok);
   }
-  .ad-stepper > li.ad-stepper-current {
+  .aud-stepper > li.aud-stepper-current {
     border-top-color: var(--navy);
     color: var(--navy);
   }
-  .ad-stepper-current .ad-stepper-mark {
+  .aud-stepper-current .aud-stepper-mark {
     border-color: var(--navy);
     color: var(--navy);
   }
   @media (max-width: 560px) {
-    .ad-stepper-label {
+    .aud-stepper-label {
       display: none;
     }
-    .ad-stepper-current .ad-stepper-label {
+    .aud-stepper-current .aud-stepper-label {
       display: inline;
     }
   }
-  .ad-import-rows {
+  .aud-import-rows {
     max-height: 320px;
     overflow-y: auto;
   }
   /* Role cards */
-  .ad-roles {
+  .aud-roles {
     display: grid;
     grid-template-columns: repeat(3, 1fr);
     gap: 12px;
   }
-  .ad-role {
+  .aud-role {
     display: grid;
     grid-template-columns: 40px 1fr;
     gap: 4px 12px;
@@ -2377,7 +2404,7 @@
     border-radius: var(--radius);
     background: var(--surface);
   }
-  .ad-role-icon {
+  .aud-role-icon {
     display: grid;
     place-items: center;
     width: 40px;
@@ -2387,51 +2414,51 @@
     background: var(--tint);
     color: var(--navy);
   }
-  .ad-role b {
+  .aud-role b {
     color: var(--navy);
     font-size: 15px;
   }
-  .ad-role span {
+  .aud-role span {
     color: var(--muted);
     font-size: 13px;
   }
   /* On a phone, a person's role and remove go under their name. */
   @media (max-width: 639px) {
-    .ad-people-table thead {
+    .aud-people-table thead {
       display: none;
     }
-    .ad-people-table tr {
+    .aud-people-table tr {
       display: grid;
       grid-template-columns: 1fr auto;
       align-items: center;
       padding: 8px 0;
       border-bottom: 1px solid var(--line);
     }
-    .ad-people-table td {
+    .aud-people-table td {
       padding: 4px 0;
       border: 0;
     }
-    .ad-people-table td:first-child {
+    .aud-people-table td:first-child {
       grid-column: 1 / -1;
     }
   }
-  .ad-role-chip {
+  .aud-role-chip {
     display: inline-flex;
     align-items: center;
     gap: 6px;
   }
-  .ad-role-chip .ad-role-icon {
+  .aud-role-chip .aud-role-icon {
     width: 26px;
     height: 26px;
     border-radius: 8px;
     grid-row: auto;
   }
   /* The vertical rule between a header's facts and its figure */
-  .ad-rule-v {
+  .aud-rule-v {
     padding-left: 28px;
     border-left: 1px solid var(--line);
   }
-  .ad-head-icon {
+  .aud-head-icon {
     display: inline-grid;
     place-items: center;
     width: 28px;
@@ -2443,27 +2470,27 @@
     vertical-align: -7px;
   }
   /* Setup flow: the step list and the note on the left, the form on the right */
-  .ad-wizard {
+  .aud-wizard {
     display: grid;
     grid-template-columns: minmax(260px, 2fr) 3fr;
     gap: 16px;
     align-items: start;
   }
-  .ad-steps-compact .ad-step {
+  .aud-steps-compact .aud-step {
     padding: 12px 0;
   }
-  .ad-steps-compact .ad-step-title {
+  .aud-steps-compact .aud-step-title {
     font-size: 15px;
   }
-  .ad-steps-compact .ad-step-blurb {
+  .aud-steps-compact .aud-step-blurb {
     font-size: 13px;
   }
-  .ad-kinds {
+  .aud-kinds {
     display: grid;
     grid-template-columns: repeat(2, 1fr);
     gap: 10px;
   }
-  .ad-kind {
+  .aud-kind {
     display: grid;
     gap: 4px;
     padding: 12px 14px;
@@ -2474,34 +2501,34 @@
     font-size: 13px;
     color: var(--muted);
   }
-  .ad-kind b {
+  .aud-kind b {
     color: var(--navy);
     font-size: 15px;
   }
-  .ad-kind input {
+  .aud-kind input {
     position: absolute;
     width: 1px;
     height: 1px;
     overflow: hidden;
     clip: rect(0 0 0 0);
   }
-  .ad-kind:has(input:checked) {
+  .aud-kind:has(input:checked) {
     border-color: var(--navy);
     background: var(--tint);
     box-shadow: inset 0 0 0 1px var(--navy);
   }
-  .ad-kind:has(input:focus-visible) {
+  .aud-kind:has(input:focus-visible) {
     outline: 2px solid var(--ink);
     outline-offset: 2px;
   }
   /* Tags on a record: small, quiet chips */
-  .ad-tagchips {
+  .aud-tagchips {
     display: inline-flex;
     flex-wrap: wrap;
     gap: 4px;
     margin-top: 4px;
   }
-  .ad-tagchip {
+  .aud-tagchip {
     padding: 1px 8px;
     border: 1px solid var(--line);
     border-radius: 999px;
@@ -2512,10 +2539,10 @@
     white-space: nowrap;
   }
   /* MultiSelect: a button with the chosen values as chips, opening a searchable list of checkable options */
-  .ad-ms {
+  .aud-ms {
     position: relative;
   }
-  .ad-ms-trigger {
+  .aud-ms-trigger {
     display: flex;
     align-items: center;
     gap: 8px;
@@ -2524,18 +2551,18 @@
     text-align: left;
     cursor: pointer;
   }
-  .ad-ms-trigger:disabled {
+  .aud-ms-trigger:disabled {
     cursor: not-allowed;
     opacity: 0.6;
   }
-  .ad-ms-chips {
+  .aud-ms-chips {
     display: flex;
     flex: 1;
     flex-wrap: wrap;
     gap: 4px;
     min-width: 0;
   }
-  .ad-ms-chip {
+  .aud-ms-chip {
     padding: 2px 9px;
     border: 1px solid var(--navy);
     border-radius: 999px;
@@ -2543,11 +2570,11 @@
     font-size: 13px;
     font-weight: 600;
   }
-  .ad-ms-caret {
+  .aud-ms-caret {
     color: var(--muted);
     font-size: 12px;
   }
-  .ad-ms-pop {
+  .aud-ms-pop {
     position: absolute;
     z-index: 30;
     top: calc(100% + 4px);
@@ -2561,11 +2588,11 @@
     display: flex;
     flex-direction: column;
   }
-  .ad-ms-search {
+  .aud-ms-search {
     width: 100%;
     margin-bottom: 6px;
   }
-  .ad-ms-pop ul {
+  .aud-ms-pop ul {
     min-height: 0;
     max-height: 240px;
     overflow-y: auto;
@@ -2573,7 +2600,7 @@
     padding: 0;
     list-style: none;
   }
-  .ad-ms-pop li {
+  .aud-ms-pop li {
     display: flex;
     align-items: center;
     gap: 8px;
@@ -2582,13 +2609,13 @@
     font-size: 14px;
     cursor: pointer;
   }
-  .ad-ms-pop li.ad-ms-active {
+  .aud-ms-pop li.aud-ms-active {
     background: var(--tint);
   }
-  .ad-ms-pop li[aria-selected='true'] {
+  .aud-ms-pop li[aria-selected='true'] {
     font-weight: 600;
   }
-  .ad-ms-box {
+  .aud-ms-box {
     display: inline-grid;
     place-items: center;
     flex: none;
@@ -2599,29 +2626,29 @@
     font-size: 12px;
     line-height: 1;
   }
-  .ad-ms-pop li[aria-selected='true'] .ad-ms-box {
+  .aud-ms-pop li[aria-selected='true'] .aud-ms-box {
     border-color: var(--navy);
     background: var(--navy);
     color: var(--on-dark);
   }
-  .ad-ms-pop li.ad-ms-none {
+  .aud-ms-pop li.aud-ms-none {
     color: var(--muted);
     cursor: default;
   }
   /* The Tags card on an admin tool: solid chips (docs/ui-design-rules.md, "Admin tools") */
-  .ad-taglist.ad-taglist-solid li {
+  .aud-taglist.aud-taglist-solid li {
     border-color: var(--navy);
     background: var(--navy);
     color: var(--on-dark);
   }
-  .ad-taglist.ad-taglist-solid li input {
+  .aud-taglist.aud-taglist-solid li input {
     color: var(--on-dark);
   }
-  .ad-taglist.ad-taglist-solid button {
+  .aud-taglist.aud-taglist-solid button {
     color: var(--on-dark);
   }
   /* A value's name, edited in place in its chip */
-  .ad-taglist li input {
+  .aud-taglist li input {
     min-width: 4ch;
     max-width: 100%;
     border: 0;
@@ -2629,12 +2656,12 @@
     color: inherit;
     font: inherit;
   }
-  .ad-taglist li input:focus {
+  .aud-taglist li input:focus {
     outline: 2px solid var(--navy);
     outline-offset: 2px;
     border-radius: 4px;
   }
-  .ad-taglist {
+  .aud-taglist {
     display: flex;
     flex-wrap: wrap;
     gap: 6px;
@@ -2642,7 +2669,7 @@
     margin: 0;
     padding: 0;
   }
-  .ad-taglist li {
+  .aud-taglist li {
     display: inline-flex;
     align-items: center;
     gap: 6px;
@@ -2653,7 +2680,7 @@
     font-size: 13px;
     font-weight: 600;
   }
-  .ad-taglist button {
+  .aud-taglist button {
     border: 0;
     border-radius: 50%;
     width: 20px;
@@ -2664,25 +2691,25 @@
     font-size: 11px;
     cursor: pointer;
   }
-  .ad-taglist button:hover {
+  .aud-taglist button:hover {
     background: var(--surface);
     color: var(--danger);
   }
-  .ad-dl {
+  .aud-dl {
     display: grid;
     grid-template-columns: max-content 1fr;
     gap: 8px 20px;
     margin: 0;
     font-size: 14px;
   }
-  .ad-dl dt {
+  .aud-dl dt {
     color: var(--muted);
     font-weight: 600;
   }
-  .ad-dl dd {
+  .aud-dl dd {
     margin: 0;
   }
-  .ad-grant-foot {
+  .aud-grant-foot {
     display: flex;
     flex-wrap: wrap;
     justify-content: space-between;
@@ -2693,69 +2720,69 @@
   }
 
   @media (max-width: 1023px) {
-    .ad-tools {
+    .aud-tools {
       grid-template-columns: repeat(2, minmax(0, 1fr));
     }
-    .ad-tiles {
+    .aud-tiles {
       grid-template-columns: repeat(2, 1fr);
     }
-    .ad-wizard {
+    .aud-wizard {
       grid-template-columns: 1fr;
     }
-    .ad-roles {
+    .aud-roles {
       grid-template-columns: 1fr;
     }
   }
   @media (max-width: 640px) {
-    .ad-tools {
+    .aud-tools {
       grid-template-columns: 1fr;
     }
-    .ad-wrap {
+    .aud-wrap {
       padding-left: 16px;
       padding-right: 16px;
     }
-    .ad-header {
+    .aud-header {
       padding-top: 14px;
       padding-bottom: 14px;
     }
-    .ad-h1 {
+    .aud-h1 {
       font-size: 24px;
     }
-    .ad-tiles {
+    .aud-tiles {
       gap: 10px;
     }
-    .ad-tile {
+    .aud-tile {
       padding: 12px 14px;
     }
-    .ad-tile-value {
+    .aud-tile-value {
       font-size: 24px;
     }
-    .ad-kinds,
-    .ad-roles {
+    .aud-kinds,
+    .aud-roles {
       grid-template-columns: 1fr;
     }
-    .ad-rule-v {
+    .aud-rule-v {
       padding-left: 0;
       padding-top: 16px;
       border-left: 0;
       border-top: 1px solid var(--line);
     }
-    .ad-figure-rows {
+    .aud-figure-rows {
       justify-content: start;
     }
-    .ad-figure-rows dd {
+    .aud-figure-rows dd {
       text-align: left;
     }
-    .ad-card-head,
-    .ad-card-body {
+    .aud-card-head,
+    .aud-card-body {
       padding-left: 16px;
       padding-right: 16px;
     }
-    .ad-backdrop {
+    .aud-backdrop {
       padding: 0;
       align-items: stretch;
     }
-    .ad-modal {
+    .aud-modal {
       width: 100%;
       height: 100%;
       max-height: none;
@@ -2766,26 +2793,26 @@
   @media print {
     /* The funder's form over its month prints alone. */
     body:has(> .ff-over) > :not(.ff-over),
-    .ff-over .ad-modal-head {
+    .ff-over .aud-modal-head {
       display: none;
     }
-    .ff-over .ad-backdrop {
+    .ff-over .aud-backdrop {
       position: static;
       display: block;
       padding: 0;
       background: none;
     }
-    .ff-over .ad-modal {
+    .ff-over .aud-modal {
       width: 100%;
       max-height: none;
       box-shadow: none;
     }
-    .ff-over .ad-modal-body {
+    .ff-over .aud-modal-body {
       overflow: visible;
       padding: 0;
     }
-    .ad-top,
-    .ad-crumbs {
+    .aud-top,
+    .aud-crumbs {
       display: none;
     }
     body {
@@ -2795,7 +2822,7 @@
 }
 
 /* The full demo workspace's mark, as Learn Differently's: a small cream pill with a star. */
-.ad-demo {
+.aud-demo {
   display: inline-flex;
   align-items: center;
   padding: 1px 8px;
@@ -2812,11 +2839,11 @@
 }
 
 /* The payroll wizard's reading status: an hourglass that turns over and a bar that fills as files are read. */
-.ad-hourglass {
+.aud-hourglass {
   display: inline-block;
-  animation: ad-hourglass 2s ease-in-out infinite;
+  animation: aud-hourglass 2s ease-in-out infinite;
 }
-@keyframes ad-hourglass {
+@keyframes aud-hourglass {
   0%,
   40% {
     transform: rotate(0deg);
@@ -2826,24 +2853,24 @@
     transform: rotate(180deg);
   }
 }
-.ad-progress {
+.aud-progress {
   display: block;
   height: 6px;
   border-radius: 999px;
   background: var(--line);
   overflow: hidden;
 }
-.ad-progress > span {
+.aud-progress > span {
   display: block;
   height: 100%;
   background: var(--accent);
   transition: width 0.4s ease;
 }
 @media (prefers-reduced-motion: reduce) {
-  .ad-hourglass {
+  .aud-hourglass {
     animation: none;
   }
-  .ad-progress > span {
+  .aud-progress > span {
     transition: none;
   }
 }
@@ -2851,28 +2878,28 @@
 /* Workspace Settings → Your role in month end reporting (WorkspacePage.tsx). */
 
 /* What just happened, or a standing state (Notice): coloured text, no box. "That worked" fades (fade). */
-.ad-quiet {
+.aud-quiet {
   margin: 0 0 12px;
   color: var(--ink);
   font-size: 14px;
   font-weight: 700;
   transition: opacity 0.6s ease;
 }
-.ad-quiet-ok {
+.aud-quiet-ok {
   color: var(--ok);
 }
-.ad-quiet-warn {
+.aud-quiet-warn {
   color: var(--warn);
 }
-.ad-quiet-danger {
+.aud-quiet-danger {
   color: var(--danger);
 }
-.ad-quiet-gone {
+.aud-quiet-gone {
   opacity: 0;
 }
 
 /* An engagement's colour in its shape (EngagementMark.tsx), before its name. */
-.ad-eng-mark {
+.aud-eng-mark {
   display: inline-block;
   flex-shrink: 0;
   margin-right: 6px;
@@ -2880,11 +2907,11 @@
 }
 
 /* ─── #113 prefill path picker ─ */
-.ad-pathpick {
+.aud-pathpick {
   display: grid;
   gap: 12px;
 }
-.ad-pathcard {
+.aud-pathcard {
   position: relative;
   display: grid;
   gap: 6px;
@@ -2902,42 +2929,42 @@
     border-color 0.15s,
     box-shadow 0.15s;
 }
-.ad-pathcard b {
+.aud-pathcard b {
   color: var(--navy);
   font-size: 16px;
 }
-.ad-pathcard input {
+.aud-pathcard input {
   position: absolute;
   width: 1px;
   height: 1px;
   overflow: hidden;
   clip: rect(0 0 0 0);
 }
-.ad-pathcard:has(input:checked) {
+.aud-pathcard:has(input:checked) {
   border-color: var(--navy);
   box-shadow: inset 0 0 0 1px var(--navy);
 }
-.ad-pathcard:has(input:focus-visible) {
+.aud-pathcard:has(input:focus-visible) {
   outline: 2px solid var(--ink);
   outline-offset: 2px;
 }
-.ad-pathcard-ai {
+.aud-pathcard-ai {
   background: linear-gradient(135deg, #f6f3ff 0%, #fdfbff 65%);
 }
-.ad-pathcard-ai:has(input:checked) {
+.aud-pathcard-ai:has(input:checked) {
   border-color: #6d28d9;
   box-shadow: inset 0 0 0 1px #6d28d9;
 }
-.ad-pathcard-ai .ad-ai-tag {
+.aud-pathcard-ai .aud-ai-tag {
   justify-self: start;
 }
-.ad-pathcard-points {
+.aud-pathcard-points {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
   margin-top: 4px;
 }
-.ad-pathcard-point {
+.aud-pathcard-point {
   padding: 2px 10px;
   border-radius: 999px;
   background: #ede9fe;
@@ -2945,7 +2972,7 @@
   font-size: 12px;
   font-weight: 600;
 }
-.ad-pathcard-sheen {
+.aud-pathcard-sheen {
   position: absolute;
   top: 0;
   left: -60%;
@@ -2953,10 +2980,10 @@
   height: 100%;
   background: linear-gradient(100deg, transparent, rgba(255, 255, 255, 0.6), transparent);
   transform: skewX(-18deg);
-  animation: ad-pathcard-sheen 3.4s ease-in-out infinite;
+  animation: aud-pathcard-sheen 3.4s ease-in-out infinite;
   pointer-events: none;
 }
-@keyframes ad-pathcard-sheen {
+@keyframes aud-pathcard-sheen {
   0% {
     left: -60%;
   }
@@ -2966,14 +2993,14 @@
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .ad-pathcard-sheen {
+  .aud-pathcard-sheen {
     display: none;
   }
 }
 /* ─── #113 prefill review-step colours ─ */
 /* Prefilled values are marked on their source line only (highlighting the whole field was too much):
  * a royal-lavender pill with a twinkling ✨, on the "From the award letter, page N: …" line each field has. */
-.ad-source {
+.aud-source {
   display: inline-flex;
   align-items: baseline;
   gap: 5px;
@@ -2987,15 +3014,15 @@
   line-height: 1.4;
   text-align: left;
 }
-.ad-source:hover {
+.aud-source:hover {
   background: #e6dafb;
 }
 /* A reusable twinkling sparkle (source marker + processing animation). */
-.ad-spark {
+.aud-spark {
   display: inline-block;
-  animation: ad-twinkle 1.8s ease-in-out infinite;
+  animation: aud-twinkle 1.8s ease-in-out infinite;
 }
-@keyframes ad-twinkle {
+@keyframes aud-twinkle {
   0%,
   100% {
     opacity: 0.55;
@@ -3007,7 +3034,7 @@
   }
 }
 /* Processing: a magical sparkle animation at the top, then the centered "what comes next". */
-.ad-proc {
+.aud-proc {
   display: grid;
   justify-items: center;
   gap: 16px;
@@ -3015,12 +3042,12 @@
   text-align: center;
 }
 /* The scene: ONE page. Unorganized grey lines while processing, then it becomes clean form fields. */
-.ad-scan {
+.aud-scan {
   display: flex;
   justify-content: center;
   padding: 10px;
 }
-.ad-scan-page {
+.aud-scan-page {
   position: relative;
   display: grid;
   align-content: start;
@@ -3035,38 +3062,38 @@
   overflow: hidden;
 }
 /* Unorganized source: uneven, indented grey lines, scanned by the beam. */
-.ad-scan-line {
+.aud-scan-line {
   height: 6px;
   border-radius: 3px;
   background: #dce3ea;
 }
-.ad-scan-line:nth-child(1) {
+.aud-scan-line:nth-child(1) {
   width: 95%;
 }
-.ad-scan-line:nth-child(2) {
+.aud-scan-line:nth-child(2) {
   width: 48%;
   margin-left: 22px;
 }
-.ad-scan-line:nth-child(3) {
+.aud-scan-line:nth-child(3) {
   width: 72%;
 }
-.ad-scan-line:nth-child(4) {
+.aud-scan-line:nth-child(4) {
   width: 36%;
   margin-left: 40px;
 }
-.ad-scan-line:nth-child(5) {
+.aud-scan-line:nth-child(5) {
   width: 86%;
 }
-.ad-scan-beam {
+.aud-scan-beam {
   position: absolute;
   left: 0;
   right: 0;
   top: 0;
   height: 24px;
   background: linear-gradient(180deg, transparent, rgba(139, 92, 246, 0.32), transparent);
-  animation: ad-scan-sweep 1.5s ease-in-out infinite;
+  animation: aud-scan-sweep 1.5s ease-in-out infinite;
 }
-@keyframes ad-scan-sweep {
+@keyframes aud-scan-sweep {
   0% {
     transform: translateY(-24px);
   }
@@ -3075,30 +3102,30 @@
   }
 }
 /* Organized result: clean form fields, revealed once as the page flips to organized. */
-.ad-scan-field {
+.aud-scan-field {
   display: grid;
   gap: 4px;
-  animation: ad-scan-fade 0.45s ease-out both;
+  animation: aud-scan-fade 0.45s ease-out both;
 }
-.ad-scan-field:nth-child(2) {
+.aud-scan-field:nth-child(2) {
   animation-delay: 0.12s;
 }
-.ad-scan-field:nth-child(3) {
+.aud-scan-field:nth-child(3) {
   animation-delay: 0.24s;
 }
-.ad-scan-lbl {
+.aud-scan-lbl {
   width: 42%;
   height: 4px;
   border-radius: 2px;
   background: #c9d2da;
 }
-.ad-scan-inp {
+.aud-scan-inp {
   height: 14px;
   border-radius: 4px;
   background: #ede6fd;
   border: 1px solid #c9b6f1;
 }
-@keyframes ad-scan-fade {
+@keyframes aud-scan-fade {
   from {
     opacity: 0;
     transform: translateY(6px);
@@ -3109,41 +3136,41 @@
   }
 }
 /* Sparkles in the page corners. */
-.ad-scan .ad-spark {
+.aud-scan .aud-spark {
   position: absolute;
   font-size: 17px;
 }
-.ad-scan-s1 {
+.aud-scan-s1 {
   top: -2px;
   right: 4px;
 }
-.ad-scan-s2 {
+.aud-scan-s2 {
   bottom: 2px;
   left: 4px;
   animation-delay: 0.5s;
 }
-.ad-proc-label {
+.aud-proc-label {
   font-size: 14px;
   font-weight: 600;
   color: var(--navy);
 }
-.ad-proc-next {
+.aud-proc-next {
   display: grid;
   gap: 7px;
   max-width: 34rem;
 }
-.ad-proc-next h3 {
+.aud-proc-next h3 {
   font-size: 17px;
   font-weight: 800;
   color: var(--navy);
 }
-.ad-proc-next p {
+.aud-proc-next p {
   margin: 0;
   font-size: 15px;
   color: var(--ink);
 }
 /* "What comes next?" points: a left-aligned list with purple bullets, centred as a block. */
-.ad-proc-points {
+.aud-proc-points {
   display: inline-grid;
   justify-self: center;
   gap: 7px;
@@ -3154,33 +3181,33 @@
   font-size: 15px;
   color: var(--ink);
 }
-.ad-proc-points li {
+.aud-proc-points li {
   position: relative;
   padding-left: 20px;
 }
-.ad-proc-points li::before {
+.aud-proc-points li::before {
   content: '•';
   position: absolute;
   left: 4px;
   color: #6d28d9;
   font-weight: 800;
 }
-.ad-ink-purple {
+.aud-ink-purple {
   color: #6d28d9;
   font-weight: 700;
 }
 /* Step 3 "What is each file?": one grid so every dropdown starts at the same vertical line. */
-.ad-classify {
+.aud-classify {
   display: grid;
   gap: 8px;
 }
-.ad-classify-row {
+.aud-classify-row {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 15rem;
   align-items: center;
   gap: 12px;
 }
-.ad-classify-name {
+.aud-classify-name {
   overflow: hidden;
   font-size: 14px;
   font-weight: 500;
@@ -3189,13 +3216,13 @@
   white-space: nowrap;
 }
 @media (max-width: 560px) {
-  .ad-classify-row {
+  .aud-classify-row {
     grid-template-columns: 1fr;
     gap: 4px;
   }
 }
 /* A styled dropdown: hides the bare native arrow and draws a chevron with room to breathe. */
-.ad-select {
+.aud-select {
   width: 100%;
   appearance: none;
   -webkit-appearance: none;
@@ -3206,17 +3233,17 @@
   background-size: 1rem;
 }
 @media (prefers-reduced-motion: reduce) {
-  .ad-spark,
-  .ad-scan-beam,
-  .ad-scan-field {
+  .aud-spark,
+  .aud-scan-beam,
+  .aud-scan-field {
     animation: none;
   }
-  .ad-scan-beam {
+  .aud-scan-beam {
     display: none;
   }
 }
 /* Collapsible sidebar help: a '?' toggle that reveals the "Need a hand?" card. */
-.ad-help-toggle {
+.aud-help-toggle {
   display: inline-flex;
   align-items: center;
   gap: 8px;
@@ -3224,7 +3251,7 @@
   font-weight: 600;
   color: var(--navy);
 }
-.ad-help-q {
+.aud-help-q {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -3237,30 +3264,30 @@
   font-weight: 700;
 }
 /* Nested stepper substeps: indented under their parent, smaller marker, grouped by a single bottom rule. */
-.ad-steps-compact .ad-step-hassub {
+.aud-steps-compact .aud-step-hassub {
   border-bottom: 0;
 }
-.ad-steps-compact .ad-substep {
+.aud-steps-compact .aud-substep {
   grid-template-columns: 20px 1fr;
   padding: 7px 0 7px 48px;
   border-bottom: 0;
 }
-.ad-steps-compact .ad-substep-last {
+.aud-steps-compact .aud-substep-last {
   border-bottom: 1px solid var(--line);
 }
-.ad-steps-compact .ad-substep .ad-step-dot {
+.aud-steps-compact .aud-substep .aud-step-dot {
   width: 20px;
   height: 20px;
   font-size: 11px;
   font-weight: 700;
 }
-.ad-steps-compact .ad-substep .ad-step-title {
+.aud-steps-compact .aud-substep .aud-step-title {
   font-size: 14px;
   font-weight: 600;
 }
 /* A styled "Choose files" button wrapping a hidden file input, so the native "No file chosen" text
  * never shows — the uploaded list below is the only place files appear. */
-.ad-filebtn {
+.aud-filebtn {
   display: inline-flex;
   align-items: center;
   gap: 8px;
@@ -3274,17 +3301,17 @@
   color: var(--ink);
   cursor: pointer;
 }
-.ad-filebtn:hover {
+.aud-filebtn:hover {
   background: var(--tint);
 }
-.ad-filebtn:focus-within {
+.aud-filebtn:focus-within {
   outline: 2px solid var(--navy);
   outline-offset: 2px;
 }
 /* ─── end #113 prefill review-step colours ─ */
 
 /* A folded part of a page (Fold.tsx). */
-.ad-fold > summary {
+.aud-fold > summary {
   display: flex;
   align-items: center;
   gap: 10px;
@@ -3293,35 +3320,35 @@
   list-style: none;
   font-weight: 700;
 }
-.ad-fold > summary::-webkit-details-marker {
+.aud-fold > summary::-webkit-details-marker {
   display: none;
 }
-.ad-fold-chev {
+.aud-fold-chev {
   flex: none;
   color: var(--muted);
   font-size: 10px;
   transition: transform 0.2s;
 }
-.ad-fold[open] > summary .ad-fold-chev {
+.aud-fold[open] > summary .aud-fold-chev {
   transform: rotate(90deg);
 }
-.ad-fold-head {
+.aud-fold-head {
   flex: 1;
   min-width: 0;
 }
-.ad-fold-head small {
+.aud-fold-head small {
   display: block;
   color: var(--muted);
   font-size: 13px;
   font-weight: 600;
 }
-.ad-fold-aside {
+.aud-fold-aside {
   flex: none;
   color: var(--muted);
   font-size: 13px;
   font-weight: 600;
 }
-.ad-fold-body {
+.aud-fold-body {
   padding: 4px 0 14px;
 }
 
@@ -3331,58 +3358,58 @@
     :root {
       interpolate-size: allow-keywords;
     }
-    :is(.ss-help, .ad-hand-help, .ad-fold)::details-content {
+    :is(.ss-help, .aud-hand-help, .aud-fold)::details-content {
       height: 0;
       overflow: clip;
       transition:
         height 0.2s ease-out,
         content-visibility 0.2s allow-discrete;
     }
-    :is(.ss-help, .ad-hand-help, .ad-fold)[open]::details-content {
+    :is(.ss-help, .aud-hand-help, .aud-fold)[open]::details-content {
       height: auto;
     }
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .ad-fold-chev {
+  .aud-fold-chev {
     transition: none;
   }
 }
 
 /* A page's shape while it loads (Placeholder.tsx). */
-.ad-ph {
+.aud-ph {
   display: grid;
   gap: 16px;
 }
-.ad-ph i {
+.aud-ph i {
   display: block;
   height: 14px;
   border-radius: 7px;
   background: linear-gradient(90deg, var(--line) 25%, var(--surface-alt) 45%, var(--line) 65%);
   background-size: 300% 100%;
-  animation: ad-ph 1.4s linear infinite;
+  animation: aud-ph 1.4s linear infinite;
 }
-.ad-ph .ad-ph-kick {
+.aud-ph .aud-ph-kick {
   width: 160px;
   height: 11px;
 }
-.ad-ph .ad-ph-title {
+.aud-ph .aud-ph-title {
   width: min(320px, 70%);
   height: 28px;
 }
-.ad-ph .ad-ph-line {
+.aud-ph .aud-ph-line {
   width: min(520px, 90%);
 }
-.ad-ph-card {
+.aud-ph-card {
   display: grid;
   gap: 16px;
   padding: 22px;
 }
-.ad-ph .ad-ph-head {
+.aud-ph .aud-ph-head {
   width: 200px;
   height: 18px;
 }
-@keyframes ad-ph {
+@keyframes aud-ph {
   from {
     background-position: 100% 0;
   }
@@ -3391,13 +3418,13 @@
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .ad-ph i {
+  .aud-ph i {
     animation: none;
   }
 }
 
 /* A quiet button that reads as a link: a second action beside the one main button. */
-.ad-linkbtn {
+.aud-linkbtn {
   padding: 0;
   border: 0;
   background: none;
@@ -3407,50 +3434,50 @@
   text-align: left;
   cursor: pointer;
 }
-.ad-linkbtn:hover {
+.aud-linkbtn:hover {
   text-decoration: underline;
   text-underline-offset: 2px;
 }
-.ad-linkbtn:disabled {
+.aud-linkbtn:disabled {
   opacity: 0.5;
   cursor: default;
 }
-.ad-linkbtn-danger {
+.aud-linkbtn-danger {
   color: var(--danger);
 }
 
 /* Long names take two lines at most in a list, never more. */
-.ad-name2 {
+.aud-name2 {
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
   overflow-wrap: anywhere;
 }
-.ad-fbar {
+.aud-fbar {
   display: block;
   height: 7px;
 }
-.ad-fbar.is-over > i {
+.aud-fbar.is-over > i {
   background: var(--alert);
 }
-.ad-fbar.is-under > i {
+.aud-fbar.is-under > i {
   background: var(--yellow);
 }
-.ad-steps8 {
+.aud-steps8 {
   display: flex;
   gap: 3px;
   margin-bottom: 3px;
 }
-.ad-steps8 i {
+.aud-steps8 i {
   width: 14px;
   height: 6px;
   border-radius: 3px;
   background: var(--line);
 }
-.ad-steps8 .is-done {
+.aud-steps8 .is-done {
   background: var(--brand);
 }
-.ad-steps8 .is-now {
+.aud-steps8 .is-now {
   background: var(--yellow);
 }

@@ -15,6 +15,7 @@ import { useApi, useLoad } from '@/hooks/useApi'
 import { shortDate } from '@/lib/format'
 import { HandCard } from '@/components/HandCard'
 import { AdminHow, AdminToolHead } from '@/pages/AdminPage'
+import { SourceWatchCard } from '@/pages/SourceWatchCard'
 import {
   Button,
   Card,
@@ -61,8 +62,8 @@ function limitText(r: RuleEntry): string {
 
 function RuleTable({ rules }: { rules: RuleEntry[] }) {
   return (
-    <div className="ad-tablewrap mt-3">
-      <table className="ad-table ad-table-fit rs-table">
+    <div className="aud-tablewrap mt-3">
+      <table className="aud-table aud-table-fit rs-table">
         <thead>
           <tr>
             <th>Citation</th>
@@ -256,11 +257,11 @@ export function RuleSetsPage({ admin = false }: { admin?: boolean }) {
           {askButton && <div className="mb-4 flex justify-end">{askButton}</div>}
         </>
       ) : (
-        <div className="ad-head">
+        <div className="aud-head">
           <div>
-            <p className="ad-eyebrow">Compliance reference</p>
-            <h1 className="ad-h1">Rule sets</h1>
-            <p className="ad-sub">
+            <p className="aud-eyebrow">Compliance reference</p>
+            <h1 className="aud-h1">Rule sets</h1>
+            <p className="aud-sub">
               The shared regulations a workspace and its engagements follow. Each month, an expense
               a rule covers gets a Needs attention check. Not legal advice: each rule says what the
               regulation says and links to its source; a person decides.
@@ -292,6 +293,8 @@ export function RuleSetsPage({ admin = false }: { admin?: boolean }) {
             </p>
           </HandCard>
         )}
+
+        {admin && <SourceWatchCard />}
 
         {!data && !error && <Empty>Loading rule sets…</Empty>}
 
@@ -357,10 +360,10 @@ export function RuleSetsPage({ admin = false }: { admin?: boolean }) {
             title={`Requested rule sets (${wsDetail?.name ?? ''})`}
             eyebrow="Submitted by your team"
           >
-            <ul className="ad-rows">
+            <ul className="aud-rows">
               {requests.map((r) => (
-                <li key={r.id} className="ad-row">
-                  <span className="ad-row-main">
+                <li key={r.id} className="aud-row">
+                  <span className="aud-row-main">
                     <b>{r.text}</b>
                     <span>
                       {r.by} · {shortDate(r.createdAt)}
@@ -378,7 +381,7 @@ export function RuleSetsPage({ admin = false }: { admin?: boolean }) {
           <form onSubmit={submitRequest} className="grid gap-4" noValidate>
             <ErrorNote message={formError} />
             {showProblems && toFix.length > 0 && (
-              <p className="ad-field-error-sum" role="status">
+              <p className="aud-field-error-sum" role="status">
                 Fill in or fix {toFix.join(', ')}
               </p>
             )}
@@ -399,7 +402,7 @@ export function RuleSetsPage({ admin = false }: { admin?: boolean }) {
             ) : (
               manageable[0] && (
                 <Field label="Workspace">
-                  <div className="ad-static">{manageable[0].name}</div>
+                  <div className="aud-static">{manageable[0].name}</div>
                 </Field>
               )
             )}
@@ -417,10 +420,10 @@ export function RuleSetsPage({ admin = false }: { admin?: boolean }) {
               />
             </Field>
             {/* A group, not a <label>: each link is named on its own, and the buttons sit outside any label. */}
-            <div className="ad-field ad-field-group" role="group" aria-labelledby={linksId}>
+            <div className="aud-field aud-field-group" role="group" aria-labelledby={linksId}>
               <span id={linksId}>
                 Links to official documents or guidelines
-                <i className="ad-req" aria-label="required">
+                <i className="aud-req" aria-label="required">
                   *
                 </i>
               </span>
@@ -451,7 +454,7 @@ export function RuleSetsPage({ admin = false }: { admin?: boolean }) {
                       )}
                     </div>
                     {shown.links[i] && (
-                      <small className="ad-field-error" role="alert">
+                      <small className="aud-field-error" role="alert">
                         {shown.links[i]}
                       </small>
                     )}
@@ -466,7 +469,7 @@ export function RuleSetsPage({ admin = false }: { admin?: boolean }) {
                 )}
               </div>
               {shown.all ? (
-                <small className="ad-field-error" role="alert">
+                <small className="aud-field-error" role="alert">
                   {shown.all}
                 </small>
               ) : (

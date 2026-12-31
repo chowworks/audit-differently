@@ -63,6 +63,7 @@ export function LineSections<T>({
   noun,
   amountOf,
   provedOf,
+  excludedOf = () => false,
   render,
   rowKey,
   reveal,
@@ -72,6 +73,8 @@ export function LineSections<T>({
   noun: [string, string]
   amountOf: (t: T) => number
   provedOf: (t: T) => boolean
+  /** A row the heading leaves out of its count, total and proved (an expense excluded from the grant, #116). */
+  excludedOf?: (t: T) => boolean
   render: (t: T) => ReactNode
   rowKey: (t: T) => string
   /** A row to show (a check's link to it): its line opens if it was folded. */
@@ -101,14 +104,16 @@ export function LineSections<T>({
     <>
       {groups.map((g) => {
         const isClosed = closed.has(g.key)
-        const count = `${g.all.length} ${g.all.length === 1 ? noun[0] : noun[1]}`
+        const counted = g.all.filter((t) => !excludedOf(t))
+        const excluded = g.all.length - counted.length
+        const count = `${counted.length} ${counted.length === 1 ? noun[0] : noun[1]}`
         // The alerts on an engagement's payroll (two files that disagree, a run the books differ on) carry no amount.
         const meta =
           g.key === OTHER_LINE
             ? count
-            : `${count} · ${money(g.all.reduce((s, t) => s + amountOf(t), 0))} · ${
-                g.all.filter(provedOf).length
-              } of ${g.all.length} proved`
+            : `${count} · ${money(counted.reduce((s, t) => s + amountOf(t), 0))} · ${
+                counted.filter(provedOf).length
+              } of ${counted.length} proved${excluded ? ` · ${excluded} excluded` : ''}`
         return (
           <Fragment key={g.key}>
             {/* The whole row folds on a click; the keyboard and a screen reader use its button (#118). */}

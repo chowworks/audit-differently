@@ -67,15 +67,15 @@ export function AwardSource({
     <div className="mt-1">
       {label &&
         (canOpen ? (
-          <button type="button" className="ad-source" onClick={open}>
-            <span className="ad-spark" aria-hidden="true">
+          <button type="button" className="aud-source" onClick={open}>
+            <span className="aud-spark" aria-hidden="true">
               ✨
             </span>
             {label}
           </button>
         ) : (
-          <span className="ad-source">
-            <span className="ad-spark" aria-hidden="true">
+          <span className="aud-source">
+            <span className="aud-spark" aria-hidden="true">
               ✨
             </span>
             {label}
@@ -147,12 +147,12 @@ export function BudgetDraftReview({
   return (
     <div className="grid gap-4">
       {lines.length > 0 && (
-        <table className="ad-table w-full text-sm">
+        <table className="aud-table w-full text-sm">
           <thead>
             <tr>
               <th>Budget line</th>
               <th>Monthly report line</th>
-              <th className="ad-num">Amount</th>
+              <th className="aud-num">Amount</th>
               <th>
                 <span className="sr-only">Actions</span>
               </th>
@@ -184,7 +184,7 @@ export function BudgetDraftReview({
                     ))}
                   </select>
                 </td>
-                <td className="ad-num">
+                <td className="aud-num">
                   <MoneyInput value={l.amount} onChange={(v) => setLine(i, { amount: v ?? 0 })} />
                 </td>
                 <td>
@@ -204,7 +204,7 @@ export function BudgetDraftReview({
               <td colSpan={2} className="font-bold">
                 Draft total
               </td>
-              <td className="ad-num font-bold">{money(draftTotal)}</td>
+              <td className="aud-num font-bold">{money(draftTotal)}</td>
               <td />
             </tr>
             {award != null && (
@@ -212,7 +212,7 @@ export function BudgetDraftReview({
                 <td colSpan={2} className="text-soft">
                   Award amount
                 </td>
-                <td className="ad-num text-soft">{money(award)}</td>
+                <td className="aud-num text-soft">{money(award)}</td>
                 <td>
                   {diff === 0 ? (
                     <Chip tone="ok">matches</Chip>

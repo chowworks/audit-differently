@@ -23,18 +23,16 @@ export function kindOfName(
   name: string,
   kinds: SpendingKindsDto | null
 ):
-  /** `exact`: chosen for this name itself; false: for its own part, written without its parents (6000 Ops:Travel → Travel). */
-  | { kind: SpendingKind; by: 'chosen'; who: string | null; at: string; exact: boolean }
+  | { kind: SpendingKind; by: 'chosen'; who: string | null; at: string }
   | { kind: SpendingKind; by: 'name' }
   | null {
   const key = aliasKey(name)
   const own = name.includes(':') ? aliasKey(name.split(':').pop()!) : ''
   const chosen = kinds?.chosen ?? []
-  const whole = chosen.find((c) => aliasKey(c.name) === key)
   const hit =
-    whole ?? (own && own !== key ? chosen.find((c) => aliasKey(c.name) === own) : undefined)
-  if (hit)
-    return { kind: hit.kind as SpendingKind, by: 'chosen', who: hit.by, at: hit.at, exact: !!whole }
+    chosen.find((c) => aliasKey(c.name) === key) ??
+    (own && own !== key ? chosen.find((c) => aliasKey(c.name) === own) : undefined)
+  if (hit) return { kind: hit.kind as SpendingKind, by: 'chosen', who: hit.by, at: hit.at }
   const read = kindFromName(name)
   return read ? { kind: read, by: 'name' } : null
 }
@@ -57,7 +55,7 @@ export function KindCell({
       ) : (
         <span className="text-soft">Not known</span>
       )}
-      <span className="ad-table-sub">
+      <span className="aud-table-sub">
         {k?.by === 'chosen'
           ? `Chosen${k.who ? ` by ${k.who}` : ''}, ${shortDate(k.at)}`
           : k
@@ -98,7 +96,7 @@ export function UnknownKinds({
       <ul className="mt-2 grid gap-1 text-sm">
         {unknown.map((u) => (
           <li key={u.name} className="flex flex-wrap items-center gap-2">
-            <span className="ad-mono">{u.name}</span>
+            <span className="aud-mono">{u.name}</span>
             <span className="text-soft">
               {u.expenses} {u.expenses === 1 ? 'expense' : 'expenses'}
             </span>
@@ -207,7 +205,7 @@ export function KindModal({
       )}
       <div className="grid gap-4">
         <p className="text-sm">
-          <span className="ad-mono font-semibold">{name}</span>
+          <span className="aud-mono font-semibold">{name}</span>
           <span className="text-soft">
             {' · '}
             {now
@@ -231,9 +229,7 @@ export function KindModal({
         >
           <select className={inputClass} value={pick} onChange={(e) => setPick(e.target.value)}>
             <option value="">Choose…</option>
-            {/* Only a choice made for this very name can be taken back here; one made for its own part is overridden by
-                choosing a kind. */}
-            {now?.by === 'chosen' && now.exact && read && (
+            {now?.by === 'chosen' && read && (
               <option value={FROM_NAME}>
                 Read it from the name ({SPENDING_KIND_LABELS[read]})
               </option>

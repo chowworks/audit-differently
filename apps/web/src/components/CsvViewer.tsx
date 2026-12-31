@@ -80,10 +80,10 @@ export function CsvViewer({
 
   const columns = Math.max(0, ...(rows ?? []).map((r) => r.length))
   return (
-    <div className="ad-statement">
+    <div className="aud-statement">
       <ErrorNote message={error} />
       {rows && (
-        <div className="ad-statement-bar">
+        <div className="aud-statement-bar">
           <span className="text-xs text-soft">
             {rows.length} {rows.length === 1 ? 'row' : 'rows'}
           </span>
@@ -106,10 +106,10 @@ export function CsvViewer({
           </Button>
         </div>
       )}
-      <div className="ad-statement-pane ad-csv-pane">
+      <div className="aud-statement-pane aud-csv-pane">
         {!rows && !error && <p className="text-sm text-soft">Opening the file…</p>}
         {rows && (
-          <table className="ad-csv">
+          <table className="aud-csv">
             <tbody>
               {rows.map((r, i) => (
                 <tr key={i}>

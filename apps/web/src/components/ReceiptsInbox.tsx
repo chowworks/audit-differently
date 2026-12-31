@@ -52,13 +52,19 @@ const SUBJECT_WORDS = EMAILED_KINDS.map((k) => EMAILED_KIND_WORDS[k][0]!)
  */
 function HowItWorks({ open, children }: { open: boolean; children: React.ReactNode }) {
   return (
-    <details className="ad-hand-help" open={open}>
+    <details className="aud-hand-help" open={open}>
       <summary>
-        <span className="ad-hand-i" aria-hidden="true">
+        <span className="aud-hand-i" aria-hidden="true">
           i
         </span>
         How it works
-        <svg className="ad-hand-chev" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
+        <svg
+          className="aud-hand-chev"
+          width="12"
+          height="12"
+          viewBox="0 0 12 12"
+          aria-hidden="true"
+        >
           <path
             d="M2.5 4.5 6 8l3.5-3.5"
             fill="none"
@@ -69,7 +75,7 @@ function HowItWorks({ open, children }: { open: boolean; children: React.ReactNo
           />
         </svg>
       </summary>
-      <ol className="ad-hand-steps">{children}</ol>
+      <ol className="aud-hand-steps">{children}</ol>
     </details>
   )
 }
@@ -199,7 +205,7 @@ export function ReceiptsAddress({
         }
       >
         {w.receiptsAddress && (
-          <span className="ad-mono block text-sm">{w.receiptsEmail ?? w.receiptsAddress}</span>
+          <span className="aud-mono block text-sm">{w.receiptsEmail ?? w.receiptsAddress}</span>
         )}
         Owners and bookkeepers email receipts, payroll files and award documents here from their own
         address.
@@ -207,7 +213,7 @@ export function ReceiptsAddress({
         {!w.receiptsAddress && w.canManage && (
           <form onSubmit={save} className="mt-3 flex flex-wrap items-center gap-2">
             <input
-              className={`${inputClass} ad-mono max-w-xs`}
+              className={`${inputClass} aud-mono max-w-xs`}
               aria-label="Documents address, the part before the @"
               placeholder="your-team"
               value={local}
@@ -217,12 +223,12 @@ export function ReceiptsAddress({
                 setTaken(null)
               }}
             />
-            <span className="ad-mono text-sm text-soft">@{domain ?? 'your documents domain'}</span>
+            <span className="aud-mono text-sm text-soft">@{domain ?? 'your documents domain'}</span>
             <Button type="submit" size="sm" kind="navy" disabled={busy || !clean || !valid}>
               Save address
             </Button>
             {!valid || taken ? (
-              <small className="ad-field-error w-full" role="alert">
+              <small className="aud-field-error w-full" role="alert">
                 {taken ??
                   '3 to 40 lowercase letters, digits and hyphens, starting and ending with a letter or digit.'}
               </small>
@@ -251,7 +257,7 @@ export function ReceiptsAddress({
             )
           }
         >
-          <span className="ad-ai-tag my-1 inline-block">✨ Optional AI Automation</span>
+          <span className="aud-ai-tag my-1 inline-block">✨ Optional AI Automation</span>
           <span className="block">
             On, a receipt whose PDF text does not give the amount, date and vendor is sent to an AI
             model to read them, and award documents (&quot;award&quot; in the subject) are sent to
@@ -328,12 +334,12 @@ function ChangeReceiptsAddress({
   }
   return (
     <Modal title="Change the documents address" onClose={onClose}>
-      <form onSubmit={save} className="ad-change-address">
+      <form onSubmit={save} className="aud-change-address">
         <ErrorNote message={error} />
-        <div className="ad-change-address-lead">
+        <div className="aud-change-address-lead">
           <p>
             <strong>
-              Mail to <span className="ad-mono">{w.receiptsEmail ?? w.receiptsAddress}</span> is
+              Mail to <span className="aud-mono">{w.receiptsEmail ?? w.receiptsAddress}</span> is
               refused from the moment you change it.
             </strong>
           </p>
@@ -344,10 +350,10 @@ function ChangeReceiptsAddress({
           </ol>
         </div>
         <Field label="New address, the part before the @" error={fieldError} required>
-          <div className="ad-change-address-input">
+          <div className="aud-change-address-input">
             <input
               ref={field}
-              className={`${inputClass} ad-mono`}
+              className={`${inputClass} aud-mono`}
               placeholder="your-team"
               value={local}
               maxLength={40}
@@ -356,10 +362,10 @@ function ChangeReceiptsAddress({
                 setTaken(null)
               }}
             />
-            <span className="ad-mono text-sm text-soft">@{domain ?? 'your documents domain'}</span>
+            <span className="aud-mono text-sm text-soft">@{domain ?? 'your documents domain'}</span>
           </div>
         </Field>
-        <div className="ad-change-address-foot">
+        <div className="aud-change-address-foot">
           <Button kind="ghost" type="button" onClick={onClose}>
             Cancel
           </Button>
@@ -393,12 +399,12 @@ export function EmailInBox({
       lead="Email documents and receipts to link them to your workspace and engagements."
     >
       <CopyPill label="Email" value={address} />
-      <div className={steps ? 'ad-hand-two' : undefined}>
-        <div className="ad-hand-q">
+      <div className={steps ? 'aud-hand-two' : undefined}>
+        <div className="aud-hand-q">
           <h3>Emailing receipts?</h3>
-          <p className="ad-hand-address">
-            <span className="ad-hand-address-label">Subject</span>
-            <span className="ad-mono">&lt;word&gt; &lt;month&gt;</span>
+          <p className="aud-hand-address">
+            <span className="aud-hand-address-label">Subject</span>
+            <span className="aud-mono">&lt;word&gt; &lt;month&gt;</span>
           </p>
           <CopyPill label="Example" value="receipts November" />
           <HowItWorks open={steps}>
@@ -408,7 +414,7 @@ export function EmailInBox({
               {SUBJECT_WORDS.map((w, i) => (
                 <Fragment key={w}>
                   {i > 0 && ' '}
-                  <code className="ad-hand-word">{w}</code>
+                  <code className="aud-hand-word">{w}</code>
                 </Fragment>
               ))}
               . No word: they&apos;re receipts. Add an engagement&apos;s code to file them on its
@@ -418,16 +424,16 @@ export function EmailInBox({
             <li>Never email eligibility records: upload those on the engagement.</li>
           </HowItWorks>
         </div>
-        <div className="ad-hand-q">
+        <div className="aud-hand-q">
           <h3>Emailing documents to start an engagement?</h3>
-          <p className="ad-hand-address">
-            <span className="ad-hand-address-label">Subject</span>
-            <span className="ad-mono">award &lt;engagement name&gt;</span>
+          <p className="aud-hand-address">
+            <span className="aud-hand-address-label">Subject</span>
+            <span className="aud-mono">award &lt;engagement name&gt;</span>
           </p>
           <CopyPill label="Example" value="award Summer Bridge" />
           <HowItWorks open={steps}>
             <li>
-              Put <code className="ad-hand-word">award</code> in the subject. No month is needed.
+              Put <code className="aud-hand-word">award</code> in the subject. No month is needed.
             </li>
             <li>
               Attach the award letter, contract, proposal or budget (PDF, Word, PNG or JPG), each
@@ -504,8 +510,8 @@ export function ReceiptsInbox({
   const open = listed.filter((r) => !settled(r))
   const done = listed.filter(settled)
   const table = (items: InboundReceiptDto[]) => (
-    <div className="ad-tablewrap">
-      <table className="ad-table ad-table-fit">
+    <div className="aud-tablewrap">
+      <table className="aud-table aud-table-fit">
         <thead>
           <tr>
             <th>Received</th>
@@ -524,7 +530,7 @@ export function ReceiptsInbox({
           {items.map((r) => (
             <tr key={r.id}>
               <td className="whitespace-nowrap">{shortDate(r.receivedAt)}</td>
-              <td className="ad-mono text-xs">
+              <td className="aud-mono text-xs">
                 {r.fromAddress ? <EmailText value={r.fromAddress} /> : '—'}
               </td>
               <td>{r.subject || <span className="text-soft">(no subject)</span>}</td>
@@ -539,12 +545,12 @@ export function ReceiptsInbox({
                     <span>{whereFiled(r)}</span>
                   ))}
                 {r.reason && <span>{capitalize(r.reason)}</span>}
-                {r.error && <span className="ad-table-sub">{r.error}</span>}
+                {r.error && <span className="aud-table-sub">{r.error}</span>}
               </td>
               {data.canManage && (
                 <td>
                   {/* Stacked, so the column stays narrow and the table fits its card. */}
-                  <div className="ad-row-actions">
+                  <div className="aud-row-actions">
                     {r.status === 'unmatched' && (
                       <Button size="sm" kind="navy" onClick={() => setFiling(r)}>
                         File it
@@ -553,7 +559,7 @@ export function ReceiptsInbox({
                     {(r.status === 'failed' || r.status === 'unmatched') && (
                       <button
                         type="button"
-                        className="ad-linkbtn"
+                        className="aud-linkbtn"
                         disabled={busy === r.id}
                         onClick={() => runAgain(r.id)}
                       >
@@ -563,7 +569,7 @@ export function ReceiptsInbox({
                     {(r.status === 'failed' || r.status === 'unmatched') && (
                       <button
                         type="button"
-                        className="ad-linkbtn ad-linkbtn-danger"
+                        className="aud-linkbtn aud-linkbtn-danger"
                         onClick={() => setDismissing(r)}
                       >
                         Dismiss
@@ -822,9 +828,9 @@ function DismissModal({
           {receipt.subject || '(no subject)'} · {receipt.fromAddress ?? 'unknown sender'}. It leaves
           the inbox and nothing is filed. The access log keeps who dismissed it and why.
         </p>
-        <fieldset className="ad-field">
+        <fieldset className="aud-field">
           <span>
-            Why<i className="ad-req">*</i>
+            Why<i className="aud-req">*</i>
           </span>
           <div className="grid gap-2">
             {DISMISS_REASONS.map((r) => (

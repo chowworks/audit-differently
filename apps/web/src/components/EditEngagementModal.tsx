@@ -82,9 +82,6 @@ export function EditEngagementModal({
     eligibilityItems: c.eligibilityItems.map((i) => ({ ...i })),
     waivers: { ...c.waivers },
     customValues: { ...c.customValues },
-    // Its own list only when it keeps one (#116): choosing "Its own list" then starts from the workspace's.
-    ownRuleSets: c.ownRuleSets,
-    ruleSets: c.ownRuleSets ? c.ruleSets : [],
     awardTerms: cleanAwardTerms(c.awardTerms),
   })
   // Set once Save found a required custom field empty: each one is then marked beside it.
@@ -182,7 +179,7 @@ export function EditEngagementModal({
         setOpened((o) => ({ ...o, [key]: open }))
       }}
     >
-      <summary className="ad-group-title cursor-pointer">{title}</summary>
+      <summary className="aud-group-title cursor-pointer">{title}</summary>
       <div className="grid gap-4 pb-3 sm:grid-cols-2">{children}</div>
     </details>
   )
@@ -217,7 +214,7 @@ export function EditEngagementModal({
             hint="Put it in the subject of an emailed receipt to file it here, e.g. Receipt CP26"
           >
             <input
-              className={`${inputClass} ad-mono`}
+              className={`${inputClass} aud-mono`}
               value={form.code ?? ''}
               maxLength={20}
               onChange={(e) => set('code', e.target.value.toUpperCase())}
@@ -241,7 +238,7 @@ export function EditEngagementModal({
           'Step 1 · Proposal',
           <>
             {text('solicitation', 'Proposal name', undefined, 'sm:col-span-2')}
-            <div className="ad-field sm:col-span-2">
+            <div className="aud-field sm:col-span-2">
               <span>Tags</span>
               <TagPicker
                 types={c.tagTypes}
@@ -310,7 +307,7 @@ export function EditEngagementModal({
           <>
             <Field label="Contract number" className="sm:col-span-2">
               <input
-                className={`${inputClass} ad-mono`}
+                className={`${inputClass} aud-mono`}
                 value={form.number ?? ''}
                 onChange={(e) => set('number', e.target.value)}
               />
@@ -348,12 +345,11 @@ export function EditEngagementModal({
         )}
         {group(
           'rules',
-          'Rule sets & award’s own terms',
+          // The rule sets have their own dialog (Edit rule sets, on Engagement details; #245).
+          'Award’s own terms',
           <RuleSetsField
-            ruleSets={form.ruleSets ?? []}
-            onRuleSets={(v) => set('ruleSets', v)}
-            ownRuleSets={form.ownRuleSets ?? false}
-            onOwnRuleSets={(v) => set('ownRuleSets', v)}
+            ruleSets={c.ruleSets}
+            ownRuleSets={c.ownRuleSets}
             workspaceRuleSets={c.workspaceRuleSets}
             awardTerms={form.awardTerms ?? {}}
             onAwardTerms={(v) => set('awardTerms', v)}

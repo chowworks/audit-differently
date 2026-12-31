@@ -1,20 +1,15 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useParams } from 'react-router-dom'
-import {
-  minutesInWords,
-  opensAsOwnCopy,
-  type ReportItem,
-  type ReportLine,
-  type SharedLinkGate,
-  type SharedReport,
-} from '@ad/types'
+import { minutesInWords, type ReportLine, type SharedLinkGate, type SharedReport } from '@ad/types'
 import { ApiTokenProvider } from '@/hooks/useApi'
 import { ApiError, apiDownload, apiFetch } from '@/services/api'
-import { proofDoc, proofLabel, transactions } from '@/lib/final-report'
-import { localDate, money, periodLabel, shortDate } from '@/lib/format'
+import { transactions } from '@/lib/final-report'
+import { localDate, money, shortDate } from '@/lib/format'
 import { Placeholder } from '@/components/Placeholder'
 import { Button, Card, ErrorNote, Notice, Tile } from '@/components/ui'
-import { Evidence, TransactionView, highlightOf, pageOf } from '../final-report/TransactionView'
+import { TransactionView } from '../final-report/TransactionView'
+import { FunderReport } from './FunderReport'
+import { SharedEvidence, type OpenItem } from './SharedEvidence'
 import { Icon } from '@/components/icons'
 import '../final-report/final-report.css'
 import './shared.css'
@@ -156,16 +151,16 @@ export function SharedPage() {
 function Frame({ children }: { children: React.ReactNode }) {
   return (
     <div className="min-h-screen flex flex-col">
-      <div className="ad-top">
-        <header className="ad-wrap ad-header">
-          <span className="ad-brand">
-            <span className="ad-wordmark">
-              audit<span className="ad-slash">/</span>differently
+      <div className="aud-top">
+        <header className="aud-wrap aud-header">
+          <span className="aud-brand">
+            <span className="aud-wordmark">
+              audit<span className="aud-slash">/</span>differently
             </span>
           </span>
         </header>
       </div>
-      <main className="ad-wrap ad-main w-full min-w-0 flex-1">{children}</main>
+      <main className="aud-wrap aud-main w-full min-w-0 flex-1">{children}</main>
     </div>
   )
 }
@@ -245,7 +240,10 @@ function CodeStep({
             <Icon name="shield" size={26} />
           </div>
           <p className="sh-eyebrow">Secure shared records</p>
-          <h1 className="sh-title">{gate.workspaceName} shared transactions with you</h1>
+          <h1 className="sh-title">
+            {gate.workspaceName} shared{' '}
+            {gate.kind === 'funder' ? 'monthly reports' : 'transactions'} with you
+          </h1>
           <p className="sh-hello">
             Hello {gate.recipientName}. To keep these records private, we check it's you first.
           </p>
@@ -363,7 +361,7 @@ function Shared({
 }) {
   const [r, setR] = useState<SharedReport | null>(null)
   const [failed, setFailed] = useState<string | null>(null)
-  const [open, setOpen] = useState<{ item: ReportItem; at: number } | null>(null)
+  const [open, setOpen] = useState<OpenItem | null>(null)
   const [q, setQ] = useState('')
   const [from, setFrom] = useState('')
   const [to, setTo] = useState('')
@@ -388,9 +386,20 @@ function Shared({
     apiFetch<SharedReport>(`/shared/${token}/report`, session).then(setR).catch(onError)
   }, [token, session, onError])
 
-  const label = useMemo(() => new Map(r?.lineLabels.map((l) => [l.line, l.label])), [r])
   if (failed && !r) return <ErrorNote message={failed} />
   if (!r) return <Placeholder />
+  if (r.funder)
+    return (
+      <FunderReport
+        token={token}
+        session={session}
+        r={r}
+        funder={r.funder}
+        failed={failed}
+        onError={onError}
+        onRetry={() => setFailed(null)}
+      />
+    )
   const total = r.items.reduce((t, i) => t + i.amount, 0)
 
   const download = async () => {
@@ -412,13 +421,13 @@ function Shared({
   return (
     <div className={open ? 'fr-room' : undefined}>
       <div className="sh-head">
-        <p className="ad-eyebrow">Shared by {r.workspaceName}</p>
-        <h1 className="ad-h1">{r.engagement.name}</h1>
+        <p className="aud-eyebrow">Shared by {r.workspaceName}</p>
+        <h1 className="aud-h1">{r.engagement.name}</h1>
         <p className="text-sm text-soft">
           {[r.engagement.funder, r.engagement.number].filter(Boolean).join(' · ')}
         </p>
       </div>
-      <div className="ad-tiles">
+      <div className="aud-tiles">
         <Tile label="Transactions" value={r.items.length} />
         <Tile label="Total" value={money(total)} />
         <Tile label="Documents" value={docs} />
@@ -473,32 +482,12 @@ function Shared({
         </p>
       </Card>
       {open && (
-        <Evidence
-          head={`${open.item.payee}, ${shortDate(open.item.date)}: ${money(open.item.amount)}`}
+        <SharedEvidence
+          token={token}
           list={listed.length ? listed : r.items}
-          item={open.item}
-          facts={[
-            ['Date', shortDate(open.item.date)],
-            ['Paid to', open.item.payee],
-            ['Line', label.get(open.item.line) ?? open.item.line],
-            ['Month reported', periodLabel(open.item.period)],
-            ['Charged to the grant', money(open.item.amount)],
-            ['What', open.item.what],
-          ]}
-          steps={open.item.documents.map((d) => ({
-            title: proofLabel(d),
-            doc: proofDoc(open.item, d),
-            original: d.document,
-            src: opensAsOwnCopy(d.document.kind, d.purpose, open.item.allocationType)
-              ? `/shared/${token}/proof/${open.item.target}/${open.item.id}/${d.document.id}`
-              : `/shared/${token}/documents/${d.document.id}/file`,
-            page: pageOf(d, open.item),
-            said: highlightOf(d),
-          }))}
-          step={open.at}
-          onStep={(n) => setOpen({ item: open.item, at: n })}
-          onPick={(i) => setOpen({ item: i, at: 0 })}
-          onClose={() => setOpen(null)}
+          lines={r.lineLabels}
+          open={open}
+          setOpen={setOpen}
         />
       )}
     </div>

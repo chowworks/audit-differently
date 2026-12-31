@@ -35,10 +35,10 @@ export function ContactPage() {
   const demo = topic === 'demo'
   return (
     <div className="mx-auto max-w-2xl">
-      <div className="ad-head">
+      <div className="aud-head">
         <div>
-          <h1 className="ad-h1">{demo ? 'Book a demo' : 'Contact us'}</h1>
-          <p className="ad-sub">
+          <h1 className="aud-h1">{demo ? 'Book a demo' : 'Contact us'}</h1>
+          <p className="aud-sub">
             {demo
               ? 'Tell us a little about your team and we will set up a time to walk you through it.'
               : 'Questions about Audit Differently, a demo for your team, or anything else: write here and we will answer by email.'}

@@ -297,6 +297,15 @@ describe('ForecastService', () => {
     expect(d.transactions.map((t) => t.key)).toEqual(['x-1', 'pay:r-7', 'x-2'])
   })
 
+  it("counts submitted months alone on a funder link's page, and lists no transaction (#237)", async () => {
+    const { prisma, svc } = setup()
+    const d = await svc.submittedOnly('e-1', W)
+    expect(prisma.monthlyReport.findMany.mock.calls[0][0]!.where!.OR[0]).toMatchObject({
+      status: { in: ['submitted'] },
+    })
+    expect(Object.keys(d!)).toEqual(['engagement', 'counted', 'lines'])
+  })
+
   it('lists the participants pay as one row a month, with no names', async () => {
     const { svc } = setup()
     const d = await svc.get(member('owner'), 'e-1')

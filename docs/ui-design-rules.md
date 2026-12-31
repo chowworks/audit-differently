@@ -32,33 +32,33 @@ instruction, 2026-10-16, after several plain boxes that looked bad):
 - **How to do something, a tip, a reminder** ("Email receipts in", "Need a hand?"): `HandCard`
   (`components/HandCard.tsx`): navy, the yellow circle with a sign (`icon`), a title, one bold line (`lead`), then at
   most a short paragraph or a numbered list of steps. An address or code to use goes in its pill with a Copy button
-  (`ad-hand-address`).
+  (`aud-hand-address`).
 - **Where a record stands** (edits requested, sent back, approved, submitted): the month page's `StatusPanel`
   (`report-layouts/shared.tsx`): sign, heading, who and when, their own words quoted, then "What to do next".
 - **Setting up a new workspace** (owners, until every item is set): its own light green card, "Set up your new workspace"
   (`pages/WorkspaceSetup.tsx`, #143; owner's choice, 2026-11-28): a progress ring, the steps as tiles, "Next up" on the
   first not done, and what a workspace is (`WORKSPACE_ABOUT`), which the navy "What's a workspace?" card says once it is gone.
-- **AI:** the `ad-ai-optin` box with its chip (CLAUDE.md, "AI in the app"); in Workspace Settings, a row with the chip and no box.
+- **AI:** the `aud-ai-optin` box with its chip (CLAUDE.md, "AI in the app"); in Workspace Settings, a row with the chip and no box.
 - **Workspace Settings** (`pages/SettingsSheet.tsx`; owner's choice, 2026-12-28): a menu on the left, one part at a time.
   Every setting is an `ActionRow`: its name and a line about it, its control at the end; what can't be undone goes last,
   in the `DangerZone`. **No popup over a popup there:** a form or a question opens in the panel beside the menu, in place
   of the part, with Back (`DialogPanel` in `ui.tsx` does it for every `Modal` inside).
 - **The end of a flow** (an import done, a batch uploaded): Import transactions' step 5: a green check with what
-  happened as a centred heading (`ad-done`), the numbers as the month page's tiles (`ad-done-tiles`), then a
+  happened as a centred heading (`aud-done`), the numbers as the month page's tiles (`aud-done-tiles`), then a
   `HandCard` "What to do next". Never a `Notice`.
 - **What just happened** after a small action on a page ("Matched to expense 2105."): `Notice`, one line of coloured
-  text with no box (`ad-quiet`, owner's decision, 2026-10-18): a green ✓ for "that worked", passed `fade` so it fades
+  text with no box (`aud-quiet`, owner's decision, 2026-10-18): a green ✓ for "that worked", passed `fade` so it fades
   after a few seconds; a warning or a standing state stays and is never faded. A `Notice` is never used for guidance, a
   tip, a reminder, the end of a flow, or inside a dialog's steps (there, the problem goes beside its field, or as the
   `ErrorNote` at the top).
 - **How to use a screen**, when it isn't obvious: a closed "How to …?" line under its controls with the navy `info` icon (a `<details>`, `.ss-help`), opened
-  on a click, never on hover alone. Inside a navy `HandCard` it is a "How it works" pill (`.ad-hand-help`: the "i"
+  on a click, never on hover alone. Inside a navy `HandCard` it is a "How it works" pill (`.aud-hand-help`: the "i"
   circle and a chevron, lit when open; the emailed documents card, #197).
 - **Adding from a file** (Bulk Add Names, a mapping, a list): never a bare file button. The button opens a dialog
   (`components/BulkAddModal.tsx`, owner's decision, 2026-11-27): the navy `HandCard` the payroll match's upload uses
   (one bold line on what the file adds, the steps, then the columns and "Download a sample (CSV)" in its pill, fictional
   rows to replace), each column explained under it, then a "Select file to upload" field and a navy "Add names"; a refusal shows at the dialog's top. Import transactions' first step and the payroll match's upload follow the same order.
-- **What went wrong** (a refusal, a failed save): `ErrorNote` (`ad-error`: a soft red band, ⚠️ then the message in
+- **What went wrong** (a refusal, a failed save): `ErrorNote` (`aud-error`: a soft red band, ⚠️ then the message in
   bold red), at the top of the form, dialog or section; a problem with one field goes beside that field. Never wrap an
   error in `Notice` or style a new error box.
 

@@ -29,11 +29,11 @@ export function AdminWorkspacePage() {
   const w = { ...data, canManage: true }
   return (
     <>
-      <div className="ad-head">
+      <div className="aud-head">
         <div>
-          <p className="ad-eyebrow">Workspace</p>
-          <h1 className="ad-h1">{w.name}</h1>
-          <p className="ad-sub">
+          <p className="aud-eyebrow">Workspace</p>
+          <h1 className="aud-h1">{w.name}</h1>
+          <p className="aud-sub">
             Created {shortDate(w.createdAt)} ·{' '}
             {w.termsAcceptedAt
               ? `Terms accepted by its first owner ${shortDate(w.termsAcceptedAt)}`
@@ -52,10 +52,10 @@ export function AdminWorkspacePage() {
           <Card title="Suggestions">
             {w.suggestions.length === 0 && <Empty>No suggestions yet.</Empty>}
             {w.suggestions.length > 0 && (
-              <ul className="ad-rows">
+              <ul className="aud-rows">
                 {w.suggestions.map((s) => (
-                  <li key={s.id} className="ad-row">
-                    <span className="ad-row-main">
+                  <li key={s.id} className="aud-row">
+                    <span className="aud-row-main">
                       <span>
                         {s.kind === 'rule-set' && (
                           <>

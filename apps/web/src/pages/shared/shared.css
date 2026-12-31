@@ -280,3 +280,25 @@
 .sh-resent {
   margin: -4px 0 12px;
 }
+/* The funder's form on a funder link (#237): a line with transactions behind it is clicked to list them. */
+/* On a phone two money tiles side by side are wider than the screen. */
+@media (max-width: 480px) {
+  .sh-burn .aud-tiles {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.sh-form {
+  overflow-x: auto;
+}
+.sh-form > div {
+  min-width: 720px;
+}
+.sh-form-row {
+  cursor: pointer;
+}
+.sh-form-row:hover {
+  background: #f2f8f4;
+}
+.sh-form-row.on {
+  background: #dff3e6;
+}

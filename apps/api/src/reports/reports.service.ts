@@ -13,6 +13,7 @@ import {
   CROSS_MONTH_CHECK_CODES,
   type CheckCode,
   type CheckRecordsDto,
+  DRAFT_ONLY_DECISIONS,
   DECIDED_CHECK_CODES,
   DECISION_COMMENT_MAX,
   DOCUMENT_PURPOSES,
@@ -35,6 +36,7 @@ import {
   type ClosingInput,
   type PayrollSplitDto,
   type ReportDetail,
+  type ReportForm,
   type ReportStatus,
   type StatementMark,
   type WexPaymentDto,
@@ -170,7 +172,53 @@ export function refuseFromBooks(e: { booksKey?: string | null }): void {
     )
 }
 
+/**
+ * What the funder's form prints for a month, and nothing more of it (#237). `comments` and `explanations` (#115) are the
+ * form's own Section III, which the funder is sent; the engagement's tags are those of the types the form lists.
+ */
+export function formOf(
+  d: ReportDetail,
+  comments: string | null,
+  explanations: ReportForm['explanations']
+): ReportForm {
+  const e = d.engagement
+  const tagTypes = d.tagTypes.filter((t) => t.appliesTo.includes('engagement'))
+  return {
+    period: d.period,
+    isFinal: d.isFinal,
+    submittedAt: d.submittedAt,
+    preparedByName: d.preparedByName,
+    authorizedByName: d.authorizedByName,
+    authorizedAt: d.authorizedAt,
+    comments,
+    explanations,
+    lines: d.lines,
+    tagTypes,
+    engagement: {
+      name: e.name,
+      number: e.number,
+      funder: e.funder,
+      funders: e.funders,
+      periodStart: e.periodStart,
+      periodEnd: e.periodEnd,
+      tags: e.tags.filter((tag) => tagTypes.some((t) => tag.startsWith(`${t.key}:`))),
+      reportDueDay: e.reportDueDay,
+      reportTo: e.reportTo,
+      preparerName: e.preparerName,
+      preparerOrganization: e.preparerOrganization,
+      authorizerOrganization: e.authorizerOrganization,
+      workspace: { name: e.workspace.name },
+    },
+  }
+}
+
 export type ReportRow = NonNullable<Awaited<ReturnType<ReportsService['find']>>>
+
+/** A month's confirmed budget line explanations (#115), in the budget's order. */
+const explanationsOf = (r: Pick<ReportRow, 'explanations'>): ReportForm['explanations'] =>
+  [...(r.explanations ?? [])]
+    .sort((a, b) => a.budgetLine.sortOrder - b.budgetLine.sortOrder)
+    .map((x) => ({ line: x.budgetLine.name, text: x.text }))
 
 @Injectable()
 export class ReportsService {
@@ -251,7 +299,8 @@ export class ReportsService {
     caller: Caller,
     engagementId: string,
     // A shared link (#236) builds its page from the report and writes its own line, naming what it shows.
-    { quiet = false }: { quiet?: boolean } = {}
+    // `forms`: a funder link's (#237), each month with what the funder's form prints.
+    { quiet = false, forms = false }: { quiet?: boolean; forms?: boolean } = {}
   ): Promise<Omit<FinalReport, 'package'>> {
     const c = await this.prisma.engagement.findFirst({
       where: { id: engagementId, ...tenantWhere(caller) },
@@ -301,6 +350,7 @@ export class ReportsService {
         signedCopy: d.signedCopy,
         reopenings: d.reopenings,
         payrollDocuments: d.payrollDocuments,
+        ...(forms ? { form: formOf(d, r.comments, explanationsOf(r)) } : {}),
       })
     }
     const items = months.reduce((t, m) => t + m.expenses.length + m.wexPayments.length, 0)
@@ -321,6 +371,7 @@ export class ReportsService {
         name: c.name,
         number: c.number,
         funder: c.funder,
+        funderContact: c.funderContact,
         periodStart: c.periodStart ? c.periodStart.toISOString().slice(0, 10) : null,
         periodEnd: c.periodEnd ? c.periodEnd.toISOString().slice(0, 10) : null,
         awardAmount: c.awardAmount == null ? null : Number(c.awardAmount),
@@ -378,6 +429,10 @@ export class ReportsService {
     // internal notes, of the workspace's documents only those the month cites, and of the earlier months only the
     // submitted ones in its totals (a reopened month's edits are work in progress).
     const auditor = isAuditor(caller, r.workspaceId!)
+    // An expense excluded from the grant (#116) is the organization's own: an auditor never gets it, nor the final
+    // report every member reads. Owners and bookkeepers see it on the month, at $0 charged, counted nowhere.
+    if (auditor || submittedOnly)
+      r = { ...r, expenses: r.expenses.filter((e) => !e.excludedFromGrant) }
     const earlierMonths = auditor || submittedOnly ? { status: 'submitted' } : {}
     const [spentBefore, wexBefore] = await Promise.all([
       this.prisma.expense.findMany({
@@ -392,6 +447,7 @@ export class ReportsService {
           monthlyReportId: true,
           payrollKey: true,
           payrollKind: true,
+          excludedFromGrant: true,
           account: true,
           memo: true,
         },
@@ -506,12 +562,9 @@ export class ReportsService {
       preparedByName: r.preparedByName,
       authorizedByName: r.authorizedByName,
       authorizedAt: r.authorizedAt ? iso(r.authorizedAt) : null,
+      checksRanAt: r.checksRanAt ? iso(r.checksRanAt) : null,
       comments: notes ? r.comments : null,
-      explanations: notes
-        ? [...(r.explanations ?? [])]
-            .sort((a, b) => a.budgetLine.sortOrder - b.budgetLine.sortOrder)
-            .map((x) => ({ line: x.budgetLine.name, text: x.text }))
-        : [],
+      explanations: notes ? explanationsOf(r) : [],
       closingNote: notes ? r.closingNote : null,
       sentBackReason: notes ? r.sentBackReason : null,
       sentBackAt: notes && r.sentBackAt ? iso(r.sentBackAt) : null,
@@ -595,7 +648,7 @@ export class ReportsService {
         )
         .map(checkDto)
         .map((k) => (k.code === 'cost-rule' ? { ...k, cost: costs.get(k.expenseId ?? '') } : k)),
-      decisions: auditor ? [] : await this.decisionsOf(r.checks),
+      decisions: auditor ? [] : await this.decisionsOf(r.checks, costs),
       awardAllowed: allowed,
       // An auditor's: the participants this month pays, not everyone enrolled.
       participants: (auditor
@@ -1383,16 +1436,15 @@ export class ReportsService {
     r: ReportRow,
     lineNames: Map<string, string>
   ): Promise<{ costs: Map<string, CheckCostDto>; allowed: AwardAllowedDto[] }> {
-    const ids = new Set(
-      r.checks.filter((k) => k.code === 'cost-rule' && k.status === 'open').map((k) => k.expenseId)
-    )
+    // Open and decided: a decided check's dialog shows the same rules beside its decision.
+    const ids = new Set(r.checks.filter((k) => k.code === 'cost-rule').map((k) => k.expenseId))
     const costs = new Map<string, CheckCostDto>()
     const allowed: AwardAllowedDto[] = []
     const engagement = {
       ruleSets: ruleSetsOf(r.engagement, r.engagement.workspace),
       awardTerms: r.engagement.awardTerms,
     }
-    // No open check and no rules: nothing to show, and nothing to read.
+    // No cost check and no rules: nothing to show, and nothing to read.
     if (!ids.size && !engagement.ruleSets?.length && !r.engagement.awardTerms)
       return { costs, allowed }
     const chosen = await this.prisma.lineAlias.findMany({
@@ -1416,7 +1468,10 @@ export class ReportsService {
   }
 
   /** The month's decided checks, each with who decided by email (#116). */
-  private async decisionsOf(checks: ReportRow['checks']): Promise<CheckDecisionDto[]> {
+  private async decisionsOf(
+    checks: ReportRow['checks'],
+    costs: Map<string, CheckCostDto>
+  ): Promise<CheckDecisionDto[]> {
     const decided = checks.filter((k) => k.status !== 'open' && k.resolvedAt)
     const ids = [...new Set(decided.map((k) => k.resolvedById).filter((x): x is string => !!x))]
     const users = ids.length
@@ -1430,21 +1485,33 @@ export class ReportsService {
       checkId: k.id,
       expenseId: k.expenseId,
       code: k.code as CheckDecisionDto['code'],
-      decision: k.status === 'waived' ? 'keep' : 'fix',
+      decision:
+        k.status === 'waived'
+          ? 'keep'
+          : k.status === 'excluded'
+            ? 'exclude'
+            : k.status === 'cleared'
+              ? 'cleared'
+              : 'fix',
       comment: k.resolution ?? '',
       by: k.resolvedById ? (email.get(k.resolvedById) ?? null) : null,
       at: k.resolvedAt!.toISOString(),
+      cost: k.code === 'cost-rule' ? costs.get(k.expenseId ?? '') : undefined,
     }))
   }
 
   /**
-   * Decides a cost rule check (#116): Keep it (the proof shows it meets the rules) or Fix it (the expense was changed),
+   * Decides a cost rule check (#116): Keep it (the proof shows it meets the rules), Fixed it (no longer offered: decisions
+   * saved that way stay on file, and the body refuses a new one)
+   * or Exclude it (the organization pays for it: the expense stays on the month at $0 charged and counts nowhere),
    * always with a comment. The decision stays on file through every later check of the month, so it is made once. Any
    * month an owner or bookkeeper can open: a check is not part of the ledger, and a re-check can raise one on a closed
-   * or submitted month. Fix it only on a draft: a locked month's expense can't be changed until it is reopened.
+   * or submitted month. Fixed it, Exclude it and any change away from Exclude it only on a draft: they change the
+   * expense, which a locked month's can't be until it is reopened.
    *
    * Every change to the month checks it again, which replaces its open checks with new rows; so the check is the
-   * expense's open one of that code, whatever its id is now (the id the screen loaded may be gone).
+   * expense's open one of that code, whatever its id is now (the id the screen loaded may be gone). A decided check
+   * keeps its row, so Change decision finds it by its id and replaces the decision, comment, who and when.
    */
   async decideCheck(
     caller: Caller,
@@ -1465,16 +1532,16 @@ export class ReportsService {
       'Only an owner or bookkeeper decides a check'
     )
     const comment = input.comment.trim()
-    if (!comment) throw new BadRequestException('Write a comment: it is kept with the decision.')
+    if (!comment)
+      throw new BadRequestException('Write an explanation: it is kept with the decision.')
     if (comment.length > DECISION_COMMENT_MAX)
-      throw new BadRequestException(`Keep the comment to ${DECISION_COMMENT_MAX} characters.`)
-    if (input.decision === 'fix' && r.status !== 'draft')
-      throw new ConflictException('Reopen the month to change the expense, then choose Fix it.')
+      throw new BadRequestException(`Keep the explanation to ${DECISION_COMMENT_MAX} characters.`)
     const codes = { in: [...DECIDED_CHECK_CODES] }
     const include = { expense: { select: { itemNumber: true } } }
     const k =
       (await this.prisma.check.findFirst({
-        where: { id: checkId, monthlyReportId: r.id, code: codes },
+        // A cleared one no longer applies: nothing to decide (#116).
+        where: { id: checkId, monthlyReportId: r.id, code: codes, status: { not: 'cleared' } },
         include,
       })) ??
       // The month was checked since the screen loaded: the same check, by its code and what it is about, never another
@@ -1497,21 +1564,33 @@ export class ReportsService {
       throw new NotFoundException(
         "This check no longer applies: the month's checks have changed. Open the month again."
       )
-    if (k.status !== 'open') throw new ConflictException('That check was already decided.')
-    const status = input.decision === 'keep' ? 'waived' : 'resolved'
+    const changing = k.status !== 'open'
+    // Cleared is never chosen (the body takes Keep it or Exclude it), only kept by a check of the month.
+    const status = { keep: 'waived', fix: 'resolved', exclude: 'excluded', cleared: 'cleared' }[
+      input.decision
+    ]
+    // Exclude it, and undoing it, change whether the expense is charged to the grant.
+    const excluding = input.decision === 'exclude'
+    const toggles = !!k.expenseId && excluding !== (k.status === 'excluded')
+    const draftOnly =
+      (DRAFT_ONLY_DECISIONS as readonly string[]).includes(input.decision) || toggles
+    const lockedWords =
+      r.status === 'submitted'
+        ? 'Reopen the month to change the expense, then decide again. The funder then needs a corrected report.'
+        : 'Reopen the month to change the expense, then decide again.'
+    if (draftOnly && r.status !== 'draft') throw new ConflictException(lockedWords)
     const item = k.expense ? `expense ${k.expense.itemNumber}` : 'a check'
-    // A check about other months' expenses shows on each of them (#204): one decision answers them all, this month's
-    // other open copies included. Fix it only where something could have been changed: on a draft month.
-    const twin = CROSS_MONTH_CHECK_CODES.includes(k.code as CheckCode) && k.subject
+    const name = CHECK_DECISION_NAMES[k.code as CheckCode] ?? 'cost rule'
+    // A check about other months' expenses shows on each of them (#204): one Keep it answers them all, this month's
+    // other open copies included. Exclude it takes only this expense off the grant; the months it named are checked
+    // again after, as every change to an expense does.
+    const twin =
+      !changing &&
+      input.decision === 'keep' &&
+      CROSS_MONTH_CHECK_CODES.includes(k.code as CheckCode) &&
+      k.subject
     const twinWhere = twin
-      ? {
-          workspaceId: r.workspaceId!,
-          code: k.code,
-          subject: k.subject,
-          status: 'open',
-          source: 'rule',
-          ...(input.decision === 'fix' ? { monthlyReport: { status: 'draft' } } : {}),
-        }
+      ? { workspaceId: r.workspaceId!, code: k.code, subject: k.subject, status: 'open', source: 'rule' }
       : null
     const twinMonths = twinWhere
       ? [
@@ -1531,29 +1610,29 @@ export class ReportsService {
         // Takes turns with a check of each month it changes (lockMonthChecks), in one order so two decisions at once
         // never wait on each other, and the months' checks don't change underneath.
         for (const id of [...new Set([r.id, ...twinMonths])].sort()) await lockMonthChecks(tx, id)
-        // Fix it only on a draft, as the month stands now: closed meanwhile, the expense can no longer be changed.
-        if (input.decision === 'fix') {
+        // Only on a draft, as the month stands now: closed meanwhile, the expense can no longer be changed.
+        if (draftOnly) {
           const now = await tx.monthlyReport.findFirst({
             where: { id: r.id },
             select: { status: true },
           })
-          if (now?.status !== 'draft')
-            throw new ConflictException(
-              'Reopen the month to change the expense, then choose Fix it.'
-            )
+          if (now?.status !== 'draft') throw new ConflictException(lockedWords)
         }
-        // Only while it is still open: two people deciding at once, the second is told. By the expense, not the id:
-        // a check of the month running meanwhile replaces the row.
+        // Only while it is as the screen saw it: two people deciding at once, the second is told. An open one by the
+        // expense, not the id: a check of the month running meanwhile replaces the row. A decided one keeps its row,
+        // so by its id and the decision it had.
         const done = await tx.check.updateMany({
-          where: k.expenseId
-            ? {
-                monthlyReportId: r.id,
-                expenseId: k.expenseId,
-                code: k.code,
-                subject: k.subject,
-                status: 'open',
-              }
-            : { id: k.id, status: 'open' },
+          where: changing
+            ? { id: k.id, status: k.status, resolvedAt: k.resolvedAt }
+            : k.expenseId
+              ? {
+                  monthlyReportId: r.id,
+                  expenseId: k.expenseId,
+                  code: k.code,
+                  subject: k.subject,
+                  status: 'open',
+                }
+              : { id: k.id, status: 'open' },
           data: {
             status,
             resolution: comment,
@@ -1561,7 +1640,17 @@ export class ReportsService {
             resolvedAt: new Date(),
           },
         })
-        if (!done.count) throw new ConflictException('That check was already decided.')
+        if (!done.count)
+          throw new ConflictException(
+            changing
+              ? 'Someone changed this decision meanwhile. Open the month again.'
+              : 'That check was already decided.'
+          )
+        if (toggles)
+          await tx.expense.update({
+            where: { id: k.expenseId! },
+            data: { excludedFromGrant: excluding },
+          })
         if (!twinWhere || !twinMonths.length) return 0
         // Only on the months locked above: a copy raised on another month since is decided when that month is
         // checked again (a decided copy answers it).
@@ -1588,19 +1677,35 @@ export class ReportsService {
         resource: 'expense',
         subjectId: k.expenseId,
         action: 'update',
-        description: `${CHECK_DECISION_LABELS[input.decision]} the ${CHECK_DECISION_NAMES[k.code as CheckCode] ?? 'cost rule'} check on ${item} of ${monthName(r.period)}${
-          alsoOn
-            ? `, and the same check on ${alsoOn === 1 ? 'another month' : `${alsoOn} other months`}`
-            : ''
-        }`,
-        changes: [{ field: 'Decision' }, { field: 'Comment' }],
+        description: changing
+          ? `Changed the decision on the ${name} check on ${item} of ${monthName(r.period)} to ${CHECK_DECISION_LABELS[input.decision]}`
+          : excluding
+            ? `Excluded ${item} of ${monthName(r.period)} from the grant on its ${name} check`
+            : `${CHECK_DECISION_LABELS[input.decision]} the ${name} check on ${item} of ${monthName(r.period)}${
+                alsoOn
+                  ? `, and the same check on ${alsoOn === 1 ? 'another month' : `${alsoOn} other months`}`
+                  : ''
+              }`,
+        changes: [
+          { field: 'Decision' },
+          { field: 'Comment' },
+          ...(toggles ? [{ field: 'Charged to the grant' }] : []),
+        ],
       })
     )
+    // Charged or not, the month's totals and checks (budget overrun, the admin cap) change with it.
+    if (toggles) await this.checks.refresh(r.id)
     return this.fresh(caller, r.id)
   }
 
   async recheck(caller: Caller, reportId: string): Promise<ReportDetail> {
-    const r = await this.editable(caller, reportId)
+    // Any month: checking again changes no record, only the checks worked out from them, as a budget change already
+    // does on closed and submitted months (the cost rule check's Check again, #116).
+    const r = await this.load(caller, reportId)
+    allow(
+      workspaceRole(caller, r.engagement.workspaceId, WRITE_ROLES),
+      'Only an owner or bookkeeper checks a month again'
+    )
     await this.checks.refresh(r.id)
     return this.fresh(caller, r.id)
   }
@@ -1709,6 +1814,7 @@ export function expenseDto(
     payrollKind?: string | null
     payrollSplit?: unknown
     booksKey?: string | null
+    excludedFromGrant: boolean
     documents: {
       purpose: string
       mark?: unknown
@@ -1741,6 +1847,7 @@ export function expenseDto(
     payrollSplit: (e.payrollSplit ?? null) as PayrollSplitDto | null,
     payrollKind: (e.payrollKind as PayrollBudgetKind | null) ?? null,
     counts,
+    excludedFromGrant: e.excludedFromGrant,
     documents: e.documents.map((d) => ({
       purpose: d.purpose as DocumentPurpose,
       document: documentDto(d.document),

@@ -104,7 +104,7 @@ export function EmailedRead({
   return (
     <details className="rl-status-read">
       <summary>What the AI read from the documents ({counts.join(', ')})</summary>
-      <table className="ad-table">
+      <table className="aud-table">
         <thead>
           <tr>
             <th>Detail</th>

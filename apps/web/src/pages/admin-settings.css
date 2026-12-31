@@ -1,8 +1,8 @@
 /* System settings: one table of plain values; Change opens one in place with Save and Cancel (Chow, 2026-12-29). */
-.ad-table.ast-table td {
+.aud-table.ast-table td {
   vertical-align: middle;
 }
-.ad-table.ast-table tr.ast-editing td {
+.aud-table.ast-table tr.ast-editing td {
   background: var(--warn-tint);
 }
 .ast-read {
@@ -36,12 +36,12 @@
   white-space: normal;
 }
 /* Fixed widths, so opening a value doesn't move the columns. */
-.ad-table.ast-table th:nth-child(1) {
+.aud-table.ast-table th:nth-child(1) {
   width: 45%;
 }
-.ad-table.ast-table th:nth-child(2) {
+.aud-table.ast-table th:nth-child(2) {
   width: 140px;
 }
-.ad-table.ast-table th:nth-child(4) {
+.aud-table.ast-table th:nth-child(4) {
   width: 150px;
 }

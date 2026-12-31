@@ -19,9 +19,9 @@ export function ProvedCount({ proved, total }: { proved: number; total: number }
 export type ProofState = 'ok' | 'guess' | 'missing'
 
 const NOTE_CLASS: Record<ProofState, string> = {
-  ok: 'ad-match-note-ok',
-  guess: 'ad-match-note-guess',
-  missing: 'ad-match-note-missing',
+  ok: 'aud-match-note-ok',
+  guess: 'aud-match-note-guess',
+  missing: 'aud-match-note-missing',
 }
 const NOTE_WORDS: Record<ProofState, string> = {
   ok: '✓ Found',
@@ -88,11 +88,11 @@ export function ProofFoot({
   children?: ReactNode
 }) {
   return (
-    <span className="ad-match-foot">
+    <span className="aud-match-foot">
       <small className={NOTE_CLASS[state]}>{text ?? NOTE_WORDS[state]}</small>
       {children}
       {onShow && (
-        <button type="button" className="ad-match-show" onClick={onShow}>
+        <button type="button" className="aud-match-show" onClick={onShow}>
           Show
         </button>
       )}
@@ -145,7 +145,7 @@ export function MatchFooter({
   return (
     <>
       <ErrorNote message={error ?? null} />
-      <div className="ad-actions justify-between">
+      <div className="aud-actions justify-between">
         <span className="flex items-center gap-3">
           <Button kind="ghost" onClick={onBack}>
             {backLabel}

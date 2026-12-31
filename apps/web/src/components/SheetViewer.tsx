@@ -68,13 +68,13 @@ export function SheetViewer({
     const el = pane.current
     if (!el || !book) return
     el.scrollTop = 0
-    const first = el.querySelector<HTMLElement>('.ad-sheet-filled')
+    const first = el.querySelector<HTMLElement>('.aud-sheet-filled')
     if (first) el.scrollTop = Math.max(0, first.offsetTop - 40)
   }, [book, shown])
 
   const sheet = book?.sheets[shown]
   return (
-    <div className="ad-statement">
+    <div className="aud-statement">
       <ErrorNote
         message={
           refused
@@ -83,7 +83,7 @@ export function SheetViewer({
         }
       />
       {(book || refused) && (
-        <div className="ad-statement-bar">
+        <div className="aud-statement-bar">
           <div className="flex flex-wrap items-center gap-1">
             {book &&
               book.sheets.length > 1 &&
@@ -123,20 +123,20 @@ export function SheetViewer({
           </Button>
         </div>
       )}
-      <div ref={pane} className="ad-statement-pane ad-csv-pane">
+      <div ref={pane} className="aud-statement-pane aud-csv-pane">
         {!book && !error && !refused && <p className="text-sm text-soft">Opening the file…</p>}
         {book && !sheet && (
           <p className="text-sm text-soft">This workbook has no sheets to show.</p>
         )}
         {sheet && (
-          <table className="ad-csv">
+          <table className="aud-csv">
             <tbody>
               {sheet.rows.map((r, i) => (
                 <tr key={i}>
                   {r.map((cell, j) => {
                     const at = `${i}:${j}`
                     const cls = [
-                      sheet.filled.has(at) ? 'ad-sheet-filled' : '',
+                      sheet.filled.has(at) ? 'aud-sheet-filled' : '',
                       sheet.bold.has(at) ? 'font-semibold' : '',
                     ]
                       .filter(Boolean)

@@ -13,7 +13,7 @@ export const ADMIN_HISTORY_LIMIT = 300
 /**
  * Admin tools → Admin change history (Chow, 2026-12-29): every change a platform admin made, in one list. It reads the
  * history each tool already keeps (admin roles, File Matching's configuration, system settings, released documents
- * addresses) and AdminAction for what has none of its own (an email run again). Admin-specific only: what an admin
+ * addresses) and AdminAction for what has none of its own (an email run again, a source marked reviewed). Admin-specific only: what an admin
  * changes inside a workspace stays in that workspace's own access log. Read under the admin's mark (AdminGuard).
  */
 @Injectable()
@@ -74,7 +74,7 @@ export class AdminHistoryService {
       ...actions.map((a) => ({
         at: a.at.toISOString(),
         byEmail: a.actorEmail,
-        area: 'email' as const,
+        area: a.kind === 'source-reviewed' ? ('rules' as const) : ('email' as const),
         subject: a.subject,
         changes: [a.detail],
       })),

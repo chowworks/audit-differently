@@ -248,8 +248,9 @@ export async function refreshChecks(
     // A decided check stays as decided, on file even once it no longer applies (#116); only open checks are replaced.
     // Its decision answers the same question only while the expense is the same kind of spending: an expense since
     // re-chosen as another kind is asked again. One decided before kinds were kept (no subject) answers any.
+    // A cleared check (below) is no decision: it answers nothing, and goes once its warning is back.
     const decided = await tx.check.findMany({
-      where: { monthlyReportId: reportId, source: 'rule', NOT: { status: 'open' } },
+      where: { monthlyReportId: reportId, source: 'rule', status: { notIn: ['open', 'cleared'] } },
       select: { expenseId: true, code: true, subject: true },
     })
     // A check about other months' expenses decided on one of them answers it here too (#204): the same bill or file.
@@ -279,8 +280,32 @@ export async function refreshChecks(
       answeredBy(decided, f) ||
       (CROSS_MONTH_CHECK_CODES.includes(f.code) &&
         decidedTwins.some((d) => d.code === f.code && d.subject === f.subject))
+    // A cost rule warning that no longer applies, with nothing else raised about the expense's kind of spending (Fix
+    // the data, #116), is kept as cleared, so its row shows it was dealt with: the green Cost Rule Explained chip.
+    const costed = new Set(
+      findings
+        .filter((f) => f.code === 'cost-rule' || f.code === 'spending-kind-unknown')
+        .map((f) => f.expenseId)
+    )
+    await tx.check.updateMany({
+      where: {
+        monthlyReportId: reportId,
+        source: 'rule',
+        status: 'open',
+        code: 'cost-rule',
+        expenseId: { not: null, notIn: [...costed].filter((x): x is string => !!x) },
+      },
+      data: { status: 'cleared', resolvedAt: new Date(), resolution: 'No cost rules apply now.' },
+    })
     await tx.check.deleteMany({
-      where: { monthlyReportId: reportId, source: 'rule', status: 'open' },
+      where: {
+        monthlyReportId: reportId,
+        source: 'rule',
+        OR: [
+          { status: 'open' },
+          { status: 'cleared', expenseId: { in: [...costed].filter((x): x is string => !!x) } },
+        ],
+      },
     })
     await tx.check.createMany({
       data: findings
@@ -298,6 +323,9 @@ export async function refreshChecks(
           records: f.records ? (f.records as unknown as Prisma.InputJsonValue) : undefined,
         })),
     })
+    // When they ran, for the Cost Rule Check dialog. In SQL, so the month's updatedAt (the payroll plan's fingerprint)
+    // stays as it was.
+    await tx.$executeRaw`UPDATE "MonthlyReport" SET "checksRanAt" = now() WHERE "id" = ${reportId}`
   })
   if (spread) {
     const named = new Set([
@@ -695,6 +723,7 @@ async function findingsOf(prisma: PrismaClient, reportId: string): Promise<Findi
         monthlyReportId: true,
         payrollKey: true,
         payrollKind: true,
+        excludedFromGrant: true,
         account: true,
         memo: true,
       },

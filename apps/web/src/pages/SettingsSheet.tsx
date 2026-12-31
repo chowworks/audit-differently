@@ -83,7 +83,7 @@ const LISTS: { key: SettingsKey; name: string; owner?: boolean }[] = [
   { key: 'payroll-rollup', name: 'Map Payroll Budget Line Items' },
   { key: 'financial-categories', name: 'Map Financial Categories' },
   // The rule sets every engagement follows (#116): owners change them, bookkeepers read them.
-  { key: 'rule-sets', name: 'Rule Sets for Every Engagement' },
+  { key: 'rule-sets', name: 'Define Default Rule Sets' },
 ]
 
 function Sheet({
@@ -129,9 +129,9 @@ function Sheet({
         <div className="set-layout">
           <nav className="set-menu" aria-label="Workspace Settings">
             {item('workspace', 'General')}
-            <h3 className="ad-eyebrow">Configuration data</h3>
+            <h3 className="aud-eyebrow">Configuration data</h3>
             {lists.map((l) => item(l.key, l.name))}
-            <h3 className="ad-eyebrow">Suggestions</h3>
+            <h3 className="aud-eyebrow">Suggestions</h3>
             {item('suggest', 'Missing something?')}
           </nav>
           <div>

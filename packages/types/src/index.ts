@@ -1421,8 +1421,16 @@ export interface ExpenseDto extends ExpenseInput {
    * only until the payroll match covers that kind of payroll on the month. Null: an ordinary line.
    */
   payrollKind: PayrollBudgetKind | null
-  /** Whether it counts on the budget now: false for a books' payroll transaction the match has covered. */
+  /**
+   * Whether it counts on the budget now: false for a books' payroll transaction the match has covered, and for one
+   * excluded from the grant.
+   */
   counts: boolean
+  /**
+   * Excluded from the grant on its cost rule check (#116): the organization pays for it. Owners and bookkeepers see it
+   * on the month at $0 charged; it counts nowhere, and an auditor never gets it.
+   */
+  excludedFromGrant: boolean
   /**
    * Written by the month's expenses from the books (the zip's accounting export): a bill, proved by its invoice and
    * payment, whatever its budget line (a payroll fee on Fringe is no one's pay).
@@ -1487,7 +1495,11 @@ export const outsideCostRules = (e: {
   !!e.payrollKey ||
   !!e.payrollKind
 
-/** The checks a person decides, Keep it or Fix it with a comment, and whose decision stays on file (#116). */
+/**
+ * The checks a person decides, Keep it or Exclude it with a reason (Fixed it, before Fix the data), and whose decision
+ * stays on file (#116), the cross-checks among them (#204). Exclude it takes the expense off the grant: the organization
+ * pays for it (`Expense.excludedFromGrant`).
+ */
 export const DECIDED_CHECK_CODES: readonly CheckCode[] = [
   'cost-rule',
   'receipt-amount',
@@ -1561,9 +1573,23 @@ export interface CheckRecordsDto {
   total?: number
   shares?: number
 }
-export const CHECK_DECISIONS = ['keep', 'fix'] as const
+// Cleared is no person's decision: the check stopped applying by itself (Fix the data), and its row keeps the green chip.
+export const CHECK_DECISIONS = ['keep', 'fix', 'exclude', 'cleared'] as const
 export type CheckDecision = (typeof CHECK_DECISIONS)[number]
-export const CHECK_DECISION_LABELS: Record<CheckDecision, string> = { keep: 'Kept', fix: 'Fixed' }
+export const CHECK_DECISION_LABELS: Record<CheckDecision, string> = {
+  keep: 'Kept',
+  fix: 'Fixed',
+  exclude: 'Excluded from the grant',
+  cleared: 'Cleared',
+}
+/**
+ * The decisions a person can make now: Keep it and Exclude it, each with its reason. Fixed it is no longer one (owner's
+ * review of #245): Fix the data saves nothing, and the warning clears only when the check finds the rule no longer
+ * applies. Decisions saved as Fixed before stay on file as they were.
+ */
+export const CHOOSABLE_DECISIONS: readonly CheckDecision[] = ['keep', 'exclude']
+/** The decisions that change the expense, so only on a draft month: a locked month's expenses can't be changed. */
+export const DRAFT_ONLY_DECISIONS: readonly CheckDecision[] = ['fix', 'exclude']
 /** The longest comment on a decision. */
 export const DECISION_COMMENT_MAX = 1000
 
@@ -1577,6 +1603,8 @@ export interface CheckDecisionDto {
   /** Who decided, by email. */
   by: string | null
   at: string
+  /** A cost rule check's rules, for its dialog beside the decision. */
+  cost?: CheckCostDto
 }
 
 /** What a cost rule check's dialog shows (#116): the expense's kind of spending and every rule that applies to it. */
@@ -2583,6 +2611,39 @@ export interface FinalReportMonth {
   reopenings: ReportReopeningDto[]
   /** The month's payroll files, as its own page lists them: one no counted item cites still shows (#214). */
   payrollDocuments: DocumentDto[]
+  /** What the funder's form prints for the month; only on a funder link's report (#237). */
+  form?: ReportForm
+}
+
+/** What the funder's monthly form prints (`ReportFormPage`): a month's page has all of it, a funder link only this. */
+export interface ReportForm extends Pick<
+  ReportDetail,
+  | 'period'
+  | 'isFinal'
+  | 'submittedAt'
+  | 'preparedByName'
+  | 'authorizedByName'
+  | 'authorizedAt'
+  | 'comments'
+  | 'explanations'
+  | 'lines'
+  | 'tagTypes'
+> {
+  engagement: Pick<
+    ReportDetail['engagement'],
+    | 'name'
+    | 'number'
+    | 'funder'
+    | 'funders'
+    | 'periodStart'
+    | 'periodEnd'
+    | 'tags'
+    | 'reportDueDay'
+    | 'reportTo'
+    | 'preparerName'
+    | 'preparerOrganization'
+    | 'authorizerOrganization'
+  > & { workspace: { name: string } }
 }
 
 /**
@@ -2598,6 +2659,8 @@ export interface FinalReport {
     name: string
     number: string | null
     funder: string | null
+    /** The funder's contact as the award names it: who a funder link is likely for (#237). */
+    funderContact: string | null
     periodStart: string | null
     periodEnd: string | null
     awardAmount: number | null
@@ -2651,6 +2714,8 @@ export interface ReportDetail {
   /** Who approved the month-end closing, and when; the same person signs as "Authorized by" on the form. */
   authorizedByName: string | null
   authorizedAt: string | null
+  /** When the month's checks last ran (#116): they run by themselves after every change. Null until they next run. */
+  checksRanAt?: string | null
   comments: string | null
   /** The budget lines' confirmed explanations for this month (#115), in the budget's order: Section III prints them. */
   explanations: { line: string; text: string }[]
@@ -5045,9 +5110,15 @@ export interface SharedItemSnapshot {
   amount: number
 }
 
+/** What a shared link holds: chosen transactions (#236), or whole months with the funder's form of each (#237). */
+export type SharedLinkKind = 'transactions' | 'funder'
+
 /** A shared link, as its owner's list shows it. The link's address is shown once, when it is made. */
 export interface SharedLinkDto {
   id: string
+  kind: SharedLinkKind
+  /** The months a funder link covers, 'YYYY-MM', oldest first; none on a link of transactions. */
+  months: string[]
   engagementId: string
   recipientName: string
   recipientEmail: string
@@ -5078,6 +5149,7 @@ export interface SharedLinkCreated {
 
 /** What the shared page shows before the code: whose link it is and where the code goes. Nothing of the records. */
 export interface SharedLinkGate {
+  kind: SharedLinkKind
   recipientName: string
   /** The address, partly hidden: "j•••@example.org". */
   emailHint: string
@@ -5102,6 +5174,22 @@ export interface SharedReport {
   lineLabels: { line: ReportLine; label: string }[]
   /** Newest first. */
   items: ReportItem[]
+  /** A funder link's page (#237): its months and the burn down. Null on a link of transactions. */
+  funder: SharedFunderReport | null
+}
+
+/** A month a funder link covers that is submitted today: its form and the signed copy the provider sent. */
+export interface SharedMonth {
+  period: string
+  form: ReportForm
+  signedCopy: DocumentDto | null
+}
+
+export interface SharedFunderReport {
+  /** Newest first. A month reopened drops off until it is submitted again. */
+  months: SharedMonth[]
+  /** Spent against budget, every submitted month counted; null when the engagement has no budget lines. */
+  burn: Pick<ForecastData, 'engagement' | 'counted' | 'lines'> | null
 }
 
 /**
@@ -5154,3 +5242,4 @@ export interface FindResult {
 export * from './rule-sets'
 export * from './funders'
 export * from './system-settings'
+export * from './source-watch'

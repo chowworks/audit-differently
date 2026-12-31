@@ -168,7 +168,7 @@ export function OwnerHome({
     const cells = (
       <>
         <span className="oh-who">
-          <b className="ad-name2">{x.c.name}</b>
+          <b className="aud-name2">{x.c.name}</b>
           <small className={x.s.late ? 'text-danger' : ''}>{note}</small>
         </span>
         <span className="oh-num">
@@ -204,8 +204,8 @@ export function OwnerHome({
       </li>
     )
   }
-  const press = (words: string) => <span className="ad-btn ad-btn-navy ad-btn-sm">{words}</span>
-  const see = (words: string) => <span className="ad-linkbtn">{words}</span>
+  const press = (words: string) => <span className="aud-btn aud-btn-navy aud-btn-sm">{words}</span>
+  const see = (words: string) => <span className="aud-linkbtn">{words}</span>
 
   const left =
     toApprove.length + unmatched.length + approved.length + working.length + also.length > 0
@@ -220,18 +220,32 @@ export function OwnerHome({
       )}
     </ul>
   )
+  // The next three dates: this month's reports still due, then what comingUp finds.
+  const soon = [
+    ...(due && done.length < of.length
+      ? [
+          {
+            on: due,
+            text: `${month} reports due for ${few(of.length - done.length, 'engagement')}`,
+          },
+        ]
+      : []),
+    ...comingUp(engagements, period, today),
+  ]
+    .sort((a, b) => a.on.localeCompare(b.on))
+    .slice(0, 3)
 
   return (
     <>
-      <div className="ad-head">
+      <div className="aud-head">
         <div>
-          <p className="ad-eyebrow">
+          <p className="aud-eyebrow">
             {w.name} ·{' '}
             {today.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })}{' '}
             {w.featuredDemo && <FullDemoChip />}
           </p>
-          <h1 className="ad-h1">Close {periodLabel(period)}</h1>
-          <p className="ad-sub">
+          <h1 className="aud-h1">Close {periodLabel(period)}</h1>
+          <p className="aud-sub">
             {of.length === 0
               ? `No engagement has a report for ${month}.`
               : done.length === of.length
@@ -242,7 +256,7 @@ export function OwnerHome({
         </div>
       </div>
 
-      <section className="ad-card oh-hero">
+      <section className="aud-card oh-hero">
         {others12
           .filter((p) => p < period)
           .map((p) => (
@@ -257,7 +271,7 @@ export function OwnerHome({
                 engagement&apos;s closing.
               </p>
             </div>
-            <Link to={close} className="ad-btn ad-btn-navy">
+            <Link to={close} className="aud-btn aud-btn-navy">
               {matched || approved.length + done.length ? 'Continue' : 'Start'} Month End Close →
             </Link>
           </div>
@@ -383,7 +397,7 @@ export function OwnerHome({
           </Card>
         ) : (
           // Nothing left: one line, not an empty card.
-          <section className="ad-card oh-clear">
+          <section className="aud-card oh-clear">
             {done.length > 0 ? (
               <Fold
                 head={<span className="text-ok">✓ Nothing left to do for {month}</span>}
@@ -398,26 +412,19 @@ export function OwnerHome({
         )}
         <div className="oh-pair">
           <Card title="Coming up">
-            <ul className="oh-dates">
-              {[
-                ...(due && done.length < of.length
-                  ? [
-                      {
-                        on: due,
-                        text: `${month} reports due for ${few(of.length - done.length, 'engagement')}`,
-                      },
-                    ]
-                  : []),
-                ...comingUp(engagements, period, today),
-              ]
-                .sort((a, b) => a.on.localeCompare(b.on))
-                .slice(0, 3)
-                .map((d) => (
+            {soon.length ? (
+              <ul className="oh-dates">
+                {soon.map((d) => (
                   <li key={d.on + d.text}>
                     <b>{shortDay(d.on)}</b> · {d.text}
                   </li>
                 ))}
-            </ul>
+              </ul>
+            ) : (
+              <p className="text-sm text-soft">
+                Nothing coming up: no reports due and no months to start.
+              </p>
+            )}
           </Card>
           <Card title="Budgets to look at">
             {watch &&
@@ -438,7 +445,7 @@ export function OwnerHome({
                 <li key={f.engagementId} data-zoom={`eng:${f.engagementId}`}>
                   <Link to={`/engagements/${f.engagementId}/budget`}>
                     <span className="oh-budget-head">
-                      <b className="ad-name2">{f.name}</b>
+                      <b className="aud-name2">{f.name}</b>
                       <BudgetChip w={f} />
                     </span>
                     <ForecastBar w={f} />
@@ -482,7 +489,7 @@ export function OwnerHome({
 
       <div className="mt-4 grid gap-3">
         <EmailInBox address={w.receiptsEmail} />
-        <p className="oh-foot ad-card !px-5 !py-3">
+        <p className="oh-foot aud-card !px-5 !py-3">
           <span>
             {toFile
               ? `${few(toFile, 'emailed document')} to file`
@@ -611,7 +618,7 @@ function OpenMonth({
         )}
       </span>
       <span />
-      <span className="oh-act ad-linkbtn">
+      <span className="oh-act aud-linkbtn">
         {late
           ? `See ${left.length} overdue`
           : started.length

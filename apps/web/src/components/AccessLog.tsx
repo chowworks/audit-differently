@@ -153,8 +153,8 @@ export function AccessLog({
       {data && data.length === 0 && <Empty>Nothing yet.</Empty>}
       {data && data.length > 0 && rows.length === 0 && <Empty>Nothing matches.</Empty>}
       {rows.length > 0 && (
-        <div className="ad-tablewrap">
-          <table className="ad-table">
+        <div className="aud-tablewrap">
+          <table className="aud-table">
             <thead>
               <tr>
                 <th>When</th>

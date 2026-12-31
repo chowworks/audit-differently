@@ -1,7 +1,7 @@
 import type { RuleEntry, RuleSet } from '../types'
 import { ECFR_URL } from './shared'
 
-const FLY_AMERICA_URL = 'https://uscode.house.gov/us/usc/119-142/t49/s40118/'
+const FLY_AMERICA_URL = 'https://uscode.house.gov/us/usc/t49/s40118/'
 
 const FTR_FLY_AMERICA_URL = ECFR_URL('41', '301-10.134')
 

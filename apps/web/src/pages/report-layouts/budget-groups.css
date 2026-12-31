@@ -1,8 +1,8 @@
 /* A budget line's heading in Expenses & Proof and Payroll & Proof (budget-groups.tsx). */
-.ad-table tr.rl-bl-head {
+.aud-table tr.rl-bl-head {
   cursor: pointer;
 }
-.ad-table tr.rl-bl-head td {
+.aud-table tr.rl-bl-head td {
   background: var(--tint);
   border-top: 2px solid var(--line);
   border-left: 4px solid var(--navy);
@@ -28,16 +28,16 @@
   color: var(--muted);
 }
 /* "Needs a budget line": it blocks the month, so it shows red. */
-.ad-table tr.rl-bl-none td {
+.aud-table tr.rl-bl-none td {
   background: var(--danger-tint);
   border-left-color: var(--danger);
 }
-.ad-table tr.rl-bl-none .rl-bl-name {
+.aud-table tr.rl-bl-none .rl-bl-name {
   color: var(--danger);
 }
 /* A line's rows start where its name does, under the caret's right (owner's request, 2026-11-17). */
-.ad-table tr.rl-bl-head ~ tr:not(.rl-bl-head):not(.wpd-group):not(.wpd-fold) > td:first-child,
-.ad-table:has(tr.rl-bl-head) thead th:first-child {
+.aud-table tr.rl-bl-head ~ tr:not(.rl-bl-head):not(.wpd-group):not(.wpd-fold) > td:first-child,
+.aud-table:has(tr.rl-bl-head) thead th:first-child {
   padding-left: 34px;
 }
 /* Inside an engagement group on Month End Close: the heading indented under the engagement's, its rows under it. */

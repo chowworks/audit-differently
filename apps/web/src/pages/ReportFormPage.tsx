@@ -7,6 +7,8 @@ import {
   tagValueLabel,
   type LineRow,
   type ReportDetail,
+  type ReportForm as FormData,
+  type ReportLine,
 } from '@ad/types'
 import { useLoad } from '@/hooks/useApi'
 import { money, periodLabel, shortDate } from '@/lib/format'
@@ -58,10 +60,10 @@ export function ReportFormPage() {
   if (!r) return <Placeholder cards={1} />
   return (
     <div className="mx-auto max-w-4xl">
-      <div className="ad-head print:hidden">
+      <div className="aud-head print:hidden">
         <div>
-          <h1 className="ad-h1">Funder's form</h1>
-          <p className="ad-sub">{LEAD}</p>
+          <h1 className="aud-h1">Funder's form</h1>
+          <p className="aud-sub">{LEAD}</p>
         </div>
         <FormActions onClose={() => navigate(`/reports/${r.id}`)} />
       </div>
@@ -81,8 +83,8 @@ export function FundersFormModal({
   return createPortal(
     <div className="ff-over">
       <Modal title="Funder's form" onClose={onClose} wide>
-        <div className="ad-head print:hidden">
-          <p className="ad-sub">{LEAD}</p>
+        <div className="aud-head print:hidden">
+          <p className="aud-sub">{LEAD}</p>
           <FormActions onClose={onClose} />
         </div>
         <FundersForm report={report} />
@@ -93,7 +95,7 @@ export function FundersFormModal({
 }
 
 const FormActions = ({ onClose }: { onClose: () => void }) => (
-  <div className="ad-actions">
+  <div className="aud-actions">
     <Button kind="ghost" onClick={onClose}>
       Close
     </Button>
@@ -103,8 +105,23 @@ const FormActions = ({ onClose }: { onClose: () => void }) => (
   </div>
 )
 
-/** The funder's monthly financial report form, filled from the ledger. */
-function FundersForm({ report: r }: { report: ReportDetail }) {
+const FundersForm = ({ report }: { report: ReportDetail }) => <ReportForm r={report} />
+
+/**
+ * The funder's monthly financial report form, filled from the ledger: the team's, and a funder link's (#237). With
+ * `pick`, a line that has transactions behind it is a button that chooses it, and the chosen one is marked.
+ */
+export function ReportForm({
+  r,
+  pick,
+}: {
+  r: FormData
+  pick?: {
+    line: ReportLine | ''
+    canOpen: (line: ReportLine) => boolean
+    onPick: (line: ReportLine) => void
+  }
+}) {
   const total = (
     k: 'previouslyBilled' | 'billedThisPeriod' | 'cumulative' | 'budget' | 'remaining'
   ) => r.lines.reduce((t, l) => t + l[k], 0)
@@ -211,11 +228,35 @@ function FundersForm({ report: r }: { report: ReportDetail }) {
             <tbody>
               {r.lines.map((l) => (
                 <Fragment key={l.line}>
-                  <tr>
+                  <tr
+                    className={
+                      pick?.canOpen(l.line)
+                        ? `sh-form-row ${pick.line === l.line ? 'on' : ''}`
+                        : undefined
+                    }
+                    onClick={pick?.canOpen(l.line) ? () => pick.onPick(l.line) : undefined}
+                  >
                     <td className="border border-ink px-1 py-0.5 text-center">
                       {LINE_NUMBER[l.line] ?? ''}
                     </td>
-                    <td className="border border-ink px-1 py-0.5">{l.label}</td>
+                    <td className="border border-ink px-1 py-0.5">
+                      {pick?.canOpen(l.line) ? (
+                        <button
+                          type="button"
+                          className="fr-ref"
+                          aria-pressed={pick.line === l.line}
+                          aria-label={`Show the transactions of ${l.label}`}
+                          onClick={(ev) => {
+                            ev.stopPropagation()
+                            pick.onPick(l.line)
+                          }}
+                        >
+                          {l.label}
+                        </button>
+                      ) : (
+                        l.label
+                      )}
+                    </td>
                     <td className="border border-ink px-1 py-0.5 text-center font-bold">
                       {WEX_REPORT_LINES.has(l.line) ? 'X' : ''}
                     </td>
@@ -358,10 +399,12 @@ function FundersForm({ report: r }: { report: ReportDetail }) {
           </div>
         </div>
       </div>
-      <p className="mt-2 text-xs text-soft print:hidden">
-        Computed from the ledger: line totals are the sum of the month's expenses by report line;
-        previously billed is every earlier month of this engagement.
-      </p>
+      {!pick && (
+        <p className="mt-2 text-xs text-soft print:hidden">
+          Computed from the ledger: line totals are the sum of the month's expenses by report line;
+          previously billed is every earlier month of this engagement.
+        </p>
+      )}
     </>
   )
 }

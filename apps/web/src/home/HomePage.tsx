@@ -49,16 +49,16 @@ export function HomePage() {
   return (
     <div className="adh">
       <SkipLink to="top" />
-      <div className="ad-top">
-        <header className="ad-wrap ad-header">
-          <a href="#top" className="ad-brand">
+      <div className="aud-top">
+        <header className="aud-wrap aud-header">
+          <a href="#top" className="aud-brand">
             <Mark />
-            <span className="ad-wordmark">
-              audit<span className="ad-slash">/</span>differently
+            <span className="aud-wordmark">
+              audit<span className="aud-slash">/</span>differently
             </span>
           </a>
           <nav aria-label="Main">
-            <ul className="ad-nav">
+            <ul className="aud-nav">
               <li>
                 <a href="#story">Watch</a>
               </li>
@@ -96,7 +96,7 @@ function Hero() {
   const [playing, setPlaying] = useState(false)
   return (
     <section className="adh-hero adh-hero-dark">
-      <div className="ad-wrap adh-hero-grid">
+      <div className="aud-wrap adh-hero-grid">
         <div>
           <p className="adh-eyebrow">For grant-funded organizations</p>
           <h1 className="adh-title">
@@ -114,7 +114,7 @@ function Hero() {
           <div className="adh-ctas">
             <a
               href="#story"
-              className="ad-btn adh-btn-lg"
+              className="aud-btn adh-btn-lg"
               onClick={(e) => {
                 e.preventDefault()
                 setPlaying(true)
@@ -194,7 +194,7 @@ function Story({ playing, onPlay }: { playing: boolean; onPlay: () => void }) {
 function Checks() {
   return (
     <section className="adh-section">
-      <div className="ad-wrap adh-two adh-flip">
+      <div className="aud-wrap adh-two adh-flip">
         <div>
           <p className="adh-eyebrow">Automated Verification Checks as you go</p>
           <h2 className="adh-h2">Caught before an auditor ever sees them.</h2>
@@ -215,7 +215,7 @@ function Checks() {
 function Security() {
   return (
     <section id="security" className="adh-section adh-alt">
-      <div className="ad-wrap adh-two">
+      <div className="aud-wrap adh-two">
         <div>
           <p className="adh-eyebrow">Security first</p>
           <h2 className="adh-h2">Private by default. Secure transmission. Every access logged.</h2>
@@ -242,7 +242,7 @@ function Security() {
 function Fits() {
   return (
     <section id="how-it-works" className="adh-section adh-alt">
-      <div className="ad-wrap">
+      <div className="aud-wrap">
         <p className="adh-eyebrow">Fits how you work</p>
         <h2 className="adh-h2 adh-wide">
           From documents scattered across a dozen systems to a package that’s always audit ready.
@@ -267,7 +267,7 @@ function Fits() {
 function Forecast() {
   return (
     <section className="adh-section">
-      <div className="ad-wrap adh-two adh-flip">
+      <div className="aud-wrap adh-two adh-flip">
         <div>
           <p className="adh-eyebrow">Forecasting</p>
           <h2 className="adh-h2">Budget trouble detected with seven months left to act.</h2>
@@ -285,7 +285,7 @@ function Forecast() {
 function Xray() {
   return (
     <section className="adh-section adh-alt adh-clip-x">
-      <div className="ad-wrap adh-two">
+      <div className="aud-wrap adh-two">
         <div>
           <p className="adh-eyebrow">Audit ready, line by line</p>
           <h2 className="adh-h2">
@@ -306,7 +306,7 @@ function Xray() {
 function Payments() {
   return (
     <section className="adh-section adh-alt">
-      <div className="ad-wrap adh-two">
+      <div className="aud-wrap adh-two">
         <div>
           <p className="adh-eyebrow">Faster funder payments</p>
           <h2 className="adh-h2">The grantor’s own form, filled in. Paid in days.</h2>
@@ -327,7 +327,7 @@ function Payments() {
 function AuditDay() {
   return (
     <section className="adh-section">
-      <div className="ad-wrap adh-two adh-flip">
+      <div className="aud-wrap adh-two adh-flip">
         <div>
           <p className="adh-eyebrow">Audit day</p>
           <h2 className="adh-h2">One click. Audit artifacts, ready for the auditor.</h2>
@@ -346,7 +346,7 @@ function AuditDay() {
 function Closing() {
   return (
     <section className="adh-closing">
-      <div className="ad-wrap adh-closing-inner">
+      <div className="aud-wrap adh-closing-inner">
         <h2 className="adh-h2 adh-on-dark">
           Always audit ready.
           <span className="adh-title-2 adh-on-dark-soft">Ready before the auditor asks.</span>
@@ -355,7 +355,7 @@ function Closing() {
           A little progress, a lot less stress. Future you will thank you.
         </p>
         <div className="adh-ctas adh-center">
-          <Link to="/contact?topic=demo" className="ad-btn adh-btn-lg">
+          <Link to="/contact?topic=demo" className="aud-btn adh-btn-lg">
             Book a demo
           </Link>
           <AppLink className="adh-btn-light adh-btn-lg" />
