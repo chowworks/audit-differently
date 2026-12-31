@@ -21,11 +21,18 @@ export function parseReceiptBody(body: unknown): ReceiptInput {
   const r = new BodyReader(body)
   const allow = { optional: true, nullable: true }
   const amount = r.numberLike('amount', allow) ?? null
-  const date = r.string('date', allow) ?? null
-  const vendor = r.string('vendor', allow) ?? null
+  // Left out, the date and vendor stay as they are: a correction of the amount alone sends only the amount.
+  const date = r.string('date', allow)
+  const vendor = r.string('vendor', allow)
+  const reportId = r.string('reportId', { optional: true })
   r.done()
   // The amount is a number, or text the service turns into one ('' for none), as the form has always sent.
-  return { amount: amount as number | null, date, vendor }
+  return {
+    amount: amount as number | null,
+    ...(date !== undefined ? { date } : {}),
+    ...(vendor !== undefined ? { vendor } : {}),
+    ...(reportId ? { reportId } : {}),
+  }
 }
 
 /** POST /receipts/:id/match: the expense the receipt proves. */

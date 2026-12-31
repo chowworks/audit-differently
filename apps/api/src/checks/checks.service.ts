@@ -9,9 +9,15 @@ import {
   ruleSetsOf,
   PAYROLL_BUDGET_KINDS,
   PAYROLL_BUDGET_KIND_LABELS,
+  PAYROLL_REPORT_LINES,
   lineKey,
   payrollPlace,
+  CROSS_CHECK_CODES,
+  CROSS_MONTH_CHECK_CODES,
+  type BooksSplitDto,
+  type BooksBillSaved,
   type CheckCostDto,
+  type CheckRecordsDto,
   type DocumentPurpose,
   type HighlightField,
   type PayrollBudgetKind,
@@ -30,8 +36,11 @@ import {
   booksBillsOf,
   runRules,
   type Finding,
+  type RuleBill,
   type RuleExpense,
+  type RuleFile,
   type RuleMonth,
+  type RuleOther,
   type RuleProof,
 } from './rules'
 import { kindOf } from '../aliases/resolve'
@@ -164,6 +173,23 @@ export class ChecksService {
     return { months: reportIds.length, failed }
   }
 
+  /**
+   * The other months these expenses' cross-checks name (#204), read before the expenses are deleted (their checks go
+   * with them): those months are checked again afterwards, so no check there still names an expense that is gone.
+   */
+  async monthsNamedBy(expenseIds: string[]): Promise<string[]> {
+    if (!expenseIds.length) return []
+    const rows = await this.prisma.check.findMany({
+      where: {
+        expenseId: { in: expenseIds },
+        source: 'rule',
+        code: { in: [...CROSS_MONTH_CHECK_CODES] },
+      },
+      select: { monthlyReportId: true, records: true },
+    })
+    return [...new Set(rows.flatMap((k) => monthsNamed(k.records, k.monthlyReportId)))]
+  }
+
   /** What the rules find in the month as it stands, without storing it: to compare with what a change leaves. */
   findings(reportId: string): Promise<Finding[]> {
     return findingsOf(this.prisma, reportId)
@@ -187,8 +213,35 @@ export function answeredBy(
   )
 }
 
-export async function refreshChecks(prisma: PrismaClient, reportId: string): Promise<Finding[]> {
+const spreadLog = new Logger('Checks')
+
+/** The other months a cross-check names (#204): its expenses' months, this one aside. */
+const monthsNamed = (records: unknown, reportId: string): string[] =>
+  ((records as CheckRecordsDto | null)?.expenses ?? [])
+    .map((x) => x.reportId)
+    .filter((id) => id && id !== reportId)
+
+/**
+ * Checks a month again and stores its findings. A check about another month's expenses (charged twice, a bill's shares,
+ * #204) shows on that month too, so the months it names now, or named before, are checked again after it: once, not
+ * on from there (`spread` false), each on its own, and one that fails keeps its old checks and is logged.
+ */
+export async function refreshChecks(
+  prisma: PrismaClient,
+  reportId: string,
+  spread = true
+): Promise<Finding[]> {
   const findings = await findingsOf(prisma, reportId)
+  const before = spread
+    ? await prisma.check.findMany({
+        where: {
+          monthlyReportId: reportId,
+          source: 'rule',
+          code: { in: [...CROSS_MONTH_CHECK_CODES] },
+        },
+        select: { records: true },
+      })
+    : []
   await prisma.$transaction(async (tx) => {
     // One at a time with a decision on the same month (lockMonthChecks): a decision saved meanwhile is read here, so
     // its check is never raised again beside it.
@@ -201,7 +254,42 @@ export async function refreshChecks(prisma: PrismaClient, reportId: string): Pro
       where: { monthlyReportId: reportId, source: 'rule', status: { notIn: ['open', 'cleared'] } },
       select: { expenseId: true, code: true, subject: true },
     })
-    const answered = (f: Finding) => answeredBy(decided, f)
+    // A check about other months' expenses decided on one of them answers it here too (#204): the same bill or file.
+    const twins = findings.filter((f) => f.subject && CROSS_MONTH_CHECK_CODES.includes(f.code))
+    const workspaceId = twins.length
+      ? (
+          await tx.monthlyReport.findUniqueOrThrow({
+            where: { id: reportId },
+            select: { workspaceId: true },
+          })
+        ).workspaceId
+      : null
+    const decidedTwins = workspaceId
+      ? await tx.check.findMany({
+          where: {
+            workspaceId,
+            source: 'rule',
+            // Kept as it is: a Fix it says something changed on its own month, so it answers only there.
+            status: 'waived',
+            code: { in: [...CROSS_MONTH_CHECK_CODES] },
+            subject: { in: twins.map((f) => f.subject!) },
+          },
+          select: {
+            code: true,
+            subject: true,
+            resolution: true,
+            resolvedById: true,
+            resolvedAt: true,
+          },
+          orderBy: { resolvedAt: 'desc' },
+        })
+      : []
+    // Kept on another month and not yet here: saved here as kept too, with that explanation, who and when, so its row
+    // shows the green chip and the dialog what was decided (the newest decision when several months kept it).
+    const keptElsewhere = (f: Finding) =>
+      CROSS_MONTH_CHECK_CODES.includes(f.code)
+        ? decidedTwins.find((d) => d.code === f.code && d.subject === f.subject)
+        : undefined
     // A cost rule warning that no longer applies, with nothing else raised about the expense's kind of spending (Fix
     // the data, #116), is kept as cleared, so its row shows it was dealt with: the green Cost Rule Explained chip.
     const costed = new Set(
@@ -219,20 +307,72 @@ export async function refreshChecks(prisma: PrismaClient, reportId: string): Pro
       },
       data: { status: 'cleared', resolvedAt: new Date(), resolution: 'No cost rules apply now.' },
     })
+    // A cross-check that no longer applies (#204), its records fixed here or on another month, is kept as cleared the
+    // same way: the green chip. Not on an excluded expense, which leaves the month's checks, nor a note (no records).
+    const crossKey = (k: { expenseId?: string | null; code: string }) => `${k.expenseId}|${k.code}`
+    const crossFound = new Set(
+      findings.filter((f) => f.records && CROSS_CHECK_CODES.includes(f.code)).map(crossKey)
+    )
+    const crossOpen = await tx.check.findMany({
+      where: {
+        monthlyReportId: reportId,
+        source: 'rule',
+        status: 'open',
+        code: { in: [...CROSS_CHECK_CODES] },
+        expenseId: { not: null },
+      },
+      select: {
+        id: true,
+        expenseId: true,
+        code: true,
+        records: true,
+        expense: { select: { excludedFromGrant: true } },
+      },
+    })
+    const crossGone = crossOpen
+      .filter((k) => k.records && !k.expense?.excludedFromGrant && !crossFound.has(crossKey(k)))
+      .map((k) => k.id)
+    if (crossGone.length)
+      await tx.check.updateMany({
+        where: { id: { in: crossGone } },
+        data: {
+          status: 'cleared',
+          resolvedAt: new Date(),
+          resolution: 'This check no longer applies.',
+        },
+      })
     await tx.check.deleteMany({
       where: {
         monthlyReportId: reportId,
         source: 'rule',
         OR: [
           { status: 'open' },
-          { status: 'cleared', expenseId: { in: [...costed].filter((x): x is string => !!x) } },
+          // A cleared check goes once its warning is back.
+          {
+            status: 'cleared',
+            code: 'cost-rule',
+            expenseId: { in: [...costed].filter((x): x is string => !!x) },
+          },
+          ...[...crossFound].map((key) => {
+            const [expenseId, code] = key.split('|')
+            return { status: 'cleared', expenseId, code }
+          }),
         ],
       },
     })
     await tx.check.createMany({
       data: findings
-        .filter((f) => !answered(f))
+        .filter((f) => !answeredBy(decided, f))
         .map((f) => ({
+          ...((d) =>
+            d
+              ? {
+                  status: 'waived',
+                  resolution: d.resolution,
+                  resolvedById: d.resolvedById,
+                  resolvedAt: d.resolvedAt,
+                }
+              : {})(keptElsewhere(f)),
           monthlyReportId: reportId,
           expenseId: f.expenseId ?? null,
           wexPaymentId: f.wexPaymentId ?? null,
@@ -242,12 +382,27 @@ export async function refreshChecks(prisma: PrismaClient, reportId: string): Pro
           source: 'rule',
           message: f.message,
           subject: f.subject ?? null,
+          records: f.records ? (f.records as unknown as Prisma.InputJsonValue) : undefined,
         })),
     })
     // When they ran, for the Cost Rule Check dialog. In SQL, so the month's updatedAt (the payroll plan's fingerprint)
     // stays as it was.
     await tx.$executeRaw`UPDATE "MonthlyReport" SET "checksRanAt" = now() WHERE "id" = ${reportId}`
   })
+  if (spread) {
+    const named = new Set([
+      ...findings.flatMap((f) => monthsNamed(f.records, reportId)),
+      ...before.flatMap((k) => monthsNamed(k.records, reportId)),
+    ])
+    for (const id of named)
+      try {
+        await refreshChecks(prisma, id, false)
+      } catch (err) {
+        spreadLog.error(
+          `Checking month ${id} again after ${reportId} failed: ${(err as Error).message}`
+        )
+      }
+  }
   return findings
 }
 
@@ -431,6 +586,154 @@ export function payrollRematchOf(report: { payrollRematchNeeded?: boolean }): bo
   return report.payrollRematchNeeded === true
 }
 
+/** What the cross-checks read of an attached file (#204): its kind for the rules, and a receipt's amount. */
+const DOC_FIELDS = {
+  id: true,
+  kind: true,
+  sha256: true,
+  fileName: true,
+  receiptAmount: true,
+  receiptReadBy: true,
+} as const
+
+/** An expense's receipts and invoices (#204), with the amount read from each. */
+function filesOf(
+  links: {
+    purpose: string
+    document: {
+      id: string
+      sha256: string
+      fileName: string
+      receiptAmount: unknown
+      receiptReadBy: string | null
+    }
+  }[]
+): RuleFile[] {
+  return links
+    .filter((l) => l.purpose === 'invoice')
+    .map((l) => ({
+      id: l.document.id,
+      sha256: l.document.sha256,
+      fileName: l.document.fileName,
+      amount: l.document.receiptAmount == null ? null : Number(l.document.receiptAmount),
+      readBy: l.document.receiptReadBy,
+    }))
+}
+
+/** A books line's kept bills and the receipt each has (#204). */
+function billReceiptsOf(saved: unknown): RuleExpense['billReceipts'] {
+  if (!Array.isArray(saved)) return undefined
+  return (saved as BooksBillSaved[])
+    .filter((b) => !b.dropped)
+    .map((b) => ({ transactionId: b.transactionId, amount: b.amount, documentId: b.documentId }))
+}
+
+/** A books line's transactions (#204): its kept bills'. */
+function transactionsOf(saved: unknown): string[] {
+  return (billReceiptsOf(saved) ?? []).map((b) => b.transactionId)
+}
+
+/**
+ * The bill a shared cost is a share of (#204). A books line's is the transaction its split came from, with its total:
+ * a transaction split by class is one bill however many accounts it touches (each line's total is the whole
+ * transaction), and a journal entry's pool is one bill per account (each its own total). Its share is what it bills
+ * plus the parts of bills dropped for want of proof (dropped on purpose, not a wrong split). Any other's bill is its
+ * vendor, total and date.
+ */
+export function billOf(e: {
+  allocationType: string
+  vendor: string
+  totalCost: unknown
+  allocatedAmount: unknown
+  date: Date
+  booksSplit?: unknown
+}): RuleBill | undefined {
+  if (e.allocationType === 'direct') return undefined
+  const split = e.booksSplit as BooksSplitDto | null | undefined
+  if (split?.transactionId)
+    return {
+      key: `tx:${split.transactionId}|${split.how === 'entry' ? `${split.account}|` : ''}${split.total.toFixed(2)}`,
+      total: split.total,
+      share: Number(e.allocatedAmount) + (split.less ?? []).reduce((t, l) => t + l.off, 0),
+    }
+  const total = Number(e.totalCost)
+  return {
+    key: `same:${e.vendor.trim().toLowerCase()}|${total.toFixed(2)}|${isoDate(e.date)}`,
+    total,
+    share: Number(e.allocatedAmount),
+  }
+}
+
+/**
+ * The workspace's expenses on other months and engagements (#204), for charged twice and a bill's shares: every
+ * engagement's, since the same bill may be charged to two awards. Read as the caller, so only what they may see.
+ * Excluded ones are marked: no copy of a bill charged twice, but their share of a bill counts.
+ */
+async function othersOf(
+  prisma: PrismaClient,
+  report: { id: string; engagementId: string; engagement: { workspaceId: string } }
+): Promise<RuleOther[]> {
+  const rows = await prisma.expense.findMany({
+    // This month's own excluded expenses too (#116): the month's rules leave them out, but their share of a bill counts.
+    where: {
+      workspaceId: report.engagement.workspaceId,
+      OR: [
+        { NOT: { monthlyReportId: report.id } },
+        { monthlyReportId: report.id, excludedFromGrant: true },
+      ],
+    },
+    select: {
+      id: true,
+      itemNumber: true,
+      vendor: true,
+      date: true,
+      totalCost: true,
+      allocatedAmount: true,
+      allocationType: true,
+      engagementId: true,
+      monthlyReportId: true,
+      reportLine: true,
+      payrollKey: true,
+      payrollKind: true,
+      booksKey: true,
+      booksSplit: true,
+      booksBills: true,
+      duplicateReason: true,
+      excludedFromGrant: true,
+      engagement: { select: { name: true } },
+      monthlyReport: { select: { period: true } },
+      documents: {
+        where: { purpose: 'invoice' },
+        select: { document: { select: { id: true, sha256: true, fileName: true } } },
+      },
+    },
+  })
+  return rows.map((x) => ({
+    record: {
+      id: x.id,
+      itemNumber: x.itemNumber,
+      vendor: x.vendor,
+      date: isoDate(x.date),
+      totalCost: Number(x.totalCost),
+      allocatedAmount: Number(x.allocatedAmount),
+      allocationType: x.allocationType as RuleOther['record']['allocationType'],
+      engagementId: x.engagementId,
+      engagementName: x.engagement.name,
+      reportId: x.monthlyReportId,
+      period: x.monthlyReport.period,
+    },
+    payroll:
+      (PAYROLL_REPORT_LINES.has(x.reportLine as ReportLine) && !x.booksKey) ||
+      !!x.payrollKey ||
+      !!x.payrollKind,
+    files: x.documents.map((d) => d.document),
+    bill: billOf(x),
+    transactions: transactionsOf(x.booksBills),
+    duplicateReason: x.duplicateReason,
+    excluded: x.excludedFromGrant,
+  }))
+}
+
 /**
  * The budget lines of a closed month with no confirmed explanation (#115). Each closed month is explained for itself on
  * the burn rate page (its Explain button opens that month), so a later month closing never strands it. Empty for a
@@ -466,7 +769,7 @@ async function findingsOf(prisma: PrismaClient, reportId: string): Promise<Findi
         engagement: {
           include: { budgetLines: true, workspace: { select: { name: true, ruleSets: true } } },
         },
-        expenses: { include: { documents: { include: { document: { select: { kind: true } } } } } },
+        expenses: { include: { documents: { include: { document: { select: DOC_FIELDS } } } } },
         wexPayments: {
           include: {
             participant: { select: { displayName: true } },
@@ -580,6 +883,10 @@ async function findingsOf(prisma: PrismaClient, reportId: string): Promise<Findi
             : null,
           documents: e.documents.map((d) => d.purpose as DocumentPurpose),
           proofs: e.documents.map(proofOf),
+          files: filesOf(e.documents),
+          billReceipts: billReceiptsOf(e.booksBills),
+          bill: billOf(e),
+          transactions: transactionsOf(e.booksBills),
           cost: costOf(
             e,
             // The rule sets it follows (#116): its own list, or its workspace's.
@@ -604,14 +911,13 @@ async function findingsOf(prisma: PrismaClient, reportId: string): Promise<Findi
       payrollNotLinked: await payrollNotLinkedOf(prisma, report),
       payrollRematch: payrollRematchOf(report),
       payrollRematchEarlier: await earlierRematchOf(prisma, report),
+      here: {
+        engagementId: report.engagementId,
+        engagementName: report.engagement.name,
+        reportId: report.id,
+      },
+      others: await othersOf(prisma, report),
       unexplained: await unexplainedOf(prisma, report),
-      earlierExpenses: earlier.map((e) => ({
-        id: e.id,
-        vendor: e.vendor,
-        totalCost: Number(e.totalCost),
-        date: isoDate(e.date),
-        duplicateReason: e.duplicateReason,
-      })),
     }
     return runRules(month)
   }

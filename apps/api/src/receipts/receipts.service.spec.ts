@@ -207,9 +207,16 @@ function setup(status = 'draft', docs: Doc[] = [], expenses = SEPTEMBER) {
       ),
     },
     expenseDocument: {
-      findFirst: jest.fn(
-        async ({ where }: { where: Record<string, unknown> }) => pick(links, where)[0] ?? null
-      ),
+      findFirst: jest.fn(async ({ where }: { where: Record<string, unknown> }) => {
+        // A workspace receipt's proof on a month: `{ documentId, expense: { monthlyReportId } }`.
+        const { expense, ...rest } = where as { expense?: { monthlyReportId: string } }
+        const found = pick(links, rest)
+        return (
+          (expense ? found.filter(() => expense.monthlyReportId === 'r-sep') : found)[0] ?? null
+        )
+      }),
+      // Other months the receipt is proof on: every expense here is September's.
+      findMany: jest.fn().mockResolvedValue([]),
       create: jest.fn(async ({ data }: { data: Omit<Link, 'workspaceId'> }) => {
         const l = { ...data, workspaceId: W }
         links.push(l)
@@ -231,7 +238,10 @@ function setup(status = 'draft', docs: Doc[] = [], expenses = SEPTEMBER) {
     putFile: jest.fn(),
     read: jest.fn(),
   }
-  const checks = { refresh: jest.fn().mockResolvedValue([]) }
+  const checks = {
+    refresh: jest.fn().mockResolvedValue([]),
+    refreshEach: jest.fn().mockResolvedValue({ months: 0, failed: 0 }),
+  }
   const log = fakeLog(prisma)
   const reports = new ReportsService(prisma as never, checks as never, log as never)
   const documents = new DocumentsService(
@@ -260,7 +270,7 @@ function setup(status = 'draft', docs: Doc[] = [], expenses = SEPTEMBER) {
     prisma.expenseDocument.deleteMany,
     storage.upload,
   ]
-  return { s, prisma, log, links, stored, storage, writes, locks, stats }
+  return { s, prisma, log, links, stored, storage, writes, locks, stats, checks }
 }
 
 const bookkeeper = member('bookkeeper')
@@ -562,6 +572,56 @@ describe('ReceiptsService', () => {
     await expect(
       s.edit(bookkeeper, 'd-1', { amount: null, date: '2026-02-30', vendor: null })
     ).rejects.toThrow(BadRequestException)
+  })
+
+  it('corrects the amount alone, keeping the date and vendor, and checks again every month the receipt proves (#204)', async () => {
+    const { s, stored, prisma, checks } = setup('draft', [
+      doc('d-1', {
+        receiptReadBy: 'text',
+        receiptAmount: '1.00',
+        receiptDate: new Date('2026-09-14T00:00:00Z'),
+        receiptVendor: 'Lakeside Transit Co.',
+      }),
+    ])
+    prisma.expenseDocument.findMany.mockResolvedValueOnce([
+      { expense: { monthlyReportId: 'r-oct' } },
+      { expense: { monthlyReportId: 'r-oct' } },
+    ])
+    await s.edit(bookkeeper, 'd-1', { amount: 320 })
+    expect(stored[0]).toMatchObject({
+      receiptAmount: '320.00',
+      receiptVendor: 'Lakeside Transit Co.',
+      receiptReadBy: 'person',
+    })
+    expect((stored[0]!.receiptDate as Date).toISOString().slice(0, 10)).toBe('2026-09-14')
+    expect(checks.refresh).toHaveBeenCalledWith('r-sep')
+    expect(checks.refreshEach).toHaveBeenCalledWith(['r-oct'])
+  })
+
+  it("corrects a workspace receipt from a month it proves, and refuses one it doesn't (#204)", async () => {
+    const workspace = {
+      engagementId: null,
+      period: '2026-09',
+      storageKey: `${W}/workspace/2026-09/d-w.pdf`,
+      receiptReadBy: 'text',
+      receiptAmount: '1.00',
+    }
+    const { s, stored, links } = setup('draft', [doc('d-w', workspace)])
+    // Not this month's proof yet: refused, nothing written.
+    await expect(s.edit(bookkeeper, 'd-w', { amount: 320, reportId: 'r-sep' })).rejects.toThrow(
+      'This receipt is not proof on this month'
+    )
+    expect(stored[0]).toMatchObject({ receiptAmount: '1.00' })
+    // Without the month: it has none of its own.
+    await expect(s.edit(bookkeeper, 'd-w', { amount: 320 })).rejects.toThrow(BadRequestException)
+    links.push({
+      documentId: 'd-w',
+      expenseId: 'x-2108',
+      purpose: 'invoice',
+      workspaceId: W,
+    } as never)
+    await s.edit(bookkeeper, 'd-w', { amount: 320, reportId: 'r-sep' })
+    expect(stored[0]).toMatchObject({ receiptAmount: '320.00', receiptReadBy: 'person' })
   })
 
   it('lets an auditor change nothing, and answers another workspace with 404', async () => {

@@ -226,7 +226,11 @@ function service(status = 'draft', over: Record<string, unknown> = {}) {
   }
   // Only the month's own earlier expenses are read; the fake expense rows are for the id lookups.
   prisma.expense.findMany.mockResolvedValue([])
-  const checks = { refresh: jest.fn().mockResolvedValue([]) }
+  const checks = {
+    refresh: jest.fn().mockResolvedValue([]),
+    monthsNamedBy: jest.fn().mockResolvedValue([]),
+    refreshEach: jest.fn().mockResolvedValue(undefined),
+  }
   const log = fakeLog(prisma)
   const writes = [
     prisma.monthlyReport.update,
@@ -333,14 +337,17 @@ describe('ReportsService', () => {
       monthlyReportId: 'r-1',
       expenseId: 'x-1',
       code: 'cost-rule',
+      subject: 'travel',
       status: 'open',
-      expense: { itemNumber: '2118' },
+      expense: { itemNumber: '2118', excludedFromGrant: false },
     }
     function deciding(status = 'draft', found: object | null = open, updated = 1) {
       const t = service(status)
       const check = t.prisma.check as Record<string, jest.Mock>
       check.findFirst = jest.fn().mockResolvedValue(found)
       check.updateMany = jest.fn().mockResolvedValue({ count: updated })
+      // No other check of the expense excludes it, unless a test says so.
+      check.count = jest.fn().mockResolvedValue(0)
       ;(t.prisma as Record<string, unknown>).user = { findMany: jest.fn().mockResolvedValue([]) }
       return { ...t, check }
     }
@@ -355,7 +362,7 @@ describe('ReportsService', () => {
       expect(check.findFirst.mock.calls[0][0].where).toMatchObject({
         id: 'k-1',
         monthlyReportId: 'r-1',
-        code: { in: ['cost-rule'] },
+        code: { in: ['cost-rule', 'receipt-amount', 'duplicate-item', 'shares-not-whole'] },
       })
       const write = check.updateMany.mock.calls[0][0]
       // By the expense's open check, whatever its id now: a check of the month meanwhile replaces the row.
@@ -363,6 +370,7 @@ describe('ReportsService', () => {
         monthlyReportId: 'r-1',
         expenseId: 'x-1',
         code: 'cost-rule',
+        subject: 'travel',
         status: 'open',
       })
       expect(write.data).toMatchObject({
@@ -381,6 +389,92 @@ describe('ReportsService', () => {
         },
       ])
       expectNoneOf(log.entries, ['760'])
+    })
+
+    function twins(status: string, months: string[], decision: 'keep' | 'exclude' = 'keep') {
+      const t = deciding(status, { ...open, code: 'duplicate-item', subject: 'dup:x-1,x-9' })
+      t.check.findMany = jest
+        .fn()
+        .mockResolvedValue(months.map((monthlyReportId) => ({ monthlyReportId })))
+      return {
+        ...t,
+        decide: () =>
+          t.service.decideCheck(member('owner'), 'r-1', 'k-1', {
+            decision,
+            comment: 'Two printings, two invoices.',
+          }),
+      }
+    }
+
+    it('decides the same charged twice check on the other months with it, and says so in the log (#204)', async () => {
+      const { check, log, decide } = twins('draft', ['r-3', 'r-1', 'r-2'])
+      await decide()
+      const where = {
+        workspaceId: W,
+        code: 'duplicate-item',
+        subject: 'dup:x-1,x-9',
+        status: 'open',
+        source: 'rule',
+      }
+      // Read before, then only on the months it locked: this month's other copies included.
+      expect(check.findMany.mock.calls[0][0].where).toEqual(where)
+      expect(check.updateMany.mock.calls[1][0].where).toEqual({
+        ...where,
+        monthlyReportId: { in: ['r-3', 'r-1', 'r-2'] },
+      })
+      expect(log.entries[0]!.description).toBe(
+        'Kept the charged twice check on expense 2118 of September 2026, and the same check on 2 other months'
+      )
+    })
+
+    it('takes its turn on every month it changes, always in the same order (#204)', async () => {
+      const { prisma, decide } = twins('draft', ['r-3', 'r-1', 'r-2'])
+      const raw = prisma.$queryRaw
+      raw.mockClear()
+      await decide()
+      const locked = raw.mock.calls
+        .map((c) => c.slice(1).find((v: unknown) => String(v).startsWith('month-checks:')))
+        .filter(Boolean)
+      expect(locked).toEqual(['month-checks:r-1', 'month-checks:r-2', 'month-checks:r-3'])
+    })
+
+    it('decides no copy on Exclude it: it takes only this expense off the grant (#204)', async () => {
+      const { check, decide } = twins('draft', ['r-1', 'r-2'], 'exclude')
+      await decide()
+      expect(check.findMany).not.toHaveBeenCalled()
+      expect(check.updateMany).toHaveBeenCalledTimes(1)
+    })
+
+    it('carries a changed Keep it to the copies it kept, never to an excluded one (#204)', async () => {
+      const kept = {
+        ...open,
+        code: 'duplicate-item',
+        subject: 'dup:x-1,x-9',
+        status: 'waived',
+        resolvedAt: new Date('2026-10-02'),
+      }
+      const t = deciding('closed', kept)
+      t.check.findMany = jest.fn().mockResolvedValue([{ monthlyReportId: 'r-2' }])
+      await t.service.decideCheck(member('owner'), 'r-1', 'k-1', {
+        decision: 'keep',
+        comment: 'Two printings: both invoices attached.',
+      })
+      expect(t.check.findMany.mock.calls[0][0].where).toMatchObject({
+        code: 'duplicate-item',
+        subject: 'dup:x-1,x-9',
+        status: { in: ['open', 'waived'] },
+      })
+      expect(t.check.updateMany).toHaveBeenCalledTimes(2)
+      expect(t.check.updateMany.mock.calls[1][0].data).toMatchObject({
+        status: 'waived',
+        resolution: 'Two printings: both invoices attached.',
+      })
+    })
+
+    it('keeps the copies on closed and submitted months too (#204)', async () => {
+      const { check, decide } = twins('draft', ['r-1', 'r-2'])
+      await decide()
+      expect(check.findMany.mock.calls[0][0].where).not.toHaveProperty('monthlyReport')
     })
 
     it('finds no cleared check to decide: it no longer applies (#116)', async () => {
@@ -424,7 +518,12 @@ describe('ReportsService', () => {
     })
 
     it('brings an excluded expense back to the grant when the decision changes, and only then', async () => {
-      const excluded = { ...open, status: 'excluded', resolvedAt: new Date('2026-10-02') }
+      const excluded = {
+        ...open,
+        status: 'excluded',
+        resolvedAt: new Date('2026-10-02'),
+        expense: { itemNumber: '2118', excludedFromGrant: true },
+      }
       const back = deciding('draft', excluded)
       await back.service.decideCheck(member('owner'), 'r-1', 'k-1', {
         decision: 'keep',
@@ -450,7 +549,12 @@ describe('ReportsService', () => {
     })
 
     it('refuses Exclude it, or undoing it, on a locked month, and says a submitted one needs a corrected report', async () => {
-      const excluded = { ...open, status: 'excluded', resolvedAt: new Date('2026-10-02') }
+      const excluded = {
+        ...open,
+        status: 'excluded',
+        resolvedAt: new Date('2026-10-02'),
+        expense: { itemNumber: '2118', excludedFromGrant: true },
+      }
       for (const [status, found, decision, words] of [
         ['closed', open, 'exclude', 'then decide again.'],
         ['submitted', open, 'exclude', 'The funder then needs a corrected report.'],
@@ -476,13 +580,61 @@ describe('ReportsService', () => {
         decision: 'keep',
         comment: 'Booking confirmation attached.',
         expenseId: 'x-1',
+        code: 'cost-rule',
+        subject: 'travel',
       })
+      // The same check, never another of the expense's: by its code and what it is about.
       expect(check.findFirst.mock.calls[1][0].where).toMatchObject({
         monthlyReportId: 'r-1',
         expenseId: 'x-1',
+        code: 'cost-rule',
+        subject: 'travel',
         status: 'open',
       })
       expect(check.updateMany).toHaveBeenCalledTimes(1)
+    })
+
+    it('never finds another kind of check of the expense in its place (#204)', async () => {
+      const { service: s, check } = deciding()
+      check.findFirst = jest.fn().mockResolvedValue(null)
+      await expect(
+        s.decideCheck(member('owner'), 'r-1', 'k-1', {
+          decision: 'keep',
+          comment: 'Fine.',
+          expenseId: 'x-1',
+        })
+      ).rejects.toThrow('This check no longer applies')
+      // Without the check's code, the cost rule check's screen: looked for as the expense's cost rule check (#116).
+      expect(check.findFirst).toHaveBeenCalledTimes(2)
+      expect(check.findFirst.mock.calls[1][0].where).toMatchObject({ code: 'cost-rule' })
+      await expect(
+        s.decideCheck(member('owner'), 'r-1', 'k-1', {
+          decision: 'keep',
+          comment: 'Fine.',
+          expenseId: 'x-1',
+          code: 'budget-overrun',
+        })
+      ).rejects.toThrow('This check no longer applies')
+      // A code no one decides: only its id is looked for.
+      expect(check.findFirst).toHaveBeenCalledTimes(3)
+    })
+
+    it('keeps the expense off the grant while another of its checks still excludes it (#204)', async () => {
+      const excluded = {
+        ...open,
+        code: 'receipt-amount',
+        status: 'excluded',
+        resolvedAt: new Date('2026-10-02'),
+        expense: { itemNumber: '2118', excludedFromGrant: true },
+      }
+      const t = deciding('draft', excluded)
+      t.check.count = jest.fn().mockResolvedValue(1)
+      await t.service.decideCheck(member('owner'), 'r-1', 'k-1', {
+        decision: 'keep',
+        comment: 'The amounts are right.',
+      })
+      expect((t.prisma.expense as Record<string, jest.Mock>).update).not.toHaveBeenCalled()
+      expect(t.checks.refresh).not.toHaveBeenCalled()
     })
 
     it('says in plain words when the check no longer applies', async () => {
@@ -717,6 +869,7 @@ describe('ReportsService', () => {
       submit: false,
       reopen: false,
       attachSigned: false,
+      decide: false,
       readPersonal: true,
       deleteMonth: false,
       seeStaffPayroll: true,
@@ -1038,6 +1191,7 @@ describe('ReportsService', () => {
       submit: false,
       reopen: false,
       attachSigned: false,
+      decide: false,
       readPersonal: true,
       deleteMonth: false,
       seeStaffPayroll: true,
@@ -1060,6 +1214,7 @@ describe('ReportsService', () => {
     expect((await submitted.service.get(owner, 'r-1')).can).toMatchObject({
       edit: false,
       attachSigned: true,
+      decide: true,
       readPersonal: true,
       deleteMonth: false,
       seeStaffPayroll: true,
@@ -1095,6 +1250,7 @@ describe('ReportsService', () => {
       submit: false,
       reopen: false,
       attachSigned: true,
+      decide: true,
       readPersonal: false,
       deleteMonth: false,
       seeStaffPayroll: true,
@@ -1121,6 +1277,7 @@ describe('ReportsService', () => {
       submit: true,
       reopen: false,
       attachSigned: true,
+      decide: true,
       readPersonal: false,
       deleteMonth: false,
       seeStaffPayroll: true,
