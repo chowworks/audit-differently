@@ -32,14 +32,20 @@ export interface ReviewRow {
   date: string
   amount: number
   slots: ReviewSlot[]
+  /** A row that is not a proof check (pay split by hours): its tone, and what goes in the proof column instead. */
+  tone?: Tone
+  note?: ReactNode
+  /** A word under the amount saying what it is (the rest of an allocated pay). */
+  amountTag?: string
 }
 
 const toneOf = (r: ReviewRow): Tone =>
-  r.slots.some((s) => s.state === 'missing')
+  r.tone ??
+  (r.slots.some((s) => s.state === 'missing')
     ? 'red'
     : r.slots.some((s) => s.state === 'guess')
       ? 'yellow'
-      : 'green'
+      : 'green')
 
 /** A proof as the month page shows it: green with a ✓ (opens the file), amber to check, red when missing. */
 function ProofChip({ s }: { s: ReviewSlot }) {
@@ -58,12 +64,24 @@ function ProofChip({ s }: { s: ReviewSlot }) {
   if (s.state === 'guess')
     return (
       <Chip tone="warn" fill title={s.file}>
-        ⚠️ {s.label}: check
+        {s.onShow ? (
+          <button type="button" className="sr-chipbtn" onClick={s.onShow}>
+            ⚠️ {s.label}: check
+          </button>
+        ) : (
+          <>⚠️ {s.label}: check</>
+        )}
       </Chip>
     )
   return (
     <Chip tone="danger" fill>
-      ✕ {s.label}
+      {s.onShow ? (
+        <button type="button" className="sr-chipbtn" onClick={s.onShow}>
+          ✕ {s.label}
+        </button>
+      ) : (
+        <>✕ {s.label}</>
+      )}
     </Chip>
   )
 }
@@ -98,13 +116,13 @@ export function StaffReview({ rows }: { rows: ReviewRow[] }) {
   return (
     <div className="grid gap-3">
       <ReconcileTiles counts={counts} filter={filter} onFilter={setFilter} show="Show them below" />
-      <div className="ad-tablewrap">
-        <table className="ad-table wpd-recgrid sr-grid">
+      <div className="aud-tablewrap">
+        <table className="aud-table wpd-recgrid sr-grid">
           <thead>
             <tr>
               <th>Paid</th>
               <th>Date</th>
-              <th className="ad-num">Amount</th>
+              <th className="aud-num">Amount</th>
               <th>Proof, and what&apos;s wrong</th>
             </tr>
           </thead>
@@ -116,23 +134,31 @@ export function StaffReview({ rows }: { rows: ReviewRow[] }) {
             colors={colors}
             columns={4}
             narrowed={!!filter}
-            foldWords={() => 'fully proved'}
+            foldWords={(g) => (g ? 'fully proved' : 'split')}
             foldComplete
+            openNone
             row={(r) => (
               <tr className={`sr-row-${r.tone}`}>
                 <td>
                   <span className="font-semibold">{r.title}</span>
-                  <span className="ad-table-sub">{r.sub}</span>
+                  <span className="aud-table-sub">{r.sub}</span>
                 </td>
                 <td className="whitespace-nowrap">{r.date}</td>
-                <td className="ad-num font-semibold">{money(r.amount)}</td>
+                <td className="aud-num font-semibold">
+                  {money(r.amount)}
+                  {r.amountTag && <div className="sr-amount-tag">{r.amountTag}</div>}
+                </td>
                 <td>
-                  <span className="flex flex-wrap gap-1">
-                    {r.slots.map((s) => (
-                      <ProofChip key={s.label} s={s} />
-                    ))}
-                  </span>
-                  <Problems row={r} />
+                  {r.note ?? (
+                    <>
+                      <span className="flex flex-wrap gap-1">
+                        {r.slots.map((s) => (
+                          <ProofChip key={s.label} s={s} />
+                        ))}
+                      </span>
+                      <Problems row={r} />
+                    </>
+                  )}
                 </td>
               </tr>
             )}

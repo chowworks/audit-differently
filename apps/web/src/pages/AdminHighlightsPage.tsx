@@ -7,7 +7,8 @@ import {
 } from '@ad/types'
 import { useApi, useLoad } from '@/hooks/useApi'
 import { shortDate } from '@/lib/format'
-import { Card, Empty, ErrorNote } from '@/components/ui'
+import { Placeholder } from '@/components/Placeholder'
+import { Card, ErrorNote } from '@/components/ui'
 import { AdminHow } from '@/pages/AdminPage'
 import './admin-highlights.css'
 
@@ -103,14 +104,14 @@ const SAMPLE: Record<string, { label?: string; parts: [string, HighlightField | 
 function Preview({ kind, fields }: { kind: string; fields: HighlightField[] }) {
   const row = fields.includes('row')
   return (
-    <div className="ad-hl-doc" aria-label="Preview">
+    <div className="aud-hl-doc" aria-label="Preview">
       {(SAMPLE[kind] ?? []).map((l, i) => {
         const isRow = (kind === 'timesheet' || kind === 'payroll-details') && i === 0 && row
         return (
-          <div key={i} className={`ad-hl-line ${isRow ? 'ad-hl-on' : ''}`}>
-            {l.label && <span className="ad-hl-label">{l.label}</span>}
+          <div key={i} className={`aud-hl-line ${isRow ? 'aud-hl-on' : ''}`}>
+            {l.label && <span className="aud-hl-label">{l.label}</span>}
             {l.parts.map(([text, f], j) => (
-              <span key={j} className={!isRow && f && fields.includes(f) ? 'ad-hl-on' : ''}>
+              <span key={j} className={!isRow && f && fields.includes(f) ? 'aud-hl-on' : ''}>
                 {text}
               </span>
             ))}
@@ -134,7 +135,7 @@ const lastChanged = (s: HighlightSettingDto) =>
  * whole system. One long row per proof type: its choices as chips and a preview of a fictional sample with them
  * highlighted. Each tick saves at once, kept with who made it and when.
  */
-export function HighlightsSection({ onSaved }: { onSaved: () => void }) {
+export function HighlightsSection() {
   const api = useApi()
   const { data, error, setData } = useLoad<HighlightSettingDto[]>('/admin/highlights')
   // The proof types being saved, and the last one saved, for the word beside each name.
@@ -142,7 +143,7 @@ export function HighlightsSection({ onSaved }: { onSaved: () => void }) {
   const [saved, setSaved] = useState<string | null>(null)
   const [saveError, setSaveError] = useState<string | null>(null)
   if (error) return <ErrorNote message={error} />
-  if (!data) return <Empty>Loading…</Empty>
+  if (!data) return <Placeholder />
   /** A tick saves at once (a new row of the setting's history); the last tick of a proof type cannot be cleared. */
   const toggle = async (s: HighlightSettingDto, f: HighlightField, on: boolean) => {
     const fields = on ? [...s.fields, f] : s.fields.filter((x) => x !== f)
@@ -158,7 +159,6 @@ export function HighlightsSection({ onSaved }: { onSaved: () => void }) {
       const all = await api.put<HighlightSettingDto[]>(`/admin/highlights/${s.kind}`, { fields })
       put(all.find((x) => x.kind === s.kind) ?? { ...s, fields })
       setSaved(s.kind)
-      onSaved()
     } catch (e) {
       put(s)
       setSaveError((e as Error).message)
@@ -174,23 +174,23 @@ export function HighlightsSection({ onSaved }: { onSaved: () => void }) {
     <>
       <Card title="Payroll proof highlighting">
         <ErrorNote message={saveError} />
-        <div className="ad-hl-list">
+        <div className="aud-hl-list">
           {data.map((s) => (
-            <div key={s.kind} className="ad-hl-row">
-              <div className="ad-hl-head">
+            <div key={s.kind} className="aud-hl-row">
+              <div className="aud-hl-head">
                 <b>{kindTitle(s.kind)}</b>
                 <span className="text-xs text-soft" role="status">
                   {saving.has(s.kind) ? 'Saving…' : saved === s.kind ? '✓ Saved' : lastChanged(s)}
                 </span>
               </div>
-              <div className="ad-hl-chips">
+              <div className="aud-hl-chips">
                 {(FIELDS_FOR[s.kind] ?? s.fields).map((f) => {
                   const on = s.fields.includes(f)
                   const last = on && s.fields.length === 1
                   return (
                     <label
                       key={f}
-                      className={`ad-hl-chip ${on ? 'ad-hl-chip-on' : ''}`}
+                      className={`aud-hl-chip ${on ? 'aud-hl-chip-on' : ''}`}
                       title={last ? 'Keep at least one' : undefined}
                     >
                       <input

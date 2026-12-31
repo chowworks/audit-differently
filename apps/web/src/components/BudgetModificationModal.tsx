@@ -57,7 +57,7 @@ type Step = 0 | 1 | 2
 /** A problem under its box in a table cell, as `Field` shows one under its field. */
 const CellError = ({ text }: { text?: string }) =>
   text ? (
-    <small className="ad-field-error block" role="alert">
+    <small className="aud-field-error block" role="alert">
       {text}
     </small>
   ) : null
@@ -274,19 +274,19 @@ export function BudgetModificationModal({
       full
     >
       <ErrorNote message={error} />
-      <div className="ad-wizard">
+      <div className="aud-wizard">
         <Card>
-          <ol className="ad-steps ad-steps-compact">
+          <ol className="aud-steps aud-steps-compact">
             {STEPS.map((st, i) => {
               const cls = i < step ? 'done' : i === step ? 'current' : 'later'
               return (
-                <li key={st.title} className={`ad-step ad-step-${cls}`}>
-                  <span className="ad-step-dot" aria-hidden="true">
+                <li key={st.title} className={`aud-step aud-step-${cls}`}>
+                  <span className="aud-step-dot" aria-hidden="true">
                     {i < step ? '✓' : i + 1}
                   </span>
-                  <div className="ad-step-body">
-                    <h3 className="ad-step-title">{st.title}</h3>
-                    <p className="ad-step-blurb !mb-0">{st.blurb}</p>
+                  <div className="aud-step-body">
+                    <h3 className="aud-step-title">{st.title}</h3>
+                    <p className="aud-step-blurb !mb-0">{st.blurb}</p>
                   </div>
                 </li>
               )
@@ -301,7 +301,7 @@ export function BudgetModificationModal({
               icon="✍️"
               lead="Record what the funder approved changing: the approved budget stays as it was."
             >
-              <ol className="ad-hand-steps">
+              <ol className="aud-hand-steps">
                 <li>
                   Have the contract modification or the funder&apos;s approval to hand, and the date
                   they approved it.
@@ -368,8 +368,8 @@ export function BudgetModificationModal({
 
                 {/* Shown whenever the server can read documents, so the option is seen before a file is chosen. */}
                 {c.aiAvailable && (
-                  <div className="ad-ai-optin mt-4">
-                    <span className="ad-ai-tag">✨ Optional AI Automation</span>
+                  <div className="aud-ai-optin mt-4">
+                    <span className="aud-ai-tag">✨ Optional AI Automation</span>
                     <p className="text-sm">
                       <b>
                         Read the changes from{' '}
@@ -400,7 +400,7 @@ export function BudgetModificationModal({
                 )}
                 {reading && (
                   <p className="mt-3 text-sm font-semibold" role="status">
-                    <span className="ad-hourglass" aria-hidden="true">
+                    <span className="aud-hourglass" aria-hidden="true">
                       ⏳
                     </span>{' '}
                     ✨ Reading the modification…
@@ -423,12 +423,12 @@ export function BudgetModificationModal({
                     </Notice>
                   ))}
                 {toFix.length > 0 && (
-                  <p className="ad-field-error-sum mt-3" role="status">
+                  <p className="aud-field-error-sum mt-3" role="status">
                     Fix {toFix.join(', ')} to {tried === 'save' ? 'save' : 'save the draft'}.
                   </p>
                 )}
                 {problems.document && (
-                  <p className="ad-field-error mt-2" role="alert">
+                  <p className="aud-field-error mt-2" role="alert">
                     {problems.document}:{' '}
                     <button
                       type="button"
@@ -463,33 +463,33 @@ export function BudgetModificationModal({
                   </Field>
                 </div>
 
-                <h3 className="ad-group-title mt-6">The changes</h3>
+                <h3 className="aud-group-title mt-6">The changes</h3>
                 {problems.lines && (
-                  <p className="ad-field-error-sum mb-2" role="alert">
+                  <p className="aud-field-error-sum mb-2" role="alert">
                     {problems.lines}
                   </p>
                 )}
-                <div className="ad-tablewrap">
-                  <table className="ad-table">
+                <div className="aud-tablewrap">
+                  <table className="aud-table">
                     <thead>
                       <tr>
                         <th>Budget line</th>
                         <th>Rolls up to</th>
-                        <th className="ad-num">Approved budget</th>
-                        <th className="ad-num">Change (+ or −)</th>
-                        <th className="ad-num">After this change</th>
+                        <th className="aud-num">Approved budget</th>
+                        <th className="aud-num">Change (+ or −)</th>
+                        <th className="aud-num">After this change</th>
                       </tr>
                     </thead>
                     <tbody>
                       {lines.map((l) => (
                         <Fragment key={l.id}>
-                          <tr className={readFile && sources[l.id] ? 'ad-mod-has-src' : undefined}>
+                          <tr className={readFile && sources[l.id] ? 'aud-mod-has-src' : undefined}>
                             <td className="font-semibold">{l.name}</td>
                             <td className="text-sm">{REPORT_LINE_LABELS[l.reportLine]}</td>
-                            <td className="ad-num">{money(l.current)}</td>
-                            <td className="ad-num">
+                            <td className="aud-num">{money(l.current)}</td>
+                            <td className="aud-num">
                               <input
-                                className={`${inputClass} ad-mod-input`}
+                                className={`${inputClass} aud-mod-input`}
                                 inputMode="decimal"
                                 aria-label={`Change to ${l.name}`}
                                 placeholder="+0.00"
@@ -498,7 +498,7 @@ export function BudgetModificationModal({
                               />
                               <CellError text={problems[`change:${l.id}`]} />
                             </td>
-                            <td className="ad-num">
+                            <td className="aud-num">
                               {money(l.current + deltaOf(form.changes[l.id]))}
                             </td>
                           </tr>
@@ -507,7 +507,9 @@ export function BudgetModificationModal({
                       ))}
                       {form.added.map((r) => (
                         <Fragment key={r.key}>
-                          <tr className={readFile && sources[r.key] ? 'ad-mod-has-src' : undefined}>
+                          <tr
+                            className={readFile && sources[r.key] ? 'aud-mod-has-src' : undefined}
+                          >
                             <td>
                               <input
                                 className={inputClass}
@@ -559,10 +561,10 @@ export function BudgetModificationModal({
                               </select>
                               <CellError text={problems[`reportLine:${r.key}`]} />
                             </td>
-                            <td className="ad-num text-soft">New</td>
-                            <td className="ad-num">
+                            <td className="aud-num text-soft">New</td>
+                            <td className="aud-num">
                               <input
-                                className={`${inputClass} ad-mod-input`}
+                                className={`${inputClass} aud-mod-input`}
                                 inputMode="decimal"
                                 aria-label="New line's amount"
                                 placeholder="0.00"
@@ -571,7 +573,7 @@ export function BudgetModificationModal({
                               />
                               <CellError text={problems[`amount:${r.key}`]} />
                             </td>
-                            <td className="ad-num">{money(deltaOf(r.amount))}</td>
+                            <td className="aud-num">{money(deltaOf(r.amount))}</td>
                           </tr>
                           {readFile && <SourceRow cite={sources[r.key]} file={readFile} />}
                         </Fragment>
@@ -579,11 +581,11 @@ export function BudgetModificationModal({
                       <tr>
                         <td className="font-bold">Total</td>
                         <td></td>
-                        <td className="ad-num font-bold">{money(current)}</td>
-                        <td className="ad-num font-bold ad-mod">
+                        <td className="aud-num font-bold">{money(current)}</td>
+                        <td className="aud-num font-bold aud-mod">
                           {changed ? signedMoney(changed) : '–'}
                         </td>
-                        <td className="ad-num font-bold">{money(current + changed)}</td>
+                        <td className="aud-num font-bold">{money(current + changed)}</td>
                       </tr>
                     </tbody>
                   </table>
@@ -699,7 +701,7 @@ export function BudgetModificationModal({
 function SourceRow({ cite, file }: { cite?: AwardCite | null; file: File }) {
   if (!cite) return null
   return (
-    <tr className="ad-mod-src">
+    <tr className="aud-mod-src">
       <td colSpan={5}>
         <AwardSource cite={cite} files={[file]} />
       </td>

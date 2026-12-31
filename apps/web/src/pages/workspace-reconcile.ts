@@ -79,14 +79,8 @@ export function monthTone(missing: DocumentPurpose[], checks: CheckDto[]): Tone 
   return 'green'
 }
 
-/**
- * The payroll grid's rows: each engagement month's payroll rows as its month page shows them, then two files that
- * disagree on an item (yellow, in its engagement), each pay in the files not on an item (yellow to place; green once
- * marked not grant-funded), the staff charged or paid on no engagement, the decisions dropped with their files, and
- * each run whose expenses differ from the payroll files (yellow, in its engagement). People with neither a charge nor
- * a pay this month have no row.
- */
-export function payrollRows(d: PayrollReconciliationDto, months: ReportDetail[]): PayRow[] {
+/** Each engagement month's payroll rows, as its month page shows them. */
+export function monthPayrollRows(months: ReportDetail[]): PayRow[] {
   const rows: PayRow[] = []
   for (const r of months)
     for (const row of payRowsOf(r)) {
@@ -102,6 +96,18 @@ export function payrollRows(d: PayrollReconciliationDto, months: ReportDetail[])
         missing,
       })
     }
+  return rows
+}
+
+/**
+ * The payroll grid's rows: each engagement month's payroll rows as its month page shows them, then two files that
+ * disagree on an item (yellow, in its engagement), each pay in the files not on an item (yellow to place; green once
+ * marked not grant-funded), the staff charged or paid on no engagement, the decisions dropped with their files, and
+ * each run whose expenses differ from the payroll files (yellow, in its engagement). People with neither a charge nor
+ * a pay this month have no row.
+ */
+export function payrollRows(d: PayrollReconciliationDto, months: ReportDetail[]): PayRow[] {
+  const rows: PayRow[] = monthPayrollRows(months)
   const ofReport = new Map(months.map((r) => [r.id, r.engagement.id] as [string, string]))
   for (const t of d.twoProofs)
     rows.push({
@@ -162,7 +168,8 @@ const OFF_TO_LOOK_AT = new Set<BooksLineStatus>(['no-program', 'unmapped', 'no-b
  * The expenses grid's rows: each engagement month's expenses as its month page shows them (red while a proof is
  * missing or a check blocks, yellow while one needs attention), then each receipt matched to no bill (yellow), and the
  * books' lines on no engagement (green, the books' choice; yellow when the reason is a missing program name, mapping
- * or budget line). A books line not saved to its month yet is not a row: Actions lists what is to save.
+ * or budget line), and each left out as a possible duplicate (yellow, in its engagement). A books line not saved to its
+ * month yet is not a row: Actions lists what is to save.
  */
 export function expenseRows(
   d: Pick<WorkspaceExpensesDto, 'lines' | 'receipts'> | null,
@@ -192,7 +199,17 @@ export function expenseRows(
         r,
       })
   for (const l of d?.lines ?? [])
-    if (l.status !== 'billed' && l.status !== 'already-entered')
+    if (l.status === 'possible-duplicate')
+      // Left out as a possible duplicate of a line on its engagement's month (2026-12-30): yellow there until an owner
+      // keeps it with a reason or leaves it out.
+      rows.push({
+        kind: 'off',
+        key: `o-${l.key}`,
+        tone: 'yellow',
+        group: l.engagementId ?? NO_ENGAGEMENT,
+        l,
+      })
+    else if (l.status !== 'billed' && l.status !== 'already-entered')
       rows.push({
         kind: 'off',
         key: `o-${l.key}`,

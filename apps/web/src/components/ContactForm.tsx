@@ -79,18 +79,18 @@ export function ContactForm({
   if (sent)
     return (
       <Card>
-        <div className="ad-sent" role="status">
-          <span className="ad-sent-mark">
+        <div className="aud-sent" role="status">
+          <span className="aud-sent-mark">
             <Icon name="check" size={28} />
           </span>
-          <h2 className="ad-sent-title">{sent.demo ? 'Demo request sent' : 'Message sent'}</h2>
-          <p className="ad-sent-text">
+          <h2 className="aud-sent-title">{sent.demo ? 'Demo request sent' : 'Message sent'}</h2>
+          <p className="aud-sent-text">
             Thanks for writing. We'll reply to <strong>{sent.email}</strong>
             {sent.demo ? ' to set up a time that suits your team.' : '.'}
           </p>
           {sent.demo && (
-            <div className="ad-sent-video">
-              <p className="ad-sent-text">
+            <div className="aud-sent-video">
+              <p className="aud-sent-text">
                 <strong>Get a head start on your demo.</strong> See how Audit Differently works in
                 five minutes, before we talk.
               </p>
@@ -100,7 +100,7 @@ export function ContactForm({
                 controls
                 playsInline
                 preload="none"
-                className="ad-sent-player"
+                className="aud-sent-player"
               >
                 <track
                   kind="captions"
@@ -111,11 +111,11 @@ export function ContactForm({
               </video>
             </div>
           )}
-          <div className="ad-sent-actions">
+          <div className="aud-sent-actions">
             <Button onClick={() => setSent(null)}>Send another message</Button>
             {signedIn && (
-              <Link className="ad-btn" to="/overview">
-                Back to overview
+              <Link className="aud-btn" to="/overview">
+                Back to your work
               </Link>
             )}
           </div>
@@ -167,7 +167,7 @@ export function ContactForm({
         </Field>
         {page && (
           <p className="text-sm">
-            <span className="font-bold">About:</span> <span className="ad-mono">{page}</span>
+            <span className="font-bold">About:</span> <span className="aud-mono">{page}</span>
           </p>
         )}
         <Field label="Message" required>

@@ -1,14 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { AwardFunds } from '@ad/types'
-import {
-  awardPace,
-  awardRows,
-  awardTotals,
-  burnRateTo,
-  byAccountant,
-  lineSeries,
-  watchCounts,
-} from './funds'
+import { awardPace, awardRows, awardTotals, lineSeries, watchCounts } from './funds'
 
 /** Fictional awards only (#90). Each has up to three counted months of a twelve-month period. */
 const award = (
@@ -22,10 +14,11 @@ const award = (
   number: null,
   periodStart: '2026-07-01T00:00:00.000Z',
   periodEnd: '2027-06-30T00:00:00.000Z',
-  accountant: null,
   budget,
   counted: ['2026-07', '2026-08', '2026-09'].slice(0, spent.length),
   spent,
+  lines: [],
+  closed: false,
   ...over,
 })
 
@@ -50,6 +43,15 @@ describe('the burn rate, every award (#90)', () => {
       ['on', 9000],
       ['behind', 11000],
     ])
+  })
+
+  it('counts an open month as spent, and never against an even pace', () => {
+    const f = award('open', 12000, [1000, 1000, 1000], { open: ['2026-10'], openSpent: [600] })
+    expect(awardRows([f])[0]).toMatchObject({ spent: 3600, open: 600, left: 8400, watch: 'on' })
+    expect(lineSeries(awardRows([f])).series[0]).toMatchObject({
+      counted: ['2026-07', '2026-08', '2026-09', '2026-10'],
+      byMonth: [1000, 1000, 1000, 600],
+    })
   })
 
   it('places the even pace at the last counted month, as the burn rate does', () => {
@@ -94,29 +96,5 @@ describe('the burn rate, every award (#90)', () => {
     const rows = awardRows([award('a', 100, [10]), award('b', 100, [10], { periodEnd: null })])
     const { series, undated } = lineSeries(rows)
     expect([series.map((x) => x.id), undated]).toEqual([['a'], 1])
-  })
-})
-
-describe("the Overview's filters on the burn rate", () => {
-  const sam = { id: 'u-sam', email: 'sam@example.org' }
-  const list = [award('a', 100, [], { accountant: sam }), award('b', 100, [])]
-
-  it("keeps every award, one Accountant's, or the unassigned ones", () => {
-    const ids = (a: string) => byAccountant(list, a).map((f) => f.engagementId)
-    expect([ids(''), ids('u-sam'), ids('none')]).toEqual([['a', 'b'], ['a'], ['b']])
-  })
-
-  it('opens every award or one, keeping the Accountant', () => {
-    expect([
-      burnRateTo('', ''),
-      burnRateTo('a', ''),
-      burnRateTo('', 'u-sam'),
-      burnRateTo('a', 'none'),
-    ]).toEqual([
-      '/burn-rate',
-      '/engagements/a/forecast',
-      '/burn-rate?accountant=u-sam',
-      '/engagements/a/forecast?accountant=none',
-    ])
   })
 })

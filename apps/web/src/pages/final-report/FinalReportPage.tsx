@@ -5,7 +5,7 @@
  * open the same report, read only, as a preview of what the auditor sees.
  */
 import { useEffect, useMemo, useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { useParams } from 'react-router-dom'
 import {
   DOCUMENT_KIND_LABELS,
   personalRolesFor,
@@ -21,6 +21,7 @@ import {
   type ReportLine,
 } from '@ad/types'
 import { useApi, useLoad } from '@/hooks/useApi'
+import { useSystemValues } from '@/hooks/useSystemValues'
 import { useMemberships } from '@/auth/memberships'
 import { auditsIn, roleIn } from '@/lib/auditor'
 import { EngagementRetentionNote } from '@/components/Retention'
@@ -36,6 +37,7 @@ import {
   monthFolders,
   monthTotal,
   proofLabel,
+  proofDoc,
   proofSrc,
   quarterOf,
   quartersOf,
@@ -50,6 +52,7 @@ import {
   type ReportItem,
   type ZipNode,
 } from '@/lib/final-report'
+import { Placeholder } from '@/components/Placeholder'
 import { Button, Card, Empty, ErrorNote, Modal, Notice, inputClass } from '@/components/ui'
 import { DocumentLink } from '@/components/DocumentLink'
 import { HandCard } from '@/components/HandCard'
@@ -64,6 +67,7 @@ import {
   SearchHelp,
   TransactionView,
   pageOf,
+  highlightOf,
   SHORT_MONTHS,
   short,
 } from './TransactionView'
@@ -86,7 +90,7 @@ export function FinalReportPage() {
   const { id } = useParams()
   const { data: r, error } = useLoad<FinalReport>(`/engagements/${id}/final-report`)
   if (error) return <ErrorNote message={error} />
-  if (!r) return <Empty>Loading…</Empty>
+  if (!r) return <Placeholder />
   // Keyed by engagement: moving to another one's report starts its state (the retention shown) afresh.
   return <Report key={r.engagement.id} r={r} />
 }
@@ -94,6 +98,7 @@ export function FinalReportPage() {
 function Report({ r }: { r: FinalReport }) {
   const api = useApi()
   const memberships = useMemberships()
+  const linkDays = useSystemValues()['shared-link-days']
   const audit = auditsIn(memberships, r.engagement.workspaceId)
   // How long its documents are kept (#238), as the owner last saved it on this page.
   const [retention, setRetention] = useState(r.engagement.retention)
@@ -125,12 +130,13 @@ function Report({ r }: { r: FinalReport }) {
     id: string
     name: string
     what: string
+    funder: boolean
     keys: Set<string>
   } | null>(null)
   // The first time someone clicks a link's What, a tip says where its transactions went (Chow, 2026-12-22): once per
   // browser.
   const [whatTip, setWhatTip] = useState(false)
-  const [sharing, setSharing] = useState(false)
+  const [sharing, setSharing] = useState<'transactions' | 'funder' | null>(null)
   const [shared, setShared] = useState<SharedLinkDto[]>([])
 
   const e = r.engagement
@@ -220,6 +226,16 @@ function Report({ r }: { r: FinalReport }) {
     setSel(null)
   }
 
+  /** Brings the transactions into view, once they are drawn. */
+  const toTable = (block: ScrollLogicalPosition = 'start') =>
+    setTimeout(
+      () =>
+        document
+          .querySelector(block === 'start' ? '#fr-breakdown' : '.fr-tx')
+          ?.scrollIntoView({ behavior: 'smooth', block }),
+      50
+    )
+
   const downloadPackage = async () => {
     setBusy(true)
     setFailed(null)
@@ -256,19 +272,13 @@ function Report({ r }: { r: FinalReport }) {
 
   return (
     <div className={item ? 'fr-room' : undefined}>
-      <nav className="ad-crumbs" aria-label="Breadcrumb">
-        <Link to="/workspaces">Workspace Manager</Link> /{' '}
-        <Link to={`/workspaces/${e.workspaceId}`}>{e.workspaceName}</Link> /{' '}
-        {/* An auditor has no engagement page: the report is theirs (#214). */}
-        {audit ? e.name : <Link to={`/engagements/${e.id}`}>{e.name}</Link>} / Final report
-      </nav>
-      <p className="ad-eyebrow">
-        Final report{e.number && <span className="ad-mono"> · {e.number}</span>}
+      <p className="aud-eyebrow">
+        Final report{e.number && <span className="aud-mono"> · {e.number}</span>}
       </p>
-      <h1 className="ad-h1">{e.name}</h1>
-      <p className="ad-sub">{facts.join(' · ')}</p>
+      <h1 className="aud-h1">{e.name}</h1>
+      <p className="aud-sub">{facts.join(' · ')}</p>
       {!audit && (
-        <p className="ad-sub">
+        <p className="aud-sub">
           A preview: your auditor sees this page as it is here, read only, with the submitted months
           only.
         </p>
@@ -304,7 +314,7 @@ function Report({ r }: { r: FinalReport }) {
               {r.records.length === 1 ? 'engagement record' : 'engagement records'}
             </li>
           </ul>
-          <ol className="ad-hand-steps">
+          <ol className="aud-hand-steps">
             <li>Open any file on the right to read it here first.</li>
             <li>Download the zip: README.txt and Index.csv explain its folders.</li>
             <li>Every download is written to the access log.</li>
@@ -312,7 +322,7 @@ function Report({ r }: { r: FinalReport }) {
         </HandCard>
         <div className="fr-dl-files">
           <div className="fr-dl-head">
-            <b className="ad-mono">{r.package.fileName}</b>
+            <b className="aud-mono">{r.package.fileName}</b>
             <Button kind="navy" onClick={downloadPackage} disabled={busy}>
               ⬇ Download zip
             </Button>
@@ -336,13 +346,13 @@ function Report({ r }: { r: FinalReport }) {
           )}
         </div>
       </section>
-      <div className="my-5">
+      <div className={owner ? 'fr-options my-5' : 'my-5'}>
         <HandCard
           title="Option 2: Inspect specific transactions"
-          icon="?"
+          icon="🔍"
           lead="Read the report here: two ways into the numbers, each leading to its documents."
         >
-          <ol className="ad-hand-steps">
+          <ol className="aud-hand-steps">
             <li>
               <b>Budget view:</b> each line by quarter, beside the award to date and the approved
               budget. Click a quarter for its months, a number for what makes it up.
@@ -357,6 +367,47 @@ function Report({ r }: { r: FinalReport }) {
             </li>
           </ol>
         </HandCard>
+        {owner && (
+          <HandCard
+            title="Option 3: Share with someone"
+            icon="🔗"
+            lead="Send a funder or auditor a link: no account needed."
+          >
+            <ol className="aud-hand-steps">
+              <li>
+                <b>For a funder:</b> share whole submitted months, with each month&apos;s form,
+                transactions, proof and the budget.
+              </li>
+              <li>
+                <b>For an auditor:</b> tick specific transactions below, then press Share with
+                someone.
+              </li>
+              <li>
+                They get a link by email, and a code each time they open it. It lasts {linkDays}{' '}
+                days; extend it or turn it off under Shared links.
+              </li>
+            </ol>
+            {r.months.length > 0 ? (
+              <p className="flex flex-wrap gap-2">
+                <Button kind="primary" onClick={() => setSharing('funder')}>
+                  Share with the funder
+                </Button>
+                <Button
+                  kind="secondary"
+                  onClick={() => {
+                    setOnlyLink(null)
+                    setView('transactions')
+                    toTable()
+                  }}
+                >
+                  Choose transactions to share
+                </Button>
+              </p>
+            ) : (
+              <p>You can share once a month has been submitted.</p>
+            )}
+          </HandCard>
+        )}
       </div>
       <ErrorNote message={failed} />
       {notice && (
@@ -370,6 +421,7 @@ function Report({ r }: { r: FinalReport }) {
       ) : (
         <>
           <Card
+            id="fr-breakdown"
             title="Budget Breakdown by Year"
             aside={
               <div className="flex flex-wrap items-center gap-2">
@@ -395,10 +447,15 @@ function Report({ r }: { r: FinalReport }) {
                     Transaction view
                   </button>
                 </div>
+                {owner && (
+                  <Button kind="navy" size="sm" onClick={() => setSharing('funder')}>
+                    Share with the funder
+                  </Button>
+                )}
                 {/* The export stays in both views, each exporting what it shows (#214). */}
                 {view === 'budget' ? (
                   <details className="fr-menu">
-                    <summary className="ad-btn-secondary ad-btn-sm">Export this table ▾</summary>
+                    <summary className="aud-btn-secondary aud-btn-sm">Export this table ▾</summary>
                     <div className="fr-menu-list">
                       <button
                         type="button"
@@ -425,7 +482,7 @@ function Report({ r }: { r: FinalReport }) {
                         kind="navy"
                         size="sm"
                         disabled={tickedItems.length === 0}
-                        onClick={() => setSharing(true)}
+                        onClick={() => setSharing('transactions')}
                         title={
                           tickedItems.length ? undefined : 'Tick the transactions to share first'
                         }
@@ -434,7 +491,9 @@ function Report({ r }: { r: FinalReport }) {
                       </Button>
                     )}
                     <details className="fr-menu">
-                      <summary className="ad-btn-secondary ad-btn-sm">Export this table ▾</summary>
+                      <summary className="aud-btn-secondary aud-btn-sm">
+                        Export this table ▾
+                      </summary>
                       <div className="fr-menu-list">
                         <button
                           type="button"
@@ -495,7 +554,7 @@ function Report({ r }: { r: FinalReport }) {
                             months.map((m, k) => (
                               <th
                                 key={m.id}
-                                className={`ad-num fr-qm ${k === 0 ? 'fr-qfirst' : ''}`}
+                                className={`aud-num fr-qm ${k === 0 ? 'fr-qfirst' : ''}`}
                               >
                                 {k === 0 && (
                                   <button
@@ -519,7 +578,7 @@ function Report({ r }: { r: FinalReport }) {
                               </th>
                             ))
                           ) : (
-                            <th key={qk} className="ad-num">
+                            <th key={qk} className="aud-num">
                               <button
                                 type="button"
                                 className="fr-q"
@@ -537,8 +596,8 @@ function Report({ r }: { r: FinalReport }) {
                             </th>
                           )
                         )}
-                        <th className="ad-num">Award-to-Date Total</th>
-                        <th className="ad-num">Approved budget</th>
+                        <th className="aud-num">Award-to-Date Total</th>
+                        <th className="aud-num">Approved budget</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -553,7 +612,7 @@ function Report({ r }: { r: FinalReport }) {
                                 return (
                                   <td
                                     key={key}
-                                    className={`ad-num fr-qm ${k === 0 ? 'fr-qfirst' : ''}`}
+                                    className={`aud-num fr-qm ${k === 0 ? 'fr-qfirst' : ''}`}
                                   >
                                     <button
                                       type="button"
@@ -568,7 +627,7 @@ function Report({ r }: { r: FinalReport }) {
                                 )
                               })
                             ) : (
-                              <td key={qk} className="ad-num">
+                              <td key={qk} className="aud-num">
                                 <button
                                   type="button"
                                   className={`fr-cell ${months.some((m) => lit.has(`${m.period}|${l.line}`)) ? 'lit' : ''}`}
@@ -582,10 +641,10 @@ function Report({ r }: { r: FinalReport }) {
                               </td>
                             )
                           )}
-                          <td className="ad-num font-semibold">
+                          <td className="aud-num font-semibold">
                             {money(awardToDate(last, l.line))}
                           </td>
-                          <td className="ad-num text-soft">{money(l.approved)}</td>
+                          <td className="aud-num text-soft">{money(l.approved)}</td>
                         </tr>
                       ))}
                     </tbody>
@@ -597,21 +656,21 @@ function Report({ r }: { r: FinalReport }) {
                             months.map((m, k) => (
                               <td
                                 key={m.id}
-                                className={`ad-num fr-qm ${k === 0 ? 'fr-qfirst' : ''}`}
+                                className={`aud-num fr-qm ${k === 0 ? 'fr-qfirst' : ''}`}
                               >
                                 {money(monthTotal(m))}
                               </td>
                             ))
                           ) : (
-                            <td key={qk} className="ad-num">
+                            <td key={qk} className="aud-num">
                               {money(cents(months.reduce((t, m) => t + monthTotal(m), 0)))}
                             </td>
                           )
                         )}
-                        <td className="ad-num">
+                        <td className="aud-num">
                           {money(cents(lines.reduce((t, l) => t + awardToDate(last, l.line), 0)))}
                         </td>
-                        <td className="ad-num">
+                        <td className="aud-num">
                           {money(cents(lines.reduce((t, l) => t + l.approved, 0)))}
                         </td>
                       </tr>
@@ -644,7 +703,11 @@ function Report({ r }: { r: FinalReport }) {
                         </span>
                         <span className="fr-shared-text">
                           <small>Shared link: {onlyLink.what}</small>
-                          <b>What {onlyLink.name} sees</b>
+                          <b>
+                            {onlyLink.funder
+                              ? `What ${onlyLink.name} sees, besides the forms and budget`
+                              : `What ${onlyLink.name} sees`}
+                          </b>
                         </span>
                         <span className="fr-shared-count">
                           {linkItems.length} transaction{linkItems.length === 1 ? '' : 's'} ·{' '}
@@ -683,14 +746,27 @@ function Report({ r }: { r: FinalReport }) {
               </>
             )}
           </Card>
-          {owner && view === 'transactions' && (
+          {owner && (
             <div className="mt-4">
               <SharedLinksCard
                 engagementId={e.id}
                 added={shared}
                 shownId={onlyLink?.id ?? null}
+                // A funder link holds whole months, so what is on them today counts, not what was when it was sent.
+                personalOf={(l) =>
+                  l.kind === 'funder'
+                    ? new Set(
+                        items
+                          .filter((i) => l.months.includes(i.period))
+                          .flatMap((i) => i.documents)
+                          .filter((d) => d.document.sensitivity === 'personal')
+                          .map((d) => d.document.id)
+                      ).size
+                    : l.personalDocuments
+                }
                 onShow={(l) => {
                   close()
+                  setView('transactions')
                   setFrom('')
                   setTo('')
                   setOnLine('')
@@ -699,19 +775,18 @@ function Report({ r }: { r: FinalReport }) {
                     id: l.id,
                     name: l.recipientName,
                     what: linkWhat(l),
-                    keys: new Set(l.items.map((x) => x.key)),
+                    funder: l.kind === 'funder',
+                    keys: new Set(
+                      l.kind === 'funder'
+                        ? items.filter((i) => l.months.includes(i.period)).map((i) => i.key)
+                        : l.items.map((x) => x.key)
+                    ),
                   })
                   if (!localStorage.getItem(WHAT_TIP_KEY)) {
                     localStorage.setItem(WHAT_TIP_KEY, '1')
                     setTimeout(() => setWhatTip(true), 600)
                   }
-                  setTimeout(
-                    () =>
-                      document
-                        .querySelector('.fr-tx')
-                        ?.scrollIntoView({ behavior: 'smooth', block: 'center' }),
-                    50
-                  )
+                  toTable('center')
                 }}
               />
             </div>
@@ -719,12 +794,18 @@ function Report({ r }: { r: FinalReport }) {
           {whatTip && onlyLink && (
             <SpotlightTip
               target=".fr-shared-view"
-              title={`This is what ${onlyLink.name} sees`}
+              title={
+                onlyLink.funder
+                  ? `The transactions ${onlyLink.name} sees`
+                  : `This is what ${onlyLink.name} sees`
+              }
               onDone={() => setWhatTip(false)}
             >
               <p>
                 The table now lists only the transactions shared with them, with the same documents.
                 Click a row to open its proof as they would.
+                {onlyLink.funder &&
+                  " Their page also has the months' forms, signed copies, budget and forecast."}
               </p>
               <p className="mt-2">
                 <b>Show all</b> brings back every transaction.
@@ -735,12 +816,17 @@ function Report({ r }: { r: FinalReport }) {
             <ShareModal
               engagementId={e.id}
               items={tickedItems}
+              funder={
+                sharing === 'funder' ? { months: r.months, contact: e.funderContact } : undefined
+              }
               from={shareFrom}
               to={shareTo}
-              onClose={() => setSharing(false)}
+              onClose={() => setSharing(null)}
               onShared={(l) => {
                 setShared((was) => [l, ...was])
-                setTicked(new Set())
+                // Where the link is kept: Shared links is under the transactions.
+                setView('transactions')
+                if (sharing === 'transactions') setTicked(new Set())
               }}
             />
           )}
@@ -755,12 +841,12 @@ function Report({ r }: { r: FinalReport }) {
               )}
               {/* A month's line total can match when no single item does: it is listed so the lit cell is explained. */}
               {figures.length > 0 && (
-                <table className="ad-table">
+                <table className="aud-table">
                   <thead>
                     <tr>
                       <th>On the form</th>
                       <th>Month</th>
-                      <th className="ad-num">Line total</th>
+                      <th className="aud-num">Line total</th>
                       <th>Made of</th>
                     </tr>
                   </thead>
@@ -784,7 +870,7 @@ function Report({ r }: { r: FinalReport }) {
                             </button>
                           </td>
                           <td>{periodLabel(f.period)}</td>
-                          <td className="ad-num">{money(f.amount)}</td>
+                          <td className="aud-num">{money(f.amount)}</td>
                           <td>{f.items === 1 ? '1 item' : `${f.items} items`}</td>
                         </tr>
                       )
@@ -903,7 +989,8 @@ function ZipTree({ files }: { files: FinalReportPackageFile[] }) {
         {n.file?.document ? (
           <DocumentLink
             doc={n.file.document}
-            proofOf={n.file.proofOf ?? undefined}
+            // A file the zip holds as an item's own copy opens as that copy.
+            proofOf={n.file.proofOf ? { ...n.file.proofOf, own: true } : undefined}
             className="wpc-leaf-name"
           >
             {n.name}
@@ -1053,13 +1140,13 @@ function ItemTable({
   month?: boolean
 }) {
   return (
-    <table className="ad-table">
+    <table className="aud-table">
       <thead>
         <tr>
           {month && <th>Month</th>}
           <th>Date</th>
           <th>Paid to</th>
-          <th className="ad-num">Charged</th>
+          <th className="aud-num">Charged</th>
           <th>Documentation</th>
         </tr>
       </thead>
@@ -1075,7 +1162,7 @@ function ItemTable({
             <td>
               <Payee i={i} onPick={onPick} />
             </td>
-            <td className="ad-num">{money(i.amount)}</td>
+            <td className="aud-num">{money(i.amount)}</td>
             <td>
               <DocChips i={i} onPick={onPick} />
             </td>
@@ -1113,9 +1200,11 @@ function ReportEvidence({
   const its = cellItems(m, item.line)
   const proofs = item.documents.map((d) => ({
     title: proofLabel(d),
-    doc: d.document,
+    doc: proofDoc(item, d),
+    original: d.document,
     src: proofSrc(item, d),
-    page: pageOf(d, item.noteFirst),
+    page: pageOf(d, item),
+    said: highlightOf(d),
   }))
   if (only)
     return (
@@ -1190,25 +1279,25 @@ function MonthModal({
           </>
         )}
       </p>
-      <table className="ad-table mb-4">
+      <table className="aud-table mb-4">
         <thead>
           <tr>
             <th>Line</th>
-            <th className="ad-num">This month</th>
-            <th className="ad-num">Cumulative</th>
+            <th className="aud-num">This month</th>
+            <th className="aud-num">Cumulative</th>
           </tr>
         </thead>
         <tbody>
           {m.lines.map((l) => (
             <tr key={l.line}>
               <td>{l.label}</td>
-              <td className="ad-num">{money(l.billedThisPeriod)}</td>
-              <td className="ad-num">{money(l.cumulative)}</td>
+              <td className="aud-num">{money(l.billedThisPeriod)}</td>
+              <td className="aud-num">{money(l.cumulative)}</td>
             </tr>
           ))}
         </tbody>
       </table>
-      <p className="ad-eyebrow">Every item ({items.length})</p>
+      <p className="aud-eyebrow">Every item ({items.length})</p>
       {items.length ? (
         <ItemTable items={items} on={null} onPick={onPick} />
       ) : (

@@ -1,22 +1,33 @@
 import { useEffect, type ReactNode } from 'react'
-import { Link, Navigate, Route, Routes, useLocation, useParams } from 'react-router-dom'
+import { Link, Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { SignIn, useClerk } from '@clerk/clerk-react'
 import type { Me } from '@ad/types'
 import { useLoad } from '@/hooks/useApi'
 import { useSession } from '@/auth/session'
 import { TermsGate } from '@/components/TermsGate'
 import { ME_CHANGED_EVENT, TERMS_REQUIRED_EVENT } from '@/services/api'
-import { Shell } from '@/components/Shell'
+import { AdminShell, Shell } from '@/components/Shell'
+import { Placeholder } from '@/components/Placeholder'
+import { NavProvider } from '@/nav/NavData'
+import {
+  Emailed,
+  Landing,
+  Budgets,
+  NotForAuditors,
+  OldClose,
+  OldForecast,
+  OrLanding,
+  PerId,
+  ToEngagement,
+  WorkspaceHome,
+  WorkspaceTabPage,
+} from '@/nav/Doors'
 import { SiteFooter } from '@/components/SiteFooter'
-import { OverviewPage } from '@/pages/OverviewPage'
 import { WorkspacesPage } from '@/pages/WorkspacesPage'
 import { WorkspacePage } from '@/pages/WorkspacePage'
-import { EngagementPage } from '@/pages/EngagementPage'
-import { ForecastPage } from '@/pages/forecast/ForecastPage'
-import { BurnRatePage } from '@/pages/forecast/BurnRatePage'
+import { EngagementMonthsPage, EngagementPage } from '@/pages/EngagementPage'
 import { FinalReportPage } from '@/pages/final-report/FinalReportPage'
 import { NewEngagementPage } from '@/pages/NewEngagementPage'
-import { AwardsPage } from '@/pages/AwardsPage'
 import { ReportPage } from '@/pages/ReportPage'
 import { ReportFormPage } from '@/pages/ReportFormPage'
 import { HomePage } from '@/home/HomePage'
@@ -29,34 +40,107 @@ import { AdminWorkspacesPage } from '@/pages/AdminWorkspacesPage'
 import { AdminAdminsPage } from '@/pages/AdminAdminsPage'
 import { AdminEmailPage } from '@/pages/AdminEmailPage'
 import { AdminMatchingPage } from '@/pages/AdminMatchingPage'
+import { AdminSettingsPage } from '@/pages/AdminSettingsPage'
+import { AdminHistoryPage } from '@/pages/AdminHistoryPage'
 import { useRole } from '@/hooks/useRole'
 import { Mark } from '@/components/Mark'
-import { EngagementStaffingPage } from '@/pages/staffing/EngagementStaffingPage'
 import { WorkspacePayrollPage } from '@/pages/WorkspacePayrollPage'
-import { MembershipsProvider, useMemberships } from '@/auth/memberships'
-import { auditorOnly, auditsIn } from '@/lib/auditor'
+import { MembershipsProvider } from '@/auth/memberships'
 import { RuleSetsPage } from '@/pages/RuleSetsPage'
-import { Button, Empty, ErrorNote } from '@/components/ui'
+import { Button, ErrorNote } from '@/components/ui'
 
 /** The app's own addresses: signed in, each renders its page; signed out, each asks for sign-in. */
 const APP_ROUTES: { path: string; element: ReactNode }[] = [
-  { path: '/overview', element: <OverviewPage /> },
-  { path: '/rule-sets', element: <RuleSetsPage /> },
-  { path: '/workspaces', element: <WorkspacesPage /> },
-  { path: '/workspaces/:id', element: <WorkspacePage /> },
-  // Engagement staffing: who works on which engagement (GitHub issue #22).
-  { path: '/workspaces/:id/staff', element: <EngagementStaffingPage /> },
-  // The workspace payroll match and its reconciliation (GitHub issue #22).
-  { path: '/workspaces/:id/payroll', element: <NotForAuditors page={<WorkspacePayrollPage />} /> },
+  { path: '/overview', element: <Landing /> },
+  // Owners and bookkeepers (Chow, 2026-12-29: an auditor sees the final report, not the working tools).
+  { path: '/rule-sets', element: <NotForAuditors page={<RuleSetsPage />} /> },
+  { path: '/workspaces', element: <OrLanding page={<WorkspacesPage />} /> },
+  // One workspace, an address for each tab of its header (nav/places.ts).
+  { path: '/workspaces/:id', element: <WorkspaceHome /> },
+  {
+    path: '/workspaces/:id/engagements',
+    element: (
+      <WorkspaceTabPage>
+        <WorkspacePage view="engagements" />
+      </WorkspaceTabPage>
+    ),
+  },
+  {
+    path: '/workspaces/:id/close',
+    element: (
+      <WorkspaceTabPage owners="Month End Close">
+        <WorkspacePayrollPage key="close" part="close" />
+      </WorkspaceTabPage>
+    ),
+  },
+  {
+    path: '/workspaces/:id/budgets',
+    element: (
+      <WorkspaceTabPage>
+        <Budgets />
+      </WorkspaceTabPage>
+    ),
+  },
+  {
+    path: '/workspaces/:id/files',
+    element: (
+      <WorkspaceTabPage owners="File Management">
+        <WorkspacePayrollPage key="files" part="files" />
+      </WorkspaceTabPage>
+    ),
+  },
+  {
+    path: '/workspaces/:id/people',
+    element: (
+      <WorkspaceTabPage owners="People">
+        <WorkspacePage view="people" />
+      </WorkspaceTabPage>
+    ),
+  },
+  {
+    path: '/workspaces/:id/emailed',
+    element: (
+      <WorkspaceTabPage>
+        <Emailed />
+      </WorkspaceTabPage>
+    ),
+  },
+  { path: '/workspaces/:id/payroll', element: <OldClose /> },
   { path: '/engagements/new', element: <NotForAuditors page={<NewEngagementPage />} /> },
-  { path: '/awards', element: <NotForAuditors page={<AwardsPage />} /> },
-  // The burn rate across every award (#90), owners and bookkeepers only, as the burn rate is.
-  { path: '/burn-rate', element: <NotForAuditors page={<BurnRatePage />} /> },
-  { path: '/engagements/:id', element: <EngagementPage /> },
-  { path: '/engagements/:id/forecast', element: <ForecastPage /> },
-  { path: '/engagements/:id/report', element: <FinalReportPage /> },
+  {
+    path: '/engagements/:id/months',
+    element: (
+      <PerId>
+        <EngagementMonthsPage />
+      </PerId>
+    ),
+  },
+  {
+    path: '/engagements/:id/report',
+    element: (
+      <PerId>
+        <FinalReportPage />
+      </PerId>
+    ),
+  },
+  { path: '/engagements/:id/forecast', element: <OldForecast /> },
+  {
+    path: '/engagements/:id/:tab?',
+    element: (
+      <PerId>
+        <EngagementPage />
+      </PerId>
+    ),
+  },
   { path: '/reports/:id', element: <ReportPage /> },
-  { path: '/reports/:id/form', element: <ReportFormPage /> },
+  {
+    path: '/reports/:id/form',
+    element: (
+      <PerId>
+        <ReportFormPage />
+      </PerId>
+    ),
+  },
   // The platform admin's (Admin tools); anyone else is shown "not found" there.
   { path: '/admin', element: <AdminOnly page={<AdminPage />} /> },
   { path: '/admin/admins', element: <AdminOnly page={<AdminAdminsPage />} /> },
@@ -64,6 +148,8 @@ const APP_ROUTES: { path: string; element: ReactNode }[] = [
   { path: '/admin/workspaces/:id', element: <AdminOnly page={<AdminWorkspacePage />} /> },
   { path: '/admin/email', element: <AdminOnly page={<AdminEmailPage />} /> },
   { path: '/admin/matching', element: <AdminOnly page={<AdminMatchingPage />} /> },
+  { path: '/admin/settings', element: <AdminOnly page={<AdminSettingsPage />} /> },
+  { path: '/admin/history', element: <AdminOnly page={<AdminHistoryPage />} /> },
   { path: '/admin/rule-sets', element: <AdminOnly page={<RuleSetsPage admin />} /> },
   // The tools File Matching took the place of (2026-10-19): their old addresses open it.
   { path: '/admin/highlights', element: <Navigate to="/admin/matching" replace /> },
@@ -86,7 +172,7 @@ export default function App() {
         <Route path="/shared/:token" element={<SharedPage />} />
       </Routes>
     )
-  if (!session.ready) return <Empty>Loading…</Empty>
+  if (!session.ready) return <Placeholder />
   // The public homepage is / for everyone, outside the app's frame; the app starts at /overview.
   if (pathname === '/') return <HomePage />
   if (pathname === '/home') return <Navigate to="/" replace />
@@ -97,7 +183,7 @@ export default function App() {
           path="/sign-in/*"
           element={
             <div className="min-h-screen flex flex-col">
-              <div className="flex flex-1 items-center justify-center p-6">
+              <main className="flex flex-1 items-center justify-center p-6">
                 {/* One form for everyone (#180): an email or Google account with no account yet makes
                     it here, under /sign-in/create, instead of being handed to a sign-up page we don't
                     have. */}
@@ -108,7 +194,7 @@ export default function App() {
                   signUpFallbackRedirectUrl="/overview"
                   withSignUp
                 />
-              </div>
+              </main>
               <SiteFooter />
             </div>
           }
@@ -161,12 +247,12 @@ function SignedIn() {
     }
   }, [reload])
   if (error) return <ErrorNote message={error} />
-  if (!me) return <Empty>Loading…</Empty>
+  if (!me) return <Placeholder />
   if (!me.termsAccepted) return <TermsGate me={me} onAccepted={reload} />
   // A platform admin in no workspace lands on Admin tools.
   if (me.memberships.length === 0 && isAdmin)
     return (
-      <Shell adminOnly>
+      <AdminShell>
         <Routes>
           <Route path="/admin" element={<AdminPage />} />
           <Route path="/admin/admins" element={<AdminAdminsPage />} />
@@ -174,8 +260,10 @@ function SignedIn() {
           <Route path="/admin/workspaces/:id" element={<AdminWorkspacePage />} />
           <Route path="/admin/email" element={<AdminEmailPage />} />
           <Route path="/admin/matching" element={<AdminMatchingPage />} />
+          <Route path="/admin/settings" element={<AdminSettingsPage />} />
+          <Route path="/admin/history" element={<AdminHistoryPage />} />
           <Route path="/admin/rule-sets" element={<RuleSetsPage admin />} />
-          <Route path="/rule-sets" element={<RuleSetsPage />} />
+          <Route path="/rule-sets" element={<Navigate to="/admin/rule-sets" replace />} />
           <Route path="/admin/highlights" element={<Navigate to="/admin/matching" replace />} />
           <Route
             path="/admin/payroll-reading"
@@ -185,12 +273,12 @@ function SignedIn() {
           <Route path="/contact" element={<ContactPage />} />
           <Route path="*" element={<Navigate to="/admin" replace />} />
         </Routes>
-      </Shell>
+      </AdminShell>
     )
   if (me.memberships.length === 0)
     return (
-      <div className="ad-wrap ad-main">
-        <div className="ad-empty">
+      <div className="aud-wrap aud-main">
+        <div className="aud-empty">
           <p className="font-semibold">You are not in a workspace yet.</p>
           <p className="mt-1">
             Ask the owner of your team's workspace to invite {displayName || 'you'}; the invitation
@@ -206,29 +294,20 @@ function SignedIn() {
     )
   return (
     <MembershipsProvider value={me.memberships}>
-      <Shell>
-        <Routes>
-          {APP_ROUTES.map(({ path, element }) => (
-            <Route key={path} path={path} element={element} />
-          ))}
-          <Route path="/sign-in/*" element={<Navigate to="/overview" replace />} />
-          <Route path="/contact" element={<ContactPage />} />
-          <Route path="*" element={<NotFoundPage />} />
-        </Routes>
-      </Shell>
+      <NavProvider>
+        <Shell>
+          <Routes>
+            {APP_ROUTES.map(({ path, element }) => (
+              <Route key={path} path={path} element={element} />
+            ))}
+            <Route path="/sign-in/*" element={<Navigate to="/overview" replace />} />
+            <Route path="/contact" element={<ContactPage />} />
+            <Route path="*" element={<NotFoundPage />} />
+          </Routes>
+        </Shell>
+      </NavProvider>
     </MembershipsProvider>
   )
-}
-
-/**
- * A working page an auditor never sees (#186): Month End Close for a workspace they audit, and New engagement when they
- * audit every workspace they are in. Not found, without asking the API for its data first.
- */
-function NotForAuditors({ page }: { page: ReactNode }) {
-  const memberships = useMemberships()
-  const { id } = useParams()
-  const shut = id ? auditsIn(memberships, id) : auditorOnly(memberships)
-  return shut ? <NotFoundPage /> : page
 }
 
 /** A page for the platform admin only. What it shows is decided here; what it may do, by the API. */
@@ -237,26 +316,21 @@ function AdminOnly({ page }: { page: ReactNode }) {
   return isAdmin ? page : <NotFoundPage />
 }
 
-function ToEngagement() {
-  const { id } = useParams()
-  return <Navigate to={`/engagements/${id}`} replace />
-}
-
 /** The frame for public pages outside the app: the brand, the page, the footer. */
 function PublicFrame({ children }: { children: ReactNode }) {
   return (
     <div className="min-h-screen flex flex-col">
-      <div className="ad-top">
-        <header className="ad-wrap ad-header">
-          <Link to="/" className="ad-brand">
+      <div className="aud-top">
+        <header className="aud-wrap aud-header">
+          <Link to="/" className="aud-brand">
             <Mark />
-            <span className="ad-wordmark">
-              audit<span className="ad-slash">/</span>differently
+            <span className="aud-wordmark">
+              audit<span className="aud-slash">/</span>differently
             </span>
           </Link>
         </header>
       </div>
-      <main className="ad-wrap ad-main flex-1">{children}</main>
+      <main className="aud-wrap aud-main flex-1">{children}</main>
       <SiteFooter />
     </div>
   )

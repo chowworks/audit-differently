@@ -284,11 +284,11 @@ describe('runRules', () => {
         code: 'payroll-line-unclear',
         severity: 'blocker',
         message:
-          'Workspace configuration issue: Staff pay maps to both "Staff Salaries" and "Personnel" on Youth Jobs. Fix it in Workspace Manager > Riverbend > Configuration Data > Map Payroll Budget Line Items: press Choose beside Youth Jobs and pick one.',
+          'Workspace configuration issue: Staff pay maps to both "Staff Salaries" and "Personnel" on Youth Jobs. Fix it in Workspace Settings > Configuration Data > Map Payroll Budget Line Items: press Choose beside Youth Jobs and pick one.',
       }),
       expect.objectContaining({
         message:
-          'Workspace configuration issue: Participant taxes maps to no budget line on Youth Jobs. Fix it in Workspace Manager > Riverbend > Configuration Data > Map Payroll Budget Line Items: press Choose beside Youth Jobs and pick one.',
+          'Workspace configuration issue: Participant taxes maps to no budget line on Youth Jobs. Fix it in Workspace Settings > Configuration Data > Map Payroll Budget Line Items: press Choose beside Youth Jobs and pick one.',
       }),
     ])
   })
@@ -358,6 +358,53 @@ describe('runRules', () => {
       })
     )
     expect(found).toEqual(['duplicate-item', 'duplicate-item'])
+  })
+
+  it('shows a duplicate imported anyway as explained, with its reason, not asked about', () => {
+    const found = runRules(
+      month({
+        expenses: [
+          expense({ id: 'e1' }),
+          expense({ id: 'e2', itemNumber: 'T-2', duplicateReason: 'A second order' }),
+        ],
+      })
+    ).filter((f) => f.code === 'duplicate-item')
+    expect(found.map((f) => [f.severity, f.expenseId])).toEqual([['info', 'e2']])
+    expect(found[0]!.message).toContain('kept as a separate purchase: A second order')
+  })
+
+  it('shows a reason kept beside a line of the same day and amount, though the payee is written another way', () => {
+    const found = runRules(
+      month({
+        expenses: [
+          expense({ id: 'e1', vendor: 'ACME SUPPLY INC' }),
+          expense({
+            id: 'e2',
+            itemNumber: 'T-2',
+            vendor: 'Acme Supply',
+            duplicateReason: 'Two orders',
+          }),
+        ],
+      })
+    ).filter((f) => f.code === 'duplicate-item')
+    expect(found.map((f) => [f.severity, f.expenseId])).toEqual([['info', 'e2']])
+    expect(found[0]!.message).toContain('ACME SUPPLY INC')
+  })
+
+  it('lets a reason explain one pair only, never a third copy alike', () => {
+    const found = runRules(
+      month({
+        expenses: [
+          expense({ id: 'e1', duplicateReason: 'A second order' }),
+          expense({ id: 'e2', itemNumber: 'T-2' }),
+          expense({ id: 'e3', itemNumber: 'T-3' }),
+        ],
+      })
+    ).filter((f) => f.code === 'duplicate-item')
+    expect(found.map((f) => [f.severity, f.expenseId])).toEqual([
+      ['info', 'e2'],
+      ['attention', 'e3'],
+    ])
   })
 
   describe("a participant's pay", () => {
@@ -512,5 +559,17 @@ describe('runRules', () => {
     expect(dueDate('2026-07', 12).toISOString()).toBe('2026-08-12T23:59:59.000Z')
     expect(codes(month({ submittedAt: '2026-08-13T09:00:00Z' }))).toEqual(['late-submission'])
     expect(codes(month({ submittedAt: '2026-08-12T09:00:00Z' }))).toEqual([])
+  })
+
+  it('warns, never blocks, while a budget line has no confirmed explanation (#115)', () => {
+    const f = runRules(month({ unexplained: ['Supplies', 'Staff wages'] }))
+    expect(f).toEqual([
+      expect.objectContaining({
+        code: 'line-not-explained',
+        severity: 'attention',
+        message: expect.stringContaining('Supplies, Staff wages'),
+      }),
+    ])
+    expect(codes(month({ unexplained: [] }))).toEqual([])
   })
 })

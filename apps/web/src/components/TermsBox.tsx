@@ -58,7 +58,9 @@ export function TermsBox({ onReadAll }: { onReadAll: () => void }) {
   return (
     <div
       ref={box}
-      className="ad-terms-box"
+      className="aud-terms-box"
+      // A box that scrolls must take the focus, so the keyboard can scroll it (WCAG 2.1.1).
+      // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex
       tabIndex={0}
       role="region"
       aria-label="Terms and Conditions, scroll to read"

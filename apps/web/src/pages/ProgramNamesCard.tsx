@@ -1,5 +1,4 @@
-import { useEffect, useState } from 'react'
-import { useLocation } from 'react-router-dom'
+import { useState } from 'react'
 import {
   NOT_OURS,
   PROGRAM_NAMES_FOLDER,
@@ -92,12 +91,6 @@ export function ProgramNamesCard({
     g.engagementId ? null : (engagements.find((e) => programOf(programs, e) === g) ?? null)
   const choice = (g: ProgramNames) =>
     g.engagementId && g.engagementId !== NOT_OURS ? g.engagementId : byName(g) ? 'auto' : 'none'
-  // Opened from the payroll page's action (#program-names): brought into view once the list is read.
-  const { hash } = useLocation()
-  useEffect(() => {
-    if (data && hash === '#program-names')
-      document.getElementById('program-names')?.scrollIntoView({ block: 'start' })
-  }, [data, hash])
   return (
     <Card
       id="program-names"
@@ -124,13 +117,17 @@ export function ProgramNamesCard({
       {programs.length === 0 ? (
         <p className="text-sm text-soft">No program names yet.</p>
       ) : (
-        <div className="ad-tablewrap">
-          <table className="ad-table">
+        <div className="aud-tablewrap">
+          <table className="aud-table">
             <thead>
               <tr>
                 <th>Payroll Project Names</th>
                 <th>Engagement</th>
-                {canManage && <th aria-label="Remove" />}
+                {canManage && (
+                  <th>
+                    <span className="sr-only">Remove</span>
+                  </th>
+                )}
               </tr>
             </thead>
             <tbody>
@@ -140,7 +137,7 @@ export function ProgramNamesCard({
                   <td>
                     {canManage ? (
                       <select
-                        className="ad-input ad-input-sm"
+                        className="aud-input aud-input-sm"
                         value={choice(g)}
                         disabled={busy}
                         aria-label={`Engagement of ${g.names[0]}`}

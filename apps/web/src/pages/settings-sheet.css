@@ -1,0 +1,116 @@
+/* The settings sheet (SettingsSheet.tsx): it rises from the bottom of the page, as the final report's details do. */
+.aud-backdrop:has(> .set-sheet) {
+  align-items: flex-end;
+  padding: 48px 12px 0;
+}
+.set-sheet {
+  height: min(900px, 100%);
+  border-radius: 18px 18px 0 0;
+  animation: set-up 0.2s ease-out;
+}
+@keyframes set-up {
+  from {
+    transform: translateY(40px);
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .set-sheet {
+    animation: none;
+  }
+}
+.set-layout {
+  display: grid;
+  grid-template-columns: 270px minmax(0, 1fr);
+  gap: 28px;
+  min-height: 100%;
+}
+.set-menu {
+  display: grid;
+  align-content: start;
+  gap: 2px;
+  padding-right: 16px;
+  border-right: 1px solid var(--line);
+}
+.set-menu h3 {
+  margin: 14px 12px 4px;
+}
+.set-menu button {
+  padding: 9px 12px;
+  border-radius: 8px;
+  color: var(--navy);
+  font-size: 14px;
+  font-weight: 600;
+  text-align: left;
+}
+.set-menu button:hover {
+  background: var(--surface-alt);
+}
+.set-menu button[aria-current] {
+  background: var(--navy);
+  color: var(--on-dark);
+}
+/* Each part is the live card, without its frame. */
+.set-part > .aud-card:not(.aud-danger-zone) {
+  border: 0;
+  box-shadow: none;
+}
+.set-part > .aud-card > .aud-card-head {
+  padding: 0 0 10px;
+  border: 0;
+}
+.set-part > .aud-card > .aud-card-body {
+  padding: 0;
+}
+.set-part .aud-action-row {
+  padding: 16px 0;
+  border-top: 1px solid var(--line);
+}
+.set-part .aud-card-body > .aud-action-row:first-child {
+  border-top: 0;
+}
+.set-part .aud-action-row > div {
+  color: var(--muted);
+}
+.set-part .aud-action-row input[type='checkbox'] {
+  width: 20px;
+  height: 20px;
+}
+.set-part .aud-action-row > .set-name {
+  flex: 0 1 280px;
+}
+@media (max-width: 767px) {
+  .aud-backdrop:has(> .set-sheet) {
+    padding: 0;
+  }
+  .set-layout {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+    align-content: start;
+  }
+  .set-menu {
+    display: flex;
+    flex-wrap: wrap;
+    padding: 0 0 12px;
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .set-menu h3 {
+    display: none;
+  }
+}
+/* A form opened from a part shows here in its place, the last one opened only (`DialogPanel`). */
+.set-panel:not(:empty) + .set-part,
+.set-panel > :not(:last-child) {
+  display: none;
+}
+.aud-panel > .aud-linkbtn {
+  display: block;
+  margin-bottom: 10px;
+}
+.aud-panel > .aud-modal-title {
+  margin-bottom: 16px;
+}
+.aud-panel-form {
+  max-width: 640px;
+}

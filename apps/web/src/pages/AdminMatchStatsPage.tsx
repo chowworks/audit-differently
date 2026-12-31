@@ -11,6 +11,8 @@ import {
 } from '@ad/types'
 import { useLoad } from '@/hooks/useApi'
 import { shortDate } from '@/lib/format'
+import { ChartTable } from '@/components/ChartTable'
+import { Placeholder } from '@/components/Placeholder'
 import { Card, Chip, Empty, ErrorNote, Tile, type Tone } from '@/components/ui'
 import { AdminHow } from '@/pages/AdminPage'
 
@@ -51,11 +53,11 @@ export function MatchStatsSection() {
   )
   const shown = feature ? [feature] : [...MATCH_FEATURES]
   const filters = (
-    <div className="ad-refresh">
-      <label className="ad-refresh-auto">
+    <div className="aud-refresh">
+      <label className="aud-refresh-auto">
         Period
         <select
-          className="ad-refresh-select"
+          className="aud-refresh-select"
           value={days}
           onChange={(e) => setDays(Number(e.target.value))}
         >
@@ -66,10 +68,10 @@ export function MatchStatsSection() {
           ))}
         </select>
       </label>
-      <label className="ad-refresh-auto">
+      <label className="aud-refresh-auto">
         Feature
         <select
-          className="ad-refresh-select"
+          className="aud-refresh-select"
           value={feature}
           onChange={(e) => setFeature(e.target.value as MatchFeature | '')}
         >
@@ -90,11 +92,11 @@ export function MatchStatsSection() {
         <ErrorNote
           message={status === 403 ? 'You are no longer a platform admin. Reload the page.' : error}
         />
-        {!data && !error && <Empty>Loading…</Empty>}
+        {!data && !error && <Placeholder />}
         {data && t && t.runs === 0 && <Empty>No match runs in this period yet.</Empty>}
         {data && t && t.runs > 0 && (
           <>
-            <div className="ad-tiles">
+            <div className="aud-tiles">
               <Tile label="Runs" value={t.runs} />
               <Tile label="Files" value={t.files} note={bytes(t.bytes)} />
               <Tile
@@ -103,7 +105,7 @@ export function MatchStatsSection() {
                 note={`${t.matched} of ${t.lookedFor} found sure`}
               />
             </div>
-            <div className="ad-stats-charts">
+            <div className="aud-stats-charts">
               <LineChart
                 title="Runs per day"
                 days={data.series.map((d) => d.day)}
@@ -177,10 +179,10 @@ function LineChart({
   const ticks = [0, top / 2, top]
   const label = (day: string) => shortDate(day).replace(/, \d{4}$/, '')
   return (
-    <figure className="ad-stats-chart">
-      <figcaption className="ad-stats-chart-title">{title}</figcaption>
+    <figure className="aud-stats-chart">
+      <figcaption className="aud-stats-chart-title">{title}</figcaption>
       {lines.length > 1 && (
-        <ul className="ad-stats-legend">
+        <ul className="aud-stats-legend">
           {lines.map((l) => (
             <li key={l.label}>
               <i style={{ background: l.color }} aria-hidden="true" />
@@ -189,7 +191,7 @@ function LineChart({
           ))}
         </ul>
       )}
-      <div className="ad-stats-plot">
+      <div className="aud-stats-plot">
         <svg
           viewBox={`0 0 ${W} ${H}`}
           role="img"
@@ -209,17 +211,17 @@ function LineChart({
                 x2={W - PAD.right}
                 y1={y(v)}
                 y2={y(v)}
-                className="ad-stats-grid"
+                className="aud-stats-grid"
               />
-              <text x={PAD.left - 6} y={y(v) + 4} textAnchor="end" className="ad-stats-axis">
+              <text x={PAD.left - 6} y={y(v) + 4} textAnchor="end" className="aud-stats-axis">
                 {format(v)}
               </text>
             </g>
           ))}
-          <text x={PAD.left} y={H - 6} className="ad-stats-axis">
+          <text x={PAD.left} y={H - 6} className="aud-stats-axis">
             {label(days[0]!)}
           </text>
-          <text x={W - PAD.right} y={H - 6} textAnchor="end" className="ad-stats-axis">
+          <text x={W - PAD.right} y={H - 6} textAnchor="end" className="aud-stats-axis">
             {label(days[days.length - 1]!)}
           </text>
           {at != null && (
@@ -228,7 +230,7 @@ function LineChart({
               x2={x(at)}
               y1={PAD.top}
               y2={H - PAD.bottom}
-              className="ad-stats-cross"
+              className="aud-stats-cross"
             />
           )}
           {lines.map((l) => (
@@ -249,7 +251,7 @@ function LineChart({
         </svg>
         {at != null && (
           <div
-            className="ad-stats-tip"
+            className="aud-stats-tip"
             style={{ left: `${(x(at) / W) * 100}%` }}
             role="status"
             aria-live="polite"
@@ -264,6 +266,14 @@ function LineChart({
           </div>
         )}
       </div>
+      <ChartTable
+        caption={title}
+        head={['Day', ...lines.map((l) => l.label)]}
+        rows={days.map((d, i) => [
+          shortDate(d),
+          ...lines.map((l) => (l.values[i] == null ? '—' : format(l.values[i]!))),
+        ])}
+      />
     </figure>
   )
 }
@@ -271,17 +281,17 @@ function LineChart({
 function RunsTable({ rows, total }: { rows: MatchStatRowDto[]; total: number }) {
   return (
     <>
-      <div className="ad-tablewrap">
-        <table className="ad-table">
+      <div className="aud-tablewrap">
+        <table className="aud-table">
           <thead>
             <tr>
               <th>When</th>
               <th>Feature</th>
               <th>Workspace</th>
               <th>Who</th>
-              <th className="ad-num">Files</th>
-              <th className="ad-num">Size</th>
-              <th className="ad-num">Duration</th>
+              <th className="aud-num">Files</th>
+              <th className="aud-num">Size</th>
+              <th className="aud-num">Duration</th>
               <th>Outcome</th>
               <th>Results</th>
             </tr>
@@ -291,7 +301,7 @@ function RunsTable({ rows, total }: { rows: MatchStatRowDto[]; total: number }) 
               <tr key={r.id}>
                 <td className="whitespace-nowrap">
                   {shortDate(r.finishedAt)}
-                  <span className="ad-table-sub">
+                  <span className="aud-table-sub">
                     {new Date(r.finishedAt).toLocaleTimeString([], {
                       hour: 'numeric',
                       minute: '2-digit',
@@ -300,13 +310,13 @@ function RunsTable({ rows, total }: { rows: MatchStatRowDto[]; total: number }) 
                 </td>
                 <td className="whitespace-nowrap">{MATCH_FEATURE_LABELS[r.feature]}</td>
                 <td>{r.workspaceName}</td>
-                <td className="ad-mono text-xs">{r.startedByEmail}</td>
-                <td className="ad-num">{r.fileCount}</td>
-                <td className="ad-num whitespace-nowrap">{bytes(r.totalBytes)}</td>
-                <td className="ad-num whitespace-nowrap">
+                <td className="aud-mono text-xs">{r.startedByEmail}</td>
+                <td className="aud-num">{r.fileCount}</td>
+                <td className="aud-num whitespace-nowrap">{bytes(r.totalBytes)}</td>
+                <td className="aud-num whitespace-nowrap">
                   {duration(r.durationMs)}
                   {r.readMs != null && (
-                    <span className="ad-table-sub">{duration(r.readMs)} reading</span>
+                    <span className="aud-table-sub">{duration(r.readMs)} reading</span>
                   )}
                 </td>
                 <td>
@@ -322,7 +332,7 @@ function RunsTable({ rows, total }: { rows: MatchStatRowDto[]; total: number }) 
         </table>
       </div>
       {total > rows.length && (
-        <p className="ad-table-sub">
+        <p className="aud-table-sub">
           The newest {rows.length} of {total} runs. The graphs count them all.
         </p>
       )}

@@ -17,6 +17,8 @@ export const TENANT_TABLES: ReadonlySet<string> = new Set([
   // bookkeepers read and write; a saved one is append-only.
   'BudgetModification',
   'BudgetModificationLine',
+  // Each budget line's explanation for a counted month (migration 20261221000100, #115): only a closed month's change.
+  'BudgetLineExplanation',
   'MonthlyReport',
   'Expense',
   'Document',
@@ -44,7 +46,8 @@ export const TENANT_TABLES: ReadonlySet<string> = new Set([
   'InboundReceipt',
   'DeletionRecord',
   'TermsAcceptance',
-  // No workspace: a person's own saved views of the award list (migration 20261216000100, #89). Its policies read app.user_id.
+  // No workspace: a person's saved views of the award list, removed 2026-12-29 (migration 20261216000100, #89).
+  // No longer read; its policies read app.user_id.
   'SavedAwardView',
   // No workspace: who made or unmade a platform admin. It is here because its policies read the request's context
   // (app.admin, app.user_id), so a query on it must set that context like any other.
@@ -60,6 +63,8 @@ export const TENANT_TABLES: ReadonlySet<string> = new Set([
   'StaffMember',
   'StaffAssignment',
   'StaffPayProof',
+  // Hours an owner typed for a person's month, to split pay that names no program (migration 20261231000500).
+  'StaffHours',
   // Owners' decisions dropped because their file changed or left a month's payroll files (migration 20261018000400).
   'PayrollDroppedDecision',
   // No workspace: the payroll matchers' reading words a platform admin set (migration 20261019000400). Its insert
@@ -78,6 +83,15 @@ export const TENANT_TABLES: ReadonlySet<string> = new Set([
   // No workspace: the day windows a platform admin set for matching the books' bills to their proof (migration
   // 20261112000200). Its insert policy reads app.admin and app.user_id.
   'ExpenseMatchingSetting',
+  // No workspace: the numbers a platform admin set for every one (migration 20261231000100). Its insert policy reads
+  // app.admin and app.user_id.
+  'SystemSetting',
+  // No workspace: what a platform admin did that has no history of its own (migration 20261231000200). Its policies
+  // read app.admin and app.user_id.
+  'AdminAction',
+  // No workspace: the official sources the rule sets cite (migration 20261231000800). Its policies read app.admin and
+  // app.system.
+  'SourceWatch',
 ])
 
 type Fields = Map<string, string> // relation field name -> the model it points at

@@ -122,7 +122,7 @@ export function MatchReceipts({
                 </span>
                 <div>
                   <DocumentLink doc={x.document} />
-                  <span className="ad-table-sub">{readLine(x)}</span>
+                  <span className="aud-table-sub">{readLine(x)}</span>
                 </div>
               </div>
               <span className="mx-arrow mx-arrow-done" aria-hidden="true">
@@ -132,16 +132,16 @@ export function MatchReceipts({
                 {e ? (
                   <>
                     <b>{e.vendor}</b> · {money(e.totalCost)} · {shortDate(e.date)}
-                    <span className="ad-table-sub">
-                      Item <span className="ad-mono">{e.itemNumber}</span> ·{' '}
+                    <span className="aud-table-sub">
+                      Item <span className="aud-mono">{e.itemNumber}</span> ·{' '}
                       {REPORT_LINE_LABELS[e.reportLine]}
                       {e.memo ? ` · ${e.memo}` : ''}
                     </span>
                   </>
                 ) : (
                   <>
-                    Expense <span className="ad-mono">{m.itemNumber}</span>
-                    <span className="ad-table-sub">In another month</span>
+                    Expense <span className="aud-mono">{m.itemNumber}</span>
+                    <span className="aud-table-sub">In another month</span>
                   </>
                 )}
               </div>
@@ -205,7 +205,7 @@ export function MatchReceipts({
             <>
               <CopyPill label="Email" value={r.matching.receiptsEmail} />
               {r.engagement.code && <CopyPill label="Subject" value={r.engagement.code} />}
-              <ol className="ad-hand-steps">
+              <ol className="aud-hand-steps">
                 <li>Send from your sign-in email.</li>
                 <li>Attach a PDF or photo.</li>
                 <li>No match? It waits here.</li>
@@ -274,7 +274,7 @@ export function MatchReceipts({
                   <li key={x.document.id} className="mx-row">
                     <span>
                       <DocumentLink doc={x.document} />
-                      <span className="ad-table-sub">{readLine(x)}</span>
+                      <span className="aud-table-sub">{readLine(x)}</span>
                     </span>
                     {r.can.edit && (
                       <Button
@@ -334,9 +334,9 @@ export function MatchReceipts({
 export function CopyPill({ label, value }: { label: string; value: string }) {
   const [copied, setCopied] = useState(false)
   return (
-    <p className="ad-hand-address">
-      <span className="ad-hand-address-label">{label}</span>
-      <span className="ad-mono">{value}</span>
+    <p className="aud-hand-address">
+      <span className="aud-hand-address-label">{label}</span>
+      <span className="aud-mono">{value}</span>
       <button
         type="button"
         onClick={() =>
@@ -398,8 +398,8 @@ function UploadReceiptsModal({
         />
       </Field>
       {aiAvailable && (
-        <div className="ad-ai-optin mt-3">
-          <span className="ad-ai-tag">✨ Optional AI Automation</span>
+        <div className="aud-ai-optin mt-3">
+          <span className="aud-ai-tag">✨ Optional AI Automation</span>
           <label className="flex items-center gap-2 text-sm">
             <input type="checkbox" checked={withAi} onChange={(e) => setWithAi(e.target.checked)} />
             Read the amount, date and vendor with AI

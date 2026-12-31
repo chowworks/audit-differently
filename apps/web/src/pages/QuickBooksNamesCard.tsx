@@ -1,17 +1,18 @@
-import { useEffect, useMemo, useState } from 'react'
-import { useLocation } from 'react-router-dom'
+import { useMemo, useState } from 'react'
 import {
   aliasKey,
   lineKey,
   type LineAliasDto,
   type LineAliasesDto,
   type LineAliasesMergeDto,
+  type SpendingKindsDto,
 } from '@ad/types'
 import { useApi, useLoad } from '@/hooks/useApi'
 import { useChanged } from '@/hooks/useChanged'
 import { BulkAddModal } from '@/components/BulkAddModal'
 import { MultiSelect } from '@/components/MultiSelect'
 import { Button, Card, ErrorNote, Field, Modal, Notice, inputClass } from '@/components/ui'
+import { KindCell, KindModal, UnknownKinds, recheckProblem } from './SpendingKinds'
 
 /** Where an entry goes, as the list shows it. */
 const goesTo = (a: { unallowable: boolean; budgetLineName: string | null }) =>
@@ -109,9 +110,15 @@ export function QuickBooksNamesCard({
   const api = useApi()
   const path = `/workspaces/${workspaceId}/line-aliases`
   const { data, error: loadError, setData } = useLoad<LineAliasesDto>(path)
+  // The kind of spending of each name (#116): the cost rules read it.
+  const { data: kinds, setData: setKinds } = useLoad<SpendingKindsDto>(
+    `/workspaces/${workspaceId}/spending-kinds`
+  )
+  const [choosingKind, setChoosingKind] = useState<string | null>(null)
   useChanged(data, onChanged)
   const [error, setError] = useState<string | null>(null)
   const [done, setDone] = useState<string | null>(null)
+  const [problem, setProblem] = useState<string | null>(null)
   const [editing, setEditing] = useState<Group | 'new' | null>(null)
   const [search, setSearch] = useState('')
   const [removing, setRemoving] = useState<Group | null>(null)
@@ -157,6 +164,7 @@ export function QuickBooksNamesCard({
       setRemoving(null)
       setError(null)
       setDone(`${g.name} removed.`)
+      setProblem(null)
     } catch (e) {
       setRemoveError((e as Error).message)
     } finally {
@@ -170,6 +178,7 @@ export function QuickBooksNamesCard({
     form.append('file', file)
     setError(null)
     setDone(null)
+    setProblem(null)
     const out = await api.upload<LineAliasesMergeDto>(`${path}/file`, form)
     setData(out)
     const parts = [
@@ -180,14 +189,8 @@ export function QuickBooksNamesCard({
         : '',
     ].filter(Boolean)
     setDone(`${parts.join(', ')}${out.engagementName ? `, for ${out.engagementName}` : ''}.`)
+    setProblem(null)
   }
-
-  // Opened from Review expenses (#financial-categories): brought into view once the list is read.
-  const { hash } = useLocation()
-  useEffect(() => {
-    if (data && hash === '#financial-categories')
-      document.getElementById('financial-categories')?.scrollIntoView({ block: 'start' })
-  }, [data, hash])
 
   return (
     <Card
@@ -215,6 +218,7 @@ export function QuickBooksNamesCard({
           {done}
         </Notice>
       )}
+      {problem && <Notice tone="warn">{problem}</Notice>}
       {aliases.length > 8 && (
         <input
           className={`${inputClass} mb-3 max-w-xs`}
@@ -229,14 +233,17 @@ export function QuickBooksNamesCard({
           No names yet. They are added as you map them on Import transactions and Month End Close.
         </p>
       ) : (
-        <div className="ad-tablewrap">
-          <table className="ad-table">
+        <div className="aud-tablewrap">
+          <table className="aud-table">
             <thead>
               <tr>
                 <th>Financial Category</th>
                 <th>Maps to</th>
+                <th>Kind of spending</th>
                 <th>Applies to</th>
-                <th aria-label="Edit or remove" />
+                <th>
+                  <span className="sr-only">Edit or remove</span>
+                </th>
               </tr>
             </thead>
             <tbody>
@@ -245,13 +252,25 @@ export function QuickBooksNamesCard({
                   <td>{g.name}</td>
                   <td>
                     {g.unallowable ? (
-                      <span className="ad-chip ad-chip-warn">Unallowable</span>
+                      <span className="aud-chip aud-chip-warn">Unallowable</span>
                     ) : (
                       g.budgetLineName
                     )}
                   </td>
+                  <td>
+                    {g.unallowable ? (
+                      // Unallowable rows are never saved, so no cost rule ever reads their kind.
+                      <span className="text-soft">Not needed</span>
+                    ) : (
+                      <KindCell
+                        name={g.name}
+                        kinds={kinds}
+                        onChange={() => setChoosingKind(g.name)}
+                      />
+                    )}
+                  </td>
                   <td>{appliesTo(g)}</td>
-                  <td className="ad-num">
+                  <td className="aud-num">
                     <Button
                       kind="navy"
                       size="sm"
@@ -279,6 +298,22 @@ export function QuickBooksNamesCard({
             </tbody>
           </table>
         </div>
+      )}
+      <UnknownKinds kinds={kinds} onChoose={setChoosingKind} />
+      {choosingKind && (
+        <KindModal
+          workspaceId={workspaceId}
+          name={choosingKind}
+          kinds={kinds}
+          onClose={() => setChoosingKind(null)}
+          onSaved={(out, said) => {
+            setKinds(out)
+            setChoosingKind(null)
+            setError(null)
+            setDone(said)
+            setProblem(recheckProblem(out.rechecked))
+          }}
+        />
       )}
       {removing && (
         <Modal title="Remove this financial category?" onClose={() => setRemoving(null)}>
@@ -327,6 +362,7 @@ export function QuickBooksNamesCard({
             setEditing(null)
             setError(null)
             setDone(said)
+            setProblem(null)
           }}
         />
       )}
@@ -463,7 +499,7 @@ function AliasModal({
     >
       <ErrorNote message={error} />
       {tried && left.length > 0 && (
-        <p className="ad-field-error-sum" role="status">
+        <p className="aud-field-error-sum" role="status">
           Still to fix: {left.join(', ')}.
         </p>
       )}
@@ -494,7 +530,7 @@ function AliasModal({
           </select>
         </Field>
         <fieldset
-          className="ad-field"
+          className="aud-field"
           aria-describedby={problems.applies ? 'applies-error' : undefined}
         >
           <legend className="mb-1 font-bold">Applies to</legend>
@@ -523,7 +559,7 @@ function AliasModal({
             )}
           </div>
           {shown(problems.applies, false) && (
-            <small id="applies-error" className="ad-field-error" role="alert">
+            <small id="applies-error" className="aud-field-error" role="alert">
               {problems.applies}
             </small>
           )}

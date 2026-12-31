@@ -1,0 +1,28 @@
+/* Admin change history: quick filters, a row of pill chips per kind (styled as the final report's years). */
+.aud-qf {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.aud-qf-label {
+  min-width: 52px;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+}
+.aud-qf button {
+  border: 1px solid var(--line);
+  background: var(--surface);
+  border-radius: 999px;
+  padding: 4px 14px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--navy);
+  cursor: pointer;
+}
+.aud-qf button.on {
+  background: var(--navy);
+  border-color: var(--navy);
+  color: var(--on-dark);
+}

@@ -122,7 +122,7 @@ export function MonthSummary({
 }) {
   const load = useLoad<WorkspaceExpensesDto>(`/workspaces/${workspaceId}/expenses/${period}`)
   const [play, setPlay] = useState(0)
-  const ex = load.data?.period === period ? load.data : null
+  const ex = load.data
   const title = `Summary: ${periodLabel(period)}`
   if (load.error)
     return (
@@ -300,7 +300,7 @@ export function MonthSummary({
           </p>
         )}
 
-        <div className="ad-actions justify-end">
+        <div className="aud-actions justify-end">
           <Button kind="primary" onClick={onDone}>
             Done: back to {periodLabel(period)}
           </Button>

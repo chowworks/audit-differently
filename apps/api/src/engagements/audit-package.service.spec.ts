@@ -59,12 +59,13 @@ const engagement = () => ({
   tracks: ['proposal', 'award-letter', 'contract'],
   waivers: { 'budget-narrative': 'this funder does not use one' },
   ruleSets: [] as string[],
+  ownRuleSets: false,
   awardTerms: {},
   eligibilityItems: [
     { key: 'enrollment-form', label: 'Enrollment form', required: true },
     { key: 'proof-of-age', label: 'Proof of age', required: true },
   ],
-  workspace: { name: 'Riverbend Youth Services' },
+  workspace: { name: 'Riverbend Youth Services', ruleSets: [] as string[] },
   documents: [
     doc('d-prop', 'proposal.pdf', 'proposal'),
     doc('d-award', 'award.pdf', 'award-letter'),
@@ -80,6 +81,7 @@ const engagement = () => ({
       // Submitted: an auditor's package holds submitted months only (#185).
       status: 'submitted',
       reopenings: [] as object[],
+      explanations: [] as object[],
       expenses: [
         {
           itemNumber: 'RYS-11',
@@ -261,8 +263,12 @@ describe('AuditPackageService', () => {
         `${MONTH}/WEX Documentation/Jordan Sample (900001)/Payroll Verification/Evidence of payment - Jordan pay stub.pdf`,
       ])
     )
-    // A statement shared by two lines is filed once, not once per line.
-    expect(paths.filter((p) => p.includes('Bank Statement'))).toHaveLength(1)
+    // A statement shared by two lines is filed once, not once per line; RYS-11 is a shared cost, so it also gets its
+    // own copy, opening with the note of its share.
+    expect(paths.filter((p) => p.includes('Bank Statement'))).toEqual([
+      `${MONTH}/Proof of Purchase - Bank Statements/2026-09 Bank Statement.pdf`,
+      `${MONTH}/Shared costs/RYS-11 - Ledger & Co./Evidence of payment - 2026-09 Bank Statement.pdf`,
+    ])
     expect(paths.filter((p) => p.includes('payroll register'))).toHaveLength(1)
     expect(paths.some((p) => p.includes('Program Costs/RYS-13'))).toBe(false)
 
@@ -397,6 +403,29 @@ describe('AuditPackageService', () => {
       `Downloaded the audit package of Coding Pathway (part 1 of 2): ${financial.length} files`,
       `Downloaded the audit package of Coding Pathway (part 2 of 2): ${personal.length} file${personal.length === 1 ? '' : 's'}, personal records included`,
     ])
+  })
+
+  it('leaves an expense excluded from the grant out of every package but the copy before a delete (#116)', async () => {
+    const e = engagement()
+    const [september] = e.monthlyReports
+    const excluded = {
+      ...e,
+      monthlyReports: [
+        {
+          ...september!,
+          expenses: september!.expenses.map((x) =>
+            x.itemNumber === 'RYS-16' ? { ...x, excludedFromGrant: true } : x
+          ),
+        },
+      ],
+    }
+    for (const role of ['owner', 'auditor'] as const) {
+      const { paths, text } = await build(role, excluded)
+      expect(paths.some((p) => p.includes('RYS-16') || p.includes('Northline'))).toBe(false)
+      const month = 'Months/September 2026 - $835.00'
+      expect(paths).toContain(`${month}/Ledger.csv`)
+      expect(text(`${month}/Ledger.csv`)).not.toContain('Northline')
+    }
   })
 
   it('gives an auditor the personal records', async () => {
@@ -713,6 +742,7 @@ describe('AuditPackageService: the full copy taken before a deletion', () => {
       ...e,
       kind: 'grant',
       ruleSets: ['federal-cost-principles'],
+      ownRuleSets: true,
       awardTerms: {
         adminCapPct: 8,
         foreignTravelAllowed: false,
@@ -730,6 +760,8 @@ describe('AuditPackageService: the full copy taken before a deletion', () => {
           },
         ],
       },
+      funderContact: 'Lee Park <lee@example.org>',
+      indirectTerms: '10% de minimis',
       // The workspace's own facts on it (#95): one filled in, one left empty.
       workspace: {
         ...e.workspace,
@@ -793,6 +825,14 @@ describe('AuditPackageService: the full copy taken before a deletion', () => {
         sentBackReason: null,
         comments: null,
         isFinal: false,
+        explanations: [
+          {
+            text: 'Behind pace: the laptops arrive in March.',
+            confirmedAt: new Date('2026-10-09T00:00:00Z'),
+            confirmedByEmail: 'book@ws-1.example.org',
+            budgetLine: { name: 'Staff', sortOrder: 0 },
+          },
+        ],
         checks: [
           {
             code: 'missing-proof',
@@ -807,9 +847,9 @@ describe('AuditPackageService: the full copy taken before a deletion', () => {
       })),
     }
   }
-  const run = async (role: Role, complete: boolean) => {
+  const run = async (role: Role, complete: boolean, e: object = fixture()) => {
     const prisma = {
-      engagement: { findFirst: jest.fn().mockResolvedValue(fixture()) },
+      engagement: { findFirst: jest.fn().mockResolvedValue(e) },
       budgetModificationLine: { groupBy: jest.fn().mockResolvedValue([]) },
     }
     const storage = {
@@ -851,6 +891,11 @@ describe('AuditPackageService: the full copy taken before a deletion', () => {
       '"Program officer","Text","Grant","Dana Reyes"',
       '"Insured","Checkbox","Grant","No"',
     ])
+    // Every fact of the funders, not their shares alone (#96).
+    expect(strFromU8(entries[`${root}/Funders.csv`]!).split('\r\n')).toEqual([
+      '"Funding organization","Award number","Amount committed","Percentage of the award","Indirect rate","City","State","Country","Contact name","Contact email"',
+      '"Demo Workforce Board","DEMO-1","125000.00","100","10% de minimis","","","","Lee Park","lee@example.org"',
+    ])
     // Every award term, not a summary: this copy is all that is left after a deletion (#14).
     const rules = strFromU8(entries[`${root}/Rule sets and award terms.csv`]!).split('\r\n')
     expect(rules).toHaveLength(8)
@@ -860,9 +905,38 @@ describe('AuditPackageService: the full copy taken before a deletion', () => {
     expect(rules[6]).toContain('"Lodging","150","per night"')
     expect(rules[7]).toContain('Send a photo log.')
     expect(strFromU8(entries[`${root}/Months.csv`]!)).toContain('Approved by phone')
+    // A delete never loses a month's budget line explanations (#115 review).
+    expect(strFromU8(entries[`${root}/Budget line explanations.csv`]!)).toContain(
+      '"Staff","Behind pace: the laptops arrive in March.","2026-10-09","book@ws-1.example.org"'
+    )
     expect(strFromU8(entries[`${root}/Index.csv`]!)).toContain('Unfiled records')
     expect(strFromU8(entries[`${root}/README.txt`]!)).toContain('before the engagement was deleted')
     expect(plan.subject).toBe('Coding Pathway')
+  })
+
+  it('keeps an expense excluded from the grant in the copy before a delete, marked, and out of the billed amount (#116)', async () => {
+    const f = fixture()
+    const [september] = f.monthlyReports
+    const excluded = {
+      ...f,
+      monthlyReports: [
+        {
+          ...september!,
+          expenses: september!.expenses.map((x) =>
+            x.itemNumber === 'RYS-16' ? { ...x, excludedFromGrant: true } : x
+          ),
+        },
+      ],
+    }
+    const { entries } = await run('owner', true, excluded)
+    const paths = Object.keys(entries)
+    // Billed $835.00: the $5,200 laptops are the organization's own.
+    const ledger = paths.find((p) => p.endsWith('Months/September 2026 - $835.00/Ledger.csv'))!
+    expect(ledger).toBeDefined()
+    const row = strFromU8(entries[ledger]!)
+      .split('\r\n')
+      .find((l) => l.includes('RYS-16'))
+    expect(row).toContain('Excluded from the grant: paid by the organization.')
   })
 
   it('every stored file of the engagement is in the owner copy, and the plain package is unchanged', async () => {

@@ -15,9 +15,10 @@ import {
 import { periodLabel, shortDate } from '@/lib/format'
 import { PAYROLL_FOLDERS, RECEIPTS_FOLDER, type PayrollFolderKind } from '@/lib/zip-files'
 import { FILE_MAX_BYTES, RECEIPT_MAX_BYTES } from '@/components/PayrollProof'
-import { Button, Card, Empty, ErrorNote, Field, Modal, Notice, inputClass } from '@/components/ui'
+import { Button, Card, ErrorNote, Field, Modal, Notice, inputClass } from '@/components/ui'
 import { useApi } from '@/hooks/useApi'
 import { DocumentViewer, canView } from '@/components/DocumentViewer'
+import { PlaceholderRows } from '@/components/Placeholder'
 
 export type PayrollUpload = { file: File; kind: PayrollFolderKind }[]
 
@@ -205,7 +206,13 @@ export function FileMenu({ label, items }: { label: string; items: FileMenuItem[
         const d = e.currentTarget
         if (!d.open) return setAt(null)
         const r = d.querySelector('summary')!.getBoundingClientRect()
-        setAt({ top: r.bottom + 4, right: Math.max(16, window.innerWidth - r.right) })
+        // Near the bottom of the window it opens upward, so no item is out of reach.
+        const tall = d.querySelector('ul')!.offsetHeight
+        const below = r.bottom + 4
+        setAt({
+          top: below + tall > window.innerHeight ? Math.max(8, r.top - 4 - tall) : below,
+          right: Math.max(16, window.innerWidth - r.right),
+        })
       }}
     >
       <summary className="wpc-open" aria-label={label} title="More">
@@ -361,7 +368,7 @@ function RenameFile({
                 setError(null)
               }}
             />
-            {ext && <span className="ad-mono text-sm text-soft">{ext}</span>}
+            {ext && <span className="aud-mono text-sm text-soft">{ext}</span>}
           </span>
         </Field>
         <div className="flex justify-end gap-2">
@@ -499,7 +506,7 @@ function AddFiles({
       }}
     >
       {toFix.length > 0 && (
-        <p className="ad-field-error-sum" role="status">
+        <p className="aud-field-error-sum" role="status">
           Fix {toFix.join(' and ')} to upload.
         </p>
       )}
@@ -542,7 +549,7 @@ function AddFiles({
           ))}
         </select>
       </Field>
-      <div className="ad-actions justify-end">
+      <div className="aud-actions justify-end">
         <Button kind="ghost" onClick={onCancel} disabled={!!busy}>
           Cancel
         </Button>
@@ -576,10 +583,7 @@ export function PayrollFilesCard({
   first,
   receipts,
   manage,
-  retention,
 }: {
-  /** How long documents are kept, and the engagements whose time is up (#238): owners only. */
-  retention?: ReactNode
   /** The month's receipts, as one more folder after the payroll files. */
   receipts?: MonthReceipts
   /** Move and Rename (issue #82): owners only. */
@@ -709,7 +713,6 @@ export function PayrollFilesCard({
       }
     >
       <div className="grid gap-4">
-        {retention}
         {note}
         {changed && (
           <Notice key={changed} tone="ok" fade={!/Re-match/.test(changed)}>
@@ -739,9 +742,7 @@ export function PayrollFilesCard({
           />
         )}
         {!files && !error ? (
-          <Empty>Loading the files…</Empty>
-        ) : list.length === 0 && !receipts ? (
-          <Empty>No payroll files for {periodLabel(period)} yet.</Empty>
+          <PlaceholderRows />
         ) : (
           <ul className="wpc-files wpc-tree" aria-label={`${periodLabel(period)} files`}>
             {payrollFolders(list).map((g) => {

@@ -25,6 +25,7 @@ import {
   type EmailedMoveDto,
   type FileManagementChangeDto,
   type BooksBillInput,
+  type BooksDuplicateInput,
   type BooksBillSaved,
   type BooksLineDto,
   type BooksPaymentInput,
@@ -71,6 +72,7 @@ import type { PlanStatement } from './books-payments'
 import type { PlanBillChoice } from './books-receipts'
 import { ExpenseMatchingService } from './expense-matching.service'
 import { allocationNote, planBooks, savedBills, type PlanEngagement } from './books-plan'
+import { cleanReason } from './possible-duplicate'
 
 const day = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : null)
 
@@ -342,6 +344,10 @@ export class ExpensesService {
         allocationNote: x.allocationNote,
         booksBills: (x.booksBills ?? null) as BooksBillSaved[] | null,
         booksSplit: (x.booksSplit ?? null) as BooksSplitDto | null,
+        itemNumber: x.itemNumber,
+        vendor: x.vendor,
+        memo: x.memo,
+        duplicateReason: x.duplicateReason,
       })),
       receipts: receipts.map((d) => ({
         id: d.id,
@@ -361,6 +367,7 @@ export class ExpensesService {
               }
             : null,
         dropped: c.dropped,
+        duplicateReason: c.duplicateReason,
       })),
       statements,
       matching,
@@ -577,7 +584,31 @@ export class ExpensesService {
         `The books moved line ${stuck.itemNumber} out of ${monthName(stuck.monthlyReport.period)}${e ? ` of ${e.name}` : ''}, which is no longer a draft. Send that month back to a draft to save the expenses`
       )
     }
-    if (!toCreate.length && !toUpdate.length && !toRemove.length)
+    // The export a transaction is read from (the first, though two exports of the month both have it), and its rows.
+    const exportOf = new Map<string, { documentId: string }>()
+    for (const f of plan.files)
+      for (const t of f.transactions)
+        if (!exportOf.has(t.id)) exportOf.set(t.id, { documentId: f.id })
+    // A line the books share out as before, from an export filed again (the month re-matched with new files): the old
+    // export went, and its link with it, so the line's allocation worksheet is the export that holds it now.
+    const sameSplits = billed.filter(
+      (l) => l.saved === 'same' && l.split && exportOf.has(l.split.transactionId)
+    )
+    const linked = sameSplits.length
+      ? await this.prisma.expenseDocument.findMany({
+          where: {
+            // Any link of the export counts, a person's own too: linking it again would add nothing (`linkSplit`).
+            expenseId: { in: sameSplits.map((l) => byKey.get(l.key)!.id) },
+          },
+          select: { expenseId: true, documentId: true },
+        })
+      : []
+    const has = new Set(linked.map((d) => `${d.expenseId}\u0000${d.documentId}`))
+    const relink = sameSplits.filter(
+      (l) =>
+        !has.has(`${byKey.get(l.key)!.id}\u0000${exportOf.get(l.split!.transactionId)!.documentId}`)
+    )
+    if (!toCreate.length && !toUpdate.length && !toRemove.length && !relink.length)
       return {
         created: 0,
         updated: 0,
@@ -600,12 +631,9 @@ export class ExpensesService {
       reportLine: lineOf(l).reportLine as ReportLine,
       booksBills: savedBills(l) as unknown as Prisma.InputJsonValue,
       booksSplit: l.split ? (l.split as unknown as Prisma.InputJsonValue) : Prisma.DbNull,
+      // Kept as a separate purchase though it may duplicate a line on the month: why (2026-12-30).
+      duplicateReason: l.duplicateReason,
     })
-    // The export a transaction is read from (the first, though two exports of the month both have it), and its rows.
-    const exportOf = new Map<string, { documentId: string }>()
-    for (const f of plan.files)
-      for (const t of f.transactions)
-        if (!exportOf.has(t.id)) exportOf.set(t.id, { documentId: f.id })
     // The proofs a person attached to a line (`byMatch` false): Save never changes or removes them (review fix,
     // 2026-11-12), as the payroll match never does.
     const personsOf = async (tx: Prisma.TransactionClient, expenseId: string) =>
@@ -833,6 +861,11 @@ export class ExpensesService {
             await linkPayments(tx, made.id, l, null)
             await linkSplit(tx, made.id, l)
             ids.push(monthlyReportId)
+          }
+          for (const l of relink) {
+            const x = byKey.get(l.key)!
+            await linkSplit(tx, x.id, l)
+            ids.push(x.monthlyReportId)
           }
           return [...new Set(ids)]
         },
@@ -1877,6 +1910,38 @@ export class ExpensesService {
   }
 
   /**
+   * An owner's word on a possible duplicate (2026-12-30): a books line with the same day and amount as a line typed or
+   * imported on the month. A reason keeps the transaction's lines, and Save writes it on each; null leaves them out
+   * again.
+   */
+  async setDuplicate(
+    caller: Caller,
+    workspaceId: string,
+    input: Partial<BooksDuplicateInput>
+  ): Promise<WorkspaceExpensesDto> {
+    this.owner(caller, workspaceId)
+    const period = this.period(input?.period)
+    const bill = input?.transactionId
+    if (typeof bill !== 'string' || !bill || bill.length > 100)
+      throw new BadRequestException('Name the bill by its transaction')
+    const reason = input.reason == null ? null : cleanReason(input.reason)
+    if (input.reason != null && !reason)
+      throw new BadRequestException('Say why it is a separate purchase')
+    const plan = await this.planOf(workspaceId, period)
+    // A reason given before can always be taken back, though the line it was given about is gone since.
+    const kept =
+      reason === null &&
+      !!(await this.prisma.booksBill.findFirst({
+        where: { workspaceId, period, transactionId: bill, duplicateReason: { not: null } },
+        select: { id: true },
+      }))
+    if (!kept && !plan.lines.some((l) => l.transactionId === bill && l.duplicateOf))
+      throw new NotFoundException('No such possible duplicate among the month’s lines')
+    await this.choose(caller, workspaceId, period, bill, { duplicateReason: reason })
+    return this.dto(caller, workspaceId, period, await this.planOf(workspaceId, period, true))
+  }
+
+  /**
    * An owner's word on one bill's payment: the line of the month's statements that paid it (one of the bill's
    * choices), or null to match it again. A dropped bill has none.
    */
@@ -1938,6 +2003,7 @@ export class ExpensesService {
       documentId?: string | null
       dropped?: boolean
       payment?: { documentId: string; page: number; text: string } | null
+      duplicateReason?: string | null
     }
   ) {
     const where = { workspaceId_period_transactionId: { workspaceId, period, transactionId } }
@@ -1956,13 +2022,18 @@ export class ExpensesService {
           }
         : null
     const payment = dropped ? null : change.payment !== undefined ? change.payment : was
+    const duplicateReason =
+      change.duplicateReason !== undefined
+        ? change.duplicateReason
+        : (before?.duplicateReason ?? null)
     const same = (a: typeof payment, b: typeof payment) =>
       (!a && !b) ||
       (!!a && !!b && a.documentId === b.documentId && a.page === b.page && a.text === b.text)
     if (
       (before?.documentId ?? null) === documentId &&
       (before?.dropped ?? false) === dropped &&
-      same(was, payment)
+      same(was, payment) &&
+      (before?.duplicateReason ?? null) === duplicateReason
     )
       return
     const data = {
@@ -1972,6 +2043,7 @@ export class ExpensesService {
       paymentLine: payment
         ? ({ page: payment.page, text: payment.text } as Prisma.InputJsonValue)
         : Prisma.DbNull,
+      duplicateReason,
       changedById: caller.userId,
       changedAt: new Date(),
     }
@@ -1994,6 +2066,13 @@ export class ExpensesService {
           after: payment ? payment.text.slice(0, 200) : null,
         }
       )
+    // A free-text reason: logged by its field name alone (`changesOf`'s rule).
+    if ((before?.duplicateReason ?? null) !== duplicateReason)
+      changes.push({
+        field: 'Kept as a separate purchase',
+        before: before?.duplicateReason ? 'Yes' : 'No',
+        after: duplicateReason ? 'Yes' : 'No',
+      })
     if ((before?.dropped ?? false) !== dropped)
       changes.push({
         field: 'Dropped',
@@ -2003,7 +2082,7 @@ export class ExpensesService {
     await this.log.change(
       caller,
       async (tx) => {
-        if (documentId === null && !dropped && !payment) {
+        if (documentId === null && !dropped && !payment && !duplicateReason) {
           await tx.booksBill.deleteMany({ where: { workspaceId, period, transactionId } })
           return { id: before?.id ?? null }
         }
@@ -2021,15 +2100,19 @@ export class ExpensesService {
         action: 'update',
         changes,
         description:
-          change.dropped === true
-            ? `Dropped ${what} for want of its receipt or payment`
-            : change.payment !== undefined
-              ? change.payment
-                ? `Chose the payment of ${what}`
-                : `Left the payment of ${what} to be matched again`
-              : documentId
-                ? `Chose the receipt of ${what}`
-                : `Left ${what} to be matched again`,
+          change.duplicateReason !== undefined
+            ? change.duplicateReason
+              ? `Kept ${what} as a separate purchase, though it may duplicate a line on the month`
+              : `Left ${what} out as a possible duplicate of a line on the month`
+            : change.dropped === true
+              ? `Dropped ${what} for want of its receipt or payment`
+              : change.payment !== undefined
+                ? change.payment
+                  ? `Chose the payment of ${what}`
+                  : `Left the payment of ${what} to be matched again`
+                : documentId
+                  ? `Chose the receipt of ${what}`
+                  : `Left ${what} to be matched again`,
       })
     )
   }

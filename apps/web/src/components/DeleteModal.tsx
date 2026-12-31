@@ -248,7 +248,7 @@ export function DeleteModal({
             )}
             {exporting && (
               <>
-                <div className="ad-progress">
+                <div className="aud-progress">
                   <i style={{ width: '100%' }} />
                 </div>
                 <p className="text-sm text-soft">
@@ -329,11 +329,11 @@ export function DeleteModal({
               <span className="text-sm font-semibold">Read the Terms &amp; Conditions again</span>
               <TermsBox onReadAll={() => setTermsRead(true)} />
               {termsRead ? (
-                <p className="ad-terms-done">
+                <p className="aud-terms-done">
                   ✓ You have reached the end of the Terms &amp; Conditions.
                 </p>
               ) : (
-                <p className="ad-terms-scroll" role="status">
+                <p className="aud-terms-scroll" role="status">
                   ↓ Scroll to the bottom of the Terms &amp; Conditions to continue
                 </p>
               )}

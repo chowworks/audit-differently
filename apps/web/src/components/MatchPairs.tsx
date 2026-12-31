@@ -50,8 +50,8 @@ function ReceiptFacts({ k, x }: { k: MatchKit; x: ReceiptDto }) {
       </span>
       <div>
         <DocumentLink doc={x.document} />
-        <span className="ad-table-sub">{k.readLine(x)}</span>
-        {x.readBy && <span className="ad-table-sub">{RECEIPT_READ_BY_LABELS[x.readBy]}</span>}
+        <span className="aud-table-sub">{k.readLine(x)}</span>
+        {x.readBy && <span className="aud-table-sub">{RECEIPT_READ_BY_LABELS[x.readBy]}</span>}
         {k.r.can.edit && (
           <button type="button" className="mx-link" onClick={() => k.edit(x)}>
             correct what was read
@@ -84,7 +84,7 @@ export function MatchPairs({ k }: { k: MatchKit }) {
         <div>
           {options.length ? (
             <select
-              className="ad-input"
+              className="aud-input"
               value={chosen}
               onChange={(ev) => setPick({ ...pick, [x.document.id]: ev.target.value })}
               aria-label="Expense to match"
@@ -100,7 +100,7 @@ export function MatchPairs({ k }: { k: MatchKit }) {
           ) : (
             <span className="text-sm text-soft">No expense is waiting for a receipt.</span>
           )}
-          {c?.s && <span className="ad-table-sub">{k.why(c.s)}</span>}
+          {c?.s && <span className="aud-table-sub">{k.why(c.s)}</span>}
         </div>
         {k.r.can.edit && (
           <div className="mx-pair-actions">
@@ -124,7 +124,7 @@ export function MatchPairs({ k }: { k: MatchKit }) {
     <div className="grid gap-4">
       {paired.length > 0 && (
         <section>
-          <h3 className="ad-group-title">
+          <h3 className="aud-group-title">
             <span aria-hidden="true">⚡</span> Auto-Match pre-filled our suggestions
           </h3>
           <ul className="mx-list">{paired.map(row)}</ul>
@@ -132,7 +132,7 @@ export function MatchPairs({ k }: { k: MatchKit }) {
       )}
       {lone.length > 0 && (
         <section>
-          <h3 className="ad-group-title">
+          <h3 className="aud-group-title">
             Auto-matching failed. Match to an expense, or leave unmatched.
           </h3>
           <p className="text-sm text-soft">{LEAVE_NOTE}</p>

@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useState } from 'react'
-import { useLocation } from 'react-router-dom'
 import {
   PAYROLL_BUDGET_KINDS,
   PAYROLL_BUDGET_KIND_LABELS,
@@ -150,12 +149,6 @@ export function PayrollRollupCard({
     months: PayrollRollupSaved['backToDraft']
   } | null>(null)
 
-  const { hash } = useLocation()
-  useEffect(() => {
-    if (data && hash === '#payroll-rollup')
-      document.getElementById('payroll-rollup')?.scrollIntoView({ block: 'start' })
-  }, [data, hash])
-
   const nameOf = (id: string) => data?.engagements.find((e) => e.id === id)?.name ?? 'An engagement'
   const names = (ids: string[]) => ids.map(nameOf).sort().join(', ')
   const rows = data ? rowsOf(data) : []
@@ -227,14 +220,16 @@ export function PayrollRollupCard({
         </Notice>
       )}
       {data && (
-        <div className="ad-tablewrap">
-          <table className="ad-table">
+        <div className="aud-tablewrap">
+          <table className="aud-table">
             <thead>
               <tr>
                 <th>Payroll Category</th>
                 <th>Maps to Budget Line Item</th>
                 <th>Applies to</th>
-                <th aria-label="Edit or remove" />
+                <th>
+                  <span className="sr-only">Edit or remove</span>
+                </th>
               </tr>
             </thead>
             <tbody>
@@ -243,7 +238,7 @@ export function PayrollRollupCard({
                   <td>{PAYROLL_BUDGET_KIND_LABELS[r.kind]}</td>
                   <td>
                     {r.names === null ? (
-                      <span className="ad-chip ad-chip-muted">{NOWHERE}</span>
+                      <span className="aud-chip aud-chip-muted">{NOWHERE}</span>
                     ) : r.names.length ? (
                       r.names.join(', ')
                     ) : (
@@ -251,7 +246,7 @@ export function PayrollRollupCard({
                     )}
                   </td>
                   <td>{appliesTo(r)}</td>
-                  <td className="ad-num">
+                  <td className="aud-num">
                     <Button
                       kind="navy"
                       size="sm"
@@ -361,8 +356,8 @@ export function PayrollRollupCard({
       {back && (
         <Modal title={back.what} onClose={() => setBack(null)} wide>
           <div className="grid gap-4">
-            <div className="ad-done">
-              <span className="ad-done-check" aria-hidden="true">
+            <div className="aud-done">
+              <span className="aud-done-check" aria-hidden="true">
                 ✓
               </span>
               <h3>{back.what}</h3>
@@ -372,7 +367,7 @@ export function PayrollRollupCard({
                   : `${back.months.length} months went back to draft, because their numbers changed.`}
               </p>
             </div>
-            <ul className="ad-back-list">
+            <ul className="aud-back-list">
               {back.months.map((m) => (
                 <li key={`${m.engagementName}-${m.period}`}>
                   <b>
@@ -382,7 +377,7 @@ export function PayrollRollupCard({
                 </li>
               ))}
             </ul>
-            <p className="ad-back-next">
+            <p className="aud-back-next">
               <span aria-hidden="true">📝</span> <b>What to do next:</b> close and submit each month
               again.
             </p>
@@ -656,7 +651,7 @@ function RowModal({
     >
       <ErrorNote message={error ?? asked.error ?? previewError} />
       {tried && left.length > 0 && (
-        <p className="ad-field-error-sum" role="status">
+        <p className="aud-field-error-sum" role="status">
           Still to fix: {left.join(', ')}.
         </p>
       )}
@@ -702,7 +697,7 @@ function RowModal({
             {NOWHERE}
           </label>
         </Field>
-        <fieldset className="ad-field">
+        <fieldset className="aud-field">
           <legend className="mb-1 font-bold">Applies to</legend>
           <div className="grid gap-2 text-sm">
             <label className="flex items-center gap-2">
@@ -726,7 +721,7 @@ function RowModal({
             )}
           </div>
           {shown(problems.applies, every || picked.length > 0) && (
-            <small className="ad-field-error" role="alert">
+            <small className="aud-field-error" role="alert">
               {problems.applies!.startsWith(INVALID) ? (
                 <>
                   {INVALID}{' '}

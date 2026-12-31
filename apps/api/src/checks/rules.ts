@@ -1,5 +1,6 @@
 import {
   DOCUMENT_KIND_LABELS,
+  outsideCostRules,
   PAYROLL_REPORT_LINES,
   type BooksBillSaved,
   type CheckCode,
@@ -8,6 +9,10 @@ import {
   type DocumentPurpose,
   type HighlightField,
   type ReportLine,
+  RULE_OUTCOME_LABELS,
+  SPENDING_KIND_LABELS,
+  type RuleOutcome,
+  type SpendingKind,
 } from '@ad/types'
 import { monthName } from '../core/changes'
 import { dateSpans } from '../payroll/highlights'
@@ -58,10 +63,20 @@ export interface RuleExpense {
    * pay counted twice, as its kind's words say ("participant pay").
    */
   countedTwice?: string | null
+  /** Imported anyway as a possible duplicate of a Month End Close line: why it is a separate purchase. */
+  duplicateReason?: string | null
   /** Purposes of the documents attached to this expense. */
   documents: DocumentPurpose[]
   /** Its payroll proofs with the words highlighted on each, for the mismatch rule; none on other lines. */
   proofs?: RuleProof[]
+  /**
+   * The cost rules it meets (#116), when the engagement has any: its kind of spending, and the strictest outcome of the
+   * rules of that kind (null: none applies, or every one is Allowed). No kind: its QuickBooks name says none and no one
+   * has chosen one yet.
+   */
+  cost?:
+    | { kind: SpendingKind; strictest: RuleOutcome | null; rules: number }
+    | { kind: null; account: string }
 }
 
 /** A payroll proof as linked: what it is for, what kind of file, and the words highlighted on it for its item. */
@@ -146,8 +161,13 @@ export interface RuleMonth {
   payrollRematch?: boolean
   /** An earlier month (yyyy-mm) waiting to be matched again: its payroll counts toward this month's totals to date. */
   payrollRematchEarlier?: string | null
+  /**
+   * The budget lines with no confirmed explanation, when this is the engagement's latest closed month and not submitted
+   * yet (#115): a warning, never a blocker.
+   */
+  unexplained?: string[]
   /** Expenses from earlier months of the same contract, for duplicate detection. */
-  earlierExpenses?: Pick<RuleExpense, 'id' | 'vendor' | 'totalCost' | 'date'>[]
+  earlierExpenses?: Pick<RuleExpense, 'id' | 'vendor' | 'totalCost' | 'date' | 'duplicateReason'>[]
 }
 
 export interface Finding {
@@ -157,6 +177,8 @@ export interface Finding {
   wexPaymentId?: string
   participantId?: string
   message: string
+  /** What it is about, kept on the check: a cost rule check's kind of spending (#116). */
+  subject?: string
 }
 
 const kindWords = (kind: string) => DOCUMENT_KIND_LABELS[kind as DocumentKind] ?? 'proof'
@@ -271,7 +293,7 @@ export function payrollUnclearMessage(u: {
         : `maps to ${q.slice(0, -1).join(', ')} and ${q[q.length - 1]}`
   return (
     `Workspace configuration issue: ${u.label} ${maps} on ${u.engagement}. Fix it in ` +
-    `Workspace Manager > ${u.workspace} > Configuration Data > Map Payroll Budget Line Items: ` +
+    `Workspace Settings > Configuration Data > Map Payroll Budget Line Items: ` +
     `press Choose beside ${u.engagement} and pick one.`
   )
 }
@@ -497,6 +519,30 @@ export function runRules(month: RuleMonth): Finding[] {
         message: `${e.itemNumber} (${e.vendor}, ${money(e.allocatedAmount)}): choose the budget line it is spent against.`,
       })
 
+  // The cost rules (#116): one check per expense at its strictest rule, every rule but Allowed raising one (owner's
+  // decision, 2026-12-24), and a warning, never a blocker. The month's dialog lists the rules and what to check.
+  for (const e of month.expenses) {
+    const c = e.cost
+    // Payroll is no kind of spending: its proof is the payroll match's.
+    if (!c || outsideCostRules(e)) continue
+    const label = `${e.itemNumber} (${e.vendor}, ${money(e.allocatedAmount)})`
+    if (c.kind === null)
+      findings.push({
+        code: 'spending-kind-unknown',
+        severity: 'attention',
+        expenseId: e.id,
+        message: `${label}: we don't know what kind of spending ${c.account} is, so the cost rules can't be checked. Choose it under Map Financial Categories.`,
+      })
+    else if (c.strictest)
+      findings.push({
+        code: 'cost-rule',
+        severity: 'attention',
+        expenseId: e.id,
+        subject: c.kind,
+        message: `${label}: ${RULE_OUTCOME_LABELS[c.strictest]}. ${c.rules === 1 ? 'A cost rule' : `${c.rules} cost rules`} for ${SPENDING_KIND_LABELS[c.kind].toLowerCase()} apply.`,
+      })
+  }
+
   // A kind of payroll whose line is unclear counts on no line until someone chooses (owner's decision, 2026-11-27), so
   // the month can't be closed or submitted meanwhile.
   for (const u of month.payrollUnclear ?? [])
@@ -549,19 +595,50 @@ export function runRules(month: RuleMonth): Finding[] {
   // Duplicates: same vendor, amount and date, in this month or an earlier one.
   const key = (x: Pick<RuleExpense, 'vendor' | 'totalCost' | 'date'>) =>
     `${x.vendor.trim().toLowerCase()}|${x.totalCost.toFixed(2)}|${x.date}`
-  const seen = new Map<string, string>()
-  for (const x of month.earlierExpenses ?? []) seen.set(key(x), x.id)
+  // A pair one of which was kept with its reason (2026-12-30) is explained: shown, not asked about. A reason explains
+  // one pair only: the line that carries it, or, when that line came first, the next one alike, never a third copy.
+  type Seen = Pick<RuleExpense, 'id' | 'duplicateReason'> & { spent?: boolean }
+  const seen = new Map<string, Seen>()
+  /** Lines whose reason a finding already shows, on their own row or on their twin's. */
+  const explained = new Set<string>()
+  for (const x of month.earlierExpenses ?? []) seen.set(key(x), { ...x })
   for (const e of month.expenses) {
     const k = key(e)
     const other = seen.get(k)
-    if (other && other !== e.id)
+    if (other && other.id !== e.id) {
+      const lent = !e.duplicateReason && !!other.duplicateReason && !other.spent
+      if (lent) {
+        other.spent = true
+        explained.add(other.id)
+      }
+      const why = e.duplicateReason || (lent ? other.duplicateReason : null)
       findings.push({
         code: 'duplicate-item',
-        severity: 'attention',
+        severity: why ? 'info' : 'attention',
         expenseId: e.id,
-        message: `${e.itemNumber}: same vendor, amount and date as another expense (${e.vendor}, ${money(e.totalCost)}, ${e.date}).`,
+        message: why
+          ? `${e.itemNumber}: same vendor, amount and date as another expense (${e.vendor}, ${money(e.totalCost)}, ${e.date}), kept as a separate purchase: ${why}`
+          : `${e.itemNumber}: same vendor, amount and date as another expense (${e.vendor}, ${money(e.totalCost)}, ${e.date}).`,
       })
-    else seen.set(k, e.id)
+    } else seen.set(k, { ...e })
+  }
+  // A line kept with a reason whose twin is spelled another way (the rule that flagged it ignores the payee): its reason
+  // is shown beside the line of the same day and amount, so no reader of the month misses it.
+  for (const f of findings)
+    if (f.code === 'duplicate-item' && f.expenseId) explained.add(f.expenseId)
+  const all = [...(month.earlierExpenses ?? []), ...month.expenses]
+  for (const e of month.expenses) {
+    if (!e.duplicateReason || explained.has(e.id)) continue
+    const twin = all.find(
+      (x) => x.id !== e.id && x.date === e.date && Math.abs(x.totalCost - e.totalCost) < 0.015
+    )
+    if (twin)
+      findings.push({
+        code: 'duplicate-item',
+        severity: 'info',
+        expenseId: e.id,
+        message: `${e.itemNumber}: same amount and date as another expense (${twin.vendor}, ${money(twin.totalCost)}, ${e.date}), kept as a separate purchase: ${e.duplicateReason}`,
+      })
   }
 
   if (month.submittedAt) {
@@ -573,6 +650,13 @@ export function runRules(month: RuleMonth): Finding[] {
         message: `Submitted ${month.submittedAt.slice(0, 10)}, after the due date of ${isoDate(due)}.`,
       })
   }
+
+  if (month.unexplained?.length)
+    findings.push({
+      code: 'line-not-explained',
+      severity: 'attention',
+      message: `Not explained yet on the burn rate page: ${month.unexplained.join(', ')}. Only confirmed explanations print in Section III of the form.`,
+    })
 
   return findings
 }

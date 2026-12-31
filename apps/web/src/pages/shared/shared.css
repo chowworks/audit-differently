@@ -77,7 +77,7 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  color: #8a99a6;
+  color: var(--muted);
   font-size: 12.5px;
   font-weight: 700;
   white-space: nowrap;
@@ -110,11 +110,11 @@
   box-shadow: 0 0 0 4px rgba(11, 31, 46, 0.12);
 }
 .sh-steps li.done {
-  color: var(--brand);
+  color: var(--brand-text);
 }
 .sh-steps li.done span {
   background: var(--brand);
-  color: #fff;
+  color: var(--ink);
 }
 .sh-card-body {
   padding: 24px 30px 22px;
@@ -231,7 +231,7 @@
 }
 .sh-foot {
   margin: 16px 0 0;
-  color: #7a8994;
+  color: var(--muted);
   font-size: 12.5px;
   text-align: center;
 }
@@ -279,4 +279,26 @@
 }
 .sh-resent {
   margin: -4px 0 12px;
+}
+/* The funder's form on a funder link (#237): a line with transactions behind it is clicked to list them. */
+/* On a phone two money tiles side by side are wider than the screen. */
+@media (max-width: 480px) {
+  .sh-burn .aud-tiles {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.sh-form {
+  overflow-x: auto;
+}
+.sh-form > div {
+  min-width: 720px;
+}
+.sh-form-row {
+  cursor: pointer;
+}
+.sh-form-row:hover {
+  background: #f2f8f4;
+}
+.sh-form-row.on {
+  background: #dff3e6;
 }

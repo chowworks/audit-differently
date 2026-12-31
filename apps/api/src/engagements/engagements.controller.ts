@@ -46,9 +46,13 @@ export class EngagementsController {
     private readonly callers: CallerService
   ) {}
 
+  // `again=1` is the header fetching them after the person's own change, which is not another read.
   @Get()
-  async list(@UserId() userId: string): Promise<EngagementSummary[]> {
-    return this.engagements.list(await this.callers.load(userId))
+  async list(
+    @UserId() userId: string,
+    @Query('again') again?: string
+  ): Promise<EngagementSummary[]> {
+    return this.engagements.list(await this.callers.load(userId), again === '1')
   }
 
   @Post()
@@ -97,8 +101,12 @@ export class EngagementsController {
   }
 
   @Get(':id')
-  async get(@UserId() userId: string, @Param('id') id: string): Promise<EngagementDetail> {
-    return this.engagements.get(await this.callers.load(userId), id)
+  async get(
+    @UserId() userId: string,
+    @Param('id') id: string,
+    @Query('again') again?: string
+  ): Promise<EngagementDetail> {
+    return this.engagements.get(await this.callers.load(userId), id, again === '1')
   }
 
   @Patch(':id')
@@ -109,19 +117,6 @@ export class EngagementsController {
   ): Promise<EngagementDetail> {
     const input = parseEngagementBody(body, true)
     return this.engagements.update(await this.callers.load(userId), id, input)
-  }
-
-  /** The award's Accountant (#89): an owner names an owner or bookkeeper, or none (`userId: null`); logged. */
-  @Patch(':id/accountant')
-  async setAccountant(
-    @UserId() userId: string,
-    @Param('id') id: string,
-    @Body() body: unknown
-  ): Promise<EngagementDetail> {
-    const value = (body as { userId?: unknown } | null)?.userId
-    if (value !== null && (typeof value !== 'string' || !value.trim()))
-      throw new BadRequestException('Choose a person, or none')
-    return this.engagements.setAccountant(await this.callers.load(userId), id, value)
   }
 
   /** "Mark as lost (not funded)" on a proposal, or its Undo (#89): `{ lost: true | false }`; logged. */

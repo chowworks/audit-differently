@@ -73,10 +73,10 @@ export function ClassifyDocs({
         )}
       </p>
       {/* One grid so every dropdown starts at the same vertical line, whatever the file name's length. */}
-      <div className="ad-classify">
+      <div className="aud-classify">
         {docs.map((d, i) => (
-          <div key={d.name} className="ad-classify-row">
-            <span className="ad-classify-name" title={d.name}>
+          <div key={d.name} className="aud-classify-row">
+            <span className="aud-classify-name" title={d.name}>
               📄 {d.name}
             </span>
             <label className="sr-only" htmlFor={`doc-${i}`}>
@@ -84,7 +84,7 @@ export function ClassifyDocs({
             </label>
             <select
               id={`doc-${i}`}
-              className={`${inputClass} ad-select`}
+              className={`${inputClass} aud-select`}
               value={d.kind}
               disabled={loading}
               onChange={(e) => onKind(i, e.target.value as DocKind)}
@@ -131,56 +131,56 @@ export function ProcessingDocs({ done, onDone }: { done: boolean; onDone: () => 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [finished, done])
   return (
-    <div className="ad-proc">
-      <div className="ad-scan" aria-hidden="true">
-        <div className="ad-scan-page">
+    <div className="aud-proc">
+      <div className="aud-scan" aria-hidden="true">
+        <div className="aud-scan-page">
           {finished ? (
             <>
-              <span className="ad-scan-field">
-                <span className="ad-scan-lbl" />
-                <span className="ad-scan-inp" />
+              <span className="aud-scan-field">
+                <span className="aud-scan-lbl" />
+                <span className="aud-scan-inp" />
               </span>
-              <span className="ad-scan-field">
-                <span className="ad-scan-lbl" />
-                <span className="ad-scan-inp" />
+              <span className="aud-scan-field">
+                <span className="aud-scan-lbl" />
+                <span className="aud-scan-inp" />
               </span>
-              <span className="ad-scan-field">
-                <span className="ad-scan-lbl" />
-                <span className="ad-scan-inp" />
+              <span className="aud-scan-field">
+                <span className="aud-scan-lbl" />
+                <span className="aud-scan-inp" />
               </span>
             </>
           ) : (
             <>
-              <span className="ad-scan-line" />
-              <span className="ad-scan-line" />
-              <span className="ad-scan-line" />
-              <span className="ad-scan-line" />
-              <span className="ad-scan-line" />
-              <span className="ad-scan-beam" />
+              <span className="aud-scan-line" />
+              <span className="aud-scan-line" />
+              <span className="aud-scan-line" />
+              <span className="aud-scan-line" />
+              <span className="aud-scan-line" />
+              <span className="aud-scan-beam" />
             </>
           )}
-          <span className="ad-spark ad-scan-s1">✨</span>
-          <span className="ad-spark ad-scan-s2">✨</span>
+          <span className="aud-spark aud-scan-s1">✨</span>
+          <span className="aud-spark aud-scan-s2">✨</span>
         </div>
       </div>
-      <p className="ad-proc-label" role="status">
+      <p className="aud-proc-label" role="status">
         {finished
           ? 'Everything is ready.'
           : `${PROC_STAGES[Math.min(ran, PROC_STAGES.length - 1)]}…`}
       </p>
       {finished && (
-        <div className="ad-proc-next">
+        <div className="aud-proc-next">
           <h3>What comes next?</h3>
-          <ul className="ad-proc-points">
+          <ul className="aud-proc-points">
             <li>You'll walk through a review of what it found.</li>
             <li>
               You'll see the fields it populated marked in{' '}
-              <span className="ad-ink-purple">purple</span>.
+              <span className="aud-ink-purple">purple</span>.
             </li>
             <li>Anything it couldn't fill in is blank.</li>
             <li>
-              Required fields are marked with a red asterisk <i className="ad-req">*</i> and need to
-              be filled in.
+              Required fields are marked with a red asterisk <i className="aud-req">*</i> and need
+              to be filled in.
             </li>
           </ul>
         </div>
@@ -203,7 +203,7 @@ export function NumberInUseNote({
 }) {
   return (
     <div className="mt-1 grid gap-1" role="alert">
-      <small className="ad-field-error block">{inUseWords(inUse)}</small>
+      <small className="aud-field-error block">{inUseWords(inUse)}</small>
       <span className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
         <a
           href={`/engagements/${inUse.id}`}
@@ -289,15 +289,15 @@ export function ReviewDetails({
 
       {section === 'details' && (
         <div>
-          <p className="ad-group-title !mb-2">The engagement</p>
+          <p className="aud-group-title !mb-2">The engagement</p>
           <div className="grid gap-5">
-            <fieldset className="ad-field">
+            <fieldset className="aud-field">
               <span>
-                Kind<i className="ad-req">*</i>
+                Kind<i className="aud-req">*</i>
               </span>
-              <div className="ad-kinds">
+              <div className="aud-kinds">
                 {ENGAGEMENT_KINDS.map((k) => (
-                  <label key={k} className="ad-kind">
+                  <label key={k} className="aud-kind">
                     <input
                       type="radio"
                       name="ai-kind"
@@ -311,7 +311,7 @@ export function ReviewDetails({
               </div>
               <AwardSource cite={sources.kind} files={files} unsure={unsure.includes('kind')} />
               {errors.kind && (
-                <small className="ad-field-error" role="alert">
+                <small className="aud-field-error" role="alert">
                   {errors.kind}
                 </small>
               )}
@@ -327,12 +327,12 @@ export function ReviewDetails({
             {/* The workspace is fixed to the one this flow was opened from; shown, not chosen. */}
             {workspace && (
               <Field label="Workspace" hint="The workspace this engagement is added to">
-                <div className="ad-static">{workspace.name}</div>
+                <div className="aud-static">{workspace.name}</div>
               </Field>
             )}
             {hasCustomFields && kind && workspace && (
               <div className="grid gap-4 sm:grid-cols-2">
-                <p className="ad-group-title !mb-0 sm:col-span-2">Custom Workspace Fields</p>
+                <p className="aud-group-title !mb-0 sm:col-span-2">Custom Workspace Fields</p>
                 <CustomFieldInputs
                   fields={workspace.customFields}
                   kind={kind}
@@ -342,7 +342,7 @@ export function ReviewDetails({
                 />
               </div>
             )}
-            <fieldset className="ad-field">
+            <fieldset className="aud-field">
               <span>What do you want to track for this engagement?</span>
               <div className="grid gap-2 text-sm">
                 {ENGAGEMENT_TRACKS.map((t) => (
@@ -369,9 +369,14 @@ export function ReviewDetails({
 
       {section === 'details' && (
         <div>
-          <p className="ad-group-title !mb-2">The funder</p>
+          <p className="aud-group-title !mb-2">The funder</p>
           <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="Funding organization" required error={errors.funder}>
+            <Field
+              label="Funding organization"
+              required
+              hint="More than one? Name one here and add the others later, under Edit details"
+              error={errors.funder}
+            >
               <input
                 className={inputClass}
                 value={form.funder ?? ''}
@@ -394,7 +399,7 @@ export function ReviewDetails({
                 unsure={unsure.includes('funderContact')}
               />
             </Field>
-            <div className="ad-field sm:col-span-2">
+            <div className="aud-field sm:col-span-2">
               <span>Tags</span>
               <TagPicker
                 types={workspace?.tagTypes ?? []}
@@ -412,7 +417,7 @@ export function ReviewDetails({
 
       {section === 'documents' && tracks.includes('proposal') && (
         <div>
-          <p className="ad-group-title !mb-2">The proposal</p>
+          <p className="aud-group-title !mb-2">The proposal</p>
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label="Proposal name" className="sm:col-span-2">
               <input
@@ -456,7 +461,7 @@ export function ReviewDetails({
 
       {section === 'documents' && (
         <div>
-          <p className="ad-group-title !mb-2">The award</p>
+          <p className="aud-group-title !mb-2">The award</p>
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label="Award amount">
               <MoneyInput
@@ -488,11 +493,11 @@ export function ReviewDetails({
 
       {section === 'documents' && (
         <div>
-          <p className="ad-group-title !mb-2">Contract and reporting</p>
+          <p className="aud-group-title !mb-2">Contract and reporting</p>
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label="Contract number" className="sm:col-span-2">
               <input
-                className={`${inputClass} ad-mono`}
+                className={`${inputClass} aud-mono`}
                 value={form.number ?? ''}
                 onChange={(e) => set('number', e.target.value)}
               />
@@ -595,6 +600,9 @@ export function ReviewDetails({
             <RuleSetsField
               ruleSets={form.ruleSets ?? []}
               onRuleSets={(v) => set('ruleSets', v)}
+              ownRuleSets={form.ownRuleSets ?? false}
+              onOwnRuleSets={(v) => set('ownRuleSets', v)}
+              workspaceRuleSets={workspace?.ruleSets ?? []}
               awardTerms={form.awardTerms ?? {}}
               onAwardTerms={(v) => set('awardTerms', v)}
               aiSuggested={aiSuggestedRules}

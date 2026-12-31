@@ -19,9 +19,9 @@ export function ProvedCount({ proved, total }: { proved: number; total: number }
 export type ProofState = 'ok' | 'guess' | 'missing'
 
 const NOTE_CLASS: Record<ProofState, string> = {
-  ok: 'ad-match-note-ok',
-  guess: 'ad-match-note-guess',
-  missing: 'ad-match-note-missing',
+  ok: 'aud-match-note-ok',
+  guess: 'aud-match-note-guess',
+  missing: 'aud-match-note-missing',
 }
 const NOTE_WORDS: Record<ProofState, string> = {
   ok: '✓ Found',
@@ -73,9 +73,6 @@ export const failedWords = (f: { error: string | null }) =>
       ? 'could not be read'
       : 'no text found'
 
-export const foundWords = (page?: number | null, ai?: boolean) =>
-  `✓ ${ai ? '✨ Found by AI' : 'Found'}${page ? `, page ${page}` : ''}`
-
 /** The line under a proof on both grids: how sure it is, in its colour, and Show when there is a line to highlight. */
 export function ProofFoot({
   state,
@@ -91,11 +88,11 @@ export function ProofFoot({
   children?: ReactNode
 }) {
   return (
-    <span className="ad-match-foot">
+    <span className="aud-match-foot">
       <small className={NOTE_CLASS[state]}>{text ?? NOTE_WORDS[state]}</small>
       {children}
       {onShow && (
-        <button type="button" className="ad-match-show" onClick={onShow}>
+        <button type="button" className="aud-match-show" onClick={onShow}>
           Show
         </button>
       )}
@@ -127,27 +124,6 @@ export function FoundProof({
   )
 }
 
-/** Beside a section's heading, as a plain line: a green "✓ N auto-matched", then in red what the owner must act on. */
-export function Tally({
-  matched,
-  off = 0,
-  toReview,
-}: {
-  matched: number
-  /** On no engagement (owner's wording, 2026-10-19): "12 not on an engagement". */
-  off?: number
-  toReview: number
-}) {
-  const n = (x: number) => x.toLocaleString('en-US')
-  return (
-    <span className="mx-tally">
-      <span className="mx-tally-ok">✓ {n(matched)} auto-matched</span>
-      {off > 0 && <span className="mx-tally-warn">{n(off)} not on an engagement</span>}
-      {toReview > 0 && <span className="mx-tally-danger">{n(toReview)} to review</span>}
-    </span>
-  )
-}
-
 /** A step's footer: Back and Cancel on the left, Next on the right. */
 export function MatchFooter({
   error,
@@ -169,7 +145,7 @@ export function MatchFooter({
   return (
     <>
       <ErrorNote message={error ?? null} />
-      <div className="ad-actions justify-between">
+      <div className="aud-actions justify-between">
         <span className="flex items-center gap-3">
           <Button kind="ghost" onClick={onBack}>
             {backLabel}
@@ -218,15 +194,3 @@ export function LineCapNotes({ files }: { files: { fileName: string }[] }) {
     </>
   )
 }
-
-/** The fix for a row the person must look at: a small link that opens its dialog, not a button. */
-export function Resolve({ onClick, label = 'Resolve' }: { onClick: () => void; label?: string }) {
-  return (
-    <button type="button" className="mx-resolve" onClick={onClick}>
-      🛠️ {label}
-    </button>
-  )
-}
-
-/** The two files Set for selected fills in. */
-export type BulkFiles = { timesheet: string; register: string }

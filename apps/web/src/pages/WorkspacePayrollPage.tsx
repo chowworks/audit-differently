@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
+import { AllMonths } from '@/nav/Header'
+import { WorkspaceBurnRate } from '@/pages/forecast/WorkspaceBurnRate'
 import {
   MAX_WORKSPACE_PAYROLL_FILES,
   PAYROLL_SLOT_KIND,
@@ -32,7 +34,9 @@ import {
   engagementsWithoutProgram,
 } from '@ad/types'
 import { useApi, useLoad } from '@/hooks/useApi'
+import { useFunds } from '@/hooks/useFunds'
 import { WorkspaceRetention } from '@/components/Retention'
+import { useChangedOver } from '@/hooks/useChanged'
 import { ApiError } from '@/services/api'
 import {
   StaffReview,
@@ -40,17 +44,31 @@ import {
   type ReviewRow,
   type ReviewSlot,
 } from '@/components/payroll-match/StaffReview'
-import { money, periodLabel } from '@/lib/format'
+import { money, periodLabel, shortDate } from '@/lib/format'
 import { HandCard } from '@/components/HandCard'
 import { AddParticipantModal } from '@/components/AddParticipantModal'
 import { AddStaffFoundModal } from '@/pages/WorkspacePayrollAddStaff'
+import {
+  HoursModal,
+  allocationSlot,
+  hoursRows,
+  type HoursPerson,
+} from '@/pages/WorkspacePayrollHours'
 import {
   AiReadBox,
   AiReadingNote,
   useAiAfterUpload,
   usePayrollAi,
 } from '@/components/payroll-match/AiReadBox'
-import { NotFoundPage } from '@/pages/NotFoundPage'
+import { OwnersOnly } from '@/pages/OwnersOnly'
+import { ApproveClosings } from '@/pages/ApproveClosings'
+import { useWatch } from '@/pages/OwnerHome'
+import { useMonthModal } from '@/pages/MonthModal'
+import { EmailInBox, ReceiptsInbox } from '@/components/ReceiptsInbox'
+import { Placeholder } from '@/components/Placeholder'
+import { useMonths } from '@/hooks/useMonths'
+import { useEngagementsOf, useNav } from '@/nav/NavData'
+import { closingMonth, dueOf, inMonth } from '@/nav/places'
 import { useRowEditing, type RowEditing } from '@/pages/report-layouts/row-editing'
 import { WorkspaceExpenses } from '@/pages/WorkspaceExpenses'
 import { MonthSummary } from '@/pages/MonthSummary'
@@ -66,22 +84,33 @@ import {
 } from '@/components/PayrollProof'
 import { ACCOUNT_MAPPING_FOLDER, RECEIPTS_FOLDER, ZIP_FOLDERS } from '@/lib/zip-files'
 import {
+  AllMonthsTracking,
   BudgetTracking,
   ExpensesGrid,
   PayrollActions,
   PayrollGrid,
   ReconcileTiles,
   colorsOf,
-  toneOfKind,
   useCards,
+  type Grid,
+  type GridOnly,
+  type GridShow,
 } from '@/pages/WorkspacePayrollSummary'
-import { expenseRows, payrollRows, toneCounts, type Tone } from '@/pages/workspace-reconcile'
+import {
+  expenseRows,
+  payrollRows,
+  toneCounts,
+  type ExpenseRow,
+  type PayRow,
+  type Tone,
+} from '@/pages/workspace-reconcile'
 import {
   PayrollFilesCard,
   type FileChanges,
   type MonthReceipts,
   type PayrollUpload,
 } from '@/pages/WorkspacePayrollFiles'
+import { WorkspaceEngagementFiles } from '@/pages/EngagementFiles'
 import { PlanWords } from '@/pages/WorkspacePayrollReview'
 import {
   LineCapNotes,
@@ -112,6 +141,7 @@ import {
   type Picks,
 } from '@/pages/workspace-payroll'
 import '@/components/match-pairs.css'
+import '@/pages/report-layouts/month-view.css'
 import {
   Analyzing,
   DESIGN_STEPS,
@@ -158,13 +188,28 @@ const GONE = 'This upload is no longer here: it was discarded, or left for over 
 const isWaiting = (r: WorkspacePayrollRunDto) =>
   r.files.some((f) => f.status === 'waiting' || f.status === 'reading')
 
+/** The month's three pages, one for each tab of the workspace (nav/places.ts). */
+export type MonthEndPart = 'close' | 'budgets' | 'files'
+const PART_TITLE: Record<MonthEndPart, string> = {
+  close: 'Month End Close',
+  budgets: 'Budgets',
+  files: 'File Management',
+}
+const PART_LINE: Record<MonthEndPart, string> = {
+  close:
+    'One set of files for the month: payroll and expenses, matched to every engagement and proved.',
+  budgets: "Every engagement's spending against its approved budget, then line by line.",
+  files:
+    "Emailed documents to file, every engagement's files, then the month's files they all share.",
+}
+
 /**
- * "Match payroll & timecards" for the whole workspace and a month (GitHub issue #22), and its reconciliation: every
- * person-pay found in the files and where it landed, and each engagement's payroll item still missing proof. Each month
- * has one set of payroll files (owner's decision, 2026-10-18). Owners change the set and fix the reconciliation;
- * auditors read it.
+ * An owner's month for the whole workspace (GitHub issue #22, split over three tabs in #216): Month End Close (what to
+ * do, the closings to approve and the reconciliation), Budgets, and Files (emailed documents and File Management).
+ * "Match payroll & timecards" and the steps after it open over the tab they were started from. Each month has one set
+ * of payroll files (owner's decision, 2026-10-18).
  */
-export function WorkspacePayrollPage() {
+export function WorkspacePayrollPage({ part }: { part: MonthEndPart }) {
   const { id = '' } = useParams()
   const api = useApi()
   const [params, setParams] = useSearchParams()
@@ -179,7 +224,16 @@ export function WorkspacePayrollPage() {
     error,
     status,
   } = useLoad<WorkspacePayrollPeriodDto[]>(`/workspaces/${id}/payroll`)
-  const period = params.get('period') ?? periods?.[0]?.period ?? null
+  const engagements = useEngagementsOf(id)
+  const { error: listError } = useNav()
+  // The month in the header: the one asked for, else the one the workspace is closing.
+  const asked = params.get('period') ?? (engagements ? closingMonth(engagements) : null)
+  /** Whether any engagement has started it: there is nothing but files to read before. */
+  const started =
+    !!periods?.some((p) => p.period === asked) ||
+    !!engagements?.some((c) => c.reports.some((r) => r.period === asked))
+  // Files are filed on a month before any engagement starts it, by email for one, so that tab opens it all the same.
+  const period = started || part === 'files' ? asked : null
   const recon = useLoad<PayrollReconciliationDto>(
     period ? `/workspaces/${id}/payroll/${period}/reconciliation` : null
   )
@@ -195,10 +249,8 @@ export function WorkspacePayrollPage() {
     period && reader ? `/workspaces/${id}/expenses/${period}` : null
   )
   // Each engagement's month as its month page has it: Expenses & Proof and Payroll & Proof show its rows (owner's
-  // decision, 2026-11-14). Opened once (one read line); after a change on this page they are fetched again quietly.
-  const monthsPath = period && reader ? `/workspaces/${id}/payroll/${period}/months` : null
-  const months = useLoad<ReportDetail[]>(monthsPath)
-  const monthsSeen = useRef(false)
+  // decision, 2026-11-14).
+  const months = useMonths(id, reader && part === 'close' ? period : null)
   const [receiptBusy, setReceiptBusy] = useState(false)
   const [receiptError, setReceiptError] = useState<string | null>(null)
   // The staff list's engagements give each engagement card its colour, as on the staffing page.
@@ -207,30 +259,15 @@ export function WorkspacePayrollPage() {
   const programNames = useLoad<ProgramNamesDto>(reader ? `/workspaces/${id}/program-names` : null)
   /** Changes on each save and each reconciliation change, so the engagement cards are read again. */
   const [cardsVersion, setCardsVersion] = useState(0)
-  // A change here (a save, a pay linked, an expense saved) changes the months' rows: fetched again, not logged again.
-  const refetchMonths = months.setData
-  useEffect(() => {
-    if (!monthsPath) return
-    if (!monthsSeen.current) {
-      monthsSeen.current = true
-      return
-    }
-    let gone = false
-    void api
-      .get<ReportDetail[]>(`${monthsPath}?again=1`)
-      .then((m) => !gone && refetchMonths(m))
-      .catch(() => {})
-    return () => {
-      gone = true
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [cardsVersion, recon.data, expenses.data])
+  /** A match was saved just now, before its files are read again; any other change moves only `cardsVersion`. */
+  const [savedNow, setSavedNow] = useState(false)
   // A row's edit, attach and remove, as on its month page (owner's decision, 2026-11-14). Its month comes back as it
   // now stands; File Management, the receipts and the reconciliation are read again, since an attached proof is filed
   // there (a payroll proof in the payroll folders, an invoice in Receipts).
   const [rowNotice, setRowNotice] = useState<{ tone: 'ok' | 'danger'; text: string } | null>(null)
   const rowChanged = (m: ReportDetail) => {
-    months.setData((months.data ?? []).map((x) => (x.id === m.id ? m : x)))
+    // Into the rows as they are now: a save can finish after the person left this month and came back.
+    months.setData((now) => now && now.map((x) => (x.id === m.id ? m : x)))
     setCardsVersion((n) => n + 1)
     void files.reload()
     void expenses.reload()
@@ -278,14 +315,37 @@ export function WorkspacePayrollPage() {
   /** What Save did, said once over the summary it returns to. */
   const [savedNote, setSavedNote] = useState<string | null>(null)
   const [resolve, setResolve] = useState<Tone | null>(null)
+  /** The rows an action asked for, and which of the two grids is open. */
+  const [only, setOnly] = useState<GridOnly | null>(null)
+  const [grid, setGrid] = useState<Grid>('expenses')
+  const showRows = (o: GridShow) => {
+    setResolve(o.tone ?? null)
+    setOnly(o.only ?? null)
+    setGrid(o.grid)
+    document.getElementById('wpd-tabs')?.scrollIntoView({ behavior: 'smooth' })
+  }
+  const { openMonth, monthModal } = useMonthModal()
+  // A change made in the month's popup or in Workspace Settings moves the actions, the cards and the files here, as one
+  // made in the grids does.
+  useChangedOver(params.has('open') || params.has('settings'), () => {
+    void programNames.reload()
+    setCardsVersion((n) => n + 1)
+    void files.reload()
+    void expenses.reload()
+    void recon.reload()
+  })
   // Another month starts afresh: no note, filter or "saved just now" carried over from the last one.
   const [shownPeriod, setShownPeriod] = useState(period)
   if (shownPeriod !== period) {
     setShownPeriod(period)
     setCardsVersion(0)
+    setSavedNow(false)
     setSavedNote(null)
     setResolve(null)
+    setOnly(null)
   }
+  const funds = useFunds(part === 'budgets' && reader ? id : null)
+  const watch = useWatch(part === 'budgets' && reader ? id : null)
   const d = useCards(id, period ?? '', period ? cardsVersion : 0, !!period)
   // Save and finish: its lines land first, then each is stamped saved.
   const [stamped, setStamped] = useState(false)
@@ -296,13 +356,15 @@ export function WorkspacePayrollPage() {
     const t = setTimeout(() => setStamped(true), 1600)
     return () => clearTimeout(t)
   }, [finishReady])
-  if (wStatus === 404 || status === 404 || (w && !reader)) return <NotFoundPage />
-  if (wError || error) return <ErrorNote message={wError ?? error} />
-  if (!w || !periods) return <Empty>Loading…</Empty>
+  if (wStatus === 404 || status === 404 || (w && !reader))
+    return <OwnersOnly what={PART_TITLE[part]} />
+  const failed = wError ?? error ?? (engagements ? null : listError)
+  if (failed) return <ErrorNote message={failed} />
+  if (!w || !periods || !engagements || !asked) return <Placeholder />
   const owner = w.myRole === 'owner'
-  const shownRecon = recon.data?.period === period ? recon.data : null
-  const shownFiles = files.data?.period === period ? files.data : null
-  const shownExpenses = expenses.data?.period === period ? expenses.data : null
+  const shownRecon = recon.data
+  const shownFiles = files.data
+  const shownExpenses = expenses.data
   /**
    * Receipts added from Actions or File Management: filed, read and matched to the month's bills as the zip's are, then
    * the wizard opens at Expense matching to check them (owner's decision, 2026-11-14: an added file always opens it).
@@ -375,20 +437,25 @@ export function WorkspacePayrollPage() {
         }
       : undefined
   const monthReceipts: MonthReceipts | undefined =
-    period && shownExpenses && shownExpenses.file
+    period && shownExpenses
       ? {
           workspaceId: w.id,
           period,
           // A receipt filed on another month for its grace-period date (#92) is that month's file.
           list: shownExpenses.receipts.filter((r) => !r.filedOn),
           busy: receiptBusy,
-          onAdd: owner ? (list: File[]) => void addReceipts(list) : undefined,
+          // Adding opens the expense match, which needs the month's transactions.
+          onAdd: owner && shownExpenses.file ? (list: File[]) => void addReceipts(list) : undefined,
           onRemove: owner ? removeReceipt : undefined,
         }
       : undefined
   // The month has payroll files (or one was saved just now): the engagement cards show.
-  const saved = !!shownFiles?.files.length || !!shownRecon?.pays.length || cardsVersion > 0
+  const saved = !!shownFiles?.files.length || !!shownRecon?.pays.length || savedNow
   const filesError = files.loading ? null : files.error
+  // Until the month is read (or could not be), nothing is said about it: no "no payroll files" that isn't so.
+  const reads = [recon, files, expenses, { data: d.cards, error: d.error }]
+  const unread = reads.find((x) => !x.data && x.error)?.error ?? null
+  const reading = !unread && reads.some((x) => !x.data)
   // The steps after payroll's Save, with the rail beside them.
   const left = shownRecon ? unmatchedPayments(shownRecon).length : 0
   const pSum = shownRecon ? payrollSummary(shownRecon) : null
@@ -455,40 +522,74 @@ export function WorkspacePayrollPage() {
       {node}
     </StepRail>
   )
-  // How long documents are kept (#238): the owners' setting, at the top of File Management.
-  const retention = w.canManage ? <WorkspaceRetention workspace={w} onSaved={setW} /> : null
+  const mine = inMonth(engagements, asked)
+  const due = mine.map((c) => dueOf(c, asked)).sort()[0]
+  const today = new Date().toISOString().slice(0, 10)
+  const allIn = mine.every((c) =>
+    c.reports.some((x) => x.period === asked && x.status === 'submitted')
+  )
+  const colors = colorsOf(
+    (staffList.data?.engagements ?? []).map((e) => e.id),
+    [...new Set([...(d.cards ?? []), ...(watch ?? [])].map((c) => c.engagementId))]
+  )
+  /** Matches the month's same files again, in the match opened over this page. */
+  const matchAgain = () => {
+    show('match')
+    setAgain((n) => n + 1)
+    window.scrollTo({ top: 0 })
+  }
+  // Budgets is about the whole of each award: its tracking opens on every month, and one is chosen there, not in the
+  // header (owner's decision, 2026-12-29).
+  const allMonths = part === 'budgets' && !params.get('period')
+  const pickMonth = (
+    <AllMonths
+      list={engagements}
+      month={params.get('period')}
+      onPick={(p) => setParams(p ? { period: p } : {})}
+    />
+  )
+  const emailed = part === 'files' && !view && (
+    <>
+      <ReceiptsInbox
+        workspaceId={w.id}
+        address={w.receiptsEmail}
+        engagements={engagements}
+        onChange={() => {
+          void files.reload()
+          void expenses.reload()
+        }}
+      />
+    </>
+  )
+  // Every engagement's files, over the month's own; how long documents are kept (#238) is the owners' setting on top.
+  const byEngagement = part === 'files' && !view && (
+    <WorkspaceEngagementFiles
+      w={w}
+      engagements={engagements}
+      retention={w.canManage && <WorkspaceRetention workspace={w} onSaved={setW} />}
+    />
+  )
   return (
     <>
-      <nav className="ad-crumbs" aria-label="Breadcrumb">
-        <Link to="/workspaces">Workspace Manager</Link> /{' '}
-        <Link to={`/workspaces/${w.id}`}>{w.name}</Link> / Month End Close
-      </nav>
-      <div className="ad-head">
+      <div className="aud-head">
         <div>
-          <p className="ad-eyebrow">Workspace</p>
-          <h1 className="ad-h1">Month End Close</h1>
-          <p className="ad-sub">
-            One set of files for the month: payroll and expenses, matched to every engagement and
-            proved.
+          <h1 className="aud-h1">
+            {PART_TITLE[part]}
+            {part !== 'budgets' && ` · ${periodLabel(asked)}`}
+          </h1>
+          <p className="aud-sub">
+            {part === 'close' && due && !allIn && (
+              <>
+                {due < today ? (
+                  <b className="text-danger">Overdue since {shortDate(due)}.</b>
+                ) : (
+                  `Reports due ${shortDate(due)}.`
+                )}{' '}
+              </>
+            )}
+            {PART_LINE[part]}
           </p>
         </div>
-        {periods.length > 0 && (
-          <label className="ad-field max-w-xs">
-            <span>Month</span>
-            <select
-              className={inputClass}
-              value={period ?? ''}
-              onChange={(e) => setParams({ period: e.target.value })}
-            >
-              {periods.map((p) => (
-                <option key={p.period} value={p.period}>
-                  {periodLabel(p.period)} · {p.months}{' '}
-                  {p.months === 1 ? 'engagement' : 'engagements'}
-                </option>
-              ))}
-            </select>
-          </label>
-        )}
       </div>
       {period && flow ? (
         <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
@@ -513,6 +614,7 @@ export function WorkspacePayrollPage() {
                   onFound={(text) => {
                     setSavedNote(text)
                     setCardsVersion((n) => n + 1)
+                    setSavedNow(true)
                     void recon.reload()
                   }}
                   backLabel="Back: participant pay"
@@ -548,6 +650,8 @@ export function WorkspacePayrollPage() {
                     onDone={() => {
                       show(null)
                       setSavedNote(null)
+                      // An answer given there (a possible duplicate kept) shows on Actions and the grids.
+                      void expenses.reload()
                       window.scrollTo({ top: 0 })
                     }}
                     onBack={() => {
@@ -568,6 +672,7 @@ export function WorkspacePayrollPage() {
                       void expenses.reload()
                       setSavedNote(note)
                       setCardsVersion((n) => n + 1)
+                      setSavedNow(true)
                       void recon.reload()
                       window.scrollTo({ top: 0 })
                     }}
@@ -595,7 +700,7 @@ export function WorkspacePayrollPage() {
                           saved={stamped}
                           rows={finishRows}
                           footer={
-                            <div className="ad-actions justify-between">
+                            <div className="aud-actions justify-between">
                               <Button kind="ghost" onClick={() => show('expenses')}>
                                 Back: review expenses
                               </Button>
@@ -637,107 +742,137 @@ export function WorkspacePayrollPage() {
         </div>
       ) : !period ? (
         <div className="grid gap-6">
-          <Empty>
-            No engagement has a month yet. Start one on an engagement&apos;s page first.
-          </Empty>
-          {/* How long documents are kept is the workspace's, not a month's (#238). */}
-          {retention && <Card title="File Management">{retention}</Card>}
+          {emailed}
+          {part === 'close' ? (
+            <>
+              <p className="text-sm">
+                Start an engagement's month below, then match {periodLabel(asked)}'s payroll and
+                expenses here.
+              </p>
+              <ApproveClosings
+                engagements={engagements}
+                period={asked}
+                months={null}
+                onOpen={openMonth}
+              />
+            </>
+          ) : (
+            <>
+              <WorkspaceBurnRate funds={funds} />
+              {allMonths ? (
+                <AllMonthsTracking funds={funds} pick={pickMonth} colors={colors} />
+              ) : (
+                <BudgetTracking
+                  pick={pickMonth}
+                  cards={[]}
+                  error={null}
+                  watch={watch}
+                  colors={colors}
+                />
+              )}
+            </>
+          )}
         </div>
       ) : (
         // minmax(0, 1fr): the column is the page's width, never the widest thing in it, so the page never scrolls sideways.
         <div className="grid grid-cols-[minmax(0,1fr)] gap-6">
           {!focus && savedNote && (
-            <div style={{ order: 0 }}>
-              <Notice tone="ok" fade>
-                {savedNote}
-              </Notice>
-            </div>
+            <Notice tone="ok" fade>
+              {savedNote}
+            </Notice>
           )}
-          {!focus && (
-            <div style={{ order: 1 }}>
-              <PayrollActions
-                workspaceId={id}
-                programs={
-                  programNames.data
-                    ? {
-                        engagements: engagementsWithoutProgram(
-                          programNames.data.programs,
-                          programNames.data.engagements.filter((e) =>
-                            (d.cards ?? []).some((c) => c.engagementId === e.id)
-                          )
-                        ).map((e) => e.name),
-                        href: `/workspaces/${id}#program-names`,
-                      }
-                    : null
-                }
-                period={period}
-                matched={
-                  !!shownRecon?.pays.length ||
-                  (shownFiles?.files ?? []).some((f) => !f.notMatchedYet) ||
-                  cardsVersion > 0
-                }
-                added={
-                  owner
-                    ? {
-                        count: (shownFiles?.files ?? []).filter((f) => f.notMatchedYet).length,
-                        onMatch: () => setAgain((n) => n + 1),
-                      }
-                    : null
-                }
-                cards={d.cards}
-                recon={shownRecon}
-                colors={colorsOf(
-                  (staffList.data?.engagements ?? []).map((e) => e.id),
-                  (d.cards ?? []).map((c) => c.engagementId)
-                )}
-                onMatch={
-                  owner
-                    ? () => {
-                        show('match')
-                        window.scrollTo({ top: 0 })
-                      }
-                    : undefined
-                }
-                onShow={(k) => {
-                  setResolve(toneOfKind(k))
-                  document.getElementById('wpd-grid')?.scrollIntoView({ behavior: 'smooth' })
-                }}
-                expenses={
-                  shownExpenses
-                    ? {
-                        rows: expenseActions(shownExpenses),
-                        onOpen: () => {
-                          setSavedNote(null)
-                          show('expenses')
+          {emailed}
+          {byEngagement}
+          {!focus && part === 'close' && (
+            <>
+              {unread ? (
+                <ErrorNote message={unread} />
+              ) : reading ? (
+                <Placeholder cards={1} title={false} />
+              ) : (
+                <PayrollActions
+                  programs={
+                    programNames.data
+                      ? {
+                          engagements: engagementsWithoutProgram(
+                            programNames.data.programs,
+                            programNames.data.engagements.filter((e) =>
+                              (d.cards ?? []).some((c) => c.engagementId === e.id)
+                            )
+                          ).map((e) => e.name),
+                        }
+                      : null
+                  }
+                  period={period}
+                  matched={
+                    !!shownRecon?.pays.length ||
+                    (shownFiles?.files ?? []).some((f) => !f.notMatchedYet) ||
+                    savedNow
+                  }
+                  added={
+                    owner
+                      ? {
+                          count: (shownFiles?.files ?? []).filter((f) => f.notMatchedYet).length,
+                          onMatch: matchAgain,
+                        }
+                      : null
+                  }
+                  cards={d.cards}
+                  recon={shownRecon}
+                  colors={colors}
+                  onMatch={
+                    owner
+                      ? () => {
+                          show('match')
                           window.scrollTo({ top: 0 })
-                        },
-                        onUpload: owner ? (list) => void addReceipts(list) : undefined,
-                        busy: receiptBusy,
-                        error: receiptError,
-                      }
-                    : undefined
-                }
-              />
-            </div>
-          )}
-          {!focus && (
-            <div style={{ order: 3 }}>
-              <BudgetTracking
+                        }
+                      : undefined
+                  }
+                  onShow={showRows}
+                  onMonth={openMonth}
+                  expenses={
+                    shownExpenses
+                      ? {
+                          rows: expenseActions(shownExpenses),
+                          onOpen: () => {
+                            setSavedNote(null)
+                            show('expenses')
+                            window.scrollTo({ top: 0 })
+                          },
+                          onUpload: owner ? (list) => void addReceipts(list) : undefined,
+                          busy: receiptBusy,
+                          error: receiptError,
+                        }
+                      : undefined
+                  }
+                />
+              )}
+              <ApproveClosings
+                engagements={engagements}
                 period={period}
-                cards={d.cards}
-                error={d.error}
-                onMatchAgain={
-                  owner && shownFiles?.files.length ? () => setAgain((n) => n + 1) : undefined
-                }
-                colors={colorsOf(
-                  (staffList.data?.engagements ?? []).map((e) => e.id),
-                  (d.cards ?? []).map((c) => c.engagementId)
-                )}
+                months={months.data}
+                onOpen={openMonth}
+                onShow={saved ? showRows : undefined}
               />
-            </div>
+            </>
           )}
-          {saved && !focus && (
-            <div style={{ order: 4 }}>
+          {!focus && part === 'budgets' && <WorkspaceBurnRate funds={funds} />}
+          {!focus && allMonths && (
+            <AllMonthsTracking funds={funds} pick={pickMonth} colors={colors} />
+          )}
+          {!focus && part === 'budgets' && !allMonths && (
+            <BudgetTracking
+              pick={pickMonth}
+              cards={d.cards}
+              error={d.error}
+              watch={watch}
+              onMatchAgain={shownFiles?.files.length ? matchAgain : undefined}
+              colors={colors}
+            />
+          )}
+          {reading && !focus && part === 'close' && <Placeholder title={false} />}
+          {saved && !reading && !focus && part === 'close' && (
+            <>
               <Reconciliation
                 key={`rd-${period}`}
                 workspaceId={w.id}
@@ -749,12 +884,19 @@ export function WorkspacePayrollPage() {
                 }}
                 d={{
                   filter: resolve,
-                  onFilter: setResolve,
+                  only,
+                  grid,
+                  onGrid: setGrid,
+                  onFilter: (t) => {
+                    setResolve(t)
+                    setOnly(null)
+                  },
                   cards: d.cards,
                   expenses: shownExpenses,
                   months: months.data,
                   edit: rowEditing.forMonth,
                   rowNotice,
+                  onExpenses: owner ? (x) => expenses.setData(x) : undefined,
                   onOpenExpenses: owner
                     ? () => {
                         setSavedNote(null)
@@ -762,106 +904,104 @@ export function WorkspacePayrollPage() {
                         window.scrollTo({ top: 0 })
                       }
                     : undefined,
-                  files: shownFiles,
-                  colors: colorsOf(
-                    (staffList.data?.engagements ?? []).map((e) => e.id),
-                    (d.cards ?? []).map((c) => c.engagementId)
-                  ),
+                  colors,
                 }}
               />
               {rowEditing.modals}
-            </div>
+            </>
           )}
-          {owner && !focus && retention && (!saved || shownFiles?.files.length === 0) && (
-            // With no files yet the match shows no File Management card, even once expenses were saved; how long documents
-            // are kept still shows (#238).
-            <div style={{ order: 9 }}>
-              <Card title="File Management">
-                <div className="grid gap-3">
-                  {retention}
-                  <p className="text-sm text-soft">
-                    No files for {periodLabel(period)} yet. They arrive with the month&apos;s
-                    payroll match.
-                  </p>
-                </div>
-              </Card>
-            </div>
-          )}
-          {owner ? (
-            // The match card is last once the month is matched, and opened from Actions before.
-            <div style={{ order: saved && !focus ? 9 : 2 }} hidden={!saved && !focus}>
-              {focus && matchStep !== 'Match' && (
-                <button
-                  type="button"
-                  className="wpd-back"
-                  onClick={() => {
-                    show(null)
-                    setMatchKey((n) => n + 1)
-                  }}
-                >
-                  ← Back to {periodLabel(period)}
-                </button>
-              )}
-              <WorkspaceMatch
-                key={`${period}-${matchKey}`}
-                retention={retention}
-                compact={saved && !focus}
-                alone={focus}
-                again={again}
-                resumeReview={reviewBack}
-                onCancel={() => {
-                  show(null)
-                  setMatchKey((n) => n + 1)
-                  window.scrollTo({ top: 0 })
-                }}
-                receipts={monthReceipts}
-                manage={manage}
-                onOpen={() => {
-                  show('match')
-                  window.scrollTo({ top: 0 })
-                }}
-                onStep={(st) => {
-                  // Called on every render: only a step that changed opens the match, so the browser's Back closes it.
-                  if (st === matchStep) return
-                  setMatchStep(st)
-                  if (st !== 'Upload') show('match')
-                }}
-                workspaceId={w.id}
-                period={period}
-                files={shownFiles}
-                filesError={filesError}
-                staff={staffList.data}
-                tagTypes={w.tagTypes}
-                onStaffChanged={staffList.setData}
-                onSaved={(r) => {
-                  recon.setData(r)
-                  setCardsVersion((n) => n + 1)
-                  void files.reload()
-                  // Save goes on to Unmatched payments when a staff line has no bank line, else to the expenses
-                  // step; from there, back to the month's summary.
-                  setMatchKey((n) => n + 1)
-                  setSavedNote(`Saved the payroll for ${periodLabel(period)}.`)
-                  setReviewBack(false)
-                  // Find missing bank lines only when a staff line has no bank line (owner's decision, 2026-11-15).
-                  show(unmatchedPayments(r).length ? 'payments' : 'expenses')
-                  window.scrollTo({ top: 0 })
-                }}
-              />
-            </div>
-          ) : (
+          {part === 'files' && !focus && (!saved || shownFiles?.files.length === 0) && (
+            // With no payroll files yet the match shows no files card: its folders show all the same, empty, with the
+            // month's receipts.
             <PayrollFilesCard
               period={period}
               files={shownFiles}
               error={filesError}
               receipts={monthReceipts}
-              retention={retention}
+              manage={manage}
+              title={`Shared by every engagement: ${periodLabel(period)} payroll files and receipts`}
+              note={
+                <>
+                  <SharedFilesNote />
+                  {shownFiles && (
+                    <p className="text-sm text-soft">
+                      {periodLabel(period)}&apos;s payroll files arrive with its payroll match.{' '}
+                      <Link
+                        to={`/workspaces/${w.id}/close?period=${period}`}
+                        className="aud-linkbtn"
+                      >
+                        Go to Month End Close
+                      </Link>
+                    </p>
+                  )}
+                </>
+              }
             />
           )}
+          {/* The files card on Files once the month is matched; opened from Actions, the match on its own. */}
+          <div hidden={!focus && (part !== 'files' || !saved)}>
+            <WorkspaceMatch
+              key={`${period}-${matchKey}`}
+              compact={saved && !focus}
+              alone={focus}
+              again={again}
+              resumeReview={reviewBack}
+              onCancel={() => {
+                show(null)
+                setMatchKey((n) => n + 1)
+                window.scrollTo({ top: 0 })
+              }}
+              receipts={monthReceipts}
+              manage={manage}
+              onOpen={() => {
+                show('match')
+                window.scrollTo({ top: 0 })
+              }}
+              onStep={(st) => {
+                // Called on every render: only a step that changed opens the match, so the browser's Back closes it.
+                if (st === matchStep) return
+                setMatchStep(st)
+                if (st !== 'Upload' && (part !== 'budgets' || focus)) show('match')
+              }}
+              workspaceId={w.id}
+              period={period}
+              files={shownFiles}
+              filesError={filesError}
+              staff={staffList.data}
+              tagTypes={w.tagTypes}
+              onStaffChanged={staffList.setData}
+              onSaved={(r) => {
+                recon.setData(r)
+                setCardsVersion((n) => n + 1)
+                setSavedNow(true)
+                void files.reload()
+                // Save goes on to Unmatched payments when a staff line has no bank line, else to the expenses
+                // step; from there, back to the month's summary.
+                setMatchKey((n) => n + 1)
+                setSavedNote(`Saved the payroll for ${periodLabel(period)}.`)
+                setReviewBack(false)
+                // Find missing bank lines only when a staff line has no bank line (owner's decision, 2026-11-15).
+                show(unmatchedPayments(r).length ? 'payments' : 'expenses')
+                window.scrollTo({ top: 0 })
+              }}
+            />
+          </div>
+          {part === 'files' && !view && <EmailInBox address={w.receiptsEmail} steps />}
         </div>
       )}
+      {monthModal}
     </>
   )
 }
+
+/** Why the month's files are not in an engagement's folder: one file can prove pay on several of them. */
+const SharedFilesNote = () => (
+  <p className="wpc-shared">
+    <b>One set for the whole workspace.</b> A payroll register, timesheet or bank statement can
+    cover people on several engagements, so it is kept once, here, and used as proof on each
+    engagement it covers.
+  </p>
+)
 
 /**
  * The month's payroll files and the change to them: Re-match with new files, Add files, Remove a file or Re-match with
@@ -886,10 +1026,7 @@ function WorkspaceMatch({
   manage,
   resumeReview = false,
   onCancel,
-  retention,
 }: {
-  /** How long documents are kept (#238), at the top of File Management: owners only. */
-  retention?: ReactNode
   /** Move and rename in File Management: owners only. */
   manage?: FileChanges
   /** Cancel dropped the upload: the page closes the wizard. */
@@ -964,6 +1101,7 @@ function WorkspaceMatch({
   const [addingStub, setAddingStub] = useState<StubPayDto | null>(null)
   /** What the last add from the match screen did. */
   const [addedNote, setAddedNote] = useState<string | null>(null)
+  const [typingHours, setTypingHours] = useState<HoursPerson | null>(null)
   const [viewing, setViewing] = useState<{
     title: string
     src: string
@@ -1263,7 +1401,7 @@ function WorkspaceMatch({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [again])
   const againAction = hasFiles && (
-    <div className="ad-actions justify-start">
+    <div className="aud-actions justify-start">
       <Button kind="navy" disabled={!!busy} onClick={() => void matchAgain()}>
         {busy === 'Matching again…' ? busy : 'Re-match with same files'}
       </Button>
@@ -1380,7 +1518,7 @@ function WorkspaceMatch({
   // A file the job could not read (scanned, password-protected, broken) may still be the proof, checked by eye.
   const unread = (fileId: string) => run?.files.find((f) => f.id === fileId)?.status === 'failed'
   const againButton = (
-    <div className="ad-actions justify-start">
+    <div className="aud-actions justify-start">
       <Button kind="navy" disabled={!!busy} onClick={() => void startAgain()}>
         Start again
       </Button>
@@ -1406,7 +1544,7 @@ function WorkspaceMatch({
     if (!run) return <Chip tone="warn">missing</Chip>
     // A staff line's proof comes from the staff tagged to its engagement, never a file chosen here.
     if (isStaffLine(i))
-      return <small className="ad-match-note-missing">✕ {staffMissingWhy(run, i, slot)}</small>
+      return <small className="aud-match-note-missing">✕ {staffMissingWhy(run, i, slot)}</small>
     const options = run.files.filter((f) => f.kind === PAYROLL_SLOT_KIND[slot])
     const value = pick(i, slot)
     const manual = picks[keyOf(i)]?.[slot]
@@ -1425,7 +1563,7 @@ function WorkspaceMatch({
     return (
       <>
         <select
-          className={`${inputClass} ad-match-${state}`}
+          className={`${inputClass} aud-match-${state}`}
           aria-label={`${SLOT_LABEL[slot]} for ${i.title}`}
           value={value}
           onChange={(e) =>
@@ -1473,7 +1611,7 @@ function WorkspaceMatch({
           {state === 'guess' && !(value && noLine(i, slot, value)) && (
             <button
               type="button"
-              className="ad-match-show"
+              className="aud-match-show"
               onClick={() => setConfirmed((s) => new Set(s).add(slotKey(i, slot)))}
             >
               Confirm
@@ -1501,7 +1639,7 @@ function WorkspaceMatch({
       icon="🧾"
       lead="Upload the month's payroll once: we match it to each engagement's payroll items."
     >
-      <ol className="ad-hand-steps">
+      <ol className="aud-hand-steps">
         <li>
           Upload the company&apos;s payroll zip for {periodLabel(period)}, in the sample&apos;s
           folders: timesheets, registers, pay stubs, bank statements and receipts.
@@ -1509,8 +1647,8 @@ function WorkspaceMatch({
         <li>We read every file and match each pay to its engagement and its proof.</li>
         <li>You check what needs you, step by step, then finish.</li>
       </ol>
-      <p className="ad-hand-address">
-        <span className="ad-hand-address-label">The zip&apos;s layout</span>
+      <p className="aud-hand-address">
+        <span className="aud-hand-address-label">The zip&apos;s layout</span>
         <span>{ZIP_FOLDERS.join(' · ')} (when you have them)</span>
         <a href="/samples/payroll-workspace-sample.zip" download>
           Download a sample (zip)
@@ -1529,10 +1667,10 @@ function WorkspaceMatch({
         error={filesError}
         receipts={receipts}
         manage={manage}
-        retention={retention}
-        title="File Management"
+        title={`Shared by every engagement: ${periodLabel(period)} payroll files and receipts`}
         note={
           <>
+            <SharedFilesNote />
             <ErrorNote message={runError} />
             {expenseWarning && <Notice tone="warn">{expenseWarning}</Notice>}
             <p className="text-sm">
@@ -1684,8 +1822,13 @@ function WorkspaceMatch({
       sub: subOf(i),
       date: paidWords(i),
       amount: i.amount,
-      slots: slotsOf(i).map((slot) => reviewSlot(i, slot)),
+      slots: [
+        ...slotsOf(i).map((slot) => reviewSlot(i, slot)),
+        ...(run ? [allocationSlot(run, i.id, setTypingHours)].filter((s) => !!s) : []),
+      ],
     }))
+  // Pay split by hours: its people are rows of the staff review, in Needs attention until their hours are known.
+  if (part === 'staff' && run) reviewRows.push(...hoursRows(run, setTypingHours))
   const designHead =
     step === 'Match' && run && analyzed && !waiting ? (
       part === 'staff' ? (
@@ -1717,7 +1860,6 @@ function WorkspaceMatch({
           error={filesError}
           receipts={receipts}
           manage={manage}
-          retention={retention}
           actions={{
             busy,
             error: fileError,
@@ -1802,7 +1944,7 @@ function WorkspaceMatch({
               did="Opening your saved match again…"
             />
             <p className="text-sm text-soft" role="status">
-              <span className="ad-hourglass" aria-hidden="true">
+              <span className="aud-hourglass" aria-hidden="true">
                 ⏳
               </span>{' '}
               Reading the saved files once more: a few seconds.
@@ -1877,7 +2019,7 @@ function WorkspaceMatch({
           <div className="grid gap-4">
             {ai.error && <AiReadingNote progress={null} error={ai.error} />}
             <LineCapNotes files={run.files.filter((f) => f.overLineCap)} />
-            {items.length > 0 ? (
+            {items.length > 0 || reviewRows.length > 0 ? (
               <>
                 <StaffReview key={part} rows={reviewRows} />
                 {staff?.can.change && (
@@ -1910,6 +2052,22 @@ function WorkspaceMatch({
                   payroll.
                 </Empty>
               )
+            )}
+            {typingHours && (
+              <HoursModal
+                run={run}
+                person={typingHours}
+                canChange={!!staff?.can.change}
+                onClose={() => setTypingHours(null)}
+                onSaved={(r) => {
+                  // The match worked out again with the hours: nothing re-runs, and the owner's choices stay.
+                  setTypingHours(null)
+                  setRun(r)
+                  setAddedNote(
+                    `Saved the allocation of ${typingHours.name}'s pay for ${periodLabel(run.period)}.`
+                  )
+                }}
+              />
             )}
             {addedNote && (
               <Notice tone="ok" fade>
@@ -1958,7 +2116,7 @@ function WorkspaceMatch({
             {saveError && stuck && againButton}
             {incomplete && part === 'participant' && (
               <div className="grid gap-3">
-                <p className="ad-field-error-sum" role="status">
+                <p className="aud-field-error-sum" role="status">
                   {run.files.length.toLocaleString('en-US')} of the zip&apos;s{' '}
                   {many(run.expectedFiles ?? 0, 'file')} have arrived. Choose the zip again to send
                   the rest.
@@ -2062,7 +2220,7 @@ function WorkspaceMatch({
                   onChange={(e) => setReason(e.target.value)}
                 />
               </Field>
-              <div className="ad-actions justify-end">
+              <div className="aud-actions justify-end">
                 <Button
                   kind="ghost"
                   onClick={() => {
@@ -2132,8 +2290,13 @@ function Reconciliation({
     rowNotice: { tone: 'ok' | 'danger'; text: string } | null
     /** Opens Expense matching: owners only. */
     onOpenExpenses?: () => void
+    /** Owners: a possible duplicate kept or left out, and the month's expenses worked out again. */
+    onExpenses?: (expenses: WorkspaceExpensesDto) => void
     cards: EngagementPayrollCardDto[] | null
-    files: WorkspacePayrollFilesDto | null
+    /** The rows an action asked for; `onFilter` clears them too. */
+    only: GridOnly | null
+    grid: Grid
+    onGrid: (g: Grid) => void
     colors: Map<string, string>
   }
 }) {
@@ -2146,7 +2309,7 @@ function Reconciliation({
   const [why, setWhy] = useState('')
   const [whyError, setWhyError] = useState<string | null>(null)
   if (error) return <ErrorNote message={error} />
-  if (!data) return <Empty>Loading the reconciliation…</Empty>
+  if (!data) return <Placeholder title={false} />
   const items = data.unproved.map((u) => u)
   const fits = (p: PayLineDto) =>
     items.filter((u) => u.missing.includes(PAY_SLOT[p.kind])).map((u) => u.item)
@@ -2215,7 +2378,7 @@ function Reconciliation({
             {options.length > 0 && (
               <>
                 <select
-                  className={`${inputClass} ad-input-sm`}
+                  className={`${inputClass} aud-input-sm`}
                   aria-label={`Link the pay on ${p.fileName} to an item`}
                   value={value}
                   onChange={(e) => setChosen({ ...chosen, [p.id]: e.target.value })}
@@ -2264,6 +2427,18 @@ function Reconciliation({
   const reports = new Map(
     (d.cards ?? []).map((c) => [c.engagementId, c.reportId] as [string, string])
   )
+  // Each grid's count under the filter, on its tab; a filter with rows in the other grid alone shows that one.
+  const shown = <R extends ExpenseRow | PayRow>(rows: R[]) =>
+    rows.filter((x) => (!d.filter || x.tone === d.filter) && (!d.only || d.only.has(x))).length
+  const counts: Record<Grid, number> = { expenses: shown(spent), payroll: shown(pays) }
+  const other: Grid = d.grid === 'expenses' ? 'payroll' : 'expenses'
+  const at = (d.filter || d.only) && !counts[d.grid] && counts[other] ? other : d.grid
+  const tab = (g: Grid, words: string) => (
+    <button type="button" role="tab" aria-selected={at === g} onClick={() => d.onGrid(g)}>
+      {words}
+      <em>{counts[g]}</em>
+    </button>
+  )
   return (
     <div className="grid gap-5">
       <ReconcileTiles counts={toneCounts(spent, pays)} filter={d.filter} onFilter={d.onFilter} />
@@ -2273,17 +2448,28 @@ function Reconciliation({
         </Notice>
       )}
       {d.rowNotice?.tone === 'danger' && <ErrorNote message={d.rowNotice.text} />}
-      <ExpensesGrid
-        data={d.expenses}
-        months={d.months}
-        edit={d.edit}
-        rows={spent}
-        filter={d.filter}
-        onFilter={d.onFilter}
-        colors={d.colors}
-        reports={reports}
-        onOpen={d.onOpenExpenses}
-      />
+      <div className="mv-gridhead !mb-0" id="wpd-tabs">
+        <div className="mv-tabs" role="tablist" aria-label="Charges">
+          {tab('expenses', 'Expenses & Proof')}
+          {tab('payroll', 'Payroll & Proof')}
+        </div>
+      </div>
+      <div hidden={at !== 'expenses'}>
+        <ExpensesGrid
+          workspaceId={workspaceId}
+          onExpenses={d.onExpenses}
+          data={d.expenses}
+          months={d.months}
+          edit={d.edit}
+          rows={spent}
+          filter={d.filter}
+          onFilter={d.onFilter}
+          colors={d.colors}
+          reports={reports}
+          onOpen={d.onOpenExpenses}
+          only={d.only}
+        />
+      </div>
       <LineCapNotes files={data.filesOverLineCap} />
       {!marking && <ErrorNote message={actionError} />}
       {notice && (
@@ -2291,18 +2477,21 @@ function Reconciliation({
           {notice}
         </Notice>
       )}
-      <PayrollGrid
-        workspaceId={workspaceId}
-        data={data}
-        months={d.months ?? []}
-        edit={d.edit}
-        rows={pays}
-        filter={d.filter}
-        onFilter={d.onFilter}
-        colors={d.colors}
-        reports={reports}
-        action={action}
-      />
+      <div hidden={at !== 'payroll'}>
+        <PayrollGrid
+          workspaceId={workspaceId}
+          data={data}
+          months={d.months ?? []}
+          edit={d.edit}
+          rows={pays}
+          filter={d.filter}
+          onFilter={d.onFilter}
+          colors={d.colors}
+          reports={reports}
+          action={action}
+          only={d.only}
+        />
+      </div>
       {marking && (
         <Modal
           title="Not grant-funded"
@@ -2332,7 +2521,7 @@ function Reconciliation({
             }}
           >
             <ErrorNote message={actionError} />
-            <p className="ad-mono text-sm">{marking.mark?.text ?? marking.fileName}</p>
+            <p className="aud-mono text-sm">{marking.mark?.text ?? marking.fileName}</p>
             <Field
               label="Why it is not grant-funded"
               required
@@ -2347,7 +2536,7 @@ function Reconciliation({
                 onChange={(e) => setWhy(e.target.value)}
               />
             </Field>
-            <div className="ad-actions justify-end">
+            <div className="aud-actions justify-end">
               <Button
                 kind="ghost"
                 onClick={() => {

@@ -7,33 +7,33 @@ export function NotFoundPage() {
   const { pathname } = useLocation()
   const { signedIn } = useSession()
   return (
-    <div className="ad-notfound">
-      <p className="ad-notfound-code ad-mono" aria-hidden="true">
+    <div className="aud-notfound">
+      <p className="aud-notfound-code aud-mono" aria-hidden="true">
         404
       </p>
-      <h1 className="ad-h1">This page isn't on file.</h1>
-      <p className="ad-sub">
+      <h1 className="aud-h1">This page isn't on file.</h1>
+      <p className="aud-sub">
         Nothing is missing from your records, only this address. It may have moved, or the link has
         a typo.
       </p>
-      <p className="ad-notfound-finding">
-        <span className="ad-chip ad-chip-danger">Finding</span>
-        <span className="ad-mono">{pathname}</span>
+      <p className="aud-notfound-finding">
+        <span className="aud-chip aud-chip-danger">Finding</span>
+        <span className="aud-mono">{pathname}</span>
         <span>no page at this address</span>
       </p>
-      <div className="ad-notfound-actions">
+      <div className="aud-notfound-actions">
         {signedIn ? (
-          <Link to="/overview" className="ad-btn">
-            Back to the overview
+          <Link to="/overview" className="aud-btn">
+            Back to your work
           </Link>
         ) : (
-          <Link to="/" className="ad-btn">
+          <Link to="/" className="aud-btn">
             Go to the homepage
           </Link>
         )}
         <Link
           to={`/contact?topic=broken-link&page=${encodeURIComponent(pathname)}`}
-          className="ad-btn-secondary"
+          className="aud-btn-secondary"
         >
           Tell us what you were looking for
         </Link>

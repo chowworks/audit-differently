@@ -53,6 +53,7 @@ export function StatementViewer({
   bytes,
   page: startPage = 1,
   mark,
+  said,
   onDraw,
   downloadName,
 }: {
@@ -64,6 +65,8 @@ export function StatementViewer({
   /** The page it opens at, scrolled to the top of the pane; the mark's page when there is a mark. */
   page?: number
   mark?: StatementMark | null
+  /** What a payroll item's proof was matched to, as the file prints it: told to a screen reader, not drawn. */
+  said?: string
   onDraw?: (mark: StatementMark) => void
   /** Offers Download: the bytes on screen (a payroll item's own highlighted copy), saved under this name. */
   downloadName?: string
@@ -131,10 +134,10 @@ export function StatementViewer({
   }, [pdf, first, open])
 
   return (
-    <div className="ad-statement">
+    <div className="aud-statement">
       <ErrorNote message={error} />
       {pdf && (downloadName || pdf.numPages > 1) && (
-        <div className="ad-statement-bar">
+        <div className="aud-statement-bar">
           <span className="text-xs text-soft">
             {pdf.numPages > 1 ? `${pdf.numPages} pages · scroll to see them all` : ''}
           </span>
@@ -159,7 +162,16 @@ export function StatementViewer({
           )}
         </div>
       )}
-      <div className="ad-statement-pane" ref={pane}>
+      <div
+        className="aud-statement-pane"
+        ref={pane}
+        // A box that scrolls must take the focus, so the keyboard can scroll it (WCAG 2.1.1).
+        // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex
+        tabIndex={0}
+        role="region"
+        aria-label="The document's pages"
+      >
+        {said && <p className="sr-only">Matched to the line: {said}</p>}
         {!pdf && !error && <p className="text-sm text-soft">Opening the statement…</p>}
         {pdf &&
           first &&
@@ -220,6 +232,8 @@ function PageView({
   const [near, setNear] = useState(false)
   const [viewport, setViewport] = useState<PageViewport | null>(null)
   const [drawing, setDrawing] = useState<{ x: number; y: number; box: Box } | null>(null)
+  // The page's words, line by line, for a screen reader: the page itself is a picture on a canvas.
+  const [lines, setLines] = useState<string[]>([])
 
   useEffect(() => {
     const el = holder.current
@@ -234,6 +248,39 @@ function PageView({
     seen.observe(el)
     return () => seen.disconnect()
   }, [near, root])
+
+  // Read every page's words, near view or not, so a screen reader can read the whole document; only drawing waits.
+  useEffect(() => {
+    let cancelled = false
+    ;(async () => {
+      const p = await pdf.getPage(n).catch(() => null)
+      const words = p && (await p.getTextContent().catch(() => null))
+      if (cancelled || !words) return
+      const read: string[] = []
+      let line = ''
+      // Where the last piece of text ended across the page: a gap before the next piece is a space, so a date, a
+      // payee and an amount printed in columns are not read out as one run-together word.
+      let end: number | null = null
+      for (const it of words.items) {
+        if (!('str' in it)) continue
+        const x = it.transform[4] as number
+        if (line && end !== null && x - end > 1 && !/\s$/.test(line) && !/^\s/.test(it.str))
+          line += ' '
+        line += it.str
+        end = x + it.width
+        if (it.hasEOL) {
+          if (line.trim()) read.push(line.trim())
+          line = ''
+          end = null
+        }
+      }
+      if (line.trim()) read.push(line.trim())
+      setLines(read)
+    })()
+    return () => {
+      cancelled = true
+    }
+  }, [pdf, n])
 
   useEffect(() => {
     if (!near || !canvas.current) return
@@ -275,16 +322,16 @@ function PageView({
   const shown = mark && viewport ? toBox(viewport, mark) : null
 
   return (
-    <div className="ad-statement-pageblock" data-page={n} ref={holder}>
+    <div className="aud-statement-pageblock" data-page={n} ref={holder}>
       {of > 1 && (
-        <p className="ad-statement-pageno">
+        <p className="aud-statement-pageno">
           Page {n} of {of}
         </p>
       )}
-      <div className="ad-statement-page" style={viewport ? undefined : { height: guess, width }}>
-        <canvas ref={canvas} />
+      <div className="aud-statement-page" style={viewport ? undefined : { height: guess, width }}>
+        <canvas ref={canvas} aria-hidden="true" />
         <div
-          className={`ad-statement-overlay ${onDraw ? 'ad-statement-draw' : ''}`}
+          className={`aud-statement-overlay ${onDraw ? 'aud-statement-draw' : ''}`}
           onPointerDown={(e) => {
             if (!onDraw || !viewport) return
             const p = point(e)
@@ -312,12 +359,24 @@ function PageView({
             onDraw(b, viewport)
           }}
         >
-          {shown && <div className="ad-statement-mark" style={shown} />}
+          {shown && <div className="aud-statement-mark" style={shown} />}
           {(drawing?.box ?? drawn) && (
-            <div className="ad-statement-mark" style={drawing?.box ?? drawn ?? undefined} />
+            <div className="aud-statement-mark" style={drawing?.box ?? drawn ?? undefined} />
           )}
         </div>
       </div>
+      {mark && (
+        <p className="sr-only">
+          {mark.text ? `Highlighted line: ${mark.text}` : 'A line on this page is highlighted.'}
+        </p>
+      )}
+      {lines.length > 0 && (
+        <div className="sr-only">
+          {lines.map((l, i) => (
+            <p key={i}>{l}</p>
+          ))}
+        </div>
+      )}
     </div>
   )
 }

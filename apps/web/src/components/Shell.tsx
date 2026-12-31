@@ -1,50 +1,62 @@
-import { Link, NavLink, useLocation } from 'react-router-dom'
-import { AccountMenu } from '@/components/AccountMenu'
+import { useRef, useState } from 'react'
+import { Link, useLocation } from 'react-router-dom'
 import { Mark } from '@/components/Mark'
 import { SiteFooter } from '@/components/SiteFooter'
+import { AccountButton, Header } from '@/nav/Header'
+import { ZoomProvider } from '@/nav/zoom'
+import { SettingsSheet } from '@/pages/SettingsSheet'
+import { SkipLink } from '@/components/ui'
+import '@/nav/header.css'
 
-/**
- * Page frame: the wordmark, the navigation and the account menu, over the page. `adminOnly` is a platform admin in
- * no workspace: Admin tools is all there is (reached from the account menu).
- */
-export function Shell({ children, adminOnly }: { children: React.ReactNode; adminOnly?: boolean }) {
-  const { pathname } = useLocation()
-  // Engagements and their months belong to a workspace.
-  const inWorkspace = ['/workspaces', '/engagements', '/reports'].some((p) =>
-    pathname.startsWith(p)
-  )
+/** The app's frame: the header with its path, tabs and Zoom out (nav/Header.tsx), over the page. */
+export function Shell({ children }: { children: React.ReactNode }) {
+  const main = useRef<HTMLElement>(null)
+  const header = useRef<HTMLElement>(null)
   return (
-    <div>
-      <div className="ad-top">
-        <header className="ad-wrap ad-header">
-          <Link to={adminOnly ? '/admin' : '/overview'} className="ad-brand">
-            <Mark />
-            <span className="ad-wordmark">
-              audit<span className="ad-slash">/</span>differently
-            </span>
-          </Link>
-          <nav aria-label="Main">
-            {/* Not rendered at all for an admin in no workspace: `hidden` would lose to .ad-nav's display. */}
-            {!adminOnly && (
-              <ul className="ad-nav">
-                <li>
-                  <NavLink to="/overview" end>
-                    Overview
-                  </NavLink>
-                </li>
-                <li>
-                  <NavLink to="/workspaces" aria-current={inWorkspace ? 'page' : undefined}>
-                    Workspace Manager
-                  </NavLink>
-                </li>
-              </ul>
-            )}
-          </nav>
-          <AccountMenu adminOnly={adminOnly} />
+    <ZoomProvider main={main} header={header}>
+      <SkipLink />
+      <div className="nv-host">
+        <Header hdr={header} />
+      </div>
+      <main id="main" tabIndex={-1} className="nv-main" ref={main}>
+        {children}
+      </main>
+      <SettingsSheet />
+      <SiteFooter />
+    </ZoomProvider>
+  )
+}
+
+/** A platform admin in no workspace: no path and no tabs, Admin tools is all there is. */
+export function AdminShell({ children }: { children: React.ReactNode }) {
+  const [open, setOpen] = useState(false)
+  const { pathname } = useLocation()
+  return (
+    <>
+      <SkipLink />
+      <div className="nv-host">
+        <header className="nv-hdr" key={pathname}>
+          <div className="nv-row">
+            <Link to="/admin" className="nv-brand" aria-label="Audit Differently, Admin tools">
+              <Mark size={32} />
+              <span className="nv-word">
+                audit<i>/</i>differently
+              </span>
+            </Link>
+            <div className="nv-right">
+              <AccountButton
+                open={open}
+                toggle={() => setOpen(!open)}
+                onClose={() => setOpen(false)}
+              />
+            </div>
+          </div>
         </header>
       </div>
-      <main className="ad-wrap ad-main">{children}</main>
+      <main id="main" tabIndex={-1} className="nv-main">
+        {children}
+      </main>
       <SiteFooter />
-    </div>
+    </>
   )
 }

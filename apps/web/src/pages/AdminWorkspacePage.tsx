@@ -2,10 +2,10 @@ import { useParams } from 'react-router-dom'
 import type { AdminWorkspaceDetail } from '@ad/types'
 import { useLoad } from '@/hooks/useApi'
 import { shortDate } from '@/lib/format'
+import { Placeholder } from '@/components/Placeholder'
 import { Card, Chip, Empty, ErrorNote } from '@/components/ui'
 import { People, Rename, Tags } from '@/pages/WorkspacePage'
 import { ReceiptsAddress } from '@/components/ReceiptsInbox'
-import { AdminCrumbs } from '@/pages/AdminPage'
 
 const BASE = '/admin/workspaces'
 
@@ -16,35 +16,24 @@ const BASE = '/admin/workspaces'
 export function AdminWorkspacePage() {
   const { id } = useParams()
   const { data, error, status, reload } = useLoad<AdminWorkspaceDetail>(id ? `${BASE}/${id}` : null)
-  const crumbs = (here?: string) => <AdminCrumbs tool="Manage workspaces" to={BASE} here={here} />
   if (error)
     return (
-      <>
-        {crumbs()}
-        <ErrorNote
-          message={
-            // The role is checked with Clerk on every request; it may have been taken away since the page loaded.
-            status === 403 ? 'You are no longer a platform admin. Reload the page.' : error
-          }
-        />
-      </>
+      <ErrorNote
+        message={
+          // The role is checked with Clerk on every request; it may have been taken away since the page loaded.
+          status === 403 ? 'You are no longer a platform admin. Reload the page.' : error
+        }
+      />
     )
-  if (!data)
-    return (
-      <>
-        {crumbs()}
-        <Empty>Loading…</Empty>
-      </>
-    )
+  if (!data) return <Placeholder />
   const w = { ...data, canManage: true }
   return (
     <>
-      {crumbs(w.name)}
-      <div className="ad-head">
+      <div className="aud-head">
         <div>
-          <p className="ad-eyebrow">Workspace</p>
-          <h1 className="ad-h1">{w.name}</h1>
-          <p className="ad-sub">
+          <p className="aud-eyebrow">Workspace</p>
+          <h1 className="aud-h1">{w.name}</h1>
+          <p className="aud-sub">
             Created {shortDate(w.createdAt)} ·{' '}
             {w.termsAcceptedAt
               ? `Terms accepted by its first owner ${shortDate(w.termsAcceptedAt)}`
@@ -56,15 +45,17 @@ export function AdminWorkspacePage() {
         <div className="grid content-start gap-4 lg:col-span-3">
           <People w={w} onChange={reload} base={BASE} findPeople />
           <Rename w={w} onChange={reload} base={BASE} />
-          <ReceiptsAddress w={{ ...w, canManage: false }} onChange={reload} />
+          <Card title="Documents">
+            <ReceiptsAddress w={{ ...w, canManage: false }} onChange={reload} />
+          </Card>
           <Tags w={w} onChange={reload} base={BASE} />
           <Card title="Suggestions">
             {w.suggestions.length === 0 && <Empty>No suggestions yet.</Empty>}
             {w.suggestions.length > 0 && (
-              <ul className="ad-rows">
+              <ul className="aud-rows">
                 {w.suggestions.map((s) => (
-                  <li key={s.id} className="ad-row">
-                    <span className="ad-row-main">
+                  <li key={s.id} className="aud-row">
+                    <span className="aud-row-main">
                       <span>
                         {s.kind === 'rule-set' && (
                           <>

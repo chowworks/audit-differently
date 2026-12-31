@@ -12,7 +12,7 @@
 }
 .sd-rail {
   position: sticky;
-  top: 16px;
+  top: calc(var(--nv-h, 0px) + 16px);
   margin: 0;
   padding: 16px 12px;
   list-style: none;
@@ -21,14 +21,6 @@
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: var(--radius);
-}
-@media (max-width: 1100px) {
-  .sd-rail {
-    position: static;
-    grid-auto-flow: column;
-    grid-auto-columns: minmax(120px, 1fr);
-    overflow-x: auto;
-  }
 }
 .sd-step {
   display: flex;
@@ -95,6 +87,97 @@
 .sd-words .sd-note-danger {
   color: var(--danger);
   font-weight: 600;
+}
+/*
+ * Below 1100px (a narrow window, or zoomed in) the rail is one short row: numbered circles joined by a line, only the
+ * step you're on named. The step's own heading says "Step N of M" and its name; the other names stay for screen readers.
+ */
+@media (max-width: 1100px) {
+  .sd-rail {
+    position: static;
+    display: flex;
+    align-items: center;
+    padding: 10px 14px;
+  }
+  /* Every step grows by the same amount, so the lines between them come out the same length. */
+  .sd-step {
+    flex: 1 1 auto;
+    min-width: 0;
+    align-items: center;
+    gap: 8px;
+    padding: 4px 0;
+    background: none;
+  }
+  .sd-step:first-child {
+    flex: 0 0 auto;
+  }
+  .sd-step + .sd-step::before {
+    content: '';
+    flex: 1 1 8px;
+    min-width: 6px;
+    height: 2px;
+    background: var(--line);
+  }
+  .sd-done + .sd-step::before,
+  .sd-warn + .sd-step::before {
+    background: var(--ok);
+  }
+  .sd-current .sd-words,
+  .sd-working .sd-words {
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: var(--tint);
+  }
+  /* The current name on one line, cut short with an ellipsis where the circles leave too little room. */
+  .sd-current .sd-words,
+  .sd-working .sd-words {
+    min-width: 0;
+  }
+  .sd-current .sd-words b,
+  .sd-working .sd-words b {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .sd-step:not(.sd-current):not(.sd-working) .sd-words,
+  .sd-current .sd-words span,
+  .sd-working .sd-words span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+}
+/* On a phone the circles alone: the heading below names the step. */
+@media (max-width: 560px) {
+  .sd-current .sd-words,
+  .sd-working .sd-words {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+  .sd-mark {
+    width: 24px;
+    height: 24px;
+    font-size: 12px;
+  }
+  /* Eight circles fit a 320px phone: tighter spacing, and the lines between them may shrink away. */
+  .sd-rail {
+    gap: 0;
+    padding: 8px 10px;
+  }
+  .sd-step {
+    gap: 3px;
+  }
+  .sd-step + .sd-step::before {
+    flex-basis: 0;
+    min-width: 0;
+  }
 }
 .sd-main {
   min-width: 0;
@@ -366,7 +449,7 @@
     display: none;
   }
 }
-.sd-main > .ad-card {
+.sd-main > .aud-card {
   margin-top: 0;
 }
 .sd-main > * {
@@ -379,7 +462,7 @@
 .sd-main .mx-work {
   grid-template-columns: minmax(0, 1fr);
 }
-.sd-main .ad-bulkbar {
+.sd-main .aud-bulkbar {
   flex-wrap: wrap;
 }
 
@@ -450,7 +533,8 @@
 }
 .sd-ledger-saved .sd-ledger-state {
   background: #27b35e;
-  color: #ffffff;
+  /* Dark text on this green: white is 2.7 to 1 (#118). */
+  color: var(--ink);
   animation: sd-stampin 0.35s ease-out both;
   animation-delay: calc(var(--i) * 0.18s);
 }
@@ -537,7 +621,28 @@
   .sr-grid tr[class^='sr-row-'] {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto auto;
-    gap: 0 12px;
+  }
+  /* What was paid, when and how much over its proof as one block: no line between them, the stripe down both. */
+  .sr-grid tr[class^='sr-row-'] > td:not(:nth-child(4)) {
+    border-bottom: 0;
+  }
+  .sr-grid tr[class^='sr-row-'] > td:first-child {
+    overflow-wrap: anywhere;
+  }
+  .sr-grid .aud-tagchip {
+    max-width: 100%;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .sr-grid .sr-row-red > td:nth-child(4),
+  .sr-grid .sr-row-yellow > td:nth-child(4) {
+    padding-left: 14px;
+  }
+  .sr-grid .sr-row-red > td:nth-child(4) {
+    box-shadow: inset 3px 0 0 var(--danger, #b42318);
+  }
+  .sr-grid .sr-row-yellow > td:nth-child(4) {
+    box-shadow: inset 3px 0 0 #d49b1f;
   }
   .sr-grid tr[class^='sr-row-'] > td:nth-child(4) {
     grid-column: 1 / -1;
@@ -616,6 +721,11 @@
 .sr-grid .sr-row-yellow > td:first-child {
   padding-left: 14px;
 }
+/* Also on no engagement, whose rows are otherwise not indented (budget-groups.css). */
+.wpd-recgrid.sr-grid tr.wpd-group-none ~ tr.sr-row-red > td:first-child,
+.wpd-recgrid.sr-grid tr.wpd-group-none ~ tr.sr-row-yellow > td:first-child {
+  padding-left: 14px;
+}
 .sr-row-red > td:first-child {
   box-shadow: inset 3px 0 0 var(--danger, #b42318);
 }
@@ -647,4 +757,15 @@
   justify-content: space-between;
   gap: 8px;
   font-size: 14px;
+}
+/* A word under a row's amount (the rest of an allocated pay). */
+.sr-amount-tag {
+  display: inline-block;
+  margin-top: 4px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--surface-2, #eef2f5);
+  color: var(--muted, #5b6b78);
+  font-size: 12px;
+  font-weight: 600;
 }

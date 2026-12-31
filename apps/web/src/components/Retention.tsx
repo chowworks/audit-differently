@@ -1,12 +1,13 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
-  MAX_RETENTION_YEARS,
   retentionError,
   retentionWords,
   type EngagementRetention,
   type WorkspaceDetail,
 } from '@ad/types'
+import { ActionRow } from '@/components/DangerZone'
+import { useSystemValues } from '@/hooks/useSystemValues'
 import { HandCard } from '@/components/HandCard'
 import { Button, ErrorNote, Field, Modal, inputClass } from '@/components/ui'
 import { useApi } from '@/hooks/useApi'
@@ -37,13 +38,14 @@ function RetentionModal({
   onSave: (choice: Choice, years: number | null) => Promise<void>
   onClose: () => void
 }) {
+  const most = useSystemValues()['max-retention-years']
   const [choice, setChoice] = useState<Choice>(start.choice)
   const [years, setYears] = useState(start.years == null ? '' : String(start.years))
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const n = years.trim() === '' ? NaN : Number(years)
   const yearsError =
-    choice === 'years' ? (Number.isNaN(n) ? 'Enter how many years' : retentionError(n)) : null
+    choice === 'years' ? (Number.isNaN(n) ? 'Enter how many years' : retentionError(n, most)) : null
   const engagement = workspaceYears !== undefined
   const save = async () => {
     if (yearsError) return
@@ -63,9 +65,9 @@ function RetentionModal({
         The time counts from {engagement ? "this engagement's" : "each engagement's"} award date.
         When it is up, you are reminded to export and delete. Nothing is deleted on its own.
       </p>
-      <div className="ad-kinds mb-4">
+      <div className="aud-kinds mb-4">
         {engagement && (
-          <label className="ad-kind">
+          <label className="aud-kind">
             <input
               type="radio"
               name="retention"
@@ -76,7 +78,7 @@ function RetentionModal({
             <span>Keep {keptWords(workspaceYears ?? null)}.</span>
           </label>
         )}
-        <label className="ad-kind">
+        <label className="aud-kind">
           <input
             type="radio"
             name="retention"
@@ -86,7 +88,7 @@ function RetentionModal({
           <b>Keep indefinitely</b>
           <span>Documents stay until an owner deletes the engagement.</span>
         </label>
-        <label className="ad-kind">
+        <label className="aud-kind">
           <input
             type="radio"
             name="retention"
@@ -100,7 +102,7 @@ function RetentionModal({
       {choice === 'years' && (
         <Field
           label="Years after the award date"
-          hint={`Whole years, 1 to ${MAX_RETENTION_YEARS}`}
+          hint={`Whole years, 1 to ${most}`}
           error={years.trim() === '' ? null : yearsError}
           className="mb-4 max-w-[220px]"
         >
@@ -108,7 +110,7 @@ function RetentionModal({
             type="number"
             className={inputClass}
             min={1}
-            max={MAX_RETENTION_YEARS}
+            max={most}
             step={1}
             inputMode="numeric"
             value={years}
@@ -140,20 +142,20 @@ export function WorkspaceRetention({
   const [open, setOpen] = useState(false)
   const years = w.retentionYears ?? null
   return (
-    <div className="grid gap-3">
-      <p className="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm">
-        <span>
-          <span aria-hidden="true">🗂️ </span>
-          Documents are kept{' '}
-          <b>{years == null ? 'indefinitely' : `${retentionWords(years)} after each award date`}</b>
-          . An engagement may have its own.
-        </span>
-        {w.canManage && (
-          <Button kind="navy" size="sm" onClick={() => setOpen(true)}>
-            Change
-          </Button>
-        )}
-      </p>
+    <>
+      <ActionRow
+        title="How long documents are kept"
+        action={
+          w.canManage && (
+            <Button kind="navy" size="sm" onClick={() => setOpen(true)}>
+              Change…
+            </Button>
+          )
+        }
+      >
+        {years == null ? 'Indefinitely' : `${retentionWords(years)} after each award date`}. An
+        engagement may have its own.
+      </ActionRow>
       {w.retentionEnded.length > 0 && (
         <HandCard
           icon="🗂️"
@@ -164,7 +166,7 @@ export function WorkspaceRetention({
               : `${w.retentionEnded.length} engagements are past their retention period.`
           }
         >
-          <ul className="ad-hand-steps !list-disc">
+          <ul className="aud-hand-steps !list-disc">
             {w.retentionEnded.map((e) => (
               <li key={e.id}>
                 <Link to={`/engagements/${e.id}#danger-zone`}>{e.name}</Link>: ended{' '}
@@ -193,7 +195,7 @@ export function WorkspaceRetention({
           }}
         />
       )}
-    </div>
+    </>
   )
 }
 

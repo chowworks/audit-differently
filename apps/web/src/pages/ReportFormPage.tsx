@@ -1,9 +1,19 @@
 import { Fragment } from 'react'
-import { Link, useParams } from 'react-router-dom'
-import { WEX_REPORT_LINES, tagValueLabel, type LineRow, type ReportDetail } from '@ad/types'
+import { createPortal } from 'react-dom'
+import { useNavigate, useParams } from 'react-router-dom'
+import {
+  WEX_REPORT_LINES,
+  submittedTo,
+  tagValueLabel,
+  type LineRow,
+  type ReportDetail,
+  type ReportForm as FormData,
+  type ReportLine,
+} from '@ad/types'
 import { useLoad } from '@/hooks/useApi'
 import { money, periodLabel, shortDate } from '@/lib/format'
-import { Button, Empty, ErrorNote } from '@/components/ui'
+import { Placeholder } from '@/components/Placeholder'
+import { Button, ErrorNote, Modal } from '@/components/ui'
 
 /**
  * The funder's own review section (Section VI), in the form's own words: we produce their form (owner's decision,
@@ -38,12 +48,80 @@ const ordinal = (n: number) => {
   return `${n}${suffix ?? 'TH'}`
 }
 
-/** The funder's monthly financial report form, filled from the ledger. Print it or save it as a PDF. */
+const LEAD =
+  "The funder's monthly financial report, filled from the ledger. Print it or save it as a PDF."
+
+/** The funder's form on its own page, for its address: Close opens the month. */
 export function ReportFormPage() {
   const { id } = useParams()
+  const navigate = useNavigate()
   const { data: r, error } = useLoad<ReportDetail>(id ? `/reports/${id}` : null)
   if (error) return <ErrorNote message={error} />
-  if (!r) return <Empty>Loading…</Empty>
+  if (!r) return <Placeholder cards={1} />
+  return (
+    <div className="mx-auto max-w-4xl">
+      <div className="aud-head print:hidden">
+        <div>
+          <h1 className="aud-h1">Funder's form</h1>
+          <p className="aud-sub">{LEAD}</p>
+        </div>
+        <FormActions onClose={() => navigate(`/reports/${r.id}`)} />
+      </div>
+      <FundersForm report={r} />
+    </div>
+  )
+}
+
+/** The funder's form over its month, so Close is back where it was opened. Beside the app in the page, to print alone. */
+export function FundersFormModal({
+  report,
+  onClose,
+}: {
+  report: ReportDetail
+  onClose: () => void
+}) {
+  return createPortal(
+    <div className="ff-over">
+      <Modal title="Funder's form" onClose={onClose} wide>
+        <div className="aud-head print:hidden">
+          <p className="aud-sub">{LEAD}</p>
+          <FormActions onClose={onClose} />
+        </div>
+        <FundersForm report={report} />
+      </Modal>
+    </div>,
+    document.body
+  )
+}
+
+const FormActions = ({ onClose }: { onClose: () => void }) => (
+  <div className="aud-actions">
+    <Button kind="ghost" onClick={onClose}>
+      Close
+    </Button>
+    <Button kind="navy" onClick={() => window.print()}>
+      Print / Save as PDF
+    </Button>
+  </div>
+)
+
+const FundersForm = ({ report }: { report: ReportDetail }) => <ReportForm r={report} />
+
+/**
+ * The funder's monthly financial report form, filled from the ledger: the team's, and a funder link's (#237). With
+ * `pick`, a line that has transactions behind it is a button that chooses it, and the chosen one is marked.
+ */
+export function ReportForm({
+  r,
+  pick,
+}: {
+  r: FormData
+  pick?: {
+    line: ReportLine | ''
+    canOpen: (line: ReportLine) => boolean
+    onPick: (line: ReportLine) => void
+  }
+}) {
   const total = (
     k: 'previouslyBilled' | 'billedThisPeriod' | 'cumulative' | 'budget' | 'remaining'
   ) => r.lines.reduce((t, l) => t + l[k], 0)
@@ -77,35 +155,21 @@ export function ReportFormPage() {
   const submittedMonth = r.submittedAt
     ? new Date(r.submittedAt).toLocaleDateString('en-US', { month: 'long', year: 'numeric' })
     : '—'
+  // Several funders are listed under the title; joined into it, they read as one long name (owner's decision, 2026-12-29).
+  const funders = r.engagement.funders ?? []
+  const several = funders.length > 1
   return (
-    <div className="mx-auto max-w-4xl">
-      <div className="ad-head print:hidden">
-        <div>
-          <nav className="ad-crumbs" aria-label="Breadcrumb">
-            <Link to={`/workspaces/${r.engagement.workspace.id}`}>
-              {r.engagement.workspace.name}
-            </Link>{' '}
-            /{' '}
-            <Link to={`/engagements/${r.engagement.id}`} className="ad-mono">
-              {r.engagement.number ?? '—'}
-            </Link>{' '}
-            / <Link to={`/reports/${r.id}`}>{periodLabel(r.period)}</Link>
-          </nav>
-          <h1 className="ad-h1">Funder's form</h1>
-          <p className="ad-sub">
-            The funder's monthly financial report, filled from the ledger. Print it or save it as a
-            PDF.
-          </p>
-        </div>
-        <div className="ad-actions">
-          <Button kind="primary" onClick={() => window.print()}>
-            Print / Save as PDF
-          </Button>
-        </div>
-      </div>
+    <>
       <div className="border border-ink bg-white p-6 font-sans text-[13px] leading-tight text-ink">
-        <h1 className="text-center text-xs font-semibold">{r.engagement.funder ?? ''}</h1>
+        {!several && (
+          <h1 className="text-center text-xs font-semibold">{r.engagement.funder ?? ''}</h1>
+        )}
         <h2 className="text-center text-lg font-extrabold">MONTHLY FINANCIAL REPORT</h2>
+        {several && (
+          <p className="text-center">
+            <b>Submitted to:</b> {submittedTo(funders)}
+          </p>
+        )}
         <div className="mt-2 bg-alt px-2 text-center text-xs font-bold">
           SECTION I CONTRACTOR DATA
         </div>
@@ -147,96 +211,130 @@ export function ReportFormPage() {
         <div className="mt-3 bg-alt px-2 text-center text-xs font-bold">
           SECTION II ACCOUNT OF EXPENDITURES BY LINE ITEM (INCLUDING ACCRUALS)
         </div>
-        <table className="mt-1 w-full border-collapse">
-          <thead>
-            <tr className="text-xs">
-              <th className="border border-ink px-1 py-0.5"></th>
-              <th className="border border-ink px-1 py-0.5 text-left"></th>
-              <th className="border border-ink px-1 py-0.5">Work Experience for 9130</th>
-              <th className="border border-ink px-1 py-0.5">Previously Billed</th>
-              <th className="border border-ink px-1 py-0.5">Billed this Period</th>
-              <th className="border border-ink px-1 py-0.5">Cumulative Expenses</th>
-              <th className="border border-ink px-1 py-0.5">Budget</th>
-              <th className="border border-ink px-1 py-0.5">Remaining Amount</th>
-            </tr>
-          </thead>
-          <tbody>
-            {r.lines.map((l) => (
-              <Fragment key={l.line}>
-                <tr>
-                  <td className="border border-ink px-1 py-0.5 text-center">
-                    {LINE_NUMBER[l.line] ?? ''}
-                  </td>
-                  <td className="border border-ink px-1 py-0.5">{l.label}</td>
-                  <td className="border border-ink px-1 py-0.5 text-center font-bold">
-                    {WEX_REPORT_LINES.has(l.line) ? 'X' : ''}
-                  </td>
-                  <td className="border border-ink px-1 py-0.5 text-right">
-                    {amount(l.previouslyBilled)}
-                  </td>
-                  <td className="border border-ink px-1 py-0.5 text-right">
-                    {amount(l.billedThisPeriod)}
-                  </td>
-                  <td className="border border-ink px-1 py-0.5 text-right">
-                    {amount(l.cumulative)}
-                  </td>
-                  <td className="border border-ink px-1 py-0.5 text-right">{amount(l.budget)}</td>
-                  <td
-                    className={`border border-ink px-1 py-0.5 text-right ${l.remaining < 0 ? 'font-bold text-danger' : ''}`}
+        <div className="overflow-x-auto">
+          <table className="mt-1 w-full border-collapse">
+            <thead>
+              <tr className="text-xs">
+                <th className="border border-ink px-1 py-0.5"></th>
+                <th className="border border-ink px-1 py-0.5 text-left"></th>
+                <th className="border border-ink px-1 py-0.5">Work Experience for 9130</th>
+                <th className="border border-ink px-1 py-0.5">Previously Billed</th>
+                <th className="border border-ink px-1 py-0.5">Billed this Period</th>
+                <th className="border border-ink px-1 py-0.5">Cumulative Expenses</th>
+                <th className="border border-ink px-1 py-0.5">Budget</th>
+                <th className="border border-ink px-1 py-0.5">Remaining Amount</th>
+              </tr>
+            </thead>
+            <tbody>
+              {r.lines.map((l) => (
+                <Fragment key={l.line}>
+                  <tr
+                    className={
+                      pick?.canOpen(l.line)
+                        ? `sh-form-row ${pick.line === l.line ? 'on' : ''}`
+                        : undefined
+                    }
+                    onClick={pick?.canOpen(l.line) ? () => pick.onPick(l.line) : undefined}
                   >
-                    {l.budget || l.cumulative ? remaining(l.remaining) : '-'}
-                  </td>
-                </tr>
-                {l.line === 'staff-fringe' && (
-                  <tr className="font-bold">
-                    <td className="border border-ink px-1 py-0.5 text-center">3a</td>
+                    <td className="border border-ink px-1 py-0.5 text-center">
+                      {LINE_NUMBER[l.line] ?? ''}
+                    </td>
                     <td className="border border-ink px-1 py-0.5">
-                      Total Staff Salary &amp; Fringe (1+2)
+                      {pick?.canOpen(l.line) ? (
+                        <button
+                          type="button"
+                          className="fr-ref"
+                          aria-pressed={pick.line === l.line}
+                          aria-label={`Show the transactions of ${l.label}`}
+                          onClick={(ev) => {
+                            ev.stopPropagation()
+                            pick.onPick(l.line)
+                          }}
+                        >
+                          {l.label}
+                        </button>
+                      ) : (
+                        l.label
+                      )}
                     </td>
-                    <td className="border border-ink px-1 py-0.5"></td>
-                    <td className="border border-ink px-1 py-0.5 text-right">
-                      {amount(sum(staff, 'previouslyBilled'))}
+                    <td className="border border-ink px-1 py-0.5 text-center font-bold">
+                      {WEX_REPORT_LINES.has(l.line) ? 'X' : ''}
                     </td>
                     <td className="border border-ink px-1 py-0.5 text-right">
-                      {amount(sum(staff, 'billedThisPeriod'))}
+                      {amount(l.previouslyBilled)}
                     </td>
                     <td className="border border-ink px-1 py-0.5 text-right">
-                      {amount(sum(staff, 'cumulative'))}
+                      {amount(l.billedThisPeriod)}
                     </td>
                     <td className="border border-ink px-1 py-0.5 text-right">
-                      {amount(sum(staff, 'budget'))}
+                      {amount(l.cumulative)}
                     </td>
-                    <td className="border border-ink px-1 py-0.5 text-right">
-                      {sum(staff, 'budget') || sum(staff, 'cumulative')
-                        ? remaining(sum(staff, 'remaining'))
-                        : '-'}
+                    <td className="border border-ink px-1 py-0.5 text-right">{amount(l.budget)}</td>
+                    <td
+                      className={`border border-ink px-1 py-0.5 text-right ${l.remaining < 0 ? 'font-bold text-danger' : ''}`}
+                    >
+                      {l.budget || l.cumulative ? remaining(l.remaining) : '-'}
                     </td>
                   </tr>
-                )}
-              </Fragment>
-            ))}
-            <tr className="font-extrabold">
-              <td className="border border-ink px-1 py-1" colSpan={3}>
-                TOTAL
-              </td>
-              <td className="border border-ink px-1 py-1 text-right">
-                {money(total('previouslyBilled'))}
-              </td>
-              <td className="border border-ink px-1 py-1 text-right">
-                {money(total('billedThisPeriod'))}
-              </td>
-              <td className="border border-ink px-1 py-1 text-right">
-                {money(total('cumulative'))}
-              </td>
-              <td className="border border-ink px-1 py-1 text-right">{money(total('budget'))}</td>
-              <td className="border border-ink px-1 py-1 text-right">
-                {remaining(total('remaining'))}
-              </td>
-            </tr>
-          </tbody>
-        </table>
+                  {l.line === 'staff-fringe' && (
+                    <tr className="font-bold">
+                      <td className="border border-ink px-1 py-0.5 text-center">3a</td>
+                      <td className="border border-ink px-1 py-0.5">
+                        Total Staff Salary &amp; Fringe (1+2)
+                      </td>
+                      <td className="border border-ink px-1 py-0.5"></td>
+                      <td className="border border-ink px-1 py-0.5 text-right">
+                        {amount(sum(staff, 'previouslyBilled'))}
+                      </td>
+                      <td className="border border-ink px-1 py-0.5 text-right">
+                        {amount(sum(staff, 'billedThisPeriod'))}
+                      </td>
+                      <td className="border border-ink px-1 py-0.5 text-right">
+                        {amount(sum(staff, 'cumulative'))}
+                      </td>
+                      <td className="border border-ink px-1 py-0.5 text-right">
+                        {amount(sum(staff, 'budget'))}
+                      </td>
+                      <td className="border border-ink px-1 py-0.5 text-right">
+                        {sum(staff, 'budget') || sum(staff, 'cumulative')
+                          ? remaining(sum(staff, 'remaining'))
+                          : '-'}
+                      </td>
+                    </tr>
+                  )}
+                </Fragment>
+              ))}
+              <tr className="font-extrabold">
+                <td className="border border-ink px-1 py-1" colSpan={3}>
+                  TOTAL
+                </td>
+                <td className="border border-ink px-1 py-1 text-right">
+                  {money(total('previouslyBilled'))}
+                </td>
+                <td className="border border-ink px-1 py-1 text-right">
+                  {money(total('billedThisPeriod'))}
+                </td>
+                <td className="border border-ink px-1 py-1 text-right">
+                  {money(total('cumulative'))}
+                </td>
+                <td className="border border-ink px-1 py-1 text-right">{money(total('budget'))}</td>
+                <td className="border border-ink px-1 py-1 text-right">
+                  {remaining(total('remaining'))}
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
         <div className="mt-3 bg-alt px-2 text-center text-xs font-bold">SECTION III - Comments</div>
-        <p className="min-h-[2.5rem] px-1 py-1">{r.comments ?? ''}</p>
+        <div className="min-h-[2.5rem] px-1 py-1">
+          {r.comments && <p>{r.comments}</p>}
+          {/* Each budget line's confirmed explanation (#115), written on the burn rate page. */}
+          {(r.explanations ?? []).map((x) => (
+            <p key={x.line}>
+              <b>{x.line}:</b> {x.text}
+            </p>
+          ))}
+        </div>
         <div className="bg-alt px-2 text-center text-xs font-bold">
           SECTION IV - SUB-RECIPIENT APPROVAL
         </div>
@@ -283,7 +381,7 @@ export function ReportFormPage() {
           <b>REPORT IS DUE ON THE {ordinal(r.engagement.reportDueDay)} OF EACH MONTH</b>
         </p>
         <div className="bg-alt px-2 text-center text-xs font-bold">
-          SECTION VI - {(r.engagement.funder ?? 'FUNDER').toUpperCase()} REVIEW
+          SECTION VI - {((!several && r.engagement.funder) || 'FUNDER').toUpperCase()} REVIEW
         </div>
         <div className="grid grid-cols-2 gap-8 px-1 py-1">
           <div>
@@ -301,10 +399,12 @@ export function ReportFormPage() {
           </div>
         </div>
       </div>
-      <p className="mt-2 text-xs text-soft print:hidden">
-        Computed from the ledger: line totals are the sum of the month's expenses by report line;
-        previously billed is every earlier month of this engagement.
-      </p>
-    </div>
+      {!pick && (
+        <p className="mt-2 text-xs text-soft print:hidden">
+          Computed from the ledger: line totals are the sum of the month's expenses by report line;
+          previously billed is every earlier month of this engagement.
+        </p>
+      )}
+    </>
   )
 }

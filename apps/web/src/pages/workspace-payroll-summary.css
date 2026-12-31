@@ -6,6 +6,7 @@
   border-radius: 12px;
   border-top: 4px solid;
   display: grid;
+  align-content: start;
   gap: 12px;
 }
 .wps-card-head {
@@ -24,18 +25,6 @@
   font-weight: 700;
 }
 /* The month's payroll files table (WorkspacePayrollFiles.tsx, WorkspacePayrollReview.tsx). */
-.wpc-remove {
-  color: var(--danger);
-  font-size: 13px;
-  font-weight: 600;
-}
-.wpc-remove:hover:not(:disabled) {
-  text-decoration: underline;
-}
-.wpc-remove:disabled {
-  opacity: 0.5;
-  cursor: default;
-}
 /* A file's view and download, beside its date. */
 .wpc-open {
   color: var(--accent);
@@ -162,13 +151,15 @@
   color: var(--ad-warn, #8a5a00);
   white-space: nowrap;
 }
-.wpc-leaf-date {
+.wpc-leaf-date,
+.wpc-leaf-kind {
   font-size: 12px;
   opacity: 0.65;
   white-space: nowrap;
 }
 @media (max-width: 560px) {
-  .wpc-leaf-date {
+  .wpc-leaf-date,
+  .wpc-leaf-kind {
     display: none;
   }
 }
@@ -279,10 +270,6 @@
   justify-self: start;
   font-weight: 700;
 }
-.wpd-warn {
-  color: var(--warn);
-  font-weight: 600;
-}
 /* The reconciliation's three tiles, red, yellow and green, as the month page's (owner's decision, 2026-11-14). */
 .wpd-rtiles {
   display: grid;
@@ -290,21 +277,35 @@
   gap: 16px;
   scroll-margin-top: 16px;
 }
-.wpd-rtiles .ad-tile {
+.wpd-rtiles .aud-tile {
   min-width: 0;
 }
-.wpd-rtiles .ad-tile[aria-pressed='true'] {
+.wpd-rtiles .aud-tile[aria-pressed='true'] {
   outline: 3px solid var(--navy);
   outline-offset: -1px;
 }
+/* On a phone (or zoomed in) the three stay side by side, as counts: stacked, they pushed the rows a screen down. */
 @media (max-width: 640px) {
   .wpd-rtiles {
-    grid-template-columns: 1fr;
-    gap: 10px;
+    gap: 8px;
+  }
+  .wpd-rtiles .aud-tile {
+    gap: 0;
+    padding: 8px 10px;
+    border-top-width: 3px;
+  }
+  .wpd-rtiles .aud-tile-label {
+    font-size: 12px;
+  }
+  .wpd-rtiles .aud-tile-value {
+    font-size: 22px;
+  }
+  .wpd-rtiles .aud-tile-note {
+    display: none;
   }
 }
 /* An engagement's header row in Expenses & Proof and Payroll & Proof, and its folded complete rows. */
-.ad-table tr.wpd-group td {
+.aud-table tr.wpd-group td {
   background: var(--surface-alt);
   font-weight: 700;
 }
@@ -313,6 +314,9 @@
   margin-left: 12px;
 }
 .wpd-group-name {
+  /* A button (#118) that looks like the row's heading. */
+  all: unset;
+  cursor: pointer;
   display: inline-flex;
   align-items: baseline;
   flex-wrap: wrap;
@@ -335,7 +339,7 @@
 .wpd-act select {
   width: 100%;
 }
-.ad-table tr.wpd-fold td {
+.aud-table tr.wpd-fold td {
   padding-top: 6px;
   padding-bottom: 6px;
   font-size: 13px;
@@ -363,22 +367,6 @@
   display: block;
   font-size: 13px;
   color: var(--ink);
-}
-
-.wpd-back {
-  margin-bottom: 12px;
-  background: none;
-  border: 0;
-  padding: 0;
-  font-weight: 700;
-  color: var(--navy);
-  cursor: pointer;
-}
-
-.wpd-stats {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
-  gap: 12px;
 }
 /* A card whose month started after the last match: its payroll is not on it until the files are matched again. */
 .wpd-unmatched {
@@ -425,7 +413,7 @@
   pointer-events: none;
 }
 /* An engagement group folds on a click, as the month page's sections do. */
-.ad-table tr.wpd-group {
+.aud-table tr.wpd-group {
   cursor: pointer;
 }
 .wpd-group-caret {
@@ -445,4 +433,180 @@
 .rl-more li > button.wpc-menu-danger {
   color: var(--danger);
   font-weight: 600;
+}
+.wpd-group-name:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 3px;
+  border-radius: 4px;
+}
+button.wpc-leaf-name {
+  text-align: left;
+}
+/* A folder inside a folder (an engagement's on the workspace's Files, the final report's) sits on the same guide line its
+   files do. */
+.wpc-leaves > .wpc-folder {
+  position: relative;
+  padding-left: 14px;
+}
+.wpc-leaves > .wpc-folder::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 19px;
+  width: 12px;
+  border-top: 1px solid var(--line);
+}
+/* The workspace's engagement folders start closed, so the page scrolls, not a small box inside it. */
+.wpc-tree.is-open {
+  max-height: none;
+}
+/* Why the month's files are here and not in an engagement's folder. */
+.wpc-shared {
+  margin: 0;
+  padding: 10px 14px;
+  border-left: 4px solid var(--navy);
+  border-radius: 6px;
+  background: var(--tint);
+}
+
+/* Budgets: the tracking's month, with its own way to another one. */
+.wpd-month {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+/*
+ * Expenses & Proof and Payroll & Proof when the grid has no room for its columns (a narrow window, or zoomed in):
+ * each row is a block, what was paid on its first line and its proof on a line of its own under it, so nothing
+ * scrolls sideways. Measured on the grid's own width, since the page around it differs.
+ */
+.wpd-recwrap {
+  container-type: inline-size;
+}
+@container (max-width: 1000px) {
+  .wpd-recgrid:has(thead th:nth-child(6)) thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  /* An expense: item, vendor, budget line, total and charged, then its proof, then edit and remove. */
+  .wpd-recgrid tr:has(> td:nth-child(6)) {
+    display: grid;
+    /* Fixed widths, so the columns line up from one row to the next. */
+    grid-template-columns: 128px minmax(0, 1fr) 150px 120px 130px;
+    border-bottom: 1px solid var(--line);
+  }
+  .wpd-recgrid tr:has(> td:nth-child(6)) > td {
+    border-bottom: 0;
+  }
+  /* A long tag wraps inside its column instead of running into the next one. */
+  .wpd-recgrid .aud-tagchips {
+    max-width: 100%;
+  }
+  .wpd-recgrid .aud-tagchip {
+    max-width: 100%;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  /* A long item number, vendor, account or budget line name wraps inside its column. */
+  .wpd-recgrid tr:has(> td:nth-child(6)) > td:is(:nth-child(1), :nth-child(2), :nth-child(3)) {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .wpd-recgrid tr:has(> td:nth-child(6)) > td:nth-child(6) {
+    grid-column: 1 / 5;
+    padding-top: 0;
+  }
+  .wpd-recgrid tr:has(> td:nth-child(6)) > td:nth-child(7) {
+    grid-column: 5;
+    padding-top: 0;
+  }
+  /* Under a budget line's heading the proof lines up with the item above it. */
+  .wpd-recgrid
+    tr.rl-bl-head
+    ~ tr:not(.rl-bl-head):not(.wpd-group):not(.wpd-fold)
+    > td:nth-child(6) {
+    padding-left: 52px;
+  }
+  /* With the headings hidden, the two amounts say which is which, each label above its amount. */
+  .wpd-recgrid tr:has(> td:nth-child(6)) > td:nth-child(4)::before {
+    content: 'Total ';
+  }
+  .wpd-recgrid tr:has(> td:nth-child(6)) > td:nth-child(5)::before {
+    content: 'Charged ';
+  }
+  .wpd-recgrid tr:has(> td:nth-child(6)) > td:nth-child(4)::before,
+  .wpd-recgrid tr:has(> td:nth-child(6)) > td:nth-child(5)::before {
+    display: block;
+    font-size: 12px;
+    font-weight: 400;
+    color: var(--muted);
+  }
+}
+@container (max-width: 700px) {
+  .wpd-recgrid:not(.sr-grid) thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  /* A payroll row: who was paid, when and how much, then its proof, then what can be done with it. */
+  .wpd-recgrid:not(.sr-grid) tr:has(> td:nth-child(4)):not(:has(> td:nth-child(6))) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) max-content max-content;
+    border-bottom: 1px solid var(--line);
+  }
+  .wpd-recgrid:not(.sr-grid) tr:has(> td:nth-child(4)):not(:has(> td:nth-child(6))) > td {
+    border-bottom: 0;
+  }
+  /* A long file name in the first column wraps instead of running into the date and amount. */
+  .wpd-recgrid tr:has(> td:nth-child(4)):not(:has(> td:nth-child(6))) > td:first-child {
+    overflow-wrap: anywhere;
+  }
+  .wpd-recgrid:not(.sr-grid)
+    tr:has(> td:nth-child(4)):not(:has(> td:nth-child(6)))
+    > td:nth-child(n + 4) {
+    grid-column: 1 / -1;
+    padding-top: 0;
+  }
+  /* An expense on a phone: the budget line and total under the vendor and charged. */
+  .wpd-recgrid tr:has(> td:nth-child(6)) {
+    grid-template-columns: 100px minmax(0, 1fr) max-content;
+  }
+  .wpd-recgrid tr:has(> td:nth-child(6)) > td:nth-child(3) {
+    grid-column: 2;
+    grid-row: 2;
+    padding-top: 0;
+  }
+  .wpd-recgrid tr:has(> td:nth-child(6)) > td:nth-child(4) {
+    grid-column: 3;
+    grid-row: 2;
+    padding-top: 0;
+    color: var(--muted);
+  }
+  .wpd-recgrid tr:has(> td:nth-child(6)) > td:nth-child(5) {
+    grid-column: 3;
+    grid-row: 1;
+  }
+  .wpd-recgrid tr:has(> td:nth-child(6)) > td:nth-child(1) {
+    grid-row: 1 / span 2;
+  }
+  .wpd-recgrid tr:has(> td:nth-child(6)) > td:nth-child(n + 6) {
+    grid-column: 1 / -1;
+  }
+  /* On a phone the rows under a budget line's heading are indented less, their proof with them. */
+  .wpd-recgrid:not(.sr-grid)
+    tr.rl-bl-head
+    ~ tr:not(.rl-bl-head):not(.wpd-group):not(.wpd-fold)
+    > td:is(:first-child, :nth-child(4):not(:last-child):nth-last-child(2), :nth-child(6)) {
+    padding-left: 24px;
+  }
 }

@@ -9,6 +9,7 @@ import {
 import { useApi, useLoad } from '@/hooks/useApi'
 import { ME_CHANGED_EVENT } from '@/services/api'
 import { shortDate } from '@/lib/format'
+import { Placeholder } from '@/components/Placeholder'
 import {
   FullDemoChip,
   Button,
@@ -52,11 +53,11 @@ function Workspaces() {
           }
         >
           <ErrorNote message={error} />
-          {loading && !data && <Empty>Loading…</Empty>}
+          {loading && !data && <Placeholder />}
           {data?.length === 0 && <Empty>No workspace yet. Create the first one.</Empty>}
           {!!data?.length && (
-            <div className="ad-tablewrap">
-              <table className="ad-table">
+            <div className="aud-tablewrap">
+              <table className="aud-table">
                 <thead>
                   <tr>
                     <th>Workspace</th>
@@ -74,7 +75,7 @@ function Workspaces() {
                           {w.name}
                         </Link>{' '}
                         {w.featuredDemo && <FullDemoChip />}
-                        <span className="ad-table-sub">
+                        <span className="aud-table-sub">
                           Created {shortDate(w.createdAt)} · {w.memberCount}{' '}
                           {w.memberCount === 1 ? 'person' : 'people'}
                           {!w.termsAcceptedAt && ' · Terms not yet accepted by an owner'}

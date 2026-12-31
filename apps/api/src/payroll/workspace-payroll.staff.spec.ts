@@ -226,6 +226,8 @@ function setup(
   }))
   let n = 0
   const tx = {
+    // The month's typed hours, read again under the lock: none.
+    staffHours: { findMany: jest.fn().mockResolvedValue([]) },
     // Where payroll goes, read again under the lock: as the service read it (no change meanwhile).
     budgetLine: { findMany: (...a: unknown[]) => (prisma.budgetLine.findMany as jest.Mock)(...a) },
     $queryRaw: jest.fn(async () => []),
@@ -312,6 +314,7 @@ function setup(
     },
     payrollPayLine: { findMany: jest.fn(async () => payLines) },
     staffMember: { findMany: jest.fn(async () => staff) },
+    staffHours: { findMany: jest.fn().mockResolvedValue([]) },
     workspace: { findFirst: jest.fn(async () => ({ programNames: [] })) },
     staffPayProof: { findMany: jest.fn(async () => proofs) },
     wexPayment: { findMany: jest.fn().mockResolvedValue([]) },

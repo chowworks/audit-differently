@@ -4,15 +4,15 @@
 .adh {
   background: var(--paper);
 }
-.adh a.ad-btn,
-.adh a.ad-btn-secondary {
+.adh a.aud-btn,
+.adh a.aud-btn-secondary {
   display: inline-flex;
   align-items: center;
   gap: 8px;
   font-weight: 700;
   text-decoration: none;
 }
-.adh a.ad-btn:hover {
+.adh a.aud-btn:hover {
   color: var(--on-dark);
 }
 .adh-btn-lg {
@@ -24,7 +24,6 @@
   align-items: center;
   gap: 12px;
 }
-/* The header follows the theme: a navy band in some, plain paper in others, so its ink is the theme's. */
 .adh-signin {
   padding: 8px 18px;
   border: 1px solid var(--header-ink);
@@ -35,9 +34,6 @@
 }
 .adh-signin:hover {
   background: var(--header-ink);
-  color: var(--paper);
-}
-:root[data-theme='navy-band'] .adh-signin:hover {
   color: var(--navy);
 }
 .adh-btn-light {
@@ -375,11 +371,11 @@
   .adh-lede {
     font-size: 16px;
   }
-  .adh .ad-header {
+  .adh .aud-header {
     flex-wrap: nowrap;
     gap: 12px;
   }
-  .adh .ad-header nav {
+  .adh .aud-header nav {
     display: none;
   }
   .adh-signin {

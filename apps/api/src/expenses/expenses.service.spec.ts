@@ -73,6 +73,8 @@ const line = (over: Partial<BooksLineDto> = {}): BooksLineDto => ({
   split: null,
   bills: [bill()],
   saved: 'changed',
+  duplicateOf: null,
+  duplicateReason: null,
   ...over,
   period: over.period ?? (over.date ?? '2026-09-05').slice(0, 7),
 })
@@ -99,7 +101,7 @@ const row = (over: Record<string, unknown> = {}) => ({
 
 function setup(
   plan: { lines: BooksLineDto[]; existing: ReturnType<typeof row>[]; unread?: string[] },
-  db: { months?: object[]; taken?: object[]; persons?: object[] } = {}
+  db: { months?: object[]; taken?: object[]; persons?: object[]; allocations?: object[] } = {}
 ) {
   const order: string[] = []
   const track =
@@ -133,8 +135,14 @@ function setup(
       }),
     },
     expenseDocument: {
-      findMany: jest.fn(async (args: { where: { byMatch?: boolean } }) =>
-        args.where.byMatch === false ? (db.persons ?? []) : []
+      findMany: jest.fn(
+        async (args: { where: { byMatch?: boolean; purpose?: string; expenseId?: unknown } }) =>
+          args.where.byMatch === false
+            ? (db.persons ?? [])
+            : // A split line's links to its export, of any purpose.
+              args.where.purpose === undefined && args.where.expenseId
+              ? (db.allocations ?? [])
+              : []
       ),
       deleteMany: jest.fn(track('expenseDocument.deleteMany', { count: 0 })),
       createMany: jest.fn(track('expenseDocument.createMany', { count: 0 })),
@@ -171,6 +179,48 @@ function setup(
 }
 
 describe('ExpensesService.save', () => {
+  // A line split by class, saved before: the month re-matched with a new copy of the same export.
+  const split = {
+    how: 'split' as const,
+    transactionId: '9003',
+    date: '2026-09-05',
+    account: '60301 Software and Subscription',
+    total: 200,
+    rows: [{ className: 'Youth Coding Program', amount: 80, mine: true }],
+    less: [],
+    billed: 80,
+    at: [{ page: 1, row: 5 }],
+  }
+  const refiled = {
+    files: [{ id: 'd-export-new', fileName: 'books.csv', transactions: [{ id: '9003' }] }],
+  }
+
+  it('links an unchanged split line to the export filed again, so it keeps its allocation worksheet', async () => {
+    const { s, prisma } = setup({
+      lines: [line({ saved: 'same', split })],
+      existing: [row()],
+      ...refiled,
+    } as never)
+    await s.save(owner, W, '2026-09')
+    expect(prisma.expense.update).not.toHaveBeenCalled()
+    expect(prisma.expenseDocument.upsert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { expenseId_documentId: { expenseId: 'x-1', documentId: 'd-export-new' } },
+        create: expect.objectContaining({ purpose: 'allocation', byMatch: true }),
+      })
+    )
+  })
+
+  it('writes nothing for an unchanged split line already linked to the export that holds it', async () => {
+    const { s, prisma, log } = setup(
+      { lines: [line({ saved: 'same', split })], existing: [row()], ...refiled } as never,
+      { allocations: [{ expenseId: 'x-1', documentId: 'd-export-new' }] }
+    )
+    await s.save(owner, W, '2026-09')
+    expect(prisma.expenseDocument.upsert).not.toHaveBeenCalled()
+    expect(log.entries).toEqual([])
+  })
+
   it('removes a line the books moved to another engagement before writing it afresh there, never in place', async () => {
     const { s, prisma, order } = setup(
       {
@@ -600,6 +650,64 @@ describe("ExpensesService: an owner's word on a bill", () => {
         { field: 'Payment line', before: null, after: 'PIXEL TOOLS 80.00' },
       ],
     })
+  })
+})
+
+describe("ExpensesService: an owner's word on a possible duplicate (2026-12-30)", () => {
+  const typed = {
+    itemNumber: 'IMP-4',
+    period: '2026-09',
+    date: '2026-09-05',
+    vendor: 'Pixel',
+    memo: '',
+    amount: 80,
+  }
+
+  it('keeps the reason with the bill, logs the field by name alone, and refuses a blank reason', async () => {
+    const { s, prisma, log } = setup({
+      lines: [line({ status: 'possible-duplicate', bills: [], duplicateOf: typed })],
+      existing: [],
+    })
+    await expect(
+      s.setDuplicate(owner, W, { period: '2026-09', transactionId: '9003', reason: '  ' })
+    ).rejects.toThrow('Say why it is a separate purchase')
+    await s.setDuplicate(owner, W, {
+      period: '2026-09',
+      transactionId: '9003',
+      reason: ' A second order ',
+    })
+    expect(prisma.booksBill.upsert.mock.calls[0]![0].create).toMatchObject({
+      transactionId: '9003',
+      duplicateReason: 'A second order',
+    })
+    expect(log.entries[0]).toMatchObject({
+      changes: [{ field: 'Kept as a separate purchase', before: 'No', after: 'Yes' }],
+    })
+    expect(JSON.stringify(log.entries[0])).not.toContain('second order')
+  })
+
+  it('takes back a reason kept before, though the line it was given about is gone', async () => {
+    const { s, prisma } = setup({ lines: [line()], existing: [] })
+    ;(prisma.booksBill as unknown as { findFirst: jest.Mock }).findFirst = jest
+      .fn()
+      .mockResolvedValue({ id: 'bb-1' })
+    prisma.booksBill.findUnique.mockResolvedValue({
+      id: 'bb-1',
+      documentId: null,
+      dropped: false,
+      paymentDocumentId: null,
+      paymentLine: null,
+      duplicateReason: 'A second order',
+    })
+    await s.setDuplicate(owner, W, { period: '2026-09', transactionId: '9003', reason: null })
+    expect(prisma.booksBill.deleteMany).toHaveBeenCalled()
+  })
+
+  it('finds no possible duplicate on a line that is not one', async () => {
+    const { s } = setup({ lines: [line()], existing: [] })
+    await expect(
+      s.setDuplicate(owner, W, { period: '2026-09', transactionId: '9003', reason: 'Why' })
+    ).rejects.toThrow('No such possible duplicate')
   })
 })
 

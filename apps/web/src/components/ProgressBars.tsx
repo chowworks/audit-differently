@@ -22,13 +22,21 @@ export interface ProgressRow {
   /** Under the name: the approved amount, and what else names it. */
   sub: string
   budget: number
+  /** Everything charged so far, the open months included. */
   spent: number
-  /** How much of its period is behind it, 0 to 1: where an even pace would be. Not drawn for shares. */
-  pace: number
-  /** Its forecast, where the page shows one: its last counted month ('YYYY-MM') and its end as the tooltip writes it. */
-  forecast?: ForecastResult & { last: string; end: string }
+  /** The part of it charged in months still open: drawn lighter, and not held against an even pace. */
+  open?: number
+  /**
+   * How much of its period is behind it, 0 to 1: where an even pace would be. Not drawn for shares. Left out, the row
+   * is held against no pace and never flagged as underspending: a funder's page (#237), until spend plans (#233).
+   */
+  pace?: number
+  /** Its forecast, where the page shows one: its end as the tooltip writes it. */
+  forecast?: ForecastResult & { end: string }
   /** The right-hand column when there is no forecast. */
   right?: ReactNode
+  /** Under the bar: the burn rate's explanation of the line (#115). */
+  below?: ReactNode
 }
 
 export function ProgressBars({
@@ -57,6 +65,12 @@ export function ProgressBars({
           <i className="fc-key-spent" />
           Spent to date
         </span>
+        {rows.some((l) => (l.open ?? 0) > 0) && (
+          <span>
+            <i className="fc-key-open" />
+            Of it, in open months
+          </span>
+        )}
         {projectedLabel && (
           <span>
             <i className="fc-key-proj" />
@@ -67,10 +81,12 @@ export function ProgressBars({
           <i className="fc-key-cap" />
           Approved
         </span>
-        <span>
-          <i className="fc-key-pace" />
-          Where an even pace would be today
-        </span>
+        {rows.some((l) => l.pace != null) && (
+          <span>
+            <i className="fc-key-pace" />
+            Where an even pace would be at the last closed month
+          </span>
+        )}
       </div>
       <div className="fc-rows">
         {rows.map((l) => {
@@ -78,11 +94,14 @@ export function ProgressBars({
           const max = Math.max(l.budget, f?.projected ?? 0, l.spent) * BAR_HEADROOM || 1
           const w = (v: number) => `${((Math.max(0, v) / max) * 100).toFixed(1)}%`
           const click = canOpen(l.id)
-          const p = paceOf(l.spent, l.budget, l.pace)
+          const open = Math.max(0, l.open ?? 0)
+          const pace = l.pace ?? 0
+          const p = paceOf(l.spent - (l.open ?? 0), l.budget, pace)
           const share = l.budget > 0 ? (l.spent / l.budget) * 100 : 0
           const pct = percentText(l.spent, l.budget)
           return (
             // The whole row opens on a click; the keyboard and a screen reader use the row's button.
+            // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions
             <div
               key={l.id}
               className={`fc-row ${click ? 'fc-click' : ''}`}
@@ -122,6 +141,8 @@ export function ProgressBars({
               <div>
                 <div
                   className="fc-track"
+                  role="img"
+                  aria-label={`${l.name}: ${money(l.spent)} spent of ${money(l.budget)} (${pct})`}
                   onMouseMove={(e) => {
                     const r = e.currentTarget.getBoundingClientRect()
                     setTip({ id: l.id, x: ((e.clientX - r.left) / r.width) * 100 })
@@ -133,6 +154,15 @@ export function ProgressBars({
                       {share >= PERCENT_INSIDE_MIN ? pct : ''}
                     </span>
                   )}
+                  {open > 0 && (
+                    <span
+                      className="fc-open"
+                      style={{
+                        left: w(Math.max(0, l.spent - open)),
+                        width: w(Math.min(open, l.spent)),
+                      }}
+                    />
+                  )}
                   {f?.projected != null && (
                     <span
                       className={`fc-proj ${f.status === 'over' ? 'over' : ''}`}
@@ -140,13 +170,25 @@ export function ProgressBars({
                     />
                   )}
                   <span className="fc-cap" style={{ left: w(l.budget) }} />
-                  <span className="fc-pace" style={{ left: w(l.budget * l.pace) }} />
+                  {pace > 0 && <span className="fc-pace" style={{ left: w(l.budget * pace) }} />}
                   {tip?.id === l.id && (
                     <span className="fc-tip" style={{ left: `${tip.x}%`, top: 0 }}>
                       <b>{l.name}</b>
                       Spent {money(l.spent)} of {money(l.budget)} ({pct})
-                      <br />
-                      Even pace today: {money(l.budget * l.pace)}
+                      {open > 0 && (
+                        <>
+                          <br />
+                          In open months: {money(open)}
+                        </>
+                      )}
+                      {l.pace != null && (
+                        <>
+                          <br />
+                          {pace > 0
+                            ? `Even pace at the last closed month: ${money(l.budget * pace)}`
+                            : 'No closed month yet'}
+                        </>
+                      )}
                       {f?.projected != null && (
                         <>
                           <br />
@@ -161,7 +203,7 @@ export function ProgressBars({
                     <b>{money(l.spent)}</b> spent
                     {f?.rate != null && <> · {money(f.rate)} a month</>}
                   </span>
-                  {l.spent > 0 && (
+                  {l.spent > 0 && pace > 0 && (
                     <span className={`fc-ahead ${p.kind}`}>
                       {p.kind === 'on'
                         ? 'On pace'
@@ -169,11 +211,12 @@ export function ProgressBars({
                     </span>
                   )}
                 </div>
+                {l.below}
               </div>
               <div>
                 {f ? (
                   <>
-                    <ForecastChip f={f} last={f.last} />
+                    {(l.pace != null || f.status !== 'under') && <ForecastChip f={f} />}
                     {f.left != null && (
                       <span className="fc-sub">
                         {f.left >= 0

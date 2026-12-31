@@ -334,12 +334,12 @@
 }
 /*
  * Full screen: an icon in the viewer's own row, to the right of its Download. Every viewer draws that row as
- * .ad-statement-bar, so the row keeps room for it on the right.
+ * .aud-statement-bar, so the row keeps room for it on the right.
  */
 .fr-viewer {
   position: relative;
 }
-.fr-viewer .ad-statement-bar {
+.fr-viewer .aud-statement-bar {
   min-height: 34px;
   padding-right: 42px;
 }
@@ -366,27 +366,27 @@
   outline-offset: 2px;
 }
 /* The document full screen: the dialog as tall as the screen, the document filling it. */
-.ad-modal.fr-doc-modal {
+.aud-modal.fr-doc-modal {
   height: 100%;
 }
-.fr-doc-modal .ad-modal-body {
+.fr-doc-modal .aud-modal-body {
   display: flex;
   flex-direction: column;
   min-height: 0;
 }
-.fr-doc-modal .ad-statement,
-.fr-viewer .ad-statement {
+.fr-doc-modal .aud-statement,
+.fr-viewer .aud-statement {
   flex: 1;
   min-height: 0;
   display: flex;
   flex-direction: column;
 }
-.fr-doc-modal .ad-statement-bar,
-.fr-viewer .ad-statement-bar {
+.fr-doc-modal .aud-statement-bar,
+.fr-viewer .aud-statement-bar {
   flex: none;
 }
-.fr-doc-modal .ad-statement-pane,
-.fr-viewer .ad-statement-pane {
+.fr-doc-modal .aud-statement-pane,
+.fr-viewer .aud-statement-pane {
   flex: 1;
   min-height: 0;
   max-height: none;
@@ -413,6 +413,16 @@
 }
 
 /* Download all artifacts (#214): the card's words beside the zip's own folders, the button on what it downloads. */
+/* Brought into view under the header. */
+#fr-breakdown {
+  scroll-margin-top: 120px;
+}
+/* The two ways on beside each other for an owner: read here, or share. */
+.fr-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr));
+  gap: 16px;
+}
 .fr-dl {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
@@ -420,7 +430,7 @@
   border-radius: 14px;
   overflow: hidden;
 }
-.fr-dl > .ad-hand {
+.fr-dl > .aud-hand {
   border-radius: 0;
   margin: 0;
 }
@@ -483,22 +493,6 @@
   .fr-dl {
     grid-template-columns: 1fr;
   }
-}
-/*
- * Both trees use File Management's own classes (wpc-*, Month End Close). A folder inside a folder sits on the same
- * guide line its files do.
- */
-.wpc-leaves > .wpc-folder {
-  position: relative;
-  padding-left: 14px;
-}
-.wpc-leaves > .wpc-folder::before {
-  content: '';
-  position: absolute;
-  left: 0;
-  top: 19px;
-  width: 12px;
-  border-top: 1px solid var(--line);
 }
 .fr-dl-files .wpc-tree {
   border: 0;
@@ -588,10 +582,10 @@
   flex: 1 1 260px;
 }
 /* Every control of the row the same height, on one line: the app's inputs are full width by default. */
-.fr-tx-tools .ad-input {
+.fr-tx-tools .aud-input {
   height: 40px;
 }
-.fr-tx-tools .ad-input:not(.fr-tx-search) {
+.fr-tx-tools .aud-input:not(.fr-tx-search) {
   width: auto;
 }
 .fr-tx-date {
@@ -612,11 +606,11 @@
   font-weight: 700;
 }
 /*
- * Room in every cell, the first and last too: the app's tables start flush with their edge (`.ad-table
+ * Room in every cell, the first and last too: the app's tables start flush with their edge (`.aud-table
  * td:first-child`, loaded after this file), and this one sits in a box, so this outranks it.
  */
-.fr-tx table.ad-table tr > th,
-.fr-tx table.ad-table tr > td {
+.fr-tx table.aud-table tr > th,
+.fr-tx table.aud-table tr > td {
   padding: 12px 14px;
   vertical-align: middle;
 }
@@ -661,7 +655,7 @@
 .sp-layer {
   position: fixed;
   inset: 0;
-  z-index: 60;
+  z-index: 100;
 }
 .sp-catch {
   position: absolute;
@@ -861,8 +855,8 @@
   background: var(--pale, #e8f4ec);
 }
 /* Room for the shown link's green edge, so its text never touches it. */
-.ad-table.fr-links-table th:first-child,
-.ad-table.fr-links-table td:first-child {
+.aud-table.fr-links-table th:first-child,
+.aud-table.fr-links-table td:first-child {
   padding-left: 16px;
 }
 .fr-link-shown > td:first-child {
@@ -870,7 +864,7 @@
 }
 /* Each link on one line where the page is wide enough. */
 @media (min-width: 1200px) {
-  .ad-table.fr-links-table td {
+  .aud-table.fr-links-table td {
     white-space: nowrap;
   }
 }

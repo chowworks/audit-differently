@@ -1,5 +1,16 @@
-import { Fragment, useEffect, useRef, useState } from 'react'
-import { REPORT_STATUS_LABELS, type CheckSeverity, type ReportStatus } from '@ad/types'
+import {
+  Fragment,
+  createContext,
+  useContext,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react'
+import { createPortal } from 'react-dom'
+import { Icon, type IconName } from '@/components/icons'
+import { type CheckSeverity } from '@ad/types'
 import { Link } from 'react-router-dom'
 
 export type Tone = 'ok' | 'warn' | 'danger' | 'info' | 'muted' | 'accent'
@@ -21,27 +32,17 @@ export function Chip({
   return (
     <span
       title={title}
-      className={`ad-chip ad-chip-${tone} ${fill ? 'ad-chip-fill' : ''} ${className}`}
+      className={`aud-chip aud-chip-${tone} ${fill ? 'aud-chip-fill' : ''} ${className}`}
     >
       {children}
     </span>
   )
 }
 
-export const statusTone: Record<ReportStatus, Tone> = {
-  draft: 'muted',
-  closed: 'info',
-  submitted: 'ok',
-}
-
 export const severityTone: Record<CheckSeverity, Tone> = {
   blocker: 'danger',
   attention: 'warn',
   info: 'info',
-}
-
-export function StatusChip({ status }: { status: ReportStatus }) {
-  return <Chip tone={statusTone[status]}>{REPORT_STATUS_LABELS[status] ?? status}</Chip>
 }
 
 export function Button({
@@ -54,17 +55,17 @@ export function Button({
   size?: 'sm'
 }) {
   const kinds = {
-    primary: 'ad-btn',
-    secondary: 'ad-btn-secondary',
-    navy: 'ad-btn ad-btn-navy',
-    danger: 'ad-btn-secondary ad-btn-danger',
-    ghost: 'ad-btn-quiet',
+    primary: 'aud-btn',
+    secondary: 'aud-btn-secondary',
+    navy: 'aud-btn aud-btn-navy',
+    danger: 'aud-btn-secondary aud-btn-danger',
+    ghost: 'aud-btn-quiet',
   }
   return (
     <button
       type="button"
       {...props}
-      className={`${kinds[kind]} ${size === 'sm' ? 'ad-btn-sm' : ''} ${className}`}
+      className={`${kinds[kind]} ${size === 'sm' ? 'aud-btn-sm' : ''} ${className}`}
     />
   )
 }
@@ -87,18 +88,18 @@ export function Field({
   className?: string
 }) {
   return (
-    <label className={`ad-field ${className}`}>
+    <label className={`aud-field ${className}`}>
       <span>
         {label}
         {required && (
-          <i className="ad-req" aria-label="required">
+          <i className="aud-req" aria-label="required">
             *
           </i>
         )}
       </span>
       {children}
       {error ? (
-        <small className="ad-field-error" role="alert">
+        <small className="aud-field-error" role="alert">
           {error}
         </small>
       ) : (
@@ -108,7 +109,7 @@ export function Field({
   )
 }
 
-export const inputClass = 'ad-input'
+export const inputClass = 'aud-input'
 
 const fmtMoney = (n: number) =>
   n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
@@ -133,12 +134,12 @@ export function MoneyInput({
     return t.trim() === '' || !Number.isFinite(n) ? null : n
   }
   return (
-    <span className="ad-money">
+    <span className="aud-money">
       <span aria-hidden="true">$</span>
       <input
         {...rest}
         inputMode="decimal"
-        className={`ad-input ${className}`}
+        className={`aud-input ${className}`}
         value={text}
         onFocus={() => setFocused(true)}
         onChange={(e) => {
@@ -158,6 +159,7 @@ export function MoneyInput({
 
 export function Card({
   id,
+  icon,
   eyebrow,
   title,
   aside,
@@ -166,6 +168,8 @@ export function Card({
 }: {
   /** An anchor a link can open the page at (`#id`). */
   id?: string
+  /** A line icon before the title, on a page of cards that do different jobs (People). */
+  icon?: IconName
   /** A small line over the title, e.g. "Don't miss a date". */
   eyebrow?: string
   title?: React.ReactNode
@@ -174,17 +178,24 @@ export function Card({
   className?: string
 }) {
   return (
-    <section id={id} className={`ad-card ${className}`}>
+    <section id={id} className={`aud-card ${className}`}>
       {(title || aside) && (
-        <header className="ad-card-head">
-          <div>
-            {eyebrow && <p className="ad-eyebrow !mb-1">{eyebrow}</p>}
-            <h2 className="ad-card-title">{title}</h2>
+        <header className="aud-card-head">
+          <div className={icon && 'aud-card-named'}>
+            {icon && (
+              <span className="aud-card-icon">
+                <Icon name={icon} />
+              </span>
+            )}
+            <div>
+              {eyebrow && <p className="aud-eyebrow !mb-1">{eyebrow}</p>}
+              <h2 className="aud-card-title">{title}</h2>
+            </div>
           </div>
-          {aside && <div className="ad-card-aside">{aside}</div>}
+          {aside && <div className="aud-card-aside">{aside}</div>}
         </header>
       )}
-      <div className="ad-card-body">{children}</div>
+      <div className="aud-card-body">{children}</div>
     </section>
   )
 }
@@ -209,32 +220,99 @@ export function Tile({
 }) {
   const body = (
     <>
-      <span className="ad-tile-label">
+      <span className="aud-tile-label">
         {label}
         {to && (
-          <span className="ad-tile-go" aria-hidden="true">
+          <span className="aud-tile-go" aria-hidden="true">
             ›
           </span>
         )}
       </span>
-      <span className="ad-tile-value">{value}</span>
+      <span className="aud-tile-value">{value}</span>
       {progress != null && (
-        <span className="ad-progress my-1">
+        <span className="aud-progress my-1">
           <i style={{ width: `${Math.max(0, Math.min(100, progress))}%` }} />
         </span>
       )}
-      {note && <span className="ad-tile-note">{note}</span>}
+      {note && <span className="aud-tile-note">{note}</span>}
     </>
   )
-  const cls = `ad-tile ${warn ? 'ad-tile-warn' : ''}`
+  const cls = `aud-tile ${warn ? 'aud-tile-warn' : ''}`
   return to ? (
-    <Link to={to} className={`${cls} ad-tile-link`}>
+    <Link to={to} className={`${cls} aud-tile-link`}>
       {body}
     </Link>
   ) : (
     <div className={cls}>{body}</div>
   )
 }
+
+/**
+ * Where a dialog opened inside this one shows itself: in its panel, in place of what opened it, never as a second
+ * dialog on top (owner's rule, 2026-12-28; Workspace Settings). Null: a dialog opens over the page.
+ */
+export const DialogPanel = createContext<HTMLElement | null>(null)
+
+/** What Tab can reach inside a dialog, in order. */
+const TABBABLE = [
+  'a[href]',
+  'button:not([disabled])',
+  'input:not([disabled]):not([type="hidden"])',
+  'select:not([disabled])',
+  'textarea:not([disabled])',
+  'summary',
+  'iframe',
+  '[tabindex]',
+]
+  .map((s) => `${s}:not([tabindex="-1"])`)
+  .join(', ')
+
+/** The stops Tab makes inside a box: shown ones only, and a radio group once (at its chosen radio, else its first). */
+function tabStops(box: HTMLElement) {
+  const all = [...box.querySelectorAll<HTMLElement>(TABBABLE)].filter(
+    // A field a disabled fieldset holds (while it saves) matches no [disabled] of its own, but takes no focus.
+    (el) => el.getClientRects().length > 0 && !el.closest('[inert]') && !el.matches(':disabled')
+  )
+  const groups = new Map<string, HTMLInputElement>()
+  for (const el of all)
+    if (el instanceof HTMLInputElement && el.type === 'radio' && el.name) {
+      const was = groups.get(el.name)
+      if (!was || (!was.checked && el.checked)) groups.set(el.name, el)
+    }
+  return all.filter(
+    (el) =>
+      !(el instanceof HTMLInputElement && el.type === 'radio' && el.name) ||
+      groups.get(el.name) === el
+  )
+}
+
+/**
+ * Tab and Shift+Tab go round inside the dialog on top instead of leaving it for the page behind (#118), and bring the
+ * focus back into it if it was lost (the focused button removed its own row, or a field went disabled while saving).
+ */
+function trapTab(e: KeyboardEvent, box: HTMLElement) {
+  const stops = tabStops(box)
+  const at = document.activeElement as HTMLElement | null
+  const go = (el: HTMLElement) => {
+    e.preventDefault()
+    el.focus()
+  }
+  if (!stops.length) return go(box)
+  const first = stops[0]
+  const last = stops[stops.length - 1]
+  if (!at || !box.contains(at)) return go(e.shiftKey ? last : first)
+  const inGroup = (el: HTMLElement) =>
+    el === at ||
+    (at instanceof HTMLInputElement &&
+      at.type === 'radio' &&
+      el instanceof HTMLInputElement &&
+      el.name === at.name)
+  if (e.shiftKey && (at === box || inGroup(first))) go(last)
+  else if (!e.shiftKey && inGroup(last)) go(first)
+}
+
+/** The dialogs drawn over the page (not in a panel), the last on top: the one that keeps Tab inside it. */
+const openOverlays: HTMLElement[] = []
 
 /** The dialogs open now, the last on top: the one Escape closes. */
 const openDialogs: object[] = []
@@ -248,7 +326,8 @@ export function Modal({
   className = '',
 }: {
   title: string
-  onClose: () => void
+  /** Left out when the dialog must only be closed by its own button (e.g. a one-time link to copy). */
+  onClose?: () => void
   children: React.ReactNode
   wide?: boolean
   /** As wide as the screen allows, for a grid with several columns to fill in. */
@@ -260,33 +339,115 @@ export function Modal({
   // to the one below, keeping its search and filters.
   const close = useRef(onClose)
   close.current = onClose
+  const panel = useContext(DialogPanel)
+  const box = useRef<HTMLElement>(null)
+  const titleId = useId()
+  // What had the focus as it opened, read while it is first drawn: a field inside it may take the focus before any
+  // effect runs (autoFocus).
+  const [opener] = useState(() => document.activeElement as HTMLElement | null)
   useEffect(() => {
     const me = {}
     openDialogs.push(me)
     const onKey = (e: KeyboardEvent) =>
-      e.key === 'Escape' && openDialogs[openDialogs.length - 1] === me && close.current()
+      e.key === 'Escape' && openDialogs[openDialogs.length - 1] === me && close.current?.()
     window.addEventListener('keydown', onKey)
     return () => {
       window.removeEventListener('keydown', onKey)
       openDialogs.splice(openDialogs.indexOf(me), 1)
     }
   }, [])
+  // The keyboard goes with it (#118): focus moves into the dialog as it opens (to a field it puts the cursor in, else
+  // the dialog itself, so a screen reader reads its title), and back to what opened it as it closes, or to the dialog
+  // it was opened from when that is gone.
+  useEffect(() => {
+    const el = box.current
+    if (!el) return
+    if (!el.contains(document.activeElement)) el.focus({ preventScroll: true })
+    const below = el.parentElement?.closest<HTMLElement>('.aud-modal, .aud-panel') ?? null
+    const overlay = !panel
+    if (overlay) openOverlays.push(el)
+    const onKey = (e: KeyboardEvent) =>
+      e.key === 'Tab' && openOverlays[openOverlays.length - 1] === el && trapTab(e, el)
+    // Tab inside a page frame (a Word file's pages) never reaches the listener above, so focus that lands on the page
+    // behind, past the frame, is brought back to the dialog's first stop. Another dialog (a tip over it) keeps it.
+    const onFocus = (e: FocusEvent) => {
+      const to = e.target
+      if (openOverlays[openOverlays.length - 1] !== el || !(to instanceof Element)) return
+      if (el.contains(to)) return
+      const other = to.closest<HTMLElement>('[role="dialog"]')
+      if (other && !openOverlays.includes(other)) return
+      ;(tabStops(el)[0] ?? el).focus({ preventScroll: true })
+    }
+    if (overlay) {
+      window.addEventListener('keydown', onKey, true)
+      document.addEventListener('focusin', onFocus, true)
+    }
+    return () => {
+      if (overlay) {
+        window.removeEventListener('keydown', onKey, true)
+        document.removeEventListener('focusin', onFocus, true)
+        openOverlays.splice(openOverlays.indexOf(el), 1)
+      }
+      const back =
+        opener?.isConnected && !el.contains(opener) && !opener.closest('[inert]') ? opener : below
+      back?.focus({ preventScroll: true })
+    }
+  }, [opener, panel])
+  // It starts at its top, and closing it goes back to where the person was.
+  useLayoutEffect(() => {
+    const scroller = panel?.closest('.aud-modal-body')
+    if (!scroller) return
+    const was = scroller.scrollTop
+    scroller.scrollTop = 0
+    return () => void requestAnimationFrame(() => (scroller.scrollTop = was))
+  }, [panel])
+  if (panel)
+    return createPortal(
+      <section
+        ref={box}
+        tabIndex={-1}
+        className={`aud-panel ${wide || full ? '' : 'aud-panel-form'} ${className}`}
+        aria-labelledby={titleId}
+      >
+        {onClose && (
+          <button type="button" className="aud-linkbtn" onClick={onClose}>
+            ← Back
+          </button>
+        )}
+        <h3 id={titleId} className="aud-modal-title">
+          {title}
+        </h3>
+        {children}
+      </section>,
+      panel
+    )
   return (
-    <div className="ad-backdrop" onClick={onClose}>
+    // A click on the dimmed page closes it, as Escape and the ✕ do for the keyboard.
+    // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions
+    <div className="aud-backdrop" onClick={() => onClose?.()}>
+      {/* A click inside stays inside; the keyboard's Tab is kept inside by trapTab. */}
+      {/* eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-noninteractive-element-interactions */}
       <div
-        className={`ad-modal ${wide ? 'ad-modal-wide' : ''} ${full ? 'ad-modal-full' : ''} ${className}`}
+        ref={box as React.RefObject<HTMLDivElement>}
+        tabIndex={-1}
+        className={`aud-modal ${wide ? 'aud-modal-wide' : ''} ${full ? 'aud-modal-full' : ''} ${className}`}
         onClick={(e) => e.stopPropagation()}
         role="dialog"
         aria-modal="true"
-        aria-label={title}
+        aria-labelledby={titleId}
       >
-        <header className="ad-modal-head">
-          <h2 className="ad-modal-title">{title}</h2>
-          <button type="button" className="ad-modal-close" onClick={onClose} aria-label="Close">
-            ✕
-          </button>
-        </header>
-        <div className="ad-modal-body">{children}</div>
+        {/* Not a <header>: inside a dialog that would be a second banner for the page. */}
+        <div className="aud-modal-head">
+          <h2 id={titleId} className="aud-modal-title">
+            {title}
+          </h2>
+          {onClose && (
+            <button type="button" className="aud-modal-close" onClick={onClose} aria-label="Close">
+              ✕
+            </button>
+          )}
+        </div>
+        <div className="aud-modal-body">{children}</div>
       </div>
     </div>
   )
@@ -311,7 +472,7 @@ export function Notice({
     return () => clearTimeout(t)
   }, [fade, text])
   return (
-    <p className={`ad-quiet ad-quiet-${tone} ${shown ? '' : 'ad-quiet-gone'}`} role="status">
+    <p className={`aud-quiet aud-quiet-${tone} ${shown ? '' : 'aud-quiet-gone'}`} role="status">
       {tone === 'ok' && <span aria-hidden="true">✓ </span>}
       {children}
     </p>
@@ -331,10 +492,10 @@ export function SavedMark({ at, children }: { at: number | null; children: React
     return () => clearTimeout(t)
   }, [at])
   return (
-    <span className={`ad-saved${shown ? ' ad-saved-on' : ''}`} role="status" aria-live="polite">
+    <span className={`aud-saved${shown ? ' aud-saved-on' : ''}`} role="status" aria-live="polite">
       {shown && (
         <>
-          <span className="ad-saved-check" aria-hidden="true">
+          <span className="aud-saved-check" aria-hidden="true">
             ✓
           </span>
           {children}
@@ -359,13 +520,13 @@ export function ErrorNote({
   if (!message) return null
   if (!items?.length)
     return (
-      <p className="ad-error" role="alert">
+      <p className="aud-error" role="alert">
         <span aria-hidden="true">⚠️</span>
         <span>{message}</span>
       </p>
     )
   return (
-    <div className="ad-error" role="alert">
+    <div className="aud-error" role="alert">
       <span aria-hidden="true">⚠️</span>
       <div>
         <p className="m-0">{message}</p>
@@ -397,7 +558,7 @@ export function EmailText({ value }: { value: string }) {
 }
 
 export function Empty({ children }: { children: React.ReactNode }) {
-  return <p className="ad-empty">{children}</p>
+  return <p className="aud-empty">{children}</p>
 }
 
 /**
@@ -417,21 +578,21 @@ export function Stepper<S extends string>({
   const at = steps.indexOf(current)
   const last = lastDone && at === steps.length - 1
   return (
-    <ol className="ad-stepper" aria-label="Steps">
+    <ol className="aud-stepper" aria-label="Steps">
       {steps.map((s, i) => {
         const state = i < at || last ? 'done' : i === at ? 'current' : 'todo'
         return (
           <li
             key={s}
-            className={`ad-stepper-${state}`}
+            className={`aud-stepper-${state}`}
             aria-current={state === 'current' ? 'step' : undefined}
           >
-            <span className="ad-stepper-mark" aria-hidden="true">
+            <span className="aud-stepper-mark" aria-hidden="true">
               {i + 1}
             </span>
-            <span className="ad-stepper-label">
+            <span className="aud-stepper-label">
               {state === 'done' && (
-                <span className="ad-stepper-check" aria-hidden="true">
+                <span className="aud-stepper-check" aria-hidden="true">
                   ✓{' '}
                 </span>
               )}
@@ -447,8 +608,30 @@ export function Stepper<S extends string>({
 /** The full demo workspace's mark (as Learn Differently's): fictional data that shows every feature. */
 export function FullDemoChip() {
   return (
-    <span className="ad-demo" title="Full demo: fictional data that shows every feature">
+    <span className="aud-demo" title="Full demo: fictional data that shows every feature">
       <span aria-hidden="true">⭐ </span>Full demo
     </span>
+  )
+}
+
+/**
+ * "Skip to main content" (#118): the first stop for Tab on every page, so a keyboard or screen reader user can pass
+ * the header's links in one key. Hidden until it has the focus; it moves the focus to the page's `<main id="main">`.
+ */
+export function SkipLink({ to = 'main' }: { to?: string }) {
+  return (
+    <a
+      href={`#${to}`}
+      className="aud-skip"
+      onClick={(e) => {
+        const main = document.getElementById(to)
+        if (!main) return
+        e.preventDefault()
+        main.focus()
+        main.scrollIntoView()
+      }}
+    >
+      Skip to main content
+    </a>
   )
 }

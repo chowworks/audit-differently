@@ -116,7 +116,6 @@ const ADMIN = [
   'DELETE /api/admin/workspaces/:id/members/:userId',
   'GET /api/admin/users',
   'GET /api/admin/admins',
-  'GET /api/admin/role-changes',
   'PUT /api/admin/users/:id/role',
   // Email administration: emailed receipts that reached no workspace, or were refused or failed. Metadata only.
   'GET /api/admin/inbound',
@@ -126,16 +125,23 @@ const ADMIN = [
   'PUT /api/admin/highlights/:kind',
   'GET /api/admin/payroll-reading',
   'PUT /api/admin/payroll-reading',
-  'GET /api/admin/payroll-reading/history',
   'GET /api/admin/expense-matching',
   'PUT /api/admin/expense-matching',
-  'GET /api/admin/expense-matching/history',
+  // System settings: the numbers that hold for every workspace.
+  'GET /api/admin/settings',
+  'PUT /api/admin/settings',
   // Matching statistics: counts, sizes and durations of finished match runs, across workspaces.
   'GET /api/admin/match-stats',
   // Email administration → Receipts addresses: every address used, and releasing a previously used one (never a
   // current one).
   'GET /api/admin/receipts-addresses',
   'POST /api/admin/receipts-addresses/:id/release',
+  // Admin change history: every change a platform admin made (roles, File Matching, system settings, email).
+  'GET /api/admin/history',
+  // Rule sets, for an admin in any role or none (owners and bookkeepers read GET /api/rule-sets).
+  'GET /api/admin/rule-sets',
+  'GET /api/admin/source-watch',
+  'POST /api/admin/source-watch/reviewed',
 ]
 
 /** Every other route. A member of another workspace gets 404 from each; the role checks are in the specs beside each service. */
@@ -144,6 +150,8 @@ const GATED = [
   'GET /api/me',
   'POST /api/me/terms',
   'GET /api/rule-sets',
+  // The system settings in force, the same for every workspace: no records, nothing logged.
+  'GET /api/settings',
   'GET /api/workspaces',
   'GET /api/workspaces/:id',
   'PATCH /api/workspaces/:id',
@@ -179,15 +187,11 @@ const GATED = [
   'GET /api/engagements/:id/budget-lines/files',
   'GET /api/engagements/:id/budget-lines/files/:fileId',
   'GET /api/engagements/:id/forecast',
+  'PUT /api/engagements/:id/explanations/:lineId',
   'GET /api/forecasts',
-  'GET /api/forecasts/funds',
-  'PATCH /api/engagements/:id/accountant',
+  'GET /api/workspaces/:id/funds',
   'POST /api/engagements/:id/lost',
   'PATCH /api/engagements/:id/retention',
-  'GET /api/award-views',
-  'POST /api/award-views',
-  'DELETE /api/award-views/:id',
-  'GET /api/award-list/export',
   'GET /api/engagements/:id/budget-modifications',
   'POST /api/engagements/:id/budget-modifications',
   'POST /api/engagements/:id/budget-modifications/read',
@@ -201,6 +205,7 @@ const GATED = [
   'GET /api/engagements/:id/final-report',
   // Shared links (#236): owners make, list, extend and turn off links to chosen transactions.
   'POST /api/engagements/:id/shared-links',
+  'POST /api/engagements/:id/funder-links',
   'GET /api/engagements/:id/shared-links',
   'POST /api/shared-links/:id/extend',
   'POST /api/shared-links/:id/resend',
@@ -222,6 +227,7 @@ const GATED = [
   'DELETE /api/reports/:id',
   'POST /api/reports/:id/reopen',
   'POST /api/reports/:id/recheck',
+  'POST /api/reports/:id/checks/:checkId/decision',
   'POST /api/reports/:id/submit',
   'POST /api/reports/:id/receipts',
   'PATCH /api/receipts/:id',
@@ -295,10 +301,13 @@ const GATED = [
   // The staff list and engagement staffing: owners change it, owners and auditors read it.
   'GET /api/workspaces/:id/staff',
   'POST /api/workspaces/:id/staff',
+  'PUT /api/staff/:staffId/hours/:period',
   'PATCH /api/staff/:staffId',
   'DELETE /api/staff/:staffId',
   'PUT /api/staff/:staffId/engagements/:engagementId',
   'DELETE /api/staff/:staffId/engagements/:engagementId',
+  // Find anything's records (#258): owners and bookkeepers, only what their role opens; the words in the body.
+  'POST /api/workspaces/:id/find',
   // The QuickBooks names list and the payroll rollup: owners and bookkeepers keep them. The month's expenses from the
   // books: owners only. An auditor reads none of it.
   'GET /api/workspaces/:id/line-aliases',
@@ -308,6 +317,12 @@ const GATED = [
   'POST /api/workspaces/:id/line-aliases/group',
   'PATCH /api/workspaces/:id/line-aliases/:aliasId',
   'DELETE /api/workspaces/:id/line-aliases/:aliasId',
+  'GET /api/workspaces/:id/spending-kinds',
+  'POST /api/workspaces/:id/spending-kinds/preview',
+  'PUT /api/workspaces/:id/spending-kinds',
+  'GET /api/workspaces/:id/rule-sets',
+  'POST /api/workspaces/:id/rule-sets/preview',
+  'PUT /api/workspaces/:id/rule-sets',
   'GET /api/workspaces/:id/payroll-rollup',
   'POST /api/workspaces/:id/payroll-rollup/:kind/preview',
   'PUT /api/workspaces/:id/payroll-rollup/:kind',
@@ -323,6 +338,7 @@ const GATED = [
   'GET /api/workspaces/:id/emailed/:inboundId/files',
   'POST /api/workspaces/:id/emailed/:inboundId/files/:documentId/move',
   'PUT /api/workspaces/:id/expenses/bills',
+  'PUT /api/workspaces/:id/expenses/duplicates',
   'PUT /api/workspaces/:id/expenses/payments',
 ]
 

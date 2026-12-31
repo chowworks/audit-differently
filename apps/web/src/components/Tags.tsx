@@ -11,9 +11,9 @@ export const typesFor = (types: TagType[], target: TagTarget) =>
 export function TagChips({ types, tags }: { types: TagType[]; tags: string[] }) {
   if (!tags.length) return null
   return (
-    <span className="ad-tagchips">
+    <span className="aud-tagchips">
       {tags.map((t) => (
-        <span key={t} className="ad-tagchip" title={tagLabel(types, t)}>
+        <span key={t} className="aud-tagchip" title={tagLabel(types, t)}>
           {tagValueLabel(types, t)}
         </span>
       ))}
@@ -146,7 +146,7 @@ export function TagFilter({
   if (!shown.length) return null
   return (
     <select
-      className={`${inputClass} ad-input-sm w-auto`}
+      className={`${inputClass} aud-input-sm w-auto`}
       aria-label="Show only records with this tag"
       value={value}
       onChange={(e) => onChange(e.target.value)}

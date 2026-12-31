@@ -734,6 +734,39 @@ suite('tenant isolation', () => {
       await db.query(`DELETE FROM "LineAlias" WHERE id = 'LA-W1'`)
     })
 
+    it("keeps a QuickBooks name's kind of spending the workspace's, with a kind and nothing else (migration 20261224000100)", async () => {
+      const kind = (id: string, k: string | null, extra = '') =>
+        `INSERT INTO "LineAlias" ("id","workspaceId","list","name","key","spendingKind","changedById"${extra ? ',"engagementId"' : ''})
+         VALUES ('${id}','W1','spending','6990 Miscellaneous','6990 miscellaneous',${k === null ? 'NULL' : `'${k}'`},'book-W1'${extra ? `,'${extra}'` : ''})`
+      await as({ workspaces: ['W1'], user: 'book-W1' }, async () => {
+        expect((await attempt(kind('SK-1', 'supplies'))).rows).toBe(1)
+        // Once per name, never an engagement's own, never without a kind or with one not on the list.
+        expect((await attempt(kind('SK-dup', 'travel'))).error).toMatch(/LineAlias_name_key/)
+        await attempt(`DELETE FROM "LineAlias" WHERE id = 'SK-1'`)
+        expect((await attempt(kind('SK-own', 'supplies', 'E-W1'))).error).toMatch(
+          /LineAlias_target_check/
+        )
+        expect((await attempt(kind('SK-none', null))).error).toMatch(/LineAlias_target_check/)
+        expect((await attempt(kind('SK-odd', 'lunch'))).error).toMatch(
+          /LineAlias_spendingKind_check/
+        )
+        expect((await attempt(kind('SK-2', 'other'))).rows).toBe(1)
+        expect(
+          (await attempt(`UPDATE "LineAlias" SET "budgetLineName" = 'WEX' WHERE id = 'SK-2'`)).error
+        ).toMatch(/LineAlias_target_check/)
+        // A QuickBooks name's entry carries no kind.
+        expect(
+          (
+            await attempt(
+              `INSERT INTO "LineAlias" ("id","workspaceId","name","key","budgetLineName","spendingKind","changedById")
+               VALUES ('SK-qb','W1','6100 Supplies','6100 supplies','WEX','supplies','book-W1')`
+            )
+          ).error
+        ).toMatch(/LineAlias_target_check/)
+        expect((await attempt(`DELETE FROM "LineAlias" WHERE id = 'SK-2'`)).rows).toBe(1)
+      })
+    })
+
     it('makes an imported row once per engagement: the fingerprint is unique', async () => {
       await as({ workspaces: ['W1'], user: 'book-W1' }, async () => {
         const row = (id: string, item: string) =>
@@ -1283,6 +1316,23 @@ suite('tenant isolation', () => {
         return { error: String((e as Error).message) }
       }
     }
+
+    it('lets a check run record when it ran on a closed month, leaving its updatedAt alone (migration 20261231001000)', async () => {
+      await as({ workspaces: ['W1'], user: 'book-W1' }, async () => {
+        await db.exec(`UPDATE "MonthlyReport" SET status = 'closed' WHERE id = 'R-W1'`)
+        const before = await db.query<{ updatedAt: Date }>(
+          `SELECT "updatedAt" FROM "MonthlyReport" WHERE id = 'R-W1'`
+        )
+        expect(
+          await attempt(`UPDATE "MonthlyReport" SET "checksRanAt" = now() WHERE id = 'R-W1'`)
+        ).toEqual({ rows: 1 })
+        const after = await db.query<{ updatedAt: Date; checksRanAt: Date | null }>(
+          `SELECT "updatedAt", "checksRanAt" FROM "MonthlyReport" WHERE id = 'R-W1'`
+        )
+        expect(after.rows[0]!.checksRanAt).not.toBeNull()
+        expect(after.rows[0]!.updatedAt).toEqual(before.rows[0]!.updatedAt)
+      })
+    })
 
     for (const status of ['closed', 'submitted'])
       it(`adds, changes and removes no line, payroll item or proof in a ${status} month (migration 20261016001700)`, async () => {
@@ -3285,6 +3335,27 @@ suite('tenant isolation', () => {
       })
     })
 
+    it('holds months on a funder link, never transactions too, and keeps them (migration 20261223000100)', async () => {
+      const funder = (id: string, h: string, months: string, items = '[]') =>
+        `INSERT INTO "ShareLink" ("id","engagementId","tokenHash","recipientName","recipientEmail","dateFrom","dateTo",
+           "kind","months","items","createdById","createdByEmail","expiresAt")
+         VALUES ('${id}','E-W1','${hash(h)}','Pat','pat@example.org','2026-07-01','2026-07-31',
+           'funder','${months}','${items}','owner-W1','owner-W1@example.org', now() + interval '7 days')`
+      await as({ workspaces: ['W1'], user: 'owner-W1' }, async () => {
+        expect((await attempt(funder('SL-f1', '1', '{2026-07,2026-08}'))).rows).toBe(1)
+        for (const bad of [
+          funder('SL-f2', '2', '{}'),
+          funder('SL-f3', '3', '{2026-13}'),
+          funder('SL-f4', '4', '{2026-07,NULL}'),
+          funder('SL-f5', '5', '{2026-07}', '[{"key":"expense:X-W1"}]'),
+        ])
+          expect((await attempt(bad)).error).toMatch(/ShareLink_holds_check/)
+        expect(
+          (await attempt(`UPDATE "ShareLink" SET "months" = '{2026-09}' WHERE id = 'SL-f1'`)).error
+        ).toMatch(/cannot be changed/)
+      })
+    })
+
     it('finds a link by its hash alone, whoever asks', async () => {
       await as({}, async () => {
         expect(await one(`SELECT * FROM "share_link_find"('${hash('b')}')`)).toEqual({
@@ -3307,6 +3378,13 @@ suite('tenant isolation', () => {
           WHERE id = 'SA-1' AND "attempts" < 5 AND "sessionHash" IS NULL AND "codeExpiresAt" > now()`
         for (let n = 0; n < 4; n++) expect((await attempt(claim)).rows).toBe(1)
         expect((await attempt(claim)).rows).toBe(0)
+        // Tries for each code is a system setting of up to 10: a sixth to tenth try is held, an eleventh refused.
+        expect(
+          (await attempt(`UPDATE "ShareLinkAccess" SET "attempts" = 10 WHERE id = 'SA-1'`)).rows
+        ).toBe(1)
+        expect(
+          (await attempt(`UPDATE "ShareLinkAccess" SET "attempts" = 11 WHERE id = 'SA-1'`)).error
+        ).toMatch(/attempts_check/)
         expect(
           await one(`SELECT 1 AS "locked" FROM pg_advisory_xact_lock(hashtext('share-code:SL-W1'))`)
         ).toEqual({ locked: 1 })
@@ -4019,6 +4097,47 @@ suite('tenant isolation', () => {
       }
     })
 
+    it("keeps the hours an owner typed for a person's month, for owners to change and owners and auditors to read (migration 20261231000500)", async () => {
+      const typed = (id: string, who: string, period = '2026-07', all = 160) =>
+        `INSERT INTO "StaffHours" (id, "staffMemberId", period, engagements, "allHours") VALUES ('${id}', '${who}', '${period}', '[{"engagementId":"E-W1","hours":80}]', ${all})`
+      try {
+        await as({ workspaces: ['W1'], user: 'owner-W1' }, async () => {
+          expect(await attempt(typed('SH-1', 'SM-1'))).toEqual({ rows: 1 })
+          expect(await one(`SELECT "workspaceId" FROM "StaffHours" WHERE id = 'SH-1'`)).toEqual({
+            workspaceId: 'W1',
+          })
+          expect((await attempt(typed('SH-dup', 'SM-1'))).error).toMatch(/period_key/)
+          expect((await attempt(typed('SH-bad', 'SM-1', '2026-13'))).error).toMatch(/period_check/)
+          expect((await attempt(typed('SH-zero', 'SM-1', '2026-08', 0))).error).toMatch(
+            /allHours_check/
+          )
+          expect(
+            (await attempt(`UPDATE "StaffHours" SET period = '2026-08' WHERE id = 'SH-1'`)).error
+          ).toMatch(/cannot be changed/)
+          // Another workspace's person and no person at all: one message.
+          for (const who of ['SM-W2', 'nobody'])
+            expect((await attempt(typed('SH-x', who))).error).toMatch(
+              /names a person on the staff list of its workspace/
+            )
+        })
+        // Each attempt above is rolled back: kept for the cases below.
+        await db.exec(typed('SH-1', 'SM-1'))
+        await as({ workspaces: ['W1'], user: 'book-W1' }, async () => {
+          expect(await ids('StaffHours')).toEqual([])
+          expect((await attempt(`UPDATE "StaffHours" SET "allHours" = 1`)).rows).toBe(0)
+        })
+        await as({ workspaces: ['W1'], user: 'aud-W1' }, async () => {
+          expect(await ids('StaffHours')).toEqual(['SH-1'])
+          expect((await attempt(`DELETE FROM "StaffHours"`)).rows).toBe(0)
+        })
+        await as({ workspaces: ['W2'], user: 'owner-W2' }, async () => {
+          expect(await ids('StaffHours')).toEqual([])
+        })
+      } finally {
+        await db.exec(`DELETE FROM "StaffHours"`)
+      }
+    })
+
     it('keeps what the match found of a person, on a workspace payroll file of its kind and month, and keeps them on the list', async () => {
       await as({ workspaces: ['W1'], user: 'owner-W1' }, async () => {
         expect((await attempt(proof('SP-1', 'SM-1', 'D-SREG'))).rows).toBe(1)
@@ -4478,6 +4597,87 @@ suite('tenant isolation', () => {
       })
       await db.query(`DELETE FROM "ExpenseMatchingSetting"`)
     })
+
+    it('lets only a platform admin set a system setting, in their own name and its range (#96)', async () => {
+      const add = (by: string, value = 12, key = 'max-funders') =>
+        attempt(
+          `INSERT INTO "SystemSetting" ("id","key","value","changedById") VALUES (gen_random_uuid()::text,'${key}',${value},'${by}')`
+        )
+      await as({ workspaces: ['W1'], user: 'owner-W1' }, async () => {
+        expect((await add('owner-W1')).error).toMatch(/row-level security/)
+        expect((await db.query(`SELECT * FROM "SystemSetting"`)).rows).toEqual([])
+      })
+      await as({ user: 'admin-1', admin: true }, async () => {
+        expect((await add('admin-1')).rows).toBe(1)
+        expect((await add('owner-W1')).error).toMatch(/row-level security/)
+        for (const [value, key] of [
+          [1],
+          [51],
+          [5, 'other'],
+          [366, 'max-grace-days'],
+          [6, 'unfiled-email-days'],
+          [2, 'shared-code-tries'],
+        ] as [number, string?][])
+          expect((await add('admin-1', value, key)).error).toMatch(/value_check/)
+        expect((await add('admin-1', 0, 'max-grace-days')).rows).toBe(1)
+        expect((await add('admin-1', 365, 'unfiled-email-days')).rows).toBe(1)
+        expect((await attempt(`UPDATE "SystemSetting" SET "value" = 3`)).rows).toBe(0)
+        expect((await attempt(`DELETE FROM "SystemSetting"`)).rows).toBe(0)
+      })
+      await db.query(`DELETE FROM "SystemSetting"`)
+    })
+
+    it('keeps what an admin did with no history of its own: the mark adds and reads it, in its own name', async () => {
+      const add = (id: string, actor = 'admin-1', kind = 'email-run-again') =>
+        attempt(
+          `INSERT INTO "AdminAction" ("id","actorId","kind","subject","detail") VALUES ('${id}','${actor}','${kind}','a@docs.example.org','Ran again')`
+        )
+      await as({ user: 'admin-1', admin: true }, async () => {
+        expect((await add('AA-1')).rows).toBe(1)
+        expect(await ids('AdminAction')).toEqual(['AA-1'])
+        expect((await add('AA-2', 'owner-W1')).error).toMatch(/row-level security/)
+        expect((await add('AA-3', 'admin-1', 'anything')).error).toMatch(/kind_check/)
+        expect((await attempt(`UPDATE "AdminAction" SET "detail" = 'x'`)).rows).toBe(0)
+        expect((await attempt(`DELETE FROM "AdminAction"`)).rows).toBe(0)
+      })
+      await as({ workspaces: ['W1'], user: 'owner-W1' }, async () => {
+        expect(await count('AdminAction')).toBe(0)
+        expect((await add('AA-4', 'owner-W1')).error).toMatch(/row-level security/)
+      })
+      await db.query(`DELETE FROM "AdminAction"`)
+    })
+
+    it('keeps the source watch: trusted work records it, a person alone replaces a saved copy', async () => {
+      const add = (citation: string) =>
+        attempt(
+          `INSERT INTO "SourceWatch" ("citation","savedHash","checkedAt","status") VALUES ('${citation}','old',now(),'unchanged')`
+        )
+      const set = (sql: string) => attempt(`UPDATE "SourceWatch" SET ${sql}`)
+      const reviewed = `"savedHash" = 'new', "newHash" = NULL, "status" = 'unchanged'`
+      // The migration's starting copies are cleared, so the counts below are the fixtures'.
+      await db.query(`DELETE FROM "SourceWatch"`)
+      await db.query(
+        `INSERT INTO "SourceWatch" ("citation","savedHash","checkedAt","status","newHash") VALUES ('FIXTURE 1','old',now(),'changed','new')`
+      )
+      await as({ system: true }, async () => {
+        expect((await add('FIXTURE 2')).rows).toBe(1)
+        expect((await set(`"checkedAt" = now()`)).rows).toBe(2)
+        expect((await set(reviewed)).error).toMatch(/marks the change reviewed/)
+        expect((await attempt(`DELETE FROM "SourceWatch"`)).rows).toBe(0)
+      })
+      await as({ workspaces: ['W1'], user: 'owner-W1' }, async () => {
+        expect(await count('SourceWatch')).toBe(0)
+        expect((await add('FIXTURE 3')).error).toMatch(/row-level security/)
+        expect((await set(`"reason" = 'x'`)).rows).toBe(0)
+      })
+      await as({ user: 'admin-1', admin: true }, async () => {
+        expect(await count('SourceWatch')).toBe(1)
+        expect((await add('FIXTURE 4')).error).toMatch(/row-level security/)
+        expect((await set(`"savedHash" = 'other'`)).error).toMatch(/marks the change reviewed/)
+        expect((await set(reviewed)).rows).toBe(1)
+      })
+      await db.query(`DELETE FROM "SourceWatch"`)
+    })
   })
 
   describe("the books' review fixes (migration 20261112000400)", () => {
@@ -4509,12 +4709,124 @@ suite('tenant isolation', () => {
     })
   })
 
-  describe("the books' split of a shared cost (migration 20261112000300)", () => {
-    it('keeps a split on a books line only, as an object', async () => {
+  describe('budget line explanations (migration 20261221000100)', () => {
+    const explain = (id: string, month: string, line: string) =>
+      `INSERT INTO "BudgetLineExplanation" ("id","monthlyReportId","budgetLineId","text")
+       VALUES ('${id}','${month}','${line}','Ahead of pace: the summer crew started early.')`
+
+    it("writes a closed month's explanations only, in its own workspace, for its own lines", async () => {
+      await as({ workspaces: ['W1'], user: 'book-W1' }, async () => {
+        // A draft is not counted yet.
+        expect((await attempt(explain('BLE-1', 'R-W1', 'BL-W1'))).error).toMatch(/closed month/)
+        await db.exec(`UPDATE "MonthlyReport" SET status = 'closed' WHERE id = 'R-W1'`)
+        expect((await attempt(explain('BLE-1', 'R-W1', 'BL-W1'))).rows).toBe(1)
+        expect(
+          await one(`SELECT "workspaceId" FROM "BudgetLineExplanation" WHERE id = 'BLE-1'`)
+        ).toEqual({ workspaceId: 'W1' })
+        // Another engagement's line, or another workspace's month: refused.
+        expect((await attempt(explain('BLE-2', 'R-W1', 'BL-W2'))).error).toMatch(
+          /not one of the month's engagement|row-level security/
+        )
+        expect((await attempt(explain('BLE-3', 'R-W2', 'BL-W2'))).error).toMatch(
+          /refers to no MonthlyReport|row-level security|closed month/
+        )
+        // Confirmed means by someone.
+        expect(
+          (
+            await attempt(
+              `UPDATE "BudgetLineExplanation" SET "confirmedAt" = now() WHERE id = 'BLE-1'`
+            )
+          ).error
+        ).toMatch(/BudgetLineExplanation_confirmed_check/)
+        // Once submitted, the month's explanations stay as printed.
+        await db.exec(`UPDATE "MonthlyReport" SET status = 'submitted' WHERE id = 'R-W1'`)
+        expect(
+          (await attempt(`UPDATE "BudgetLineExplanation" SET "text" = 'x' WHERE id = 'BLE-1'`))
+            .error
+        ).toMatch(/closed month/)
+      })
+      await as({ workspaces: ['W2'], user: 'owner-W2' }, async () => {
+        expect(await count('BudgetLineExplanation')).toBe(0)
+      })
+    })
+
+    it('never moves to another month or line of the same workspace (#115 review)', async () => {
+      await as({ workspaces: ['W1'], user: 'book-W1' }, async () => {
+        await insert(db, 'MonthlyReport', { id: 'R-W1b', engagementId: 'E-W1', period: '2026-08' })
+        await insert(db, 'BudgetLine', { id: 'BL-W1c', engagementId: 'E-W1', name: 'Rent' })
+        await db.exec(`UPDATE "MonthlyReport" SET status = 'closed' WHERE id IN ('R-W1','R-W1b')`)
+        expect((await attempt(explain('BLE-1', 'R-W1', 'BL-W1'))).rows).toBe(1)
+        for (const [col, to] of [
+          ['monthlyReportId', 'R-W1b'],
+          ['budgetLineId', 'BL-W1c'],
+        ])
+          expect(
+            (
+              await attempt(
+                `UPDATE "BudgetLineExplanation" SET "${col}" = '${to}' WHERE id = 'BLE-1'`
+              )
+            ).error
+          ).toMatch(/cannot be changed/)
+      })
+    })
+
+    it('takes back confirmations once the month is a draft again, and only then (migration 20261230000100)', async () => {
+      await as({ workspaces: ['W1'], user: 'book-W1' }, async () => {
+        await db.exec(`UPDATE "MonthlyReport" SET status = 'closed' WHERE id = 'R-W1'`)
+        await db.exec(
+          `INSERT INTO "BudgetLineExplanation" ("id","monthlyReportId","budgetLineId","text","confirmedAt","confirmedByEmail")
+           VALUES ('BLE-1','R-W1','BL-W1','On plan.',now(),'book@w1.test')`
+        )
+        const unconfirm = `UPDATE "BudgetLineExplanation" SET "confirmedAt" = NULL, "confirmedByEmail" = NULL WHERE id = 'BLE-1'`
+        // A submitted month keeps what printed.
+        await db.exec(`UPDATE "MonthlyReport" SET status = 'submitted' WHERE id = 'R-W1'`)
+        expect((await attempt(unconfirm)).error).toMatch(/closed month/)
+        // Reopened (a draft again): the confirmation goes, the text stays, and nothing else changes.
+        await db.exec(`UPDATE "MonthlyReport" SET status = 'draft' WHERE id = 'R-W1'`)
+        expect(
+          (await attempt(`UPDATE "BudgetLineExplanation" SET "text" = 'x' WHERE id = 'BLE-1'`))
+            .error
+        ).toMatch(/closed month/)
+        expect((await attempt(unconfirm)).rows).toBe(1)
+        expect(
+          await one(`SELECT "text","confirmedAt" FROM "BudgetLineExplanation" WHERE id = 'BLE-1'`)
+        ).toEqual({ text: 'On plan.', confirmedAt: null })
+      })
+    })
+
+    it("keeps a submitted month's explanations from being deleted (migration 20261230000100)", async () => {
+      await as({ workspaces: ['W1'], user: 'owner-W1' }, async () => {
+        await db.exec(`UPDATE "MonthlyReport" SET status = 'closed' WHERE id = 'R-W1'`)
+        await db.exec(explain('BLE-1', 'R-W1', 'BL-W1'))
+        await db.exec(`UPDATE "MonthlyReport" SET status = 'submitted' WHERE id = 'R-W1'`)
+        expect(
+          (await attempt(`DELETE FROM "BudgetLineExplanation" WHERE id = 'BLE-1'`)).error
+        ).toMatch(/stay as printed/)
+        // A closed month's may go (its line removed before it was printed).
+        await db.exec(`UPDATE "MonthlyReport" SET status = 'closed' WHERE id = 'R-W1'`)
+        expect((await attempt(`DELETE FROM "BudgetLineExplanation" WHERE id = 'BLE-1'`)).rows).toBe(
+          1
+        )
+      })
+    })
+
+    it('has the shared link policies, on a database of either migration order (migration 20261230000100)', async () => {
+      for (const op of ['shared_link_no_insert', 'shared_link_no_update', 'shared_link_no_delete'])
+        expect(
+          (
+            await db.query(
+              `SELECT 1 FROM pg_policies WHERE tablename = 'BudgetLineExplanation' AND policyname = '${op}'`
+            )
+          ).rows
+        ).toHaveLength(1)
+    })
+  })
+
+  describe("the books' split of a shared cost (migrations 20261112000300, 20261231000600)", () => {
+    it('keeps a split as an object, on an imported line (no books key) too', async () => {
       const split = `'{"how":"entry","rows":[],"at":[]}'`
-      await expect(
-        db.query(`UPDATE "Expense" SET "booksSplit" = ${split} WHERE "id" = 'X-W1'`)
-      ).rejects.toThrow(/Expense_booksSplit_check/)
+      await db.query(`UPDATE "Expense" SET "booksSplit" = ${split} WHERE "id" = 'X-W1'`)
+      await db.query(`UPDATE "Expense" SET "booksSplit" = NULL WHERE "id" = 'X-W1'`)
       await db.query(`UPDATE "Expense" SET "booksKey" = '2026-09:k' WHERE "id" = 'X-W1'`)
       await expect(
         db.query(`UPDATE "Expense" SET "booksSplit" = '[]' WHERE "id" = 'X-W1'`)

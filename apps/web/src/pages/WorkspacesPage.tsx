@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ROLE_LABELS, type Role, type WorkspaceDto } from '@ad/types'
 import { useLoad } from '@/hooks/useApi'
+import { Placeholder } from '@/components/Placeholder'
 import { FullDemoChip, Empty, ErrorNote } from '@/components/ui'
 import { DeleteModal } from '@/components/DeleteModal'
 import { HandCard } from '@/components/HandCard'
@@ -14,26 +15,26 @@ export function WorkspacesPage() {
   const [deleting, setDeleting] = useState<WorkspaceDto | null>(null)
   return (
     <>
-      <div className="ad-head">
+      <div className="aud-head">
         <div>
-          <h1 className="ad-h1">Workspace Manager</h1>
-          <p className="ad-sub">
+          <h1 className="aud-h1">Your workspaces</h1>
+          <p className="aud-sub">
             A workspace is your team's set of grants and contracts, the people who work on them, and
             the lists they share. What one person records, the whole team sees.
           </p>
         </div>
       </div>
       <ErrorNote message={error} />
-      {loading && !data && <Empty>Loading…</Empty>}
+      {loading && !data && <Placeholder />}
       <div className="grid gap-4 lg:grid-cols-5">
         <div className="grid content-start gap-4 lg:col-span-3">
           {data?.length === 0 && <Empty>No workspace yet.</Empty>}
           {data?.map((w) => (
-            <section key={w.id} className="ad-card">
-              <div className="ad-card-body ad-grant-card">
-                <div className="ad-head !mb-0">
+            <section key={w.id} className="aud-card" data-zoom={`ws:${w.id}`}>
+              <div className="aud-card-body aud-grant-card">
+                <div className="aud-head !mb-0">
                   <div>
-                    <h2 className="ad-card-title">
+                    <h2 className="aud-card-title">
                       <Link
                         to={`/workspaces/${w.id}`}
                         className="text-navy no-underline hover:underline"
@@ -47,7 +48,7 @@ export function WorkspacesPage() {
                       {w.memberCount} {w.memberCount === 1 ? 'person' : 'people'}
                     </p>
                   </div>
-                  <div className="ad-actions">
+                  <div className="aud-actions">
                     {roleLabel(w.myRole) && (
                       <span className="text-sm text-soft">
                         Your role: <b className="text-ink">{roleLabel(w.myRole)}</b>
@@ -55,7 +56,7 @@ export function WorkspacesPage() {
                     )}
                   </div>
                 </div>
-                <div className="ad-grant-foot">
+                <div className="aud-grant-foot">
                   <span className="text-soft">
                     {w.canManage ? 'You run this workspace.' : 'You work in this workspace.'}
                   </span>
@@ -67,7 +68,7 @@ export function WorkspacesPage() {
                   <div className="mt-3 flex flex-wrap items-center gap-3">
                     <button
                       type="button"
-                      className="ad-quiet-delete"
+                      className="aud-quiet-delete"
                       onClick={() => setDeleting(w)}
                     >
                       Delete workspace…
