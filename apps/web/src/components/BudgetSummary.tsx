@@ -1,4 +1,3 @@
-import { Link } from 'react-router-dom'
 import { useState } from 'react'
 import { createPortal } from 'react-dom'
 import {
@@ -593,15 +592,6 @@ export function ManageBudgetModal({
           <Button kind="navy" size="sm" onClick={onUpload}>
             Upload budget
           </Button>
-          {lines.length > 0 && (
-            <Link
-              className="aud-btn aud-btn-navy aud-btn-sm"
-              to={`/engagements/${c.id}/budget`}
-              onClick={onClose}
-            >
-              Burn rate and forecast →
-            </Link>
-          )}
           <Button size="sm" onClick={onHistory}>
             Budget history
           </Button>
