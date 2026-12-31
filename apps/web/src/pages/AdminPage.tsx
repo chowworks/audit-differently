@@ -48,8 +48,8 @@ const TOOLS: {
     to: '/admin/rule-sets',
     icon: 'clipboard',
     text: 'Read the shared regulations every workspace picks from: each rule, its outcome and its source.',
-    sub: 'Read the shared regulations every workspace picks from, and when each is due for update.',
-    how: 'The rule sets are part of the app: a new set or a new version comes with a release, never typed here. Each set keeps its earlier versions for charges dated under them, and shows "Due for update" when its review date has passed. Owners and bookkeepers ask for a new set from this page in their workspace; their requests are kept with the workspace’s suggestions.',
+    sub: 'Read the shared regulations every workspace picks from, and review changes at their sources.',
+    how: 'The rule sets are part of the app: a new set or a new version comes with a release, never typed here. Each set keeps its earlier versions for charges dated under them, and shows "Due for update" when its review date has passed. Every week the app compares each official source with its saved copy and lists the ones that changed; it never changes a rule, and Mark reviewed saves the new text as the copy to compare with. Owners and bookkeepers ask for a new set from this page in their workspace; their requests are kept with the workspace’s suggestions.',
   },
   {
     to: '/admin/history',

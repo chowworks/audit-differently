@@ -1137,11 +1137,23 @@ model AdminAction {
   at         DateTime @default(now())
   actorId    String
   actorEmail String?
-  kind       String // 'email-run-again'
+  kind       String // 'email-run-again' | 'source-reviewed'
   subject    String
   detail     String
 
   @@index([at])
+}
+
+// One official source the rule sets cite (#228, migration 20261231000800): the saved copy's fingerprint and what the
+// last weekly check found. No workspace. Only a person replaces a saved copy (trigger SourceWatch_4_keep_saved).
+model SourceWatch {
+  citation  String    @id
+  savedHash String?
+  savedAt   DateTime?
+  checkedAt DateTime?
+  status    String // 'unchanged' | 'changed' | 'could-not-check'
+  newHash   String?
+  reason    String?
 }
 
 /// No longer read or written: the award list (#89) was removed (2026-12-29); the saved views stay undropped.

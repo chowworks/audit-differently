@@ -5095,3 +5095,4 @@ export interface FindResult {
 export * from './rule-sets'
 export * from './funders'
 export * from './system-settings'
+export * from './source-watch'

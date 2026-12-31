@@ -410,7 +410,9 @@ of two.
   `apps/api/src/inbound/inbound.service.ts`, whose filing then runs as the sending member, and which also refuses mail
   to a previously used documents address, keeps it with no sender until the address is released, and refuses an email
   that arrived before its workspace took the address (`ReceiptsAddress`, platform-level, read only under `app.admin`
-  and `app.system`); the payroll-match sweeper, `payroll-match.sweeper.ts`, which removes expired runs; and the job that reads a
+  and `app.system`); the payroll-match sweeper, `payroll-match.sweeper.ts`, which removes expired runs; the weekly source watch,
+  `apps/api/src/checks/source-watch.sweeper.ts`, which records what each official source the rule sets cite reads as
+  and can never replace a saved copy, migration `20261231000800`; and the job that reads a
   payroll match's files, `apps/api/src/payroll/payroll-match.worker.ts`, which the database lets change only what
   reading fills, migration `20261016001300`). It sees every workspace and marks the connection `app.system = on`; only the
   `User` and `Membership` write policies and the `User` and `Workspace` read policies admit that mark (no longer
