@@ -29,7 +29,9 @@ const PAST = [6500, 7200, 4800, 4100]
 const REM = [2500, 2000, 2500, 3000, 3500, 4000, 6150, 15000]
 const NAMES = ['Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec', 'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun']
 const SPENT_ALL = SPENT.reduce((a, b) => a + b, 0)
-const AFTER_DRAG = REM.map((v, i) => (i === 2 ? 1300 : v))
+// Step 1 drags Jan well up, so the move (and the projection catching up) is easy to see.
+const DRAG_TO = 11000
+const AFTER_DRAG = REM.map((v, i) => (i === 2 ? DRAG_TO : v))
 const AFTER_TYPE = AFTER_DRAG.map((v, i) => (i === 4 ? 3675.5 : v))
 const KEPT = (() => {
   const t = AFTER_TYPE.reduce((a, b) => a + b, 0)
@@ -62,7 +64,7 @@ function Scene({ step, k }: { step: number; k: number }) {
     a[1] + (b[1] - a[1]) * m,
   ]
   if (step === 0) {
-    rem[2] = Math.round((2500 - 1200 * seg(k, 0.28, 0.75)) / 100) * 100
+    rem[2] = Math.round((2500 + (DRAG_TO - 2500) * seg(k, 0.28, 0.75)) / 100) * 100
     down = k > 0.24 && k < 0.85
     cur = k < 0.24 ? glide([470, 40], [tx(6), ty(2500)], seg(k, 0, 0.2)) : [tx(6), ty(rem[2])]
     if (k > 0.24) {
@@ -71,7 +73,7 @@ function Scene({ step, k }: { step: number; k: number }) {
     }
   } else if (step === 1) {
     rem = AFTER_DRAG.slice()
-    cur = glide([tx(6), ty(1300)], [tx(8), 232], seg(k, 0, 0.2))
+    cur = glide([tx(6), ty(DRAG_TO)], [tx(8), 232], seg(k, 0, 0.2))
     down = k > 0.2 && k < 0.26
     const s = '3675.50'
     const n = Math.floor(Math.max(0, Math.min(1, (k - 0.3) / 0.35)) * s.length)
