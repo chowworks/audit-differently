@@ -33,7 +33,7 @@ export interface ProgressRow {
   pace?: number
   /** Its spend plan's amount by the last closed month (#233): where it should be, in place of an even pace. */
   planned?: number | null
-  /** Under its name: the spend plan's chip and link (#233). */
+  /** On the right, under its forecast chip: the spend plan's words and button (#233). */
   plan?: ReactNode
   /** Its forecast, where the page shows one: its end as the tooltip writes it. */
   forecast?: ForecastResult & { end: string }
@@ -134,7 +134,6 @@ export function ProgressBars({
                   <b>{l.name}</b>
                 )}
                 <span className="fc-sub">{l.sub}</span>
-                {l.plan}
                 {click && !nameOpens && (
                   <button
                     type="button"
@@ -239,6 +238,7 @@ export function ProgressBars({
                 ) : (
                   l.right
                 )}
+                {l.plan}
               </div>
             </div>
           )

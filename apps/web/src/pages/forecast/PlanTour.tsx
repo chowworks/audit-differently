@@ -253,7 +253,8 @@ export function PlanTour({ onDone }: { onDone: () => void }) {
     const still = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
     const t0 = performance.now()
     const tick = (now: number) => {
-      const el = now - t0
+      // A frame's time can be a moment before t0: never a step before the first.
+      const el = Math.max(0, now - t0)
       const step = Math.floor(el / STEP_MS)
       if (step >= STEPS.length) return setAt({ step: STEPS.length, k: 1 })
       setAt({ step, k: still ? 1 : (el % STEP_MS) / STEP_MS })
