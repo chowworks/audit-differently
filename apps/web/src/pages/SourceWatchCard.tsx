@@ -4,7 +4,7 @@ import { useApi, useLoad } from '@/hooks/useApi'
 import { localDate } from '@/lib/format'
 import { Button, Card, ErrorNote, Notice } from '@/components/ui'
 
-const NEW_ISSUE = 'https://github.com/chowworks/audit-differently/issues/new'
+const NEW_ISSUE = 'https://github.com/ludakhris/audit-differently/issues/new'
 
 /** GitHub's own new-issue form, filled in. A person reads it and files it; the app sends GitHub nothing itself. */
 function issueLink(f: SourceFlag): string {
