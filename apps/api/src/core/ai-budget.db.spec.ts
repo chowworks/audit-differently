@@ -11,18 +11,36 @@ suite('AiReadDay', () => {
     db = await migratedDb()
     await db.exec(`CREATE ROLE ad_app NOLOGIN;\n${appRoleGrantsSql('ad_app').join(';\n')};`)
     for (const id of ['W1', 'W2']) await insert(db, 'Workspace', { id, name: id })
+    for (const [id, role] of [
+      ['bk', 'bookkeeper'],
+      ['aud', 'auditor'],
+    ] as const) {
+      await insert(db, 'User', { id, email: `${id}@example.org` })
+      for (const workspaceId of ['W1', 'W2'])
+        await insert(db, 'Membership', {
+          id: `${id}-${workspaceId}`,
+          userId: id,
+          workspaceId,
+          role,
+        })
+    }
   })
   beforeEach(() => db.exec(`DELETE FROM "AiReadDay"`))
   afterAll(() => db.close())
 
   /** One transaction as the API's role in `workspace`, kept (so the next one sees its counts). */
-  async function as<T>(workspace: string, fn: () => Promise<T>, sharedLink = ''): Promise<T> {
+  async function as<T>(
+    workspace: string,
+    fn: () => Promise<T>,
+    { user = 'bk', sharedLink = '' } = {}
+  ): Promise<T> {
     await db.exec('BEGIN')
     try {
       await db.exec('SET LOCAL ROLE ad_app')
       await db.query(
-        `SELECT set_config('app.workspace_ids', $1, true), set_config('app.shared_link', $2, true)`,
-        [workspace, sharedLink]
+        `SELECT set_config('app.workspace_ids', $1, true), set_config('app.shared_link', $2, true),
+           set_config('app.user_id', $3, true)`,
+        [workspace, sharedLink, user]
       )
       const out = await fn()
       await db.exec('COMMIT')
@@ -78,14 +96,25 @@ suite('AiReadDay', () => {
     expect(await as('W1', () => take('W1', 1, 1))).toMatchObject({ taken: true, workspaceReads: 1 })
   })
 
-  it("counts for the caller's own workspace only, never for a shared link", async () => {
-    await expect(as('W1', () => take('W2'))).rejects.toThrow(/own workspace only/)
-    await expect(as('', () => take('W1'))).rejects.toThrow(/own workspace only/)
-    await expect(as('W1', () => take('W1'), 'SL-1')).rejects.toThrow(/own workspace only/)
+  it('counts only for an owner or bookkeeper of the workspace, never for a shared link', async () => {
+    const refused = /writes to only/
+    await expect(as('W1', () => take('W2'))).rejects.toThrow(refused)
+    await expect(as('', () => take('W1'))).rejects.toThrow(refused)
+    await expect(as('W1', () => take('W1'), { user: 'aud' })).rejects.toThrow(refused)
+    await expect(as('W1', () => take('W1'), { user: '' })).rejects.toThrow(refused)
+    await expect(as('W1', () => take('W1'), { user: '', sharedLink: 'SL-1' })).rejects.toThrow(
+      refused
+    )
   })
 
-  it('is read by its own workspace, and written by nobody directly', async () => {
+  it('is read by owners and bookkeepers of its workspace, and written by nobody directly', async () => {
     await as('W2', () => take('W2'))
+    for (const who of [{ user: 'aud' }, { user: '', sharedLink: 'SL-1' }])
+      await as(
+        'W2',
+        async () => expect((await db.query(`SELECT * FROM "AiReadDay"`)).rows).toEqual([]),
+        who
+      )
     await as('W1', async () => {
       expect((await db.query(`SELECT * FROM "AiReadDay"`)).rows).toEqual([])
     })

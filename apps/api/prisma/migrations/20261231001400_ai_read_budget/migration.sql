@@ -1,6 +1,9 @@
 -- Issue #254: daily budgets for AI reading, one per workspace and one for the whole app. How many times each workspace
 -- sent something to AI on each day (US Eastern), kept here so a deploy or a second instance does not start the count again.
 -- A count only: never a file, a person or anything read. Add-only.
+-- The SystemSetting check below needs the table to itself; give up rather than hold up the running API behind it.
+SET lock_timeout = '10s';
+
 CREATE TABLE "AiReadDay" (
   "workspaceId" TEXT NOT NULL,
   "day" DATE NOT NULL,
@@ -12,11 +15,12 @@ CREATE TABLE "AiReadDay" (
 );
 CREATE INDEX "AiReadDay_day_idx" ON "AiReadDay"("day");
 
--- A member reads their own workspace's counts. Nobody writes one but ai_read_take below, which names the workspace
--- itself after checking it is the caller's, so the table needs no set_tenant or keep trigger.
+-- A workspace's owners and bookkeepers read its counts: never an auditor, a shared link or a person outside it. Nobody
+-- writes one but ai_read_take below, which names the workspace itself after checking the caller writes there, so
+-- the table needs no set_tenant or keep trigger.
 ALTER TABLE "AiReadDay" ENABLE ROW LEVEL SECURITY;
 CREATE POLICY "tenant_read" ON "AiReadDay" FOR SELECT
-  USING ("workspaceId" = ANY ((SELECT "app_workspace_ids"())::TEXT[]));
+  USING ("workspaceId" = ANY ((SELECT "app_writer_workspace_ids"())::TEXT[]));
 CREATE POLICY "tenant_insert" ON "AiReadDay" FOR INSERT WITH CHECK (false);
 CREATE POLICY "tenant_update" ON "AiReadDay" FOR UPDATE USING (false);
 CREATE POLICY "tenant_delete" ON "AiReadDay" FOR DELETE USING (false);
@@ -39,8 +43,8 @@ DECLARE
   ok BOOLEAN;
 BEGIN
   IF "app_shared_link_id"() IS NOT NULL OR workspace_id IS NULL
-     OR NOT (workspace_id = ANY ("app_workspace_ids"())) THEN
-    RAISE EXCEPTION 'AI reads are counted for the caller''s own workspace only' USING ERRCODE = '42501';
+     OR NOT (workspace_id = ANY ("app_writer_workspace_ids"())) THEN
+    RAISE EXCEPTION 'AI reads are counted for a workspace the caller writes to only' USING ERRCODE = '42501';
   END IF;
   PERFORM pg_advisory_xact_lock(hashtext('ai-read-budget'));
   SELECT COALESCE(SUM(d."reads") FILTER (WHERE d."workspaceId" = workspace_id), 0)::INTEGER,
