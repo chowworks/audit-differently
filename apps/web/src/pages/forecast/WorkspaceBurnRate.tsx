@@ -20,8 +20,10 @@ const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`
 function paceWords(r: AwardRow): string {
   if (r.watch === 'over') return `${money(-r.left)} over budget`
   if (!r.f.counted.length) return 'No closed month yet'
-  if (r.watch === 'on') return 'On pace'
-  return `${money(r.paceAmount)} ${r.watch === 'ahead' ? 'ahead of' : 'behind'} pace`
+  // A budget line's spend plan (#233) says where the award should be; else an even pace.
+  const word = r.f.planned != null ? 'plan' : 'pace'
+  if (r.watch === 'on') return `On ${word}`
+  return `${money(r.paceAmount)} ${r.watch === 'ahead' ? 'ahead of' : 'behind'} ${word}`
 }
 
 /**
@@ -153,6 +155,7 @@ export function WorkspaceBurnRate({ funds }: { funds: Funds }) {
                       spent: r.spent,
                       open: r.open,
                       pace: r.pace,
+                      planned: r.f.planned,
                       right: (
                         <b className={r.left < 0 ? 'fc-left over' : 'fc-left'}>
                           {r.left < 0 ? `${money(-r.left)} over` : `${money(r.left)} left`}

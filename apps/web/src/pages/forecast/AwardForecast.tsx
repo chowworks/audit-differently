@@ -7,13 +7,15 @@ import {
   cents,
   draftExplanation,
   monthsBetween,
+  planToDate,
   type ExplanationMonth,
   type ForecastData,
   type ForecastResult,
+  type SpendPlanData,
 } from '@ad/types'
 import { useApi, useLoad } from '@/hooks/useApi'
 import { useDataChanged } from '@/hooks/useChanged'
-import { Chip, Empty, ErrorNote, Modal, Tile } from '@/components/ui'
+import { Button, Chip, Empty, ErrorNote, Modal, Tile } from '@/components/ui'
 import { ForecastChip } from '@/components/ForecastChip'
 import { ProgressBars } from '@/components/ProgressBars'
 import { Placeholder } from '@/components/Placeholder'
@@ -21,6 +23,7 @@ import { SpendingLine } from '@/components/SpendingLine'
 import { money, periodLabel, shortDate } from '@/lib/format'
 import { forecastCsv, matchesTransaction, safeFileName, shortMonth } from '@/lib/forecast'
 import { ExplanationsHead, WhyBox } from './Explanations'
+import { SpendPlanModal } from './SpendPlanModal'
 import './forecast.css'
 
 type Row = ForecastResult & {
@@ -29,6 +32,7 @@ type Row = ForecastResult & {
   byMonth: number[]
   openByMonth?: number[]
   openExpected?: number[]
+  plan?: SpendPlanData | null
 }
 
 /**
@@ -47,6 +51,9 @@ export function AwardForecast({ id, month }: { id: string; month: string | null 
   )
   const [view, setView] = useState<'progress' | 'line'>('progress')
   const [open, setOpen] = useState<string | null>(null)
+  // The line whose spend plan is open in its popup (#233), and the line just saved, whose rows flash once.
+  const [planning, setPlanning] = useState<string | null>(null)
+  const [justSaved, setJustSaved] = useState<{ id: string; n: number } | null>(null)
   // The explanations as the person's last action left them (#115): each action answers with the month's explanations.
   const [explained, setExplained] = useState<ExplanationMonth | null>(null)
   // The budget is changed beside it, which can also send closed months back to a draft.
@@ -95,7 +102,43 @@ export function AwardForecast({ id, month }: { id: string; month: string | null 
       (t) => d.counted.includes(t.period) && (!explain || t.period <= explain.period)
     ),
   }
-  const whyOf = (row: { id: string; name: string; budget: number; byMonth: number[] }) => {
+  // A line's spend plan (#233): what each month to come expects, where it should be by now, and its chip and link.
+  const expectOf = (r: Row) => {
+    if (!r.plan) return undefined
+    const byMonth = new Map(r.plan.months.map((m, i) => [m, r.plan!.amounts[i]]))
+    return (month: string) => byMonth.get(month) ?? 0
+  }
+  const anyPlan = rows.some((r) => r.plan)
+  const usual = (r: Row) =>
+    d.counted.length ? r.byMonth.reduce((t, v) => t + v, 0) / d.counted.length : 0
+  // Its button opens the line's spend plan over the page; a saved plan replaces its forecast, and says so.
+  const planOf = (l: Row) => (
+    <span className="sp-line">
+      {l.plan && <span className="sp-from">From your plan</span>}
+      {l.plan?.scaled && (
+        <span className="fc-sub">Plan scaled to the new amount, until the plan is saved</span>
+      )}
+      <Button
+        size="sm"
+        kind="secondary"
+        aria-label={`${l.name}: ${l.plan ? 'edit plan' : 'set a plan'}`}
+        onClick={(ev) => {
+          ev.stopPropagation()
+          setPlanning(l.id)
+        }}
+      >
+        {l.plan ? 'Edit plan' : 'Set a plan'}
+      </Button>
+    </span>
+  )
+  const planLine = planning ? d.lines.find((l) => l.id === planning) : undefined
+  const whyOf = (row: {
+    id: string
+    name: string
+    budget: number
+    byMonth: number[]
+    plan?: SpendPlanData | null
+  }) => {
     const line = explain?.lines.find((l) => l.budgetLineId === row.id)
     // A submitted month shows only what printed: a line it never explained gets no box.
     return explain && line && (explain.editable || line.confirmedAt) ? (
@@ -212,6 +255,8 @@ export function AwardForecast({ id, month }: { id: string; month: string | null 
                     spent: l.spent,
                     open: cents((l.openByMonth ?? []).reduce((t, v) => t + v, 0)),
                     pace,
+                    planned: l.plan && last ? planToDate(l.plan, last) : null,
+                    plan: planOf(l),
                     forecast: { ...l, end },
                     below: whyOf(l),
                   }))}
@@ -231,10 +276,19 @@ export function AwardForecast({ id, month }: { id: string; month: string | null 
                       openByMonth: (d.open ?? []).map((_, i) =>
                         rows.reduce((t, r) => t + (r.openByMonth?.[i] ?? 0), 0)
                       ),
-                      // As its forecast counts it: each line's own charge or usual month, whichever is higher.
-                      openExpected: (d.open ?? []).map((_, i) =>
-                        rows.reduce((t, r) => t + Math.max(r.rate ?? 0, r.openByMonth?.[i] ?? 0), 0)
+                      // As its forecast counts it: each line's own charge or usual month (or plan), whichever is higher.
+                      openExpected: (d.open ?? []).map((m, i) =>
+                        rows.reduce(
+                          (t, r) =>
+                            t + Math.max(expectOf(r)?.(m) ?? r.rate ?? 0, r.openByMonth?.[i] ?? 0),
+                          0
+                        )
                       ),
+                      // With a plan on any line, each month to come is its lines' own months added up.
+                      expectAll: anyPlan
+                        ? (m: string) =>
+                            rows.reduce((t, r) => t + (expectOf(r)?.(m) ?? usual(r)), 0)
+                        : undefined,
                     },
                     ...rows,
                   ].map((r) => ({
@@ -249,6 +303,7 @@ export function AwardForecast({ id, month }: { id: string; month: string | null 
                     open: d.open,
                     openByMonth: r.openByMonth,
                     openExpected: r.openExpected,
+                    expected: 'expectAll' in r ? r.expectAll : expectOf(r),
                     forecast: r,
                   }))}
                   openLabel="View transactions"
@@ -287,8 +342,12 @@ export function AwardForecast({ id, month }: { id: string; month: string | null 
                       return (
                         // The whole row opens on a click; the keyboard and a screen reader use the line's button.
                         <tr
-                          key={l.id}
-                          className={click ? 'fc-click' : ''}
+                          key={
+                            justSaved && (l.id === justSaved.id || l.id === 'all')
+                              ? `${l.id}-${justSaved.n}`
+                              : l.id
+                          }
+                          className={`${click ? 'fc-click' : ''} ${justSaved && (l.id === justSaved.id || l.id === 'all') ? 'sp-flashrow' : ''}`}
                           onClick={click ? () => setOpen(l.id) : undefined}
                         >
                           <td>
@@ -305,6 +364,7 @@ export function AwardForecast({ id, month }: { id: string; month: string | null 
                           <td className="aud-num">{l.left == null ? '—' : money(l.left)}</td>
                           <td>
                             <ForecastChip f={l} />
+                            {l.plan && <span className="sp-from ml-2">From your plan</span>}
                           </td>
                           <td className="whitespace-nowrap">
                             {click && (
@@ -367,7 +427,8 @@ export function AwardForecast({ id, month }: { id: string; month: string | null 
                   </li>
                   <li>
                     The forecast assumes each line keeps spending at its burn rate until the award
-                    ends ({f.monthsLeft} month{f.monthsLeft === 1 ? '' : 's'} left).
+                    ends ({f.monthsLeft} month{f.monthsLeft === 1 ? '' : 's'} left). A line with a
+                    spend plan counts what its plan expects in each month instead.
                   </li>
                   <li>
                     Needs at least {FORECAST_MIN_MONTHS} closed or submitted months; before then the
@@ -381,6 +442,20 @@ export function AwardForecast({ id, month }: { id: string; month: string | null 
         </>
       )}
       {openRow && <TransactionsModal d={d} row={openRow} onClose={() => setOpen(null)} />}
+      {planLine && (
+        <SpendPlanModal
+          key={planLine.id}
+          d={d}
+          line={planLine}
+          onClose={() => setPlanning(null)}
+          onSaved={(next) => {
+            setData(next)
+            setExplained(null)
+            setPlanning(null)
+            setJustSaved((x) => ({ id: planLine.id, n: (x?.n ?? 0) + 1 }))
+          }}
+        />
+      )}
     </div>
   )
 }

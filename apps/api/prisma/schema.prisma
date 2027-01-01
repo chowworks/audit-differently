@@ -269,6 +269,22 @@ model BudgetLine {
   expenses          Expense[]
   modificationLines BudgetModificationLine[]
   explanations      BudgetLineExplanation[]
+  spendPlan         SpendPlan?
+
+  @@index([workspaceId])
+}
+
+/// A budget line's spend plan (#233): each month's planned spending, {"YYYY-MM": amount}, as saved against `total`,
+/// the line's approved amount then. A later modification scales it (each month keeps its share). Burn rate page only.
+model SpendPlan {
+  id           String     @id @default(uuid())
+  workspaceId  String? // set by trigger
+  budgetLineId String     @unique
+  months       Json
+  total        Decimal    @db.Decimal(12, 2)
+  savedAt      DateTime   @default(now())
+  savedByEmail String
+  budgetLine   BudgetLine @relation(fields: [budgetLineId], references: [id], onDelete: Cascade)
 
   @@index([workspaceId])
 }

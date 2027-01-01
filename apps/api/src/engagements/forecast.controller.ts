@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Put, Query, UseGuards } from '@nestjs/common'
+import { Body, Controller, Delete, Get, Param, Put, Query, UseGuards } from '@nestjs/common'
 import type { AwardFunds, ExplanationMonth, ForecastData, ForecastWatch } from '@ad/types'
 import { AuthenticatedGuard } from '../auth/authenticated.guard'
 import { BodyReader } from '../core/body'
@@ -62,5 +62,46 @@ export class ForecastController {
       reportId,
       text
     )
+  }
+
+  /** Sets one budget line's spend plan (#233): `months`, each month of the award to what it expects spent. */
+  @Put('engagements/:id/spend-plans/:lineId')
+  async savePlan(
+    @UserId() userId: string,
+    @Param('id') id: string,
+    @Param('lineId') lineId: string,
+    @Body() body: unknown
+  ): Promise<ForecastData> {
+    const b = new BodyReader(body)
+    const months = b.any('months')
+    const ok =
+      typeof months === 'object' &&
+      months !== null &&
+      !Array.isArray(months) &&
+      Object.values(months).every((v) => typeof v === 'number' && Number.isFinite(v))
+    if (!ok) b.problem('months', 'months must be an object of month to amount')
+    // What the page planned against (#233 review): the approved amount, and when the plan it loaded was saved.
+    const total = b.has('total') ? b.any('total') : undefined
+    if (total !== undefined && !(typeof total === 'number' && Number.isFinite(total)))
+      b.problem('total', 'total must be a number')
+    const savedAt = b.has('savedAt') ? b.string('savedAt', { nullable: true }) : undefined
+    b.done()
+    return this.forecasts.savePlan(
+      await this.callers.load(userId),
+      id,
+      lineId,
+      months as Record<string, number>,
+      { total: total as number | undefined, savedAt }
+    )
+  }
+
+  /** Removes one budget line's spend plan (#233): back to an even pace. */
+  @Delete('engagements/:id/spend-plans/:lineId')
+  async removePlan(
+    @UserId() userId: string,
+    @Param('id') id: string,
+    @Param('lineId') lineId: string
+  ): Promise<ForecastData> {
+    return this.forecasts.removePlan(await this.callers.load(userId), id, lineId)
   }
 }

@@ -49,7 +49,8 @@ export function awardRows(funds: AwardFunds[]): AwardRow[] {
       const open = add(f.openSpent ?? [])
       const spent = cents(closed + open)
       const pace = awardPace(f)
-      const p = paceOf(closed, f.budget, pace)
+      // A line's spend plan (#233) says where the award should be; else an even pace.
+      const p = paceOf(closed, f.budget, pace, f.planned)
       return {
         f,
         spent,

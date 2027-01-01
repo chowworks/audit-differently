@@ -48,6 +48,8 @@ export interface LineSeries {
   openExpected?: number[]
   /** Its forecast, where the page shows one. */
   forecast?: ForecastResult
+  /** What each month to come expects, 'YYYY-MM', when a spend plan says it (#233); else the burn rate. */
+  expected?: (month: string) => number
   /** Beside its name in the list when there is no forecast. */
   chip?: ReactNode
 }
@@ -135,7 +137,7 @@ export function SpendingLine({
           cum,
           lastX,
           months,
-          rate ?? 0,
+          l.expected ? (k) => l.expected!(addMonths(start, k - 1)) : (rate ?? 0),
           new Map(openMonths.map((o) => [monthsBetween(start, o.m), o.expected]))
         )
   const projAt = (k: number) => steps.find(([at]) => at === k)?.[1] ?? cum
@@ -412,7 +414,8 @@ export function SpendingLine({
             "has no spending yet, so there's no burn rate or forecast."
           ) : (
             <>
-              spends about <b>{money(rate)}</b> a month and is set to reach{' '}
+              spends about <b>{money(rate)}</b> a month
+              {l.expected ? ', follows its spend plan from here,' : ''} and is set to reach{' '}
               <b>{money(f.projected ?? 0)}</b> by {shortDate(l.endDate)}:{' '}
               {(f.left ?? 0) >= 0 ? (
                 <>

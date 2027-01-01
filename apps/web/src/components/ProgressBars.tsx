@@ -28,9 +28,13 @@ export interface ProgressRow {
   open?: number
   /**
    * How much of its period is behind it, 0 to 1: where an even pace would be. Not drawn for shares. Left out, the row
-   * is held against no pace and never flagged as underspending: a funder's page (#237), until spend plans (#233).
+   * is held against no pace and never flagged as underspending: a funder's page (#237).
    */
   pace?: number
+  /** Its spend plan's amount by the last closed month (#233): where it should be, in place of an even pace. */
+  planned?: number | null
+  /** On the right, under its forecast chip: the spend plan's words and button (#233). */
+  plan?: ReactNode
   /** Its forecast, where the page shows one: its end as the tooltip writes it. */
   forecast?: ForecastResult & { end: string }
   /** The right-hand column when there is no forecast. */
@@ -84,7 +88,9 @@ export function ProgressBars({
         {rows.some((l) => l.pace != null) && (
           <span>
             <i className="fc-key-pace" />
-            Where an even pace would be at the last closed month
+            {rows.some((l) => l.planned != null)
+              ? 'Where its plan, or else an even pace, would be at the last closed month'
+              : 'Where an even pace would be at the last closed month'}
           </span>
         )}
       </div>
@@ -96,7 +102,11 @@ export function ProgressBars({
           const click = canOpen(l.id)
           const open = Math.max(0, l.open ?? 0)
           const pace = l.pace ?? 0
-          const p = paceOf(l.spent - (l.open ?? 0), l.budget, pace)
+          const p = paceOf(l.spent - (l.open ?? 0), l.budget, pace, l.planned)
+          const planned = l.planned != null
+          // Where it should be by now: its plan, else an even pace (none before a closed month).
+          const target = pace > 0 ? (l.planned ?? l.budget * pace) : null
+          const word = planned ? 'plan' : 'pace'
           const share = l.budget > 0 ? (l.spent / l.budget) * 100 : 0
           const pct = percentText(l.spent, l.budget)
           return (
@@ -170,7 +180,7 @@ export function ProgressBars({
                     />
                   )}
                   <span className="fc-cap" style={{ left: w(l.budget) }} />
-                  {pace > 0 && <span className="fc-pace" style={{ left: w(l.budget * pace) }} />}
+                  {target != null && <span className="fc-pace" style={{ left: w(target) }} />}
                   {tip?.id === l.id && (
                     <span className="fc-tip" style={{ left: `${tip.x}%`, top: 0 }}>
                       <b>{l.name}</b>
@@ -184,9 +194,9 @@ export function ProgressBars({
                       {l.pace != null && (
                         <>
                           <br />
-                          {pace > 0
-                            ? `Even pace at the last closed month: ${money(l.budget * pace)}`
-                            : 'No closed month yet'}
+                          {target == null
+                            ? 'No closed month yet'
+                            : `${planned ? 'Plan' : 'Even pace'} at the last closed month: ${money(target)}`}
                         </>
                       )}
                       {f?.projected != null && (
@@ -206,8 +216,8 @@ export function ProgressBars({
                   {l.spent > 0 && pace > 0 && (
                     <span className={`fc-ahead ${p.kind}`}>
                       {p.kind === 'on'
-                        ? 'On pace'
-                        : `${money(p.amount)} ${p.kind === 'ahead' ? 'ahead of' : 'behind'} pace`}
+                        ? `On ${word}`
+                        : `${money(p.amount)} ${p.kind === 'ahead' ? 'ahead of' : 'behind'} ${word}`}
                     </span>
                   )}
                 </div>
@@ -228,6 +238,7 @@ export function ProgressBars({
                 ) : (
                   l.right
                 )}
+                {l.plan}
               </div>
             </div>
           )

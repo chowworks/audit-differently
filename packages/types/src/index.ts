@@ -1695,6 +1695,112 @@ export interface ForecastLineData {
   byMonth: number[]
   /** Charged so far in each open month, in the order of `open`. */
   openByMonth?: number[]
+  /** Its spend plan (#233), scaled to the approved amount; null or absent: its forecast runs at its burn rate. */
+  plan?: SpendPlanData | null
+}
+
+/**
+ * A budget line's spend plan (#233): what the team expects to spend in each month of the award, set in its popup on the
+ * Budget tab. Saved, it replaces the line's forecast: spent so far plus what the plan expects in each month still to
+ * come. It may leave money unspent or run over: the forecast says so. It changes only the Budget tab and the burn rate.
+ */
+export interface SpendPlanData {
+  /** Every month of the award, 'YYYY-MM', oldest first. */
+  months: string[]
+  /** What the plan expects spent in each of `months`, to the cent. */
+  amounts: number[]
+  /** The approved amount (or the award's months) changed since it was saved, and each month grew or shrank with it. */
+  scaled: boolean
+  savedAt: string
+  /** The staff email of who saved it. */
+  savedBy: string
+}
+
+/** A dragged point of a spend plan moves by this much (owner's decision, #233). */
+export const SPEND_PLAN_STEP = 100
+
+/** What the plan expected spent by the end of `period`, that month included. */
+export function planToDate(
+  plan: Pick<SpendPlanData, 'months' | 'amounts'>,
+  period: string
+): number {
+  return cents(plan.months.reduce((t, m, i) => (m <= period ? t + plan.amounts[i] : t), 0))
+}
+
+/** The award's months, 'YYYY-MM', oldest first: none when it has no dates or ends before it starts. */
+function awardMonths(periodStart: string, periodEnd: string): string[] {
+  const start = periodStart.slice(0, 7)
+  const n = monthsBetween(start, periodEnd.slice(0, 7))
+  return n > 0 ? Array.from({ length: n }, (_, i) => addMonths(start, i)) : []
+}
+
+/**
+ * Where a line with no plan starts (#233): the approved amount spread evenly over the award's months, to the cent, the
+ * cents left over on the last month. The closed months keep these amounts until a plan is saved.
+ */
+export function evenPlan(periodStart: string, periodEnd: string, budget: number): number[] {
+  const months = awardMonths(periodStart, periodEnd)
+  if (!months.length) return []
+  const each = Math.floor((budget / months.length) * 100) / 100
+  const amounts = months.map(() => each)
+  amounts[amounts.length - 1] = cents(budget - each * (months.length - 1))
+  return amounts
+}
+
+/**
+ * A saved plan over the award as it is today (#233): its months inside the award, each grown or shrunk by as much as
+ * the approved amount changed since it was saved, so the plan keeps its shape against the new amount. A month the award
+ * gained since is planned at $0. Null when it plans nothing inside the award.
+ */
+export function scalePlan(
+  saved: Record<string, number>,
+  savedTotal: number,
+  periodStart: string,
+  periodEnd: string,
+  budget: number
+): Pick<SpendPlanData, 'months' | 'amounts' | 'scaled'> | null {
+  const months = awardMonths(periodStart, periodEnd)
+  if (!months.length) return null
+  const raw = months.map((m) => Math.max(0, Number(saved[m]) || 0))
+  if (raw.every((v) => v <= 0)) return null
+  const factor = savedTotal > 0 ? budget / savedTotal : 1
+  const scaled =
+    cents(savedTotal) !== cents(budget) ||
+    Object.keys(saved).some((m) => !months.includes(m) && Number(saved[m]) > 0) ||
+    // Months the award gained since it was saved: planned at $0 until someone saves it again.
+    months.some((m) => !(m in saved))
+  return { months, amounts: raw.map((v) => cents(v * factor)), scaled }
+}
+
+/**
+ * Why a plan can't be saved (#233), or null: one amount for each month of the award, none negative, to the cent, and
+ * the closed months (through `lastCounted`) exactly as `locked` has them: what the plan already said for them. A plan
+ * may total more or less than the approved amount: the forecast says it will run over or leave money unspent.
+ */
+export function spendPlanProblem(
+  amounts: Record<string, number>,
+  periodStart: string,
+  periodEnd: string,
+  locked?: { lastCounted: string | null; amounts: number[] }
+): string | null {
+  const list = awardMonths(periodStart, periodEnd)
+  if (!list.length) return 'The award needs its start and end dates before a plan can be set.'
+  const months = new Set(list)
+  for (const [m, v] of Object.entries(amounts)) {
+    if (!months.has(m)) return `${m} is not a month of the award.`
+    if (typeof v !== 'number' || !Number.isFinite(v)) return `The amount for ${m} is not a number.`
+    if (v < 0) return 'No month can be less than $0.'
+    if (cents(v) !== v) return `The amount for ${m} has more than two decimals.`
+  }
+  const last = locked?.lastCounted
+  if (locked && last) {
+    const changed = list.find(
+      (m, i) => m <= last && cents(Number(amounts[m]) || 0) !== cents(locked.amounts[i] ?? 0)
+    )
+    if (changed)
+      return 'A closed month changed meanwhile. Open the plan again: closed months keep what the plan said for them.'
+  }
+  return null
 }
 
 /** What the forecast page reads: the counted months, each line's spending in them, and the transactions behind it. */
@@ -1772,8 +1878,8 @@ const monthWords = (period: string) =>
   `${MONTH_WORDS[Number(period.slice(5, 7)) - 1]} ${period.slice(0, 4)}`
 /** Whole dollars, as a sentence on the form says them: $1,234. */
 const usd = (n: number) => `$${Math.round(n).toLocaleString('en-US')}`
-/** Within this share of the approved amount, a line is on plan (as the page's "On pace"). */
-const ON_PLAN_BAND = 0.03
+/** A gap as a sentence says it: whole dollars, or cents when it is under a dollar (never "$0 over the plan"). */
+const gapWords = (n: number) => (Math.round(n) === 0 ? `$${n.toFixed(2)}` : usd(n))
 
 /** 'a', 'a and b', 'a, b and c'. */
 const listOf = (items: string[]) =>
@@ -1783,13 +1889,20 @@ const listOf = (items: string[]) =>
 
 /**
  * The app's draft of a budget line's explanation for the latest counted month (#115): one sentence, how far the line is
- * from the plan (the approved amount spread evenly over the award's months) and what caused it. "$1,844 over the plan
+ * from the plan (its spend plan, #233, else the approved amount spread evenly over the award's months) and what caused
+ * it. On plan only to the cent (owner's decision, 2026-12-29: no band). "$1,844 over the plan
  * because of September payroll: 3 pay runs. The other months had 2." It never repeats what the bar already shows. No AI:
  * nothing leaves the app, and a person confirms or edits it before it prints. Null when there is nothing to say.
  */
 export function draftExplanation(
   d: Pick<ForecastData, 'engagement' | 'counted' | 'transactions'>,
-  line: { id: string; name: string; budget: number; byMonth: number[] }
+  line: {
+    id: string
+    name: string
+    budget: number
+    byMonth: number[]
+    plan?: Pick<SpendPlanData, 'months' | 'amounts'> | null
+  }
 ): string | null {
   const start = d.engagement.periodStart?.slice(0, 7)
   const end = d.engagement.periodEnd?.slice(0, 7)
@@ -1799,23 +1912,28 @@ export function draftExplanation(
   if (total <= 0) return null
   const perMonth = line.budget / total
   const spent = line.byMonth.reduce((t, v) => t + v, 0)
-  const diff = spent - line.budget * evenPaceShare(start, end, last)
-  // Within the band, or less than a dollar off (never "$0 over the plan").
-  if (Math.abs(diff) < line.budget * ON_PLAN_BAND || Math.round(Math.abs(diff)) < 1)
-    return 'On plan to date.'
+  const expected = line.plan
+    ? planToDate(line.plan, last)
+    : line.budget * evenPaceShare(start, end, last)
+  const diff = cents(spent - expected)
+  if (diff === 0) return 'On plan to date.'
   const rows = d.transactions.filter((t) => t.budgetLineId === line.id)
 
   if (diff < 0) {
     // A month with no rows at all: one whose charges a refund netted to nothing still had spending.
     const quiet = d.counted.filter((p) => !rows.some((t) => t.period === p)).map(monthWords)
-    return quiet.length
-      ? `${usd(-diff)} under the plan because there was no spending in ${listOf(quiet)}.`
-      : `${usd(-diff)} under the plan because spending is ${usd(spent / monthsBetween(start, last))} a month, and the plan is ${usd(perMonth)} a month.`
+    if (quiet.length)
+      return `${gapWords(-diff)} under the plan because there was no spending in ${listOf(quiet)}.`
+    return line.plan
+      ? `${gapWords(-diff)} under the plan because ${usd(spent)} was spent by ${monthWords(last)}, and the plan expected ${usd(expected)}.`
+      : `${gapWords(-diff)} under the plan because spending is ${usd(spent / monthsBetween(start, last))} a month, and the plan is ${usd(perMonth)} a month.`
   }
 
   // Past its whole approved amount: over budget, not only over the plan.
   const over =
-    spent > line.budget ? `${usd(spent - line.budget)} over budget` : `${usd(diff)} over the plan`
+    spent > line.budget
+      ? `${gapWords(spent - line.budget)} over budget`
+      : `${gapWords(diff)} over the plan`
   // The month that spent the most past one month of the plan caused it.
   const top = d.counted
     .map((p, i) => ({ p, amount: line.byMonth[i] }))
@@ -1895,6 +2013,11 @@ export interface AwardFunds {
   openSpent?: number[]
   /** Its budget lines over every month so far, the open ones included. */
   lines: { id: string; name: string; budget: number; spent: number }[]
+  /**
+   * Where it should be by the last counted month when a line has a spend plan (#233): each planned line's plan to date,
+   * the others at an even pace. Null or absent: no line has a plan, so an even pace.
+   */
+  planned?: number | null
 }
 
 /** An engagement on the Overview's "Forecasts to watch": its whole award, and the line that runs out first. */
@@ -1929,7 +2052,9 @@ export function addMonths(period: string, n: number): string {
  * One budget line's (or the whole award's) forecast: `counted` months of spending, `monthsLeft` to go, and what the open
  * months have charged so far. An open month after the last counted one takes the place of a usual month when it has
  * charged more; an earlier one was never counted, so it is added as it stands. `expected` is a whole award's month, its
- * lines' own added up, so the award's forecast is the sum of its lines'.
+ * lines' own added up, so the award's forecast is the sum of its lines'. `perMonth`, when given, is what each month to
+ * come expects in place of the usual month: a spend plan's month (#233), so the forecast is spent plus what the plan
+ * still expects.
  */
 export function forecastOf(
   budget: number,
@@ -1937,11 +2062,12 @@ export function forecastOf(
   counted: number,
   monthsLeft: number,
   lastCounted: string,
-  open: { period: string; amount: number; expected?: number }[] = []
+  open: { period: string; amount: number; expected?: number }[] = [],
+  perMonth?: (month: string) => number
 ): ForecastResult {
   const spent = cents(open.reduce((t, m) => t + m.amount, closed))
   const hasPace = closed > 0 && counted > 0
-  if (!hasPace && spent <= 0)
+  if (!hasPace && spent <= 0 && !perMonth)
     return {
       budget,
       spent,
@@ -1960,7 +2086,7 @@ export function forecastOf(
   let runsOut: string | null = cents(total) >= budget ? lastCounted : null
   for (let k = 1; k <= Math.max(0, monthsLeft); k++) {
     const month = addMonths(lastCounted, k)
-    total += Math.max(rate, after.get(month) ?? 0)
+    total += Math.max(perMonth ? perMonth(month) : rate, after.get(month) ?? 0)
     if (!runsOut && cents(total) >= budget) runsOut = month
   }
   // Rounded to the cent before its sign is read: a line spent to the cent has nothing left, never a hair over.
@@ -1994,7 +2120,9 @@ export function awardForecast(
   const start = d.engagement.periodStart?.slice(0, 7)
   const end = d.engagement.periodEnd?.slice(0, 7)
   const n = d.counted.length
-  const last = d.counted[n - 1] ?? start ?? ''
+  // With nothing counted yet, the forecast starts at the award's first month (#233 review): counted from the month
+  // before it, so that first month is projected too.
+  const last = d.counted[n - 1] ?? (start ? addMonths(start, -1) : '')
   // An award that ends before it starts has no period to forecast over: treated as having no dates.
   // monthsBetween counts both ends: the months after the last counted one are one fewer.
   const monthsTotal = start && end ? Math.max(0, monthsBetween(start, end)) : 0
@@ -2003,6 +2131,15 @@ export function awardForecast(
   const sum = (a: number[]) => a.reduce((t, v) => t + v, 0)
   const open = d.open ?? []
   const charged = (l: ForecastLineData, i: number) => l.openByMonth?.[i] ?? 0
+  // A line with a spend plan expects its plan's month (#233); the others, their usual month.
+  const planned = (l: ForecastLineData) => {
+    if (!l.plan) return undefined
+    const byMonth = new Map(l.plan.months.map((m, i) => [m, l.plan!.amounts[i]]))
+    return (month: string) => byMonth.get(month) ?? 0
+  }
+  const usual = (l: ForecastLineData) => (n ? sum(l.byMonth) / n : 0)
+  const expectOf = (l: ForecastLineData, month: string) => planned(l)?.(month) ?? usual(l)
+  const anyPlan = d.lines.some((l) => l.plan)
   const lines = d.lines.map((l) => ({
     ...l,
     ...forecastOf(
@@ -2011,7 +2148,8 @@ export function awardForecast(
       n,
       monthsLeft,
       last,
-      open.map((period, i) => ({ period, amount: charged(l, i) }))
+      open.map((period, i) => ({ period, amount: charged(l, i) })),
+      planned(l)
     ),
   }))
   const total = forecastOf(
@@ -2024,8 +2162,10 @@ export function awardForecast(
       period,
       amount: sum(d.lines.map((l) => charged(l, i))),
       // The unrounded pace, as each line's own forecast uses: rounded ones add up to a cent over.
-      expected: sum(lines.map((l) => Math.max(n ? sum(l.byMonth) / n : 0, charged(l, i)))),
-    }))
+      expected: sum(d.lines.map((l) => Math.max(expectOf(l, period), charged(l, i)))),
+    })),
+    // With a plan on any line, each month to come is its lines' own months added up, so the total stays their sum.
+    anyPlan ? (month) => sum(d.lines.map((l) => expectOf(l, month))) : undefined
   )
   return { notReady, monthsTotal, monthsLeft, lines, total }
 }
