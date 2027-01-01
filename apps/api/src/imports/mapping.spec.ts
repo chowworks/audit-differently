@@ -256,14 +256,14 @@ describe('aiGuessColumns', () => {
   })
 
   it('asks nothing without ANTHROPIC_API_KEY', async () => {
-    expect(await aiGuessColumns(headers, {})).toBeNull()
+    expect(await aiGuessColumns(headers, async () => true, {})).toBeNull()
     expect(mockCreate).not.toHaveBeenCalled()
     expect(mockOptions).toEqual([])
   })
 
   it('sends the column names alone through the SDK, and keeps only names the file has', async () => {
     mockCreate.mockResolvedValue(answer('{"date":"Date","vendor":"Name","amount":"Total"}'))
-    expect(await aiGuessColumns(headers, { ANTHROPIC_API_KEY: 'test' })).toEqual({
+    expect(await aiGuessColumns(headers, async () => true, { ANTHROPIC_API_KEY: 'test' })).toEqual({
       date: 'Date',
       vendor: 'Name',
     })
@@ -284,15 +284,15 @@ describe('aiGuessColumns', () => {
     ]
     for (const f of failures) {
       mockCreate.mockRejectedValueOnce(f)
-      expect(await aiGuessColumns(headers, env)).toBeNull()
+      expect(await aiGuessColumns(headers, async () => true, env)).toBeNull()
     }
     mockCreate.mockResolvedValueOnce(answer('no idea'))
-    expect(await aiGuessColumns(headers, env)).toBeNull()
+    expect(await aiGuessColumns(headers, async () => true, env)).toBeNull()
     // Cut short: even a good-looking answer is not used.
     mockCreate.mockResolvedValueOnce(answer('{"date":"Date","vendor":"Name"}', 'max_tokens'))
-    expect(await aiGuessColumns(headers, env)).toBeNull()
+    expect(await aiGuessColumns(headers, async () => true, env)).toBeNull()
     mockCreate.mockResolvedValueOnce({ stop_reason: 'end_turn', content: [] })
-    expect(await aiGuessColumns(headers, env)).toBeNull()
+    expect(await aiGuessColumns(headers, async () => true, env)).toBeNull()
     expect(warn).toHaveBeenCalledTimes(6)
     expect(JSON.stringify(warn.mock.calls)).not.toContain('sk-test-secret')
     expect(String(warn.mock.calls[0]![0])).toContain('answered 529')

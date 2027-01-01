@@ -1,7 +1,7 @@
 /**
  * The numbers a platform admin sets for every workspace (Admin tools → System settings; owner's decisions, 2026-12-29),
  * one entry each. A key with no saved row uses its `initial`. The database holds each key to the same range (migration
- * 20261231000200). A new setting is one entry here, its range in that constraint, and its readers.
+ * 20261231001400). A new setting is one entry here, its range in that constraint, and its readers.
  */
 export const SYSTEM_SETTINGS = {
   'max-funders': {
@@ -102,6 +102,33 @@ export const SYSTEM_SETTINGS = {
     initial: 30,
     min: 7,
     max: 365,
+  },
+  'person-limit-times': {
+    group: 'Request limits',
+    label: "Each signed-in person's limit",
+    hint: 'A person may make this many times the requests a minute that one network address may. Only recorded for now: passing it stops nothing.',
+    unit: 'times',
+    initial: 2,
+    min: 1,
+    max: 10,
+  },
+  'ai-reads-workspace-day': {
+    group: 'AI reading',
+    label: 'AI reads a day for one workspace',
+    hint: 'Only recorded for now: passing it stops nothing. The day starts at midnight Eastern time.',
+    unit: 'reads',
+    initial: 1000,
+    min: 1,
+    max: 100_000,
+  },
+  'ai-reads-app-day': {
+    group: 'AI reading',
+    label: 'AI reads a day for the whole app',
+    hint: 'All workspaces together. Only recorded for now: passing it stops nothing.',
+    unit: 'reads',
+    initial: 5000,
+    min: 1,
+    max: 100_000,
   },
 } as const
 

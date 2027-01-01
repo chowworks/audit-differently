@@ -92,6 +92,8 @@ export const TENANT_TABLES: ReadonlySet<string> = new Set([
   // No workspace: the official sources the rule sets cite (migration 20261231000800). Its policies read app.admin and
   // app.system.
   'SourceWatch',
+  // How many AI reads each workspace made on each day (migration 20261231001400, #254): only ai_read_take writes it.
+  'AiReadDay',
 ])
 
 type Fields = Map<string, string> // relation field name -> the model it points at

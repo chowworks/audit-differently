@@ -9,6 +9,7 @@ import { Reflector } from '@nestjs/core'
 import { TERMS_REQUIRED_CODE } from '@ad/types'
 import { identifyCaller } from '../core/tenant-context'
 import { ClerkService } from './clerk.service'
+import { PersonLimit } from './request-limits'
 import { SKIP_TERMS_GATE } from './skip-terms-gate.decorator'
 import { TermsService } from './terms.service'
 
@@ -25,7 +26,8 @@ export class AuthenticatedGuard implements CanActivate {
   constructor(
     private readonly clerk: ClerkService,
     private readonly terms: TermsService,
-    private readonly reflector: Reflector
+    private readonly reflector: Reflector,
+    private readonly personLimit: PersonLimit
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
@@ -39,6 +41,7 @@ export class AuthenticatedGuard implements CanActivate {
     if (!userId) throw new UnauthorizedException('Invalid or expired token')
     request.userId = userId
     identifyCaller({ userId })
+    await this.personLimit.count(context, userId)
     const skip = this.reflector.getAllAndOverride<boolean | undefined>(SKIP_TERMS_GATE, [
       context.getHandler(),
       context.getClass(),

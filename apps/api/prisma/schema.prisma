@@ -66,6 +66,7 @@ model Workspace {
   accountMappings            AccountMapping[]
   lineAliases                LineAlias[]
   booksBills                 BooksBill[]
+  aiReadDays                 AiReadDay[]
 }
 
 // Something a member asked for: today, an addition to one of the workspace's lists. Kept so the product can
@@ -1129,6 +1130,18 @@ model SystemSetting {
   changedAt      DateTime @default(now())
 
   @@index([key, changedAt])
+}
+
+// How many times each workspace sent something to AI on each day, US Eastern (migration 20261231001400, #254): what the daily AI
+// budgets count. Only the database function ai_read_take writes it. A count only: never a file, a person or a value read.
+model AiReadDay {
+  workspaceId String
+  day         DateTime  @db.Date
+  reads       Int       @default(0)
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@id([workspaceId, day])
+  @@index([day])
 }
 
 // What a platform admin did that has no history of its own (migration 20261231000200): today an email run again.

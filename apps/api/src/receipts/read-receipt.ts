@@ -1,6 +1,7 @@
 import Anthropic from '@anthropic-ai/sdk'
 import { Logger } from '@nestjs/common'
 import type { DocumentSensitivity, ReceiptReadBy } from '@ad/types'
+import type { AiGate } from '../core/ai-budget'
 import { aiFailure } from '../imports/ai-guess'
 
 const logger = new Logger('ReadReceipt')
@@ -105,6 +106,7 @@ export async function pdfText(buffer: Buffer): Promise<string> {
 export async function aiRead(
   buffer: Buffer,
   contentType: string,
+  gate: AiGate,
   env: NodeJS.ProcessEnv = process.env
 ): Promise<Omit<ReceiptRead, 'readBy'> | null> {
   const apiKey = env.ANTHROPIC_API_KEY
@@ -118,6 +120,7 @@ export async function aiRead(
   else return null
   const prompt =
     'This is a receipt or invoice for a business expense. Answer with one JSON object only: {"amount": the total paid as a number, "date": the date of the purchase as YYYY-MM-DD, "vendor": the business that issued it}. Use null for anything you cannot read.'
+  if (!(await gate())) return null
   try {
     const client = new Anthropic({ apiKey, timeout: 15_000, maxRetries: 1 })
     const res = await client.messages.create({
@@ -156,13 +159,13 @@ export async function aiRead(
 
 /**
  * Reads a receipt's amount, date and vendor: from a PDF's text by rules first; then, if anything is still missing,
- * `withAi` is true (the person ticked "Read … with AI", or the owner turned it on for emailed receipts) and
+ * `withAi` is given (the workspace's AI budget; the person ticked "Read … with AI", or the owner turned it on for emailed receipts) and
  * ANTHROPIC_API_KEY is set, from Claude; otherwise what was found, the rest left for the person to type. A personal
  * document is never read, whatever its type, and never sent.
  */
 export async function readReceipt(
   file: { buffer: Buffer; contentType: string; sensitivity: DocumentSensitivity | string },
-  withAi: boolean,
+  withAi: AiGate | false,
   env: NodeJS.ProcessEnv = process.env
 ): Promise<ReceiptRead> {
   if (file.sensitivity !== 'financial') return NOTHING
@@ -171,7 +174,7 @@ export async function readReceipt(
   const found = (r: Omit<ReceiptRead, 'readBy'>) => r.amount != null || !!r.date || !!r.vendor
   if (fromText && fromText.amount != null && fromText.date && fromText.vendor)
     return { ...fromText, readBy: 'text' }
-  const ai = withAi ? await aiRead(file.buffer, file.contentType, env) : null
+  const ai = withAi ? await aiRead(file.buffer, file.contentType, withAi, env) : null
   if (ai)
     return {
       amount: ai.amount ?? fromText?.amount ?? null,
