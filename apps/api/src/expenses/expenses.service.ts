@@ -584,6 +584,8 @@ export class ExpensesService {
         `The books moved line ${stuck.itemNumber} out of ${monthName(stuck.monthlyReport.period)}${e ? ` of ${e.name}` : ''}, which is no longer a draft. Send that month back to a draft to save the expenses`
       )
     }
+    // The months the cross-checks of the lines it removes name (#204), checked again once they are gone.
+    const named = await this.checks.monthsNamedBy([...toRemove, ...movedRows].map((x) => x.id))
     // The export a transaction is read from (the first, though two exports of the month both have it), and its rows.
     const exportOf = new Map<string, { documentId: string }>()
     for (const f of plan.files)
@@ -890,6 +892,7 @@ export class ExpensesService {
       throw saveRefusal(e)
     }
     for (const id of touched) await this.checks.refresh(id)
+    await this.checks.refreshEach(named.filter((id) => !touched.includes(id)))
     return {
       created: added.length,
       updated: changed.length,

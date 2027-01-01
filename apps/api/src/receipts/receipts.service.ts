@@ -436,19 +436,60 @@ export class ReceiptsService {
   }
 
   /** The amount, date and vendor as the person types or corrects them; they are then the person's, not what was read. */
+  /**
+   * A receipt filed for the whole workspace (Month End Close's Receipts) has no month of its own: it is corrected from a
+   * month one of whose expenses it proves (#204).
+   */
+  private async correctable(caller: Caller, documentId: string, reportId?: string) {
+    if (!reportId) return this.changeable(caller, documentId)
+    const doc = await this.prisma.document.findFirst({
+      where: { id: documentId, ...tenantWhere(caller) },
+    })
+    if (!doc) throw new NotFoundException()
+    const provesOn = async () => {
+      const proves = await this.prisma.expenseDocument.findFirst({
+        where: { documentId, expense: { monthlyReportId: reportId } },
+        select: { expenseId: true },
+      })
+      if (!proves) throw new BadRequestException('This receipt is not proof on this month')
+      return this.reports.editable(caller, reportId)
+    }
+    // One filed on an engagement keeps its own rules (its month a draft); corrected from another month it proves, that
+    // month answers.
+    if (doc.engagementId) {
+      const own = await this.changeable(caller, documentId)
+      return own.r.id === reportId ? own : { doc: own.doc, r: await provesOn() }
+    }
+    allow(
+      workspaceRole(caller, doc.workspaceId, WRITE_ROLES),
+      'Only an owner or bookkeeper matches receipts'
+    )
+    if (doc.sensitivity !== 'financial' || !isReceiptKind(doc.kind))
+      throw new BadRequestException('Only receipts and invoices are matched here')
+    return { doc, r: await provesOn() }
+  }
+
   async edit(caller: Caller, documentId: string, input: ReceiptInput): Promise<ReportDetail> {
-    const { doc, r } = await this.changeable(caller, documentId)
+    const { doc, r } = await this.correctable(caller, documentId, input?.reportId)
     const amount =
       input?.amount == null || (input.amount as unknown) === '' ? null : Number(input.amount)
     if (amount != null && (!Number.isFinite(amount) || amount < 0 || amount >= 1e10))
       throw new BadRequestException('The amount must be a positive amount under $10,000,000,000')
-    const date = input?.date || null
+    const date =
+      input?.date === undefined
+        ? (doc.receiptDate?.toISOString().slice(0, 10) ?? null)
+        : input.date || null
     if (
       date &&
       (!/^\d{4}-\d{2}-\d{2}$/.test(date) || dateOf(date).toISOString().slice(0, 10) !== date)
     )
       throw new BadRequestException('The date must be a date, YYYY-MM-DD')
-    const vendor = typeof input?.vendor === 'string' ? input.vendor.trim() || null : null
+    const vendor =
+      input?.vendor === undefined
+        ? doc.receiptVendor
+        : typeof input.vendor === 'string'
+          ? input.vendor.trim() || null
+          : null
     if (vendor && vendor.length > 200)
       throw new BadRequestException('The vendor must be at most 200 characters')
     const data = {
@@ -471,6 +512,14 @@ export class ReceiptsService {
           changes,
         }
       )
+      // A corrected amount may clear, or raise, a receipt amount check on each expense it proves (#204): this month's,
+      // and any other month's where the same file is proof.
+      await this.checks.refresh(r.id)
+      const others = await this.prisma.expenseDocument.findMany({
+        where: { documentId: doc.id, expense: { NOT: { monthlyReportId: r.id } } },
+        select: { expense: { select: { monthlyReportId: true } } },
+      })
+      await this.checks.refreshEach([...new Set(others.map((o) => o.expense.monthlyReportId))])
     }
     return this.reports.fresh(caller, r.id)
   }

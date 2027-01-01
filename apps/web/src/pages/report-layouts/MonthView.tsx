@@ -155,7 +155,21 @@ export function MonthView({
   )
   const [dialog, setDialog] = useState<'receipts' | 'payroll' | null>(null)
   const alerts = useRef<HTMLUListElement>(null)
-  useEffect(() => scrollToExpense(highlight), [highlight])
+  // A check's link to one of the month's expenses (#204): a filter that hides its row is cleared first (and the grid
+  // that holds it shown: Payroll & Proof for a payroll line), then the page scrolls once the row is drawn (its budget line opens by itself, LineSections' reveal).
+  const inPayroll =
+    !!highlight && payRowsOf(r).some((row) => row.kind === 'expense' && row.id === highlight)
+  useEffect(() => {
+    if (!highlight) return
+    if (!document.getElementById(`expense-${highlight}`)) {
+      setState(null)
+      setTokens([])
+      setText('')
+      setGrid(inPayroll ? 'payroll' : 'expenses')
+    }
+    const t = setTimeout(() => scrollToExpense(highlight), 60)
+    return () => clearTimeout(t)
+  }, [highlight, inPayroll])
 
   const [openChecks, toggleChecks] = useOpenChecks()
   const expenses = expensesOf(r)
@@ -443,6 +457,7 @@ export function MonthView({
                     provedOf={(e) => !missingOf(requiredPurposes(e), e.documents).length}
                     excludedOf={(e) => e.excludedFromGrant}
                     rowKey={(e) => e.id}
+                    reveal={highlight}
                     render={(e) => (
                       <ExpenseRow
                         {...rowProps(e.id)}
@@ -474,6 +489,7 @@ export function MonthView({
                       return !missingOf(f.needed, f.docs).length
                     }}
                     rowKey={(row) => row.id}
+                    reveal={highlight}
                     render={(row) => (
                       <PayrollRow
                         {...rowProps(row.id)}

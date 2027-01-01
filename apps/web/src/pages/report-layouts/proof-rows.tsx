@@ -5,6 +5,7 @@
  */
 import { useContext, useState, type ReactNode } from 'react'
 import { CostCheckOpen, CostRuleChip, RowAwardAllowed } from './CostCheck'
+import { CrossCheckChips, isCrossCheck } from './CrossCheck'
 import {
   ALLOCATION_TYPE_LABELS,
   copyOpensWithNote,
@@ -363,11 +364,11 @@ export function ExpenseRow({
   /** What the last column shows in place of edit and remove (the month end's link to the month). */
   end?: ReactNode
 }) {
-  // A cost rule check is its own chip beside the proofs where the page opens its dialog (#116); the rest fold behind
-  // "see checks".
+  // A cost rule check (#116) and a check that compares records (#204) are their own chips beside the proofs where the
+  // page opens their dialog; the rest fold behind "see checks".
   const openCost = useContext(CostCheckOpen)
   const checks = checksOfExpense(r, e).filter(
-    (k) => !(openCost && k.code === 'cost-rule' && k.cost)
+    (k) => !(openCost && ((k.code === 'cost-rule' && k.cost) || isCrossCheck(k)))
   )
   return (
     <tr
@@ -422,7 +423,12 @@ export function ExpenseRow({
               ? { target: 'expense', id: e.id, allocationType: e.allocationType }
               : undefined
           }
-          after={<CostRuleChip r={r} e={e} />}
+          after={
+            <>
+              <CostRuleChip r={r} e={e} />
+              <CrossCheckChips r={r} e={e} />
+            </>
+          }
         />
         <SeeChecks checks={checks} open={checksOpen} onToggle={onToggleChecks} />
         <RowChecks checks={checks} open={checksOpen} />
@@ -493,6 +499,10 @@ export function PayrollRow({
   end?: ReactNode
 }) {
   const f = payFacts(r, row)
+  // A check that compares records (#204) is its own chip beside the proofs where the page opens its dialog, as on the
+  // expenses grid.
+  const openCheck = useContext(CostCheckOpen)
+  const checks = f.checks.filter((k) => !(openCheck && isCrossCheck(k)))
   // "Bookkeepers see staff payroll" off: the same rows, but no proof opens its file (the screen only).
   const files = r.can.seeStaffPayroll !== false
   return (
@@ -537,9 +547,10 @@ export function PayrollRow({
           }}
           files={files}
           noteFirst={row.kind === 'expense' && !!row.e.payrollSplit}
+          after={row.kind === 'expense' ? <CrossCheckChips r={r} e={row.e} /> : undefined}
         />
-        <SeeChecks checks={f.checks} open={checksOpen} onToggle={onToggleChecks} />
-        <RowChecks checks={f.checks} open={checksOpen} />
+        <SeeChecks checks={checks} open={checksOpen} onToggle={onToggleChecks} />
+        <RowChecks checks={checks} open={checksOpen} />
       </td>
       {actions && (
         <td className="aud-num whitespace-nowrap">

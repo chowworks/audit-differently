@@ -9,6 +9,10 @@ import {
   ALLOCATION_TYPE_LABELS,
   ALLOCATION_TYPES,
   CHECK_DECISION_LABELS,
+  CHECK_DECISION_NAMES,
+  CROSS_MONTH_CHECK_CODES,
+  type CheckCode,
+  type CheckRecordsDto,
   DRAFT_ONLY_DECISIONS,
   DECIDED_CHECK_CODES,
   DECISION_COMMENT_MAX,
@@ -672,6 +676,7 @@ export class ReportsService {
         reopen: writer && r.status === 'submitted',
         attachSigned: writer && !signed,
         readPersonal: workspaceRole(caller, c.workspaceId, [...PERSONAL_DOCUMENT_ROLES]),
+        decide: writer,
         deleteMonth: empty && workspaceRole(caller, c.workspaceId, ['owner']),
         // "Bookkeepers see staff payroll" off: the page shows a bookkeeper the payroll proofs as labels, not links to the
         // files. The screen only: the same data is answered.
@@ -840,6 +845,8 @@ export class ReportsService {
     if (!existing) throw new NotFoundException()
     const r = await this.editable(caller, existing.monthlyReportId)
     refuseFromBooks(existing)
+    // The months its cross-checks name (#204), checked again once it is gone.
+    const named = await this.checks.monthsNamedBy([expenseId])
     await this.log.change(caller, (tx) => tx.expense.delete({ where: { id: expenseId } }), {
       workspaceId: r.workspaceId!,
       resource: 'expense',
@@ -853,6 +860,7 @@ export class ReportsService {
       ),
     })
     await this.checks.refresh(r.id)
+    await this.checks.refreshEach(named.filter((id) => id !== r.id))
     return this.fresh(caller, r.id)
   }
 
@@ -1489,6 +1497,8 @@ export class ReportsService {
       by: k.resolvedById ? (email.get(k.resolvedById) ?? null) : null,
       at: k.resolvedAt!.toISOString(),
       cost: k.code === 'cost-rule' ? costs.get(k.expenseId ?? '') : undefined,
+      // A cross-check's records, for its dialog beside the decision (#204).
+      ...(k.records ? { records: k.records as unknown as CheckRecordsDto } : {}),
     }))
   }
 
@@ -1509,7 +1519,14 @@ export class ReportsService {
     caller: Caller,
     reportId: string,
     checkId: string,
-    input: { decision: CheckDecision; comment: string; expenseId?: string }
+    input: {
+      decision: CheckDecision
+      comment: string
+      expenseId?: string
+      /** The check as the screen showed it: found again by these when the month was checked since. */
+      code?: string
+      subject?: string | null
+    }
   ): Promise<ReportDetail> {
     const r = await this.load(caller, reportId)
     allow(
@@ -1522,19 +1539,24 @@ export class ReportsService {
     if (comment.length > DECISION_COMMENT_MAX)
       throw new BadRequestException(`Keep the explanation to ${DECISION_COMMENT_MAX} characters.`)
     const codes = { in: [...DECIDED_CHECK_CODES] }
-    const include = { expense: { select: { itemNumber: true } } }
+    const include = { expense: { select: { itemNumber: true, excludedFromGrant: true } } }
+    // A screen that names no code is the cost rule check's (#116), the one decided check before #204.
+    const code = input.code ?? 'cost-rule'
     const k =
       (await this.prisma.check.findFirst({
         // A cleared one no longer applies: nothing to decide (#116).
         where: { id: checkId, monthlyReportId: r.id, code: codes, status: { not: 'cleared' } },
         include,
       })) ??
-      (input.expenseId
+      // The month was checked since the screen loaded: the same check, by its code and what it is about, never another
+      // check of the expense; one whose records changed is not the one the person read, and is told to look again.
+      (input.expenseId && (DECIDED_CHECK_CODES as readonly string[]).includes(code)
         ? await this.prisma.check.findFirst({
             where: {
               monthlyReportId: r.id,
               expenseId: input.expenseId,
-              code: codes,
+              code,
+              ...(input.subject !== undefined ? { subject: input.subject } : {}),
               status: 'open',
             },
             include,
@@ -1549,9 +1571,21 @@ export class ReportsService {
     const status = { keep: 'waived', fix: 'resolved', exclude: 'excluded', cleared: 'cleared' }[
       input.decision
     ]
-    // Exclude it, and undoing it, change whether the expense is charged to the grant.
+    // Exclude it, and undoing it, change whether the expense is charged to the grant. It stays excluded while any of its
+    // checks on the month says Exclude it: undoing one leaves it off the grant when another still excludes it.
     const excluding = input.decision === 'exclude'
-    const toggles = !!k.expenseId && excluding !== (k.status === 'excluded')
+    const othersExclude =
+      !!k.expenseId &&
+      (await this.prisma.check.count({
+        where: {
+          monthlyReportId: r.id,
+          expenseId: k.expenseId,
+          status: 'excluded',
+          id: { not: k.id },
+        },
+      })) > 0
+    const excluded = excluding || othersExclude
+    const toggles = !!k.expense && excluded !== k.expense.excludedFromGrant
     const draftOnly =
       (DRAFT_ONLY_DECISIONS as readonly string[]).includes(input.decision) || toggles
     const lockedWords =
@@ -1560,11 +1594,42 @@ export class ReportsService {
         : 'Reopen the month to change the expense, then decide again.'
     if (draftOnly && r.status !== 'draft') throw new ConflictException(lockedWords)
     const item = k.expense ? `expense ${k.expense.itemNumber}` : 'a check'
+    const name = CHECK_DECISION_NAMES[k.code as CheckCode] ?? 'cost rule'
+    // A check about other months' expenses shows on each of them (#204): one Keep it answers them all, this month's
+    // other open copies included, and a changed Keep it (a new explanation) replaces it on the copies it kept. Exclude
+    // it takes only this expense off the grant, and never undoes another copy's; the months it named are checked again
+    // after, as every change to an expense does.
+    const twin =
+      input.decision === 'keep' &&
+      CROSS_MONTH_CHECK_CODES.includes(k.code as CheckCode) &&
+      k.subject
+    const twinWhere = twin
+      ? {
+          workspaceId: r.workspaceId!,
+          code: k.code,
+          subject: k.subject,
+          status: changing ? { in: ['open', 'waived'] } : 'open',
+          source: 'rule',
+        }
+      : null
+    const twinMonths = twinWhere
+      ? [
+          ...new Set(
+            (
+              await this.prisma.check.findMany({
+                where: twinWhere,
+                select: { monthlyReportId: true },
+              })
+            ).map((t) => t.monthlyReportId)
+          ),
+        ]
+      : []
     await this.log.change(
       caller,
       async (tx) => {
-        // Takes turns with a check of the month (lockMonthChecks), so the month's checks don't change underneath.
-        await lockMonthChecks(tx, r.id)
+        // Takes turns with a check of each month it changes (lockMonthChecks), in one order so two decisions at once
+        // never wait on each other, and the months' checks don't change underneath.
+        for (const id of [...new Set([r.id, ...twinMonths])].sort()) await lockMonthChecks(tx, id)
         // Only on a draft, as the month stands now: closed meanwhile, the expense can no longer be changed.
         if (draftOnly) {
           const now = await tx.monthlyReport.findFirst({
@@ -1580,7 +1645,13 @@ export class ReportsService {
           where: changing
             ? { id: k.id, status: k.status, resolvedAt: k.resolvedAt }
             : k.expenseId
-              ? { monthlyReportId: r.id, expenseId: k.expenseId, code: k.code, status: 'open' }
+              ? {
+                  monthlyReportId: r.id,
+                  expenseId: k.expenseId,
+                  code: k.code,
+                  subject: k.subject,
+                  status: 'open',
+                }
               : { id: k.id, status: 'open' },
           data: {
             status,
@@ -1598,25 +1669,49 @@ export class ReportsService {
         if (toggles)
           await tx.expense.update({
             where: { id: k.expenseId! },
-            data: { excludedFromGrant: excluding },
+            data: { excludedFromGrant: excluded },
           })
+        if (!twinWhere || !twinMonths.length) return 0
+        // Only on the months locked above: a copy raised on another month since is decided when that month is
+        // checked again (a decided copy answers it).
+        const where = { ...twinWhere, monthlyReportId: { in: twinMonths } }
+        const months = new Set(
+          (await tx.check.findMany({ where, select: { monthlyReportId: true } })).map(
+            (t) => t.monthlyReportId
+          )
+        )
+        await tx.check.updateMany({
+          where,
+          data: {
+            status,
+            resolution: comment,
+            resolvedById: caller.userId,
+            resolvedAt: new Date(),
+          },
+        })
+        months.delete(r.id)
+        return months.size
       },
-      {
+      (alsoOn) => ({
         workspaceId: r.workspaceId!,
         resource: 'expense',
         subjectId: k.expenseId,
         action: 'update',
         description: changing
-          ? `Changed the decision on the cost rule check on ${item} of ${monthName(r.period)} to ${CHECK_DECISION_LABELS[input.decision]}`
+          ? `Changed the decision on the ${name} check on ${item} of ${monthName(r.period)} to ${CHECK_DECISION_LABELS[input.decision]}`
           : excluding
-            ? `Excluded ${item} of ${monthName(r.period)} from the grant on its cost rule check`
-            : `${CHECK_DECISION_LABELS[input.decision]} the cost rule check on ${item} of ${monthName(r.period)}`,
+            ? `Excluded ${item} of ${monthName(r.period)} from the grant on its ${name} check`
+            : `${CHECK_DECISION_LABELS[input.decision]} the ${name} check on ${item} of ${monthName(r.period)}${
+                alsoOn
+                  ? `, and the same check on ${alsoOn === 1 ? 'another month' : `${alsoOn} other months`}`
+                  : ''
+              }`,
         changes: [
           { field: 'Decision' },
           { field: 'Comment' },
           ...(toggles ? [{ field: 'Charged to the grant' }] : []),
         ],
-      }
+      })
     )
     // Charged or not, the month's totals and checks (budget overrun, the admin cap) change with it.
     if (toggles) await this.checks.refresh(r.id)
@@ -1827,8 +1922,12 @@ function checkDto(k: {
   expenseId: string | null
   participantId: string | null
   wexPaymentId: string | null
+  records?: unknown
+  subject?: string | null
 }): CheckDto {
   return {
+    ...(k.records ? { records: k.records as CheckRecordsDto } : {}),
+    ...(k.subject ? { subject: k.subject } : {}),
     id: k.id,
     code: k.code as CheckDto['code'],
     severity: k.severity as CheckDto['severity'],
