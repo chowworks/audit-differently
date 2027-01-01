@@ -11,7 +11,7 @@ import {
 import { useClerk, useUser } from '@clerk/clerk-react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { ENGAGEMENT_KIND_LABELS, ROLE_LABELS, type EngagementSummary, type Role } from '@ad/types'
-import { useMemberships } from '@/auth/memberships'
+import { useIsMonitor, useMemberships } from '@/auth/memberships'
 import { Icon, type IconName } from '@/components/icons'
 import { initials } from '@/lib/initials'
 import { Mark } from '@/components/Mark'
@@ -37,7 +37,7 @@ import {
   type EngagementTab,
   type WorkspaceTab,
 } from './places'
-import { useZoom } from './zoom'
+import { ZoomOutButton, useZoom } from './zoom'
 import './header.css'
 
 const LEVEL_NAMES = ['Your workspaces', 'Workspace', 'Engagement', 'Record']
@@ -400,17 +400,7 @@ export function Header({ hdr }: { hdr: RefObject<HTMLElement> }) {
         {tabs.length > 0 && <Tabs tabs={tabs} current={place.tab} />}
         {levels.length > 1 && (
           <div className="nv-zctl">
-            <button
-              type="button"
-              className="nv-zout"
-              disabled={!zoom.canGoOut}
-              onClick={zoom.out}
-              aria-label="Zoom out one level"
-            >
-              <i aria-hidden="true">−</i>
-              <span>Zoom out</span>
-              <kbd>Esc</kbd>
-            </button>
+            <ZoomOutButton disabled={!zoom.canGoOut} onClick={zoom.out} />
             <Gauge levels={levels} at={place.level} auditor={auditor} job={job} />
           </div>
         )}
@@ -1028,6 +1018,7 @@ export function AccountButton({
   const { user } = useUser()
   const { signOut } = useClerk()
   const { isAdmin } = useRole()
+  const monitor = useIsMonitor()
   const email = user?.primaryEmailAddress?.emailAddress ?? ''
   const name = user?.fullName || email
   const item = (icon: IconName, words: string, to: string, current = false, small?: string) => (
@@ -1123,6 +1114,9 @@ export function AccountButton({
                 )
               )}
             </>
+          )}
+          {monitor && (
+            <div className="nv-group">{item('chart', 'Engagements you monitor', '/monitor')}</div>
           )}
           {isAdmin && <div className="nv-group">{item('wrench', 'Admin tools', '/admin')}</div>}
           <div className="nv-foot">

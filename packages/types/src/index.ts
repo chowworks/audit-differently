@@ -911,12 +911,13 @@ export type CheckSeverity = 'blocker' | 'attention' | 'info'
 export type CheckSource = 'rule' | 'ai'
 export type CheckStatus = 'open' | 'resolved' | 'waived'
 
-export const ROLES = ['owner', 'bookkeeper', 'auditor'] as const
+export const ROLES = ['owner', 'bookkeeper', 'auditor', 'monitor'] as const
 export type Role = (typeof ROLES)[number]
 export const ROLE_LABELS: Record<Role, string> = {
   owner: 'Owner',
   bookkeeper: 'Bookkeeper',
   auditor: 'Auditor',
+  monitor: 'Monitor',
 }
 export const ROLE_HELP: Record<Role, string> = {
   owner:
@@ -925,7 +926,14 @@ export const ROLE_HELP: Record<Role, string> = {
     'Records spending, attaches proof and submits the monthly report once an owner has approved the month and signed it.',
   auditor:
     'Reads the submitted months and the records they cite, personal records included, and changes nothing.',
+  monitor:
+    "The funder's own person. Reads the submitted months of the engagements you choose, each with its form, transactions and proof, pay stubs included, never eligibility records or enrollment forms. Sees nothing else and changes nothing.",
 }
+/**
+ * The roles that make a person a member of the workspace. A monitor (#237) is on its people list, but reads only the
+ * engagements an owner confirmed, through the funder page, so nothing that asks for a member ever answers one.
+ */
+export const MEMBER_ROLES = ['owner', 'bookkeeper', 'auditor'] as const satisfies readonly Role[]
 /** Roles that may change records. An auditor reads. */
 export const WRITE_ROLES: Role[] = ['owner', 'bookkeeper']
 
@@ -1306,6 +1314,27 @@ export interface Me {
   termsPreviouslyAccepted: boolean
   /** featuredDemo: the full demo workspace, marked "Full demo". */
   memberships: { workspaceId: string; workspaceName: string; role: Role; featuredDemo?: boolean }[]
+  /** Whether a workspace made them its funder's monitor (#237): they then have the monitor's own pages. */
+  monitor: boolean
+}
+
+/** An engagement a funder's monitor may open (#237), on their home across the workspaces that invited them. */
+export interface MonitoredEngagement {
+  id: string
+  name: string
+  number: string | null
+  funder: string | null
+  workspaceName: string
+  /** Its months submitted today, and the latest of them ('YYYY-MM'). */
+  submittedMonths: number
+  lastMonth: string | null
+}
+
+/** What an owner chooses a monitor's engagements from (#237): each one, with its funder contacts' emails. */
+export interface MonitorChoice {
+  id: string
+  name: string
+  contactEmails: string[]
 }
 
 export interface Health {
@@ -2439,6 +2468,8 @@ export interface WorkspaceMemberDto {
   role: Role
   /** Invited by email, not signed in yet. */
   pending: boolean
+  /** A monitor's confirmed engagements (#237), for the workspace's owners; absent for anyone else. */
+  engagements?: { id: string; name: string }[]
 }
 
 /**
@@ -5171,7 +5202,8 @@ export interface SharedReport {
   engagement: { name: string; number: string | null; funder: string | null }
   from: string
   to: string
-  expiresAt: string
+  /** When the link ends; null on a monitor's page, which has no end of its own. */
+  expiresAt: string | null
   /** The words for each form line, as the report names them. */
   lineLabels: { line: ReportLine; label: string }[]
   /** Newest first. */

@@ -1133,6 +1133,194 @@ describe('WorkspacesService', () => {
     })
   })
 
+  describe("a funder's monitor (#237)", () => {
+    const owner = member('owner')
+    const rows = [
+      { id: 'e-1', name: 'Summer Youth Employment' },
+      { id: 'e-2', name: 'Winter Coats' },
+    ]
+    const invite = {
+      email: 'grants@example.org',
+      role: 'monitor' as Role,
+      engagementIds: ['e-1'],
+      confirmPersonal: true,
+    }
+    function monitored() {
+      const s = service()
+      s.prisma.engagement.findMany.mockImplementation(
+        async ({ where }: { where: { id: { in: string[] } } }) =>
+          rows.filter((r) => where.id.in.includes(r.id))
+      )
+      const monitorEngagement = { createMany: jest.fn(), deleteMany: jest.fn() }
+      Object.assign(s.prisma, {
+        monitorEngagement,
+        $queryRaw: jest.fn(),
+        $transaction: jest.fn((write: (tx: unknown) => Promise<unknown>) => write(s.prisma)),
+      })
+      return { ...s, monitorEngagement }
+    }
+    const seat = (engagements: typeof rows) => ({
+      id: 'm-1',
+      role: 'monitor',
+      user: { displayName: 'Gale', email: 'grants@example.org' },
+      monitorEngagements: engagements.map((engagement) => ({ engagement })),
+    })
+
+    it('is invited with the engagements the owner chose, in one change, each named in the log', async () => {
+      const { service: workspaces, monitorEngagement, log } = monitored()
+      await workspaces.addMember(owner, W, invite)
+      expect(monitorEngagement.createMany).toHaveBeenCalledWith({
+        data: [{ membershipId: 'm-2', engagementId: 'e-1', createdById: owner.userId }],
+      })
+      expect(log.entries).toEqual([
+        expect.objectContaining({
+          description: 'Invited grants@example.org as monitor of Summer Youth Employment',
+          changes: [
+            { field: 'Role', after: 'Monitor' },
+            { field: 'Engagements', after: 'Summer Youth Employment' },
+          ],
+        }),
+      ])
+    })
+
+    it("needs an engagement, of this workspace, and an owner: never the platform admin's", async () => {
+      const { service: workspaces, prisma } = monitored()
+      await expect(
+        workspaces.addMember(owner, W, { ...invite, engagementIds: [] })
+      ).rejects.toThrow('at least one engagement')
+      await expect(
+        workspaces.addMember(owner, W, { ...invite, engagementIds: ['e-elsewhere'] })
+      ).rejects.toBeInstanceOf(NotFoundException)
+      await expect(
+        workspaces.addMember(owner, W, { ...invite, role: 'auditor' })
+      ).rejects.toBeInstanceOf(BadRequestException)
+      for (const who of [admin(), member('bookkeeper'), member('auditor')])
+        await expect(workspaces.addMember(who, W, invite)).rejects.toBeInstanceOf(
+          ForbiddenException
+        )
+      expect(prisma.membership.create).not.toHaveBeenCalled()
+    })
+
+    it('has their engagements changed by owners alone, only what differs', async () => {
+      const { service: workspaces, prisma, monitorEngagement, log } = monitored()
+      prisma.membership.findFirst.mockResolvedValue(seat([rows[0]!]) as never)
+      await workspaces.setMonitorEngagements(owner, W, 'u-mon', ['e-1'], true)
+      expect(log.entries).toEqual([])
+      await workspaces.setMonitorEngagements(owner, W, 'u-mon', ['e-2'], true)
+      expect(monitorEngagement.deleteMany).toHaveBeenCalledWith({
+        where: { membershipId: 'm-1', engagementId: { notIn: ['e-2'] } },
+      })
+      expect(log.entries).toEqual([
+        expect.objectContaining({
+          description: 'Changed the engagements grants@example.org monitors',
+          changes: [
+            { field: 'Engagements', before: 'Summer Youth Employment', after: 'Winter Coats' },
+          ],
+        }),
+      ])
+      for (const who of [admin(), member('bookkeeper'), member('auditor')])
+        await expect(
+          workspaces.setMonitorEngagements(who, W, 'u-mon', ['e-1'], true)
+        ).rejects.toBeInstanceOf(ForbiddenException)
+      await expect(
+        workspaces.setMonitorEngagements(stranger(), W, 'u-mon', ['e-1'], true)
+      ).rejects.toBeInstanceOf(NotFoundException)
+    })
+
+    it('ends with just what this owner chose, whatever another owner saved a moment before', async () => {
+      const { service: workspaces, prisma, monitorEngagement, log } = monitored()
+      // Read as they had e-1; by the time this save holds the seat, another owner has given them e-2 instead.
+      prisma.membership.findFirst
+        .mockResolvedValueOnce(seat([rows[0]!]) as never)
+        .mockResolvedValue(seat([rows[1]!]) as never)
+      await workspaces.setMonitorEngagements(owner, W, 'u-mon', ['e-1', 'e-2'], true)
+      expect(monitorEngagement.deleteMany).toHaveBeenCalledWith({
+        where: { membershipId: 'm-1', engagementId: { notIn: ['e-1', 'e-2'] } },
+      })
+      expect(monitorEngagement.createMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: ['e-1', 'e-2'].map((engagementId) => ({
+            membershipId: 'm-1',
+            engagementId,
+            createdById: owner.userId,
+          })),
+        })
+      )
+      // The log says what it was when the save was made, not when the screen was opened.
+      expect(log.entries).toEqual([
+        expect.objectContaining({
+          changes: [
+            {
+              field: 'Engagements',
+              before: 'Winter Coats',
+              after: 'Summer Youth Employment, Winter Coats',
+            },
+          ],
+        }),
+      ])
+    })
+
+    it('takes away what another owner added meanwhile, even when this owner changed nothing', async () => {
+      const { service: workspaces, prisma, monitorEngagement, log } = monitored()
+      // Read as they had e-1; by the time this save holds the seat, another owner has added e-2.
+      prisma.membership.findFirst
+        .mockResolvedValueOnce(seat([rows[0]!]) as never)
+        .mockResolvedValue(seat(rows) as never)
+      await workspaces.setMonitorEngagements(owner, W, 'u-mon', ['e-1'], true)
+      expect(monitorEngagement.deleteMany).toHaveBeenCalledWith({
+        where: { membershipId: 'm-1', engagementId: { notIn: ['e-1'] } },
+      })
+      expect(log.entries).toHaveLength(1)
+    })
+
+    it('refuses a monitor invite or engagement save without confirmPersonal: true', async () => {
+      const { service: workspaces, prisma, monitorEngagement } = monitored()
+      for (const confirmPersonal of [undefined, false]) {
+        await expect(
+          workspaces.addMember(owner, W, { ...invite, confirmPersonal })
+        ).rejects.toThrow(BadRequestException)
+      }
+      expect(prisma.membership.create).not.toHaveBeenCalled()
+      prisma.membership.findFirst.mockResolvedValue(seat([rows[0]!]) as never)
+      for (const confirmPersonal of [undefined, false]) {
+        await expect(
+          workspaces.setMonitorEngagements(owner, W, 'u-mon', ['e-2'], confirmPersonal)
+        ).rejects.toThrow(BadRequestException)
+      }
+      expect(monitorEngagement.createMany).not.toHaveBeenCalled()
+      expect(monitorEngagement.deleteMany).not.toHaveBeenCalled()
+    })
+
+    it('is never made, or made a member, by a change of role', async () => {
+      const { service: workspaces, prisma } = monitored()
+      await expect(workspaces.setRole(owner, W, 'u-x', 'monitor')).rejects.toThrow('invite them')
+      prisma.membership.findFirst.mockResolvedValue(seat([]) as never)
+      await expect(workspaces.setRole(owner, W, 'u-mon', 'owner')).rejects.toThrow('invite them')
+      expect(prisma.membership.update).not.toHaveBeenCalled()
+    })
+
+    it("gives owners each engagement with its funder contacts' emails", async () => {
+      const { service: workspaces, prisma } = service()
+      prisma.engagement.findMany.mockResolvedValue([
+        {
+          id: 'e-1',
+          name: 'A',
+          funders: [],
+          funder: 'City',
+          funderContact: 'Gale, Grants@Example.org',
+        },
+        { id: 'e-2', name: 'B', funders: [], funder: null, funderContact: null },
+      ])
+      expect(await workspaces.monitorChoices(owner, W)).toEqual([
+        { id: 'e-1', name: 'A', contactEmails: ['grants@example.org'] },
+        { id: 'e-2', name: 'B', contactEmails: [] },
+      ])
+      await expect(workspaces.monitorChoices(member('auditor'), W)).rejects.toBeInstanceOf(
+        ForbiddenException
+      )
+    })
+  })
+
   describe('renaming a workspace', () => {
     it('lets an owner rename theirs, trimmed, with the line in the words of the screen', async () => {
       const { service: s, prisma, log } = service()

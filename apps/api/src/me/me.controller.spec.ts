@@ -23,7 +23,9 @@ function setup(opts: { existing?: unknown; pending?: unknown; email?: string | n
         ...data,
       })),
       findMany: jest.fn().mockResolvedValue([]),
+      count: jest.fn().mockResolvedValue(0),
     },
+    monitorEngagement: { createMany: jest.fn().mockResolvedValue({ count: 1 }) },
   }
   const clerk = {
     profile: jest.fn().mockResolvedValue({
@@ -89,6 +91,38 @@ describe('MeController: joining a workspace', () => {
       { userId: 'user_pat', email: 'pat@example.org' },
     ])
     expectNoneOf(log.entries, ['Pat Example'])
+  })
+
+  it("hands a monitor's confirmed engagements to the account, and says they are one (#237)", async () => {
+    const at = new Date('2026-12-30T00:00:00Z')
+    const { me, prisma, log } = setup({
+      pending: {
+        ...pending,
+        memberships: [
+          {
+            workspaceId: 'ws-1',
+            role: 'monitor',
+            workspace: { name: 'Riverbend Youth Services' },
+            monitorEngagements: [{ engagementId: 'e-1', createdById: 'u-owner', createdAt: at }],
+          },
+        ],
+      },
+    })
+    prisma.membership.count.mockResolvedValue(1)
+    const answer = await me.me({ userId: 'user_pat' })
+    expect(prisma.monitorEngagement.createMany).toHaveBeenCalledWith({
+      data: [{ membershipId: 'm-new', engagementId: 'e-1', createdById: 'u-owner', createdAt: at }],
+    })
+    expect(log.entries.map((e) => e.description)).toEqual([
+      'Joined Riverbend Youth Services as monitor',
+    ])
+    // No workspace of theirs: the app gives them the monitor's own pages.
+    expect(answer).toEqual(expect.objectContaining({ monitor: true, memberships: [] }))
+    expect(prisma.membership.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { userId: 'user_pat', role: { in: ['owner', 'bookkeeper', 'auditor'] } },
+      })
+    )
   })
 
   it('logs nothing for a first sign-in with no invitation', async () => {

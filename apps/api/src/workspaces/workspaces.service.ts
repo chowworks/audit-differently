@@ -12,8 +12,10 @@ import {
   PAYROLL_BUDGET_KINDS,
   WORKSPACE_SETUP_ITEMS,
   type WorkspaceSetupItem,
+  MEMBER_ROLES,
   ROLES,
   ROLE_LABELS,
+  storedFunders,
   RECEIPTS_ADDRESS_PATTERN,
   retentionError,
   retentionOf,
@@ -25,6 +27,7 @@ import {
   type CustomField,
   type TagValue,
   type LoggedChange,
+  type MonitorChoice,
   type Role,
   type SuggestionDto,
   type TagTarget,
@@ -83,6 +86,17 @@ const EMAILED_AI_FIELDS: Fields = {
 /** A membership's role, in the words of the people list and the invite form (Owner, Bookkeeper, Auditor). */
 export const ROLE_FIELDS: Fields = { role: { label: 'Role', show: 'text', labels: ROLE_LABELS } }
 
+/** A monitor's engagements (#237), by name. */
+const MONITOR_FIELDS: Fields = { engagements: { label: 'Engagements', show: 'list' } }
+
+/** Refuses granting or changing a monitor's engagements until the owner confirmed personal documents (#237). */
+const confirmMonitor = (who: string, confirmed?: boolean) => {
+  if (confirmed !== true)
+    throw new BadRequestException(
+      `Confirm that ${who} may see and download every submitted month of these engagements, including personal documents such as pay stubs.`
+    )
+}
+
 /** A role inside a sentence of the log: "as auditor". */
 export const roleWord = (role: string) => (ROLE_LABELS[role as Role] ?? role).toLowerCase()
 
@@ -120,6 +134,7 @@ type MemberRow = {
   userId: string
   role: string
   user: { displayName: string | null; email: string | null }
+  monitorEngagements?: { engagement: { id: string; name: string } }[]
 }
 
 /** A value as JSON with every object's keys sorted, so two lists compare by value whatever order their keys are in. */
@@ -137,6 +152,17 @@ const memberDto = (m: MemberRow): WorkspaceMemberDto => ({
   role: m.role as Role,
   pending: m.userId.startsWith('pending-'),
 })
+
+/** A member as the workspace's owners see them: a monitor with the engagements they confirmed (#237). */
+const memberForOwner = (m: MemberRow): WorkspaceMemberDto =>
+  m.role === 'monitor'
+    ? {
+        ...memberDto(m),
+        engagements: (m.monitorEngagements ?? [])
+          .map((g) => ({ id: g.engagement.id, name: g.engagement.name }))
+          .sort((a, b) => a.name.localeCompare(b.name)),
+      }
+    : memberDto(m)
 
 /**
  * A workspace is the team's container: the engagements it accounts for, the people who work in it and the
@@ -207,12 +233,20 @@ export class WorkspacesService {
       where: { id, ...(caller.workspaceIds.includes(id) ? {} : { id: '-' }) },
       include: {
         ...this.include,
-        memberships: { include: { user: true }, orderBy: { createdAt: 'asc' } },
+        memberships: {
+          include: {
+            user: true,
+            monitorEngagements: { include: { engagement: { select: { id: true, name: true } } } },
+          },
+          orderBy: { createdAt: 'asc' },
+        },
         suggestions: { orderBy: { createdAt: 'desc' }, take: 50 },
       },
     })
     if (!w) throw new NotFoundException()
-    const members = w.memberships.map(memberDto)
+    const members = w.memberships.map(
+      workspaceRole(caller, id, ['owner']) ? memberForOwner : memberDto
+    )
     return {
       ...this.dto(caller, w),
       members,
@@ -740,14 +774,26 @@ export class WorkspacesService {
   async addMember(
     caller: Caller,
     id: string,
-    input: { email: string; displayName?: string; role: Role }
+    input: {
+      email: string
+      displayName?: string
+      role: Role
+      engagementIds?: string[]
+      confirmPersonal?: boolean
+    }
   ): Promise<void> {
     await this.load(caller, id)
     allow(runs(caller, id), 'Only an owner invites people')
+    const monitor = input.role === 'monitor'
+    if (monitor) allow(!caller.admin, "Only a workspace's own owner invites a monitor")
     const email = input.email?.trim().toLowerCase()
     if (!email || !EMAIL.test(email)) throw new BadRequestException('An email address is needed')
     if (!(ROLES as readonly string[]).includes(input.role))
-      throw new BadRequestException('role must be owner, bookkeeper or auditor')
+      throw new BadRequestException('role must be owner, bookkeeper, auditor or monitor')
+    if (!monitor && input.engagementIds?.length)
+      throw new BadRequestException('Only a monitor is given engagements')
+    const engagements = monitor ? await this.monitored(id, input.engagementIds ?? []) : []
+    if (monitor) confirmMonitor(email, input.confirmPersonal)
     const self = await this.ownAddress(caller, email)
     // An owner cannot see people outside their workspaces, so the lookup and the placeholder are trusted work.
     const invited = caller.admin
@@ -763,7 +809,18 @@ export class WorkspacesService {
           (self ? caller.userId : (await findOrInvite(tx, email, input.displayName)).id)
         const already = await tx.membership.findFirst({ where: { userId, workspaceId: id } })
         if (already) throw new BadRequestException(`${email} is already in this workspace`)
-        return tx.membership.create({ data: { userId, workspaceId: id, role: input.role } })
+        const seat = await tx.membership.create({
+          data: { userId, workspaceId: id, role: input.role },
+        })
+        if (monitor)
+          await tx.monitorEngagement.createMany({
+            data: engagements.map((e) => ({
+              membershipId: seat.id,
+              engagementId: e.id,
+              createdById: caller.userId,
+            })),
+          })
+        return seat
       },
       (seat) => ({
         workspaceId: seat.workspaceId,
@@ -772,22 +829,132 @@ export class WorkspacesService {
         action: 'create',
         description: self
           ? `${seatedAdmin(caller)} added themself as ${roleWord(input.role)}`
-          : byAdmin(caller, `Invited ${email} as ${roleWord(input.role)}`),
-        changes: changesOf(null, { role: input.role }, ROLE_FIELDS),
+          : byAdmin(
+              caller,
+              `Invited ${email} as ${roleWord(input.role)}${monitor ? ` of ${engagements.map((e) => e.name).join(', ')}` : ''}`
+            ),
+        changes: [
+          ...changesOf(null, { role: input.role }, ROLE_FIELDS),
+          ...(monitor
+            ? changesOf(null, { engagements: engagements.map((e) => e.name) }, MONITOR_FIELDS)
+            : []),
+        ],
       })
     )
+  }
+
+  /** The engagements of this workspace an owner chose for a monitor (#237): at least one, each of them its own. */
+  private async monitored(id: string, given: string[]): Promise<{ id: string; name: string }[]> {
+    const ids = [...new Set(given)]
+    if (!ids.length)
+      throw new BadRequestException('Choose at least one engagement for the monitor to see')
+    const found = await this.prisma.engagement.findMany({
+      where: { workspaceId: id, id: { in: ids } },
+      select: { id: true, name: true },
+      orderBy: { name: 'asc' },
+    })
+    if (found.length !== ids.length) throw new NotFoundException('No such engagement here')
+    return found
+  }
+
+  /**
+   * What an owner chooses a monitor's engagements from (#237). The funder contacts' emails come with them, so the page
+   * suggests the awards a monitor's own address is on; nothing is given until the owner chooses it.
+   */
+  async monitorChoices(caller: Caller, id: string): Promise<MonitorChoice[]> {
+    await this.load(caller, id)
+    allow(workspaceRole(caller, id, ['owner']), 'Only an owner chooses what a monitor sees')
+    const rows = await this.prisma.engagement.findMany({
+      where: { workspaceId: id },
+      select: { id: true, name: true, funders: true, funder: true, funderContact: true },
+      orderBy: { name: 'asc' },
+    })
+    return rows.map((e) => ({
+      id: e.id,
+      name: e.name,
+      contactEmails: storedFunders(e)
+        .map((f) => f.contactEmail?.toLowerCase())
+        .filter((x): x is string => !!x),
+    }))
+  }
+
+  /** Changes which engagements a monitor may open (#237), to exactly this list. One taken away closes at once. */
+  async setMonitorEngagements(
+    caller: Caller,
+    id: string,
+    userId: string,
+    given: string[],
+    confirmPersonal = false
+  ): Promise<void> {
+    await this.load(caller, id)
+    allow(
+      !caller.admin && workspaceRole(caller, id, ['owner']),
+      'Only an owner chooses what a monitor sees'
+    )
+    const m = await this.prisma.membership.findFirst({
+      where: { userId, workspaceId: id, role: 'monitor' },
+      include: { user: true },
+    })
+    if (!m) throw new NotFoundException('Not a monitor of this workspace')
+    const after = await this.monitored(id, given)
+    confirmMonitor(personEmail(m.user, userId), confirmPersonal)
+    // Not `log.change`, which always writes a line: whether anything changes is known only once the seat is held.
+    await this.prisma.$transaction(async (tx) => {
+      // Two owners saving at once take turns on the seat: the second replaces what the first chose.
+      await tx.$queryRaw`SELECT 1 AS "locked" FROM "Membership" WHERE "id" = ${m.id} FOR UPDATE`
+      const now = await tx.membership.findFirst({
+        where: { id: m.id },
+        include: {
+          monitorEngagements: { include: { engagement: { select: { name: true, id: true } } } },
+        },
+      })
+      if (!now) throw new NotFoundException('Not a monitor of this workspace')
+      const before = now.monitorEngagements
+        .map((g) => g.engagement)
+        .sort((a, b) => a.name.localeCompare(b.name))
+      if (before.length === after.length && after.every((a) => before.some((b) => b.id === a.id)))
+        return
+      await tx.monitorEngagement.deleteMany({
+        where: { membershipId: m.id, engagementId: { notIn: after.map((e) => e.id) } },
+      })
+      await tx.monitorEngagement.createMany({
+        data: after.map((e) => ({
+          membershipId: m.id,
+          engagementId: e.id,
+          createdById: caller.userId,
+        })),
+        // Kept ones stay as they were first confirmed.
+        skipDuplicates: true,
+      })
+      await this.log.also(tx, caller, {
+        workspaceId: id,
+        resource: 'member',
+        subjectId: userId,
+        action: 'update',
+        description: `Changed the engagements ${personEmail(m.user, userId)} monitors`,
+        changes: changesOf(
+          { engagements: before.map((e) => e.name) },
+          { engagements: after.map((e) => e.name) },
+          MONITOR_FIELDS
+        ),
+      })
+    })
   }
 
   async setRole(caller: Caller, id: string, userId: string, role: Role): Promise<void> {
     await this.load(caller, id)
     allow(runs(caller, id), 'Only an owner changes roles')
-    if (!(ROLES as readonly string[]).includes(role))
+    const again =
+      'Remove them and invite them again to make someone a monitor, or a monitor a member'
+    if ((role as string) === 'monitor') throw new BadRequestException(again)
+    if (!(MEMBER_ROLES as readonly string[]).includes(role))
       throw new BadRequestException('role must be owner, bookkeeper or auditor')
     const m = await this.prisma.membership.findFirst({
       where: { userId, workspaceId: id },
       include: { user: true },
     })
     if (!m) throw new NotFoundException('Not a member of this workspace')
+    if (m.role === 'monitor') throw new BadRequestException(again)
     if (role !== 'owner') await this.keepAnOwner(id, userId)
     await this.log.change(
       caller,

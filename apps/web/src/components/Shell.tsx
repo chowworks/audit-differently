@@ -1,9 +1,10 @@
-import { useRef, useState } from 'react'
-import { Link, useLocation } from 'react-router-dom'
+import { useCallback, useRef, useState } from 'react'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { Mark } from '@/components/Mark'
 import { SiteFooter } from '@/components/SiteFooter'
 import { AccountButton, Header } from '@/nav/Header'
-import { ZoomProvider } from '@/nav/zoom'
+import { placeOf } from '@/nav/places'
+import { PlainZoomProvider, useEscOut, ZoomOutButton, ZoomProvider } from '@/nav/zoom'
 import { SettingsSheet } from '@/pages/SettingsSheet'
 import { SkipLink } from '@/components/ui'
 import '@/nav/header.css'
@@ -27,23 +28,41 @@ export function Shell({ children }: { children: React.ReactNode }) {
   )
 }
 
-/** A platform admin in no workspace: no path and no tabs, Admin tools is all there is. */
-export function AdminShell({ children }: { children: React.ReactNode }) {
+/**
+ * A person in no workspace: no path and no tabs, only the one place they have. A platform admin's is Admin tools, a
+ * funder's monitor's (#237) the engagements they monitor, which Zoom out goes back to from one of them.
+ */
+export function PlainShell({
+  home,
+  name,
+  children,
+}: {
+  home: string
+  name: string
+  children: React.ReactNode
+}) {
   const [open, setOpen] = useState(false)
   const { pathname } = useLocation()
+  const navigate = useNavigate()
+  const { under } = placeOf(pathname, '', [])
+  const out = useCallback(() => {
+    if (under) navigate(under)
+  }, [navigate, under])
+  useEscOut(out)
   return (
     <>
       <SkipLink />
       <div className="nv-host">
         <header className="nv-hdr" key={pathname}>
           <div className="nv-row">
-            <Link to="/admin" className="nv-brand" aria-label="Audit Differently, Admin tools">
+            <Link to={home} className="nv-brand" aria-label={`Audit Differently, ${name}`}>
               <Mark size={32} />
               <span className="nv-word">
                 audit<i>/</i>differently
               </span>
             </Link>
             <div className="nv-right">
+              {under && <ZoomOutButton onClick={out} />}
               <AccountButton
                 open={open}
                 toggle={() => setOpen(!open)}
@@ -54,7 +73,9 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
         </header>
       </div>
       <main id="main" tabIndex={-1} className="nv-main">
-        {children}
+        <PlainZoomProvider out={out} canGoOut={!!under} go={(to) => navigate(to)}>
+          {children}
+        </PlainZoomProvider>
       </main>
       <SiteFooter />
     </>

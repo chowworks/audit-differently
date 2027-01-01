@@ -3,7 +3,9 @@
 Audit Differently serves teams, each in a workspace. A workspace's people see its engagements, months,
 documents and participants; they see nothing of the workspace next door. Two layers enforce it, and they do
 different jobs. Same design as Interview Differently (`interview-differently/docs/tenant-isolation.md`), with
-one line (the workspace) instead of two, because the funder does not sign in.
+one line (the workspace) instead of two. A funder's reviewer who signs in (the `monitor` role, #237) is not a member of
+the workspace: the policies give them nothing, except in a read-only request for one engagement an owner opened to
+them (`runAsMonitor`), which reads its submitted months.
 
 | Layer                             | Responsibility                                                                                                                    |
 | --------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |

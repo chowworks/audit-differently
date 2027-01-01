@@ -1,6 +1,7 @@
 import { BadRequestException, NotFoundException, UnauthorizedException } from '@nestjs/common'
 import type { FinalReport } from '@ad/types'
 import { codeHash, newToken, sha256 } from './secrets'
+import { SharedRecords } from './shared-records.service'
 import { SharedViewService } from './shared-view.service'
 
 /** The access gates of a shared link's page, on a small in-memory stand-in for the database (fictional data only). */
@@ -121,12 +122,16 @@ function setup(opts: { documents?: string[]; funder?: string[] } = {}) {
   const log = { log: jest.fn(async () => undefined) }
   const service = new SharedViewService(
     prisma as never,
-    reports as never,
-    documents as never,
-    {} as never,
+    new SharedRecords(
+      prisma as never,
+      reports as never,
+      documents as never,
+      {} as never,
+      log as never,
+      forecast as never
+    ),
     log as never,
-    {} as never,
-    forecast as never
+    {} as never
   )
   const add = (code: string, at: number, extra: Partial<Access> = {}) => {
     const id = `a-${rows.length + 1}`

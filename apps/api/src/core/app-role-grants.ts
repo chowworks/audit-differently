@@ -25,6 +25,12 @@ export const APP_ROLE_FUNCTIONS: readonly string[] = [
   // Shared links (migration 20261222000100, #236): the link a request opens, and finding a link by its token's hash.
   'app_shared_link_id()',
   'share_link_find(text)',
+  // A funder's monitor (migration 20261231000900, #237): the engagements confirmed for them, the workspace of one, the
+  // workspaces that made them a monitor, and the engagement a monitor's request is opening.
+  'monitor_engagements(text)',
+  'monitor_workspace(text,text)',
+  'workspaces_monitored_by(text)',
+  'app_monitor_engagement_id()',
 ]
 
 /** SQL that gives `role` its table access and exactly the functions above, and nothing else. `role` is a plain identifier. */

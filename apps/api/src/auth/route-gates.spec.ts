@@ -204,6 +204,15 @@ const GATED = [
   'POST /api/engagements/:id/imports',
   'GET /api/engagements/:id/final-report',
   // Shared links (#236): owners make, list, extend and turn off links to chosen transactions.
+  // A funder's monitor (#237): their home and the funder page of the engagements an owner confirmed, never another's.
+  'GET /api/monitor/engagements',
+  'GET /api/monitor/engagements/:id/report',
+  'GET /api/monitor/engagements/:id/documents/:documentId/file',
+  'GET /api/monitor/engagements/:id/proof/:target/:itemId/:documentId',
+  'GET /api/monitor/engagements/:id/export',
+  // Owners: what a monitor may be given, and what they have.
+  'GET /api/workspaces/:id/monitor-choices',
+  'PUT /api/workspaces/:id/members/:userId/engagements',
   'POST /api/engagements/:id/shared-links',
   'POST /api/engagements/:id/funder-links',
   'GET /api/engagements/:id/shared-links',

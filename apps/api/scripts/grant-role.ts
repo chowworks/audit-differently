@@ -9,7 +9,7 @@
  */
 import './lib/owner-env'
 import { PrismaClient } from '@prisma/client'
-import { DEFAULT_FUNDING_SOURCES, ROLES } from '@ad/types'
+import { DEFAULT_FUNDING_SOURCES, MEMBER_ROLES } from '@ad/types'
 import { assertBypassesRls, requireHostConfirmation } from './lib/db-guard'
 
 function arg(name: string): string | undefined {
@@ -22,8 +22,8 @@ async function main(): Promise<void> {
   const userId = arg('user')
   const name = arg('workspace')
   const role = arg('role')
-  if (!userId || !name || !role || !(ROLES as readonly string[]).includes(role))
-    throw new Error(`Usage: --user <id> --workspace <name> --role <${ROLES.join('|')}>`)
+  if (!userId || !name || !role || !(MEMBER_ROLES as readonly string[]).includes(role))
+    throw new Error(`Usage: --user <id> --workspace <name> --role <${MEMBER_ROLES.join('|')}>`)
   const prisma = new PrismaClient()
   try {
     await assertBypassesRls(prisma)

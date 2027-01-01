@@ -10,7 +10,7 @@ import {
   Req,
   UseGuards,
 } from '@nestjs/common'
-import type { AcceptTermsRequest, Me, Role } from '@ad/types'
+import { MEMBER_ROLES, type AcceptTermsRequest, type Me, type Role } from '@ad/types'
 import { AuthenticatedGuard } from '../auth/authenticated.guard'
 import { ClerkService } from '../auth/clerk.service'
 import { SkipTermsGate } from '../auth/skip-terms-gate.decorator'
@@ -63,7 +63,11 @@ export class MeController {
                     id: { startsWith: 'pending-' },
                     email: { equals: profile.email, mode: 'insensitive' },
                   },
-                  include: { memberships: { include: { workspace: { select: { name: true } } } } },
+                  include: {
+                    memberships: {
+                      include: { workspace: { select: { name: true } }, monitorEngagements: true },
+                    },
+                  },
                 })
               : null
             // The placeholder goes first: its email is unique, and this account takes it over.
@@ -90,6 +94,16 @@ export class MeController {
               const seat = await tx.membership.create({
                 data: { userId: req.userId, workspaceId: m.workspaceId, role: m.role },
               })
+              // A monitor's confirmed engagements (#237) went with the placeholder: they are the account's now.
+              if (m.monitorEngagements?.length)
+                await tx.monitorEngagement.createMany({
+                  data: m.monitorEngagements.map((g) => ({
+                    membershipId: seat.id,
+                    engagementId: g.engagementId,
+                    createdById: g.createdById,
+                    createdAt: g.createdAt,
+                  })),
+                })
               joined.push({ seat, workspaceName: m.workspace.name })
             }
             return joined
@@ -107,10 +121,12 @@ export class MeController {
       )
     }
     const memberships = await this.prisma.membership.findMany({
-      where: { userId: req.userId },
+      where: { userId: req.userId, role: { in: [...MEMBER_ROLES] } },
       include: { workspace: true },
       orderBy: { createdAt: 'asc' },
     })
+    const monitor =
+      (await this.prisma.membership.count({ where: { userId: req.userId, role: 'monitor' } })) > 0
     const termsAccepted = await this.terms.hasAccepted(req.userId)
     // An owner who had already accepted the current Terms, joining a workspace that has none on file (an admin made it).
     // Sign-in never breaks over it: a failure is logged, and the next GET /me or POST /me/terms tries again.
@@ -134,6 +150,7 @@ export class MeController {
         role: m.role as Role,
         featuredDemo: m.workspace.featuredDemo,
       })),
+      monitor,
     }
   }
 

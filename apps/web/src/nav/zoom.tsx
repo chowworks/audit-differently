@@ -12,7 +12,7 @@ import {
 import { useLocation, useNavigate, useNavigationType } from 'react-router-dom'
 import { useMemberships } from '@/auth/memberships'
 import { useNav } from './NavData'
-import { outOf, placeOf, type Place } from './places'
+import { outOf, placeOf, remembers, type Place } from './places'
 
 /**
  * The zoom between levels: what you press grows into the page it opens, and Zoom out shrinks the page back into it.
@@ -68,6 +68,44 @@ const doorsTo = (p: Place): string[] =>
     p.engagementId && `a[href^="/engagements/${p.engagementId}"]`,
     p.workspaceId && p.level === 1 && `[data-zoom~="ws:${p.workspaceId}"]`,
   ].filter((x): x is string => !!x)
+
+/** Esc is Zoom out, unless something open on the page takes it first or a field is being typed in. */
+export function useEscOut(out: () => void) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented) return
+      if ((e.target as Element | null)?.closest?.('input, select, textarea, [contenteditable]'))
+        return
+      if (document.querySelector('[role="dialog"], dialog[open], [role="menu"], .nv-pop')) return
+      if (document.querySelector('main [aria-haspopup][aria-expanded="true"]')) return
+      out()
+    }
+    window.addEventListener('keydown', onKey, true)
+    return () => window.removeEventListener('keydown', onKey, true)
+  }, [out])
+}
+
+/** The plain frame's zoom (a person in no workspace): the same moves a page asks for, with nothing animated. */
+export function PlainZoomProvider({ children, ...zoom }: Zoom & { children: ReactNode }) {
+  return <ZoomContext.Provider value={zoom}>{children}</ZoomContext.Provider>
+}
+
+/** The header's Zoom out, the same for everyone who has a level to go back to. */
+export function ZoomOutButton({ onClick, disabled }: { onClick: () => void; disabled?: boolean }) {
+  return (
+    <button
+      type="button"
+      className="nv-zout"
+      disabled={disabled}
+      onClick={onClick}
+      aria-label="Zoom out one level"
+    >
+      <i aria-hidden="true">−</i>
+      <span>Zoom out</span>
+      <kbd>Esc</kbd>
+    </button>
+  )
+}
 
 export function ZoomProvider({
   main,
@@ -134,7 +172,7 @@ export function ZoomProvider({
 
   const keep = useCallback(() => {
     const p = now.current.place
-    if (p.workspaceId || p.level === 0)
+    if (remembers(p))
       kept.current.set(`${p.level}:${p.level === 0 ? '' : p.workspaceId}`, {
         to: window.location.pathname + window.location.search,
         y: window.scrollY,
@@ -210,7 +248,8 @@ export function ZoomProvider({
     // A step opened over its own page (the match over Month End Close) goes back to that page, not to where the
     // workspace was last left.
     const over = url.pathname === window.location.pathname
-    const was = over ? undefined : kept.current.get(`${level}:${level === 0 ? '' : p.workspaceId}`)
+    const was =
+      over || p.under ? undefined : kept.current.get(`${level}:${level === 0 ? '' : p.workspaceId}`)
     settle()
     keep()
     pending.current = {
@@ -375,19 +414,7 @@ export function ZoomProvider({
 
   useEffect(() => settle, [settle])
 
-  // Esc is Zoom out, unless something open on the page takes it first or a field is being typed in.
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape' || e.defaultPrevented) return
-      if ((e.target as Element | null)?.closest?.('input, select, textarea, [contenteditable]'))
-        return
-      if (document.querySelector('[role="dialog"], dialog[open], [role="menu"], .nv-pop')) return
-      if (document.querySelector('main [aria-haspopup][aria-expanded="true"]')) return
-      out()
-    }
-    window.addEventListener('keydown', onKey, true)
-    return () => window.removeEventListener('keydown', onKey, true)
-  }, [out])
+  useEscOut(out)
 
   const value = useMemo(() => ({ out, canGoOut: !!up, go }), [go, out, up])
   return <ZoomContext.Provider value={value}>{children}</ZoomContext.Provider>

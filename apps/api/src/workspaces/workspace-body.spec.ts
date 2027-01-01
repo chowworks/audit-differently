@@ -27,6 +27,7 @@ function controllers() {
     suggest: jest.fn(),
     addMember: jest.fn(),
     setRole: jest.fn(),
+    setMonitorEngagements: jest.fn(),
   }
   const callers = {
     load: jest.fn().mockResolvedValue({}),
@@ -67,6 +68,56 @@ describe('workspace request bodies', () => {
       displayName: '',
       role: 'bookkeeper',
     })
+  })
+
+  it('passes confirmPersonal on monitor invites and engagement changes, refusing non-booleans', async () => {
+    const { owner, workspaces } = controllers()
+    expect(
+      await refusal(() =>
+        owner.addMember('u', 'w-1', {
+          email: 'grants@example.org',
+          role: 'monitor',
+          engagementIds: ['e-1'],
+          confirmPersonal: 'yes',
+        })
+      )
+    ).toBe('confirmPersonal must be true or false')
+    expect(
+      await refusal(() =>
+        owner.setMonitorEngagements('u', 'w-1', 'u-mon', {
+          engagementIds: ['e-1'],
+          confirmPersonal: 'yes',
+        })
+      )
+    ).toBe('confirmPersonal must be true or false')
+    expect(workspaces.addMember).not.toHaveBeenCalled()
+    expect(workspaces.setMonitorEngagements).not.toHaveBeenCalled()
+    await owner.addMember('u', 'w-1', {
+      email: 'grants@example.org',
+      role: 'monitor',
+      engagementIds: ['e-1'],
+      confirmPersonal: true,
+    })
+    expect(workspaces.addMember).toHaveBeenCalledWith({}, 'w-1', {
+      email: 'grants@example.org',
+      displayName: undefined,
+      role: 'monitor',
+      engagementIds: ['e-1'],
+      confirmPersonal: true,
+    })
+    await owner.setMonitorEngagements('u', 'w-1', 'u-mon', {
+      engagementIds: ['e-1'],
+      confirmPersonal: true,
+    })
+    expect(workspaces.setMonitorEngagements).toHaveBeenCalledWith({}, 'w-1', 'u-mon', ['e-1'], true)
+    await owner.setMonitorEngagements('u', 'w-1', 'u-mon', { engagementIds: ['e-1'] })
+    expect(workspaces.setMonitorEngagements).toHaveBeenCalledWith(
+      {},
+      'w-1',
+      'u-mon',
+      ['e-1'],
+      false
+    )
   })
 
   it('refuses a role that is missing or not text, on both routes', async () => {

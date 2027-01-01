@@ -109,6 +109,40 @@ export function Field({
   )
 }
 
+/** The tick an owner gives before someone outside the team may see records: what they confirm, and what is missing. */
+export function ConfirmTick({
+  checked,
+  onChange,
+  error,
+  className = '',
+  children,
+}: {
+  checked: boolean
+  onChange: (checked: boolean) => void
+  error?: string | null
+  className?: string
+  children: React.ReactNode
+}) {
+  return (
+    <label className={`flex items-start gap-2 text-sm ${className}`}>
+      <input
+        type="checkbox"
+        checked={checked}
+        onChange={(e) => onChange(e.target.checked)}
+        className="mt-1"
+      />
+      <span>
+        <b>{children}</b>
+        {error && (
+          <small className="aud-field-error block" role="alert">
+            {error}
+          </small>
+        )}
+      </span>
+    </label>
+  )
+}
+
 export const inputClass = 'aud-input'
 
 const fmtMoney = (n: number) =>

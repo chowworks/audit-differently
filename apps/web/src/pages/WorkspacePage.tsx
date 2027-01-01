@@ -1,12 +1,14 @@
 import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import {
+  MEMBER_ROLES,
   ROLES,
   ROLE_HELP,
   ROLE_LABELS,
   TAG_TARGETS,
   TAG_TARGET_LABELS,
   type EngagementSummary,
+  type MonitorChoice,
   type Role,
   type TagTarget,
   type TagType,
@@ -14,7 +16,6 @@ import {
   type WorkspaceDetail,
   type WorkspaceMemberDto,
 } from '@ad/types'
-import { HandCard } from '@/components/HandCard'
 import { Icon, type IconName } from '@/components/icons'
 import { Placeholder } from '@/components/Placeholder'
 import { EmailInBox, ReceiptsInbox } from '@/components/ReceiptsInbox'
@@ -35,12 +36,24 @@ import { useDataChanged } from '@/hooks/useChanged'
 import { usePeopleSearch } from '@/hooks/usePeopleSearch'
 import { useEngagementsOf, useNav } from '@/nav/NavData'
 import { EngagementsTable } from '@/pages/EngagementsTable'
+import { ReportsLayout } from '@/pages/ReportsLayout'
 import { OwnerHome, useWatch } from '@/pages/OwnerHome'
 import { AccessLog } from '@/components/AccessLog'
 import { EngagementStaffing } from '@/pages/staffing/EngagementStaffing'
+import {
+  MonitorEngagementsModal,
+  MonitorFields,
+  monitorProblems,
+  type MonitorDraft,
+} from '@/pages/MonitorEngagements'
 import { TagsTable } from '@/pages/TagsTable'
 
-const ROLE_ICON: Record<Role, IconName> = { owner: 'key', bookkeeper: 'pencil', auditor: 'shield' }
+const ROLE_ICON: Record<Role, IconName> = {
+  owner: 'key',
+  bookkeeper: 'pencil',
+  auditor: 'shield',
+  monitor: 'chart',
+}
 /** A workspace's own pages, one per tab of the header (nav/places.ts). */
 export type WorkspaceView = 'home' | 'engagements' | 'people' | 'emailed'
 
@@ -109,37 +122,24 @@ function FinalReports({
   engagements: EngagementSummary[]
 }) {
   return (
-    <>
-      <div className="aud-head">
-        <div>
-          <p className="aud-eyebrow">
-            {w.name} {w.featuredDemo && <FullDemoChip />}
-          </p>
-          <h1 className="aud-h1">Final reports</h1>
-          <p className="aud-sub">The months the team has submitted, and the records they cite.</p>
-        </div>
-      </div>
-      <div className="grid gap-4 lg:grid-cols-3">
-        <div className="min-w-0 lg:col-span-2">
-          <Card title="Engagements">
-            <EngagementsTable
-              key={w.id}
-              workspaceId={w.id}
-              role="auditor"
-              engagements={engagements}
-              fields={w.customFields ?? []}
-              watch={null}
-            />
-          </Card>
-        </div>
-        <HandCard title="What you see here" icon="🗄️" lead="Each engagement's submitted months.">
-          <p>
-            The report the team submitted to the funder, its expenses and payroll, and the proof
-            behind them. A month the team reopens to correct shows again once it is submitted.
-          </p>
-        </HandCard>
-      </div>
-    </>
+    <ReportsLayout
+      eyebrow={
+        <>
+          {w.name} {w.featuredDemo && <FullDemoChip />}
+        </>
+      }
+      title="Final reports"
+      sub="The months the team has submitted, and the records they cite."
+    >
+      <EngagementsTable
+        key={w.id}
+        workspaceId={w.id}
+        role="auditor"
+        engagements={engagements}
+        fields={w.customFields ?? []}
+        watch={null}
+      />
+    </ReportsLayout>
   )
 }
 
@@ -162,7 +162,7 @@ function PeoplePage({ w, onChange }: { w: WorkspaceDetail; onChange: () => Promi
         <div className="min-w-0 lg:col-span-2">
           <People w={w} onChange={onChange} />
         </div>
-        <Card eyebrow="Three roles" title="What each role can do">
+        <Card eyebrow="Four roles" title="What each role can do">
           <ul className="aud-roles-compact">
             {ROLES.map((r) => (
               <li key={r}>
@@ -223,6 +223,7 @@ export function People({
 }) {
   const api = useApi()
   const [open, setOpen] = useState(false)
+  const [monitor, setMonitor] = useState<WorkspaceMemberDto | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const run = async (fn: () => Promise<unknown>) => {
@@ -245,13 +246,20 @@ export function People({
       title="Who can sign in"
       aside={
         w.canManage && (
-          <Button kind="primary" size="sm" onClick={() => setOpen(true)}>
+          <Button
+            kind="primary"
+            size="sm"
+            onClick={() => {
+              setError(null)
+              setOpen(true)
+            }}
+          >
             + Invite someone
           </Button>
         )
       }
     >
-      <ErrorNote message={error} />
+      {!open && <ErrorNote message={error} />}
       <table className="aud-table aud-people-table">
         <thead>
           <tr>
@@ -277,7 +285,7 @@ export function People({
                   <span className="aud-role-icon">
                     <Icon name={ROLE_ICON[m.role]} size={14} />
                   </span>
-                  {w.canManage ? (
+                  {w.canManage && m.role !== 'monitor' ? (
                     <select
                       className="aud-input aud-input-sm"
                       aria-label={`Role of ${m.displayName}`}
@@ -291,7 +299,7 @@ export function People({
                         )
                       }
                     >
-                      {ROLES.map((r) => (
+                      {MEMBER_ROLES.map((r) => (
                         <option key={r} value={r}>
                           {ROLE_LABELS[r]}
                         </option>
@@ -301,9 +309,24 @@ export function People({
                     ROLE_LABELS[m.role]
                   )}
                 </span>
+                {m.role === 'monitor' && m.engagements && (
+                  <span className="aud-table-sub">
+                    {m.engagements.map((e) => e.name).join(', ') || 'No engagement'}
+                  </span>
+                )}
               </td>
               {w.canManage && (
                 <td className="aud-num">
+                  {m.role === 'monitor' && m.engagements && (
+                    <Button
+                      kind="ghost"
+                      disabled={busy}
+                      aria-label={`Change engagements ${m.displayName} monitors`}
+                      onClick={() => setMonitor(m)}
+                    >
+                      Change engagements
+                    </Button>
+                  )}
                   <Button
                     kind="ghost"
                     className="text-danger"
@@ -321,11 +344,23 @@ export function People({
           ))}
         </tbody>
       </table>
+      {monitor && (
+        <MonitorEngagementsModal
+          workspaceId={w.id}
+          member={monitor}
+          onClose={() => setMonitor(null)}
+          onSaved={onChange}
+        />
+      )}
       {open && (
         <InviteModal
           w={w}
           findPeople={findPeople}
-          onClose={() => setOpen(false)}
+          error={error}
+          onClose={() => {
+            setError(null)
+            setOpen(false)
+          }}
           onInvite={async (body) => {
             const ok = await run(() => api.post(`${base}/${w.id}/members`, body))
             if (ok) setOpen(false)
@@ -340,13 +375,22 @@ export function People({
 function InviteModal({
   w,
   findPeople,
+  error,
   onClose,
   onInvite,
 }: {
   w: Managed
   findPeople: boolean
+  /** Why the invitation was refused: shown here, over the page it would otherwise be behind. */
+  error: string | null
   onClose: () => void
-  onInvite: (body: { email: string; displayName: string; role: Role }) => Promise<boolean>
+  onInvite: (body: {
+    email: string
+    displayName: string
+    role: Role
+    engagementIds?: string[]
+    confirmPersonal?: boolean
+  }) => Promise<boolean>
 }) {
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
@@ -355,16 +399,34 @@ function InviteModal({
   const { found, error: searchError } = usePeopleSearch(findPeople ? query : '')
   const memberEmails = new Set(w.members.map((m) => m.email?.toLowerCase()).filter(Boolean))
   const [role, setRole] = useState<Role>('bookkeeper')
+  // A funder's monitor (#237) is an owner's to invite, never the platform admin's, and needs their engagements.
+  const monitoring = role === 'monitor'
+  const { data: choices, error: choicesError } = useLoad<MonitorChoice[]>(
+    monitoring ? `/workspaces/${w.id}/monitor-choices` : null
+  )
+  const [draft, setDraft] = useState<MonitorDraft>({ engagementIds: [], confirmed: false })
+  const [tried, setTried] = useState(false)
   const [busy, setBusy] = useState(false)
   const submit = async (ev: React.FormEvent) => {
     ev.preventDefault()
+    setTried(true)
+    if (monitoring && Object.values(monitorProblems(draft)).some(Boolean)) return
     setBusy(true)
-    const ok = await onInvite({ email, displayName: name, role })
+    const ok = await onInvite({
+      email,
+      displayName: name,
+      role,
+      ...(monitoring && {
+        engagementIds: draft.engagementIds,
+        confirmPersonal: draft.confirmed,
+      }),
+    })
     if (!ok) setBusy(false)
   }
   return (
     <Modal title={`Invite someone to ${w.name}`} onClose={onClose}>
       <form onSubmit={submit} className="grid gap-4">
+        <ErrorNote message={error} />
         {findPeople && (
           <div>
             <Field
@@ -439,7 +501,11 @@ function InviteModal({
             type="email"
             className={inputClass}
             value={email}
-            onChange={(e) => setEmail(e.target.value)}
+            onChange={(e) => {
+              setEmail(e.target.value)
+              // The owner confirmed for the address that was here.
+              setDraft((d) => ({ ...d, confirmed: false }))
+            }}
             required
           />
         </Field>
@@ -448,7 +514,7 @@ function InviteModal({
             Role<i className="aud-req">*</i>
           </span>
           <div className="grid gap-2">
-            {ROLES.map((r) => (
+            {(findPeople ? MEMBER_ROLES : ROLES).map((r) => (
               <label key={r} className="aud-role-row">
                 <input
                   type="radio"
@@ -469,11 +535,26 @@ function InviteModal({
             ))}
           </div>
         </fieldset>
+        {monitoring && <ErrorNote message={choicesError} />}
+        {monitoring && !choices && !choicesError && <Empty>Loading…</Empty>}
+        {monitoring && choices && (
+          <MonitorFields
+            choices={choices}
+            email={email}
+            value={draft}
+            onChange={setDraft}
+            tried={tried}
+          />
+        )}
         <div className="flex justify-end gap-2">
           <Button type="button" onClick={onClose}>
             Cancel
           </Button>
-          <Button type="submit" kind="primary" disabled={busy || !email}>
+          <Button
+            type="submit"
+            kind="primary"
+            disabled={busy || !email || (monitoring && !choices)}
+          >
             Send invite
           </Button>
         </div>

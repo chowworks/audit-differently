@@ -1,5 +1,11 @@
-import { Body, Controller, Delete, Get, Param, Patch, Post, UseGuards } from '@nestjs/common'
-import type { ActivityEntry, AdminWorkspaceDetail, WorkspaceDetail, WorkspaceDto } from '@ad/types'
+import { Body, Controller, Delete, Get, Param, Patch, Post, Put, UseGuards } from '@nestjs/common'
+import type {
+  ActivityEntry,
+  AdminWorkspaceDetail,
+  MonitorChoice,
+  WorkspaceDetail,
+  WorkspaceDto,
+} from '@ad/types'
 import { AdminGuard } from '../auth/admin.guard'
 import { AuthenticatedGuard } from '../auth/authenticated.guard'
 import { CallerService, UserId } from '../core/caller'
@@ -7,6 +13,7 @@ import {
   parseCreateWorkspaceBody,
   parseListsBody,
   parseMemberBody,
+  parseMonitorEngagementsBody,
   parseRenameBody,
   parseRoleBody,
   parseSuggestionBody,
@@ -116,6 +123,28 @@ export class WorkspacesController {
     const role = parseRoleBody(body)
     const caller = await this.callers.load(userId)
     await this.workspaces.setRole(caller, id, member, role)
+    return this.workspaces.get(caller, id)
+  }
+
+  /** Owners: the engagements a monitor (#237) can be given, each with its funder contacts' emails. */
+  @Get(':id/monitor-choices')
+  async monitorChoices(
+    @UserId() userId: string,
+    @Param('id') id: string
+  ): Promise<MonitorChoice[]> {
+    return this.workspaces.monitorChoices(await this.callers.load(userId), id)
+  }
+
+  @Put(':id/members/:userId/engagements')
+  async setMonitorEngagements(
+    @UserId() userId: string,
+    @Param('id') id: string,
+    @Param('userId') member: string,
+    @Body() body: unknown
+  ): Promise<WorkspaceDetail> {
+    const { engagementIds, confirmPersonal } = parseMonitorEngagementsBody(body)
+    const caller = await this.callers.load(userId)
+    await this.workspaces.setMonitorEngagements(caller, id, member, engagementIds, confirmPersonal)
     return this.workspaces.get(caller, id)
   }
 

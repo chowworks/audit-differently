@@ -6,7 +6,7 @@ import { useLoad } from '@/hooks/useApi'
 import { useSession } from '@/auth/session'
 import { TermsGate } from '@/components/TermsGate'
 import { ME_CHANGED_EVENT, TERMS_REQUIRED_EVENT } from '@/services/api'
-import { AdminShell, Shell } from '@/components/Shell'
+import { PlainShell, Shell } from '@/components/Shell'
 import { Placeholder } from '@/components/Placeholder'
 import { NavProvider } from '@/nav/NavData'
 import {
@@ -45,13 +45,24 @@ import { AdminHistoryPage } from '@/pages/AdminHistoryPage'
 import { useRole } from '@/hooks/useRole'
 import { Mark } from '@/components/Mark'
 import { WorkspacePayrollPage } from '@/pages/WorkspacePayrollPage'
-import { MembershipsProvider } from '@/auth/memberships'
+import { MembershipsProvider, MonitorProvider } from '@/auth/memberships'
+import { MonitorHome, MonitorReport } from '@/pages/MonitorPages'
 import { RuleSetsPage } from '@/pages/RuleSetsPage'
 import { Button, ErrorNote } from '@/components/ui'
 
 /** The app's own addresses: signed in, each renders its page; signed out, each asks for sign-in. */
 const APP_ROUTES: { path: string; element: ReactNode }[] = [
   { path: '/overview', element: <Landing /> },
+  // A funder's monitor (#237), in a workspace of their own too or not.
+  { path: '/monitor', element: <MonitorHome /> },
+  {
+    path: '/monitor/:id',
+    element: (
+      <PerId>
+        <MonitorReport />
+      </PerId>
+    ),
+  },
   // Owners and bookkeepers (Chow, 2026-12-29: an auditor sees the final report, not the working tools).
   { path: '/rule-sets', element: <NotForAuditors page={<RuleSetsPage />} /> },
   { path: '/workspaces', element: <OrLanding page={<WorkspacesPage />} /> },
@@ -225,6 +236,11 @@ export default function App() {
   return <SignedIn />
 }
 
+/** A monitor's two pages, for the frames of a person in no workspace. */
+const MONITOR_ROUTES = APP_ROUTES.filter((r) => r.path.startsWith('/monitor')).map((r) => (
+  <Route key={r.path} path={r.path} element={r.element} />
+))
+
 /**
  * The first call after sign-in is GET /me: it creates the User row on first sight and, when an invitation left
  * a placeholder under this email, hands its memberships to this account. Pages render once that has happened,
@@ -252,28 +268,44 @@ function SignedIn() {
   // A platform admin in no workspace lands on Admin tools.
   if (me.memberships.length === 0 && isAdmin)
     return (
-      <AdminShell>
-        <Routes>
-          <Route path="/admin" element={<AdminPage />} />
-          <Route path="/admin/admins" element={<AdminAdminsPage />} />
-          <Route path="/admin/workspaces" element={<AdminWorkspacesPage />} />
-          <Route path="/admin/workspaces/:id" element={<AdminWorkspacePage />} />
-          <Route path="/admin/email" element={<AdminEmailPage />} />
-          <Route path="/admin/matching" element={<AdminMatchingPage />} />
-          <Route path="/admin/settings" element={<AdminSettingsPage />} />
-          <Route path="/admin/history" element={<AdminHistoryPage />} />
-          <Route path="/admin/rule-sets" element={<RuleSetsPage admin />} />
-          <Route path="/rule-sets" element={<Navigate to="/admin/rule-sets" replace />} />
-          <Route path="/admin/highlights" element={<Navigate to="/admin/matching" replace />} />
-          <Route
-            path="/admin/payroll-reading"
-            element={<Navigate to="/admin/matching" replace />}
-          />
-          <Route path="/admin/match-stats" element={<Navigate to="/admin/matching" replace />} />
-          <Route path="/contact" element={<ContactPage />} />
-          <Route path="*" element={<Navigate to="/admin" replace />} />
-        </Routes>
-      </AdminShell>
+      <MonitorProvider value={me.monitor}>
+        <PlainShell home="/admin" name="Admin tools">
+          <Routes>
+            {me.monitor && MONITOR_ROUTES}
+            <Route path="/admin" element={<AdminPage />} />
+            <Route path="/admin/admins" element={<AdminAdminsPage />} />
+            <Route path="/admin/workspaces" element={<AdminWorkspacesPage />} />
+            <Route path="/admin/workspaces/:id" element={<AdminWorkspacePage />} />
+            <Route path="/admin/email" element={<AdminEmailPage />} />
+            <Route path="/admin/matching" element={<AdminMatchingPage />} />
+            <Route path="/admin/settings" element={<AdminSettingsPage />} />
+            <Route path="/admin/history" element={<AdminHistoryPage />} />
+            <Route path="/admin/rule-sets" element={<RuleSetsPage admin />} />
+            <Route path="/rule-sets" element={<Navigate to="/admin/rule-sets" replace />} />
+            <Route path="/admin/highlights" element={<Navigate to="/admin/matching" replace />} />
+            <Route
+              path="/admin/payroll-reading"
+              element={<Navigate to="/admin/matching" replace />}
+            />
+            <Route path="/admin/match-stats" element={<Navigate to="/admin/matching" replace />} />
+            <Route path="/contact" element={<ContactPage />} />
+            <Route path="*" element={<Navigate to="/admin" replace />} />
+          </Routes>
+        </PlainShell>
+      </MonitorProvider>
+    )
+  // A funder's monitor in no workspace (#237): the engagements they monitor are all there is.
+  if (me.memberships.length === 0 && me.monitor)
+    return (
+      <MonitorProvider value={true}>
+        <PlainShell home="/monitor" name="Engagements you monitor">
+          <Routes>
+            {MONITOR_ROUTES}
+            <Route path="/contact" element={<ContactPage />} />
+            <Route path="*" element={<Navigate to="/monitor" replace />} />
+          </Routes>
+        </PlainShell>
+      </MonitorProvider>
     )
   if (me.memberships.length === 0)
     return (
@@ -294,18 +326,20 @@ function SignedIn() {
     )
   return (
     <MembershipsProvider value={me.memberships}>
-      <NavProvider>
-        <Shell>
-          <Routes>
-            {APP_ROUTES.map(({ path, element }) => (
-              <Route key={path} path={path} element={element} />
-            ))}
-            <Route path="/sign-in/*" element={<Navigate to="/overview" replace />} />
-            <Route path="/contact" element={<ContactPage />} />
-            <Route path="*" element={<NotFoundPage />} />
-          </Routes>
-        </Shell>
-      </NavProvider>
+      <MonitorProvider value={me.monitor}>
+        <NavProvider>
+          <Shell>
+            <Routes>
+              {APP_ROUTES.map(({ path, element }) => (
+                <Route key={path} path={path} element={element} />
+              ))}
+              <Route path="/sign-in/*" element={<Navigate to="/overview" replace />} />
+              <Route path="/contact" element={<ContactPage />} />
+              <Route path="*" element={<NotFoundPage />} />
+            </Routes>
+          </Shell>
+        </NavProvider>
+      </MonitorProvider>
     </MembershipsProvider>
   )
 }

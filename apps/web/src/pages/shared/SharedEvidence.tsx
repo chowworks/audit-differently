@@ -9,15 +9,16 @@ export interface OpenItem {
   at: number
 }
 
-/** The drawer on a shared link's page, for chosen transactions (#236) and a funder's months (#237) alike. */
+/** The drawer on a shared link's page, for chosen transactions (#236) and a funder's months (#237), and on a monitor's. */
 export function SharedEvidence({
-  token,
+  base,
   list,
   lines,
   open,
   setOpen,
 }: {
-  token: string
+  /** Where the page's documents are: `/shared/<token>`, or a monitor's `/monitor/engagements/<id>`. */
+  base: string
   list: ReportItem[]
   lines: SharedReport['lineLabels']
   open: OpenItem
@@ -42,8 +43,8 @@ export function SharedEvidence({
         doc: proofDoc(item, d),
         original: d.document,
         src: opensAsOwnCopy(d.document.kind, d.purpose, item.allocationType)
-          ? `/shared/${token}/proof/${item.target}/${item.id}/${d.document.id}`
-          : `/shared/${token}/documents/${d.document.id}/file`,
+          ? `${base}/proof/${item.target}/${item.id}/${d.document.id}`
+          : `${base}/documents/${d.document.id}/file`,
         page: pageOf(d, item),
         said: highlightOf(d),
       }))}

@@ -8,6 +8,7 @@ import {
   otherOpenMonths,
   outOf,
   placeOf,
+  remembers,
   waitingOn,
 } from './places'
 import { findable } from './find'
@@ -136,6 +137,20 @@ describe('zooming out', () => {
     // A match is over Month End Close, and has no month of one engagement to go back to.
     const match = placeOf('/workspaces/w1/close', '?period=2026-11&view=match', both)
     expect(outOf(match, as('owner'))).toBe('/workspaces/w1/close?period=2026-11')
+  })
+})
+
+describe("zooming out of a monitor's pages (#237)", () => {
+  const list = placeOf('/monitor', '', both)
+  const one = placeOf('/monitor/e1', '', both)
+  it('goes from an engagement to the list, and from the list home', () => {
+    expect(outOf(one, as('owner'))).toBe('/monitor')
+    expect(outOf(list, as('owner'))).toBe('/overview')
+  })
+  it('never remembers them as where the person was, which sent Zoom out back and forth', () => {
+    expect([remembers(list), remembers(one)]).toEqual([false, false])
+    expect(remembers(placeOf('/workspaces/w1', '', both))).toBe(true)
+    expect(remembers(placeOf('/workspaces', '', both))).toBe(true)
   })
 })
 

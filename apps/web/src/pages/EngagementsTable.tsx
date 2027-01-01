@@ -1,10 +1,11 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import {
   customValueText,
   ENGAGEMENT_KIND_LABELS,
   ENGAGEMENT_KINDS,
   type CustomField,
+  type EngagementKind,
   type EngagementSummary,
   type ForecastWatch,
   type Role,
@@ -77,14 +78,35 @@ export function StepBars({ at, done }: { at: number; done: boolean[] }) {
 /** Each workspace's search, kept until the tab closes: zooming into an engagement and back out finds it as it was. */
 const kept = new Map<string, { filter: string; tokens: FilterToken[] }>()
 
-/**
- * A workspace's engagements as one table: searched and filtered by award type or any custom field, with the columns
- * this viewer keeps. An owner's Home, the Engagements tab and an auditor's Final reports all show this one.
- */
+/** What every reader's row has, wherever its data came from. */
+export interface ListedEngagement {
+  id: string
+  name: string
+  number: string | null
+  funder: string | null
+  kind?: EngagementKind
+  customValues?: EngagementSummary['customValues']
+}
+
+/** What differs by who is reading: the columns beside each engagement's name, and where its row opens. */
+export interface EngagementListView<T> {
+  href: (c: T) => string
+  heads: ReactNode
+  cells: (c: T) => ReactNode
+  /** A last column, after the custom fields. */
+  end?: { head: ReactNode; cell: (c: T) => ReactNode }
+  /** More text the search matches (for a monitor, the team that reports it). */
+  search?: (c: T) => string
+  /** Search placeholder when there are no filters. */
+  searchHint?: string
+  empty: string
+}
+
+/** A workspace's engagements: an owner's Home, the Engagements tab and an auditor's Final reports. */
 export function EngagementsTable({
   workspaceId,
   role,
-  engagements: all,
+  engagements,
   fields,
   watch,
 }: {
@@ -96,31 +118,106 @@ export function EngagementsTable({
   /** Each open engagement's budget and forecast; null while it loads, or for an auditor. */
   watch: ForecastWatch[] | null
 }) {
-  const zoom = useZoom()
-  const [filter, setFilter] = useState(() => kept.get(workspaceId)?.filter ?? '')
-  // The filters, as the month grids' search makes them ("award type: Grant", a custom field's value).
-  const [tokens, setTokens] = useState<FilterToken[]>(() => kept.get(workspaceId)?.tokens ?? [])
-  useEffect(() => void kept.set(workspaceId, { filter, tokens }), [workspaceId, filter, tokens])
-  // The custom fields this viewer hid (Columns), kept in this browser only.
-  const [hidden, setHidden] = useState<string[]>(() => readHidden(workspaceId))
-  const [columnsOpen, setColumnsOpen] = useState(false)
   const today = new Date()
+  const budgets = new Map((watch ?? []).map((w) => [w.engagementId, w]))
+  const view: EngagementListView<EngagementSummary> =
+    role === 'auditor'
+      ? {
+          // An auditor's row opens the final report (#214).
+          href: (c) => engagementPath(c.id, 'report'),
+          heads: <th>Last submitted</th>,
+          cells: (c) => {
+            const r = lastSubmitted(c.reports)
+            return (
+              <SubmittedCell
+                period={r?.period}
+                note={r && <>submitted {shortDate(r.submittedAt)}</>}
+              />
+            )
+          },
+          end: {
+            head: <th className="aud-num">Award</th>,
+            cell: (c) => (
+              <td className="aud-num">
+                {c.awardAmount != null ? (
+                  money(c.awardAmount)
+                ) : (
+                  <span className="text-soft">—</span>
+                )}
+              </td>
+            ),
+          },
+          empty: 'Nothing submitted yet.',
+        }
+      : {
+          href: (c) => engagementPath(c.id, 'ready'),
+          heads: (
+            <>
+              <th>Next report</th>
+              <th>Budget</th>
+              <th>Audit readiness</th>
+            </>
+          ),
+          cells: (c) => <Working c={c} w={budgets.get(c.id)} today={today} />,
+          end: {
+            head: <th>Status</th>,
+            cell: (c) => (
+              <td>
+                <Chip tone={c.status === 'active' ? 'ok' : 'muted'}>{titleCase(c.status)}</Chip>
+              </td>
+            ),
+          },
+          empty: 'Nothing tracked yet. Add the first engagement.',
+        }
+  return (
+    <EngagementList listKey={workspaceId} engagements={engagements} fields={fields} view={view} />
+  )
+}
+
+/**
+ * Engagements as one table: searched and filtered by award type or any custom field, with the columns this reader's
+ * `view` gives. A funder's monitor's home (#237) passes its own.
+ */
+export function EngagementList<T extends ListedEngagement>({
+  listKey,
+  engagements: all,
+  fields,
+  view,
+}: {
+  /** What the search and the hidden columns are kept under: a workspace's id, or the monitor's home. */
+  listKey: string
+  engagements: T[]
+  fields: CustomField[]
+  view: EngagementListView<T>
+}) {
+  const zoom = useZoom()
+  const [filter, setFilter] = useState(() => kept.get(listKey)?.filter ?? '')
+  // The filters, as the month grids' search makes them ("award type: Grant", a custom field's value).
+  const [tokens, setTokens] = useState<FilterToken[]>(() => kept.get(listKey)?.tokens ?? [])
+  useEffect(() => void kept.set(listKey, { filter, tokens }), [listKey, filter, tokens])
+  // The custom fields this viewer hid (Columns), kept in this browser only.
+  const [hidden, setHidden] = useState<string[]>(() => readHidden(listKey))
+  const [columnsOpen, setColumnsOpen] = useState(false)
   // Values of a field or list value removed since the list was read are gone on the server too: dropped here.
   const engagements = useMemo(
-    () => all.map((c) => ({ ...c, customValues: liveValues(fields, c.customValues) })),
+    () => all.map((c) => ({ ...c, customValues: liveValues(fields, c.customValues ?? {}) })),
     [all, fields]
   )
-  const audit = role === 'auditor'
   // Every custom field the viewer didn't hide is a column. Each list or checkbox field is a filter, beside the award
   // type, and the search finds any field's value.
   const columns = fields.filter((f) => !hidden.includes(f.key))
   const choices: FieldChoices[] = [
-    {
-      field: 'kind',
-      word: 'award type',
-      hint: 'grant, contract or other',
-      options: ENGAGEMENT_KINDS.map((k) => ({ value: k, label: ENGAGEMENT_KIND_LABELS[k] })),
-    },
+    // A monitor's rows carry no award type, so it is not offered there.
+    ...(all.some((c) => c.kind)
+      ? [
+          {
+            field: 'kind',
+            word: 'award type',
+            hint: 'grant, contract or other',
+            options: ENGAGEMENT_KINDS.map((k) => ({ value: k, label: ENGAGEMENT_KIND_LABELS[k] })),
+          },
+        ]
+      : []),
     ...fields
       .filter((f) => f.type === 'list' || f.type === 'multi' || f.type === 'checkbox')
       .map((f) => ({
@@ -140,12 +237,12 @@ export function EngagementsTable({
   // Values of one field are alternatives; different fields must all match.
   // A field counts only on the award types it applies to: a value kept from an earlier type is not shown, so it does
   // not match either.
-  const applies = (c: EngagementSummary) => fields.filter((f) => f.kinds.includes(c.kind))
-  const matches = (c: EngagementSummary, field: string, want: string) => {
+  const applies = (c: T) => fields.filter((f) => c.kind && f.kinds.includes(c.kind))
+  const matches = (c: T, field: string, want: string) => {
     if (field === 'kind') return c.kind === want
     const f = fields.find((x) => x.key === field)
-    if (!f || !f.kinds.includes(c.kind)) return false
-    const v = c.customValues[field]
+    if (!f || !c.kind || !f.kinds.includes(c.kind)) return false
+    const v = c.customValues?.[field]
     if (f.type === 'checkbox') return (v === true) === (want === 'yes')
     return Array.isArray(v) ? v.includes(want) : v === want
   }
@@ -160,7 +257,7 @@ export function EngagementsTable({
   const shown = engagements.filter(
     (c) =>
       (!q ||
-        `${c.name} ${c.number ?? ''} ${c.funder ?? ''} ${ENGAGEMENT_KIND_LABELS[c.kind]} ${applies(
+        `${c.name} ${c.number ?? ''} ${c.funder ?? ''} ${c.kind ? ENGAGEMENT_KIND_LABELS[c.kind] : ''} ${view.search?.(c) ?? ''} ${applies(
           c
         )
           // As stored and as the column shows it ("2026-10-14" and "Oct 14", a checkbox's "No").
@@ -174,13 +271,7 @@ export function EngagementsTable({
           .includes(q)) &&
       [...byField].every(([field, wants]) => wants.some((v) => matches(c, field, v)))
   )
-  const budgets = new Map((watch ?? []).map((w) => [w.engagementId, w]))
-  if (!engagements.length)
-    return (
-      <Empty>
-        {audit ? 'Nothing submitted yet.' : 'Nothing tracked yet. Add the first engagement.'}
-      </Empty>
-    )
+  if (!engagements.length) return <Empty>{view.empty}</Empty>
   return (
     <>
       <div className="mb-3 flex flex-wrap items-center gap-3">
@@ -197,7 +288,11 @@ export function EngagementsTable({
             onTokens={setTokens}
             text={filter}
             onText={setFilter}
-            placeholder={`Search name, number, funder or any field · type award type:${choices.length > 1 ? ' or a field name:' : ''}`}
+            placeholder={
+              choices.length
+                ? `Search name, number, funder or any field · type award type:${choices.length > 1 ? ' or a field name:' : ''}`
+                : (view.searchHint ?? 'Search name, number or funder')
+            }
           />
         </div>
         {fields.length > 0 && (
@@ -224,21 +319,13 @@ export function EngagementsTable({
             <thead>
               <tr>
                 <th className="min-w-[200px]">Engagement</th>
-                {audit ? (
-                  <th>Last submitted</th>
-                ) : (
-                  <>
-                    <th>Next report</th>
-                    <th>Budget</th>
-                    <th>Audit readiness</th>
-                  </>
-                )}
+                {view.heads}
                 {columns.map((f) => (
                   <th key={f.key} className={f.type === 'number' ? 'aud-num' : undefined}>
                     {f.label}
                   </th>
                 ))}
-                {audit ? <th className="aud-num">Award</th> : <th>Status</th>}
+                {view.end?.head}
               </tr>
             </thead>
             <tbody>
@@ -251,37 +338,35 @@ export function EngagementsTable({
                   onClick={(e) => {
                     if ((e.target as Element).closest('a') || window.getSelection()?.toString())
                       return
-                    const to = engagementPath(c.id, audit ? 'report' : 'ready')
+                    const to = view.href(c)
                     if (e.metaKey || e.ctrlKey) window.open(to, '_blank', 'noopener')
                     else zoom.go(to, e.currentTarget)
                   }}
                 >
                   <td>
-                    {/* An auditor's row opens the final report (#214). */}
                     <Link
-                      to={engagementPath(c.id, audit ? 'report' : 'ready')}
+                      to={view.href(c)}
                       className="aud-name2 font-bold text-navy no-underline hover:underline"
                       title={c.name}
                     >
                       {c.name}
                     </Link>
                     <span className="aud-table-sub">
-                      {ENGAGEMENT_KIND_LABELS[c.kind]}
+                      {c.kind ? ENGAGEMENT_KIND_LABELS[c.kind] : c.funder}
                       {c.number && (
                         <>
-                          {' · '}
+                          {(c.kind || c.funder) && ' · '}
                           <span className="aud-mono">{c.number}</span>
                         </>
                       )}
                     </span>
                   </td>
-                  {audit ? (
-                    <Submitted c={c} />
-                  ) : (
-                    <Working c={c} w={budgets.get(c.id)} today={today} />
-                  )}
+                  {view.cells(c)}
                   {columns.map((f) => {
-                    const text = f.kinds.includes(c.kind) ? fieldText(f, c.customValues[f.key]) : ''
+                    const text =
+                      c.kind && f.kinds.includes(c.kind)
+                        ? fieldText(f, c.customValues?.[f.key])
+                        : ''
                     return (
                       <td
                         key={f.key}
@@ -291,21 +376,7 @@ export function EngagementsTable({
                       </td>
                     )
                   })}
-                  {audit ? (
-                    <td className="aud-num">
-                      {c.awardAmount != null ? (
-                        money(c.awardAmount)
-                      ) : (
-                        <span className="text-soft">—</span>
-                      )}
-                    </td>
-                  ) : (
-                    <td>
-                      <Chip tone={c.status === 'active' ? 'ok' : 'muted'}>
-                        {titleCase(c.status)}
-                      </Chip>
-                    </td>
-                  )}
+                  {view.end?.cell(c)}
                 </tr>
               ))}
             </tbody>
@@ -328,7 +399,7 @@ export function EngagementsTable({
                       ? hidden.filter((k) => k !== f.key)
                       : [...hidden, f.key]
                     setHidden(next)
-                    keepHidden(workspaceId, next)
+                    keepHidden(listKey, next)
                   }}
                 />
                 {f.label}
@@ -349,14 +420,20 @@ export function EngagementsTable({
   )
 }
 
-function Submitted({ c }: { c: EngagementSummary }) {
-  const r = lastSubmitted(c.reports)
+/** The latest month submitted, with a line under it. */
+export function SubmittedCell({
+  period,
+  note,
+}: {
+  period: string | null | undefined
+  note: ReactNode
+}) {
   return (
     <td>
-      {r ? (
+      {period ? (
         <>
-          {periodLabel(r.period)}
-          <div className="text-xs text-soft">submitted {shortDate(r.submittedAt)}</div>
+          {periodLabel(period)}
+          <div className="text-xs text-soft">{note}</div>
         </>
       ) : (
         <span className="text-soft">None yet</span>

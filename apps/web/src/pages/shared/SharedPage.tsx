@@ -10,6 +10,7 @@ import { Button, Card, ErrorNote, Notice, Tile } from '@/components/ui'
 import { TransactionView } from '../final-report/TransactionView'
 import { FunderReport } from './FunderReport'
 import { SharedEvidence, type OpenItem } from './SharedEvidence'
+import { SharedHead, SharedHow } from './SharedHead'
 import { Icon } from '@/components/icons'
 import '../final-report/final-report.css'
 import './shared.css'
@@ -391,8 +392,8 @@ function Shared({
   if (r.funder)
     return (
       <FunderReport
-        token={token}
-        session={session}
+        base={`/shared/${token}`}
+        download={(path, fileName) => apiDownload(path, session, fileName)}
         r={r}
         funder={r.funder}
         failed={failed}
@@ -420,13 +421,7 @@ function Shared({
 
   return (
     <div className={open ? 'fr-room' : undefined}>
-      <div className="sh-head">
-        <p className="aud-eyebrow">Shared by {r.workspaceName}</p>
-        <h1 className="aud-h1">{r.engagement.name}</h1>
-        <p className="text-sm text-soft">
-          {[r.engagement.funder, r.engagement.number].filter(Boolean).join(' · ')}
-        </p>
-      </div>
+      <SharedHead r={r} />
       <div className="aud-tiles">
         <Tile label="Transactions" value={r.items.length} />
         <Tile label="Total" value={money(total)} />
@@ -437,28 +432,16 @@ function Shared({
           note={`to ${shortDate(r.to)}`}
         />
       </div>
-      <details className="ss-help sh-how">
-        <summary>
-          <span className="ss-help-i">
-            <Icon name="info" size={20} />
-          </span>
-          How to use this page?
-        </summary>
-        <ol>
-          <li>
-            Click a payee or a document: it opens below, with every document of that transaction.
-          </li>
-          <li>A payroll file opens highlighted on its transaction's line.</li>
-          <li>
-            Download all gives the list as a spreadsheet and every document, one folder per
-            transaction.
-          </li>
-          <li>
-            The link works until {localDate(r.expiresAt)}. Every data access is logged for{' '}
-            {r.workspaceName}.
-          </li>
-        </ol>
-      </details>
+      <SharedHow r={r}>
+        <li>
+          Click a payee or a document: it opens below, with every document of that transaction.
+        </li>
+        <li>A payroll file opens highlighted on its transaction's line.</li>
+        <li>
+          Download all gives the list as a spreadsheet and every document, one folder per
+          transaction.
+        </li>
+      </SharedHow>
       <ErrorNote message={failed} />
       <Card
         title="Transactions"
@@ -483,7 +466,7 @@ function Shared({
       </Card>
       {open && (
         <SharedEvidence
-          token={token}
+          base={`/shared/${token}`}
           list={listed.length ? listed : r.items}
           lines={r.lineLabels}
           open={open}

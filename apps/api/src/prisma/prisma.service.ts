@@ -82,6 +82,12 @@ export function contextMarks(ctx: TenantContext): { system: '' | 'on'; admin: ''
  * separate lookup round trip and an invitation given or taken away applies to the next query.
  */
 function setContext(db: PrismaClient, ctx: TenantContext) {
+  if (ctx.monitor) {
+    const { userId, engagementId } = ctx.monitor
+    return db.$executeRaw(
+      Prisma.sql`SELECT set_config('app.workspace_ids', COALESCE("monitor_workspace"(${userId}, ${engagementId}), ''), true), set_config('app.user_id', '', true), set_config('app.system', '', true), set_config('app.admin', '', true), set_config('app.shared_link', ${`monitor:${engagementId}`}, true)`
+    )
+  }
   const workspaces = ctx.fixedWorkspaceIds
     ? Prisma.sql`${ctx.fixedWorkspaceIds.join(',')}`
     : ctx.allWorkspaces

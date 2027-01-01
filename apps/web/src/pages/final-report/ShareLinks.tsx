@@ -11,8 +11,18 @@ import {
 import { useApi, useLoad } from '@/hooks/useApi'
 import { useSystemValues } from '@/hooks/useSystemValues'
 import { localDate, money, periodLabel, shortDate, shortTime } from '@/lib/format'
-import { Button, Card, ErrorNote, Field, Modal, Notice, inputClass } from '@/components/ui'
+import {
+  Button,
+  Card,
+  ConfirmTick,
+  ErrorNote,
+  Field,
+  Modal,
+  Notice,
+  inputClass,
+} from '@/components/ui'
 import { HandCard } from '@/components/HandCard'
+import { ShareWarning } from '@/components/ShareWarning'
 import { short } from './TransactionView'
 import { MultiSelect } from '@/components/MultiSelect'
 
@@ -332,44 +342,30 @@ export function ShareModal({
         </div>
         {/* One general warning and one confirm tick for every link (Chow, 2026-12-22). */}
         <div className="mt-4">
-          <HandCard
-            title="Before you share"
-            icon="⚠️"
-            lead="This report contains information that may be sensitive and personally identifiable, and will be shared with the named party via a secure link."
+          <ShareWarning how="via a secure link">
+            <li>
+              <b>Only what you selected is shared:</b>{' '}
+              {funder
+                ? "those months' forms, signed copies, transactions and proof, with the budget and forecast."
+                : 'those transactions and their proof.'}
+            </li>
+            <li>
+              <b>Secure link sent:</b> only the named person is sent this link, never the documents.
+              Each time they open it, we email them a one-time code to get in.
+            </li>
+            <li>
+              <b>Stop sharing any time:</b> Turn off, under Shared links.
+            </li>
+          </ShareWarning>
+          <ConfirmTick
+            className="mt-3"
+            checked={confirm}
+            onChange={setConfirm}
+            error={tried ? problems.confirm : null}
           >
-            <ol className="aud-hand-steps">
-              <li>
-                <b>Only what you selected is shared:</b>{' '}
-                {funder
-                  ? "those months' forms, signed copies, transactions and proof, with the budget and forecast."
-                  : 'those transactions and their proof.'}
-              </li>
-              <li>
-                <b>Secure link sent:</b> only the named person is sent this link, never the
-                documents. Each time they open it, we email them a one-time code to get in.
-              </li>
-              <li>
-                <b>Stop sharing any time:</b> Turn off, under Shared links.
-              </li>
-            </ol>
-          </HandCard>
-          <label className="mt-3 flex items-start gap-2 text-sm">
-            <input
-              type="checkbox"
-              checked={confirm}
-              onChange={(e) => setConfirm(e.target.checked)}
-              className="mt-1"
-            />
-            <span>
-              <b>
-                I confirm {person} may see and download the selected{' '}
-                {funder ? 'monthly reports, transactions' : 'transactions'} and documents.
-              </b>
-              {tried && problems.confirm && (
-                <small className="aud-field-error block">{problems.confirm}</small>
-              )}
-            </span>
-          </label>
+            I confirm {person} may see and download the selected{' '}
+            {funder ? 'monthly reports, transactions' : 'transactions'} and documents.
+          </ConfirmTick>
         </div>
         <div className="mt-4 flex justify-end gap-2">
           <Button kind="ghost" onClick={onClose}>

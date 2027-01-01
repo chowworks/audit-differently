@@ -16,6 +16,8 @@ export interface TenantContext {
   admin?: boolean
   /** A request opening a shared link (#236): no person, the link's workspace, and the database refuses its writes. */
   sharedLinkId?: string
+  /** A funder's monitor opening one engagement (#237): the database works out its workspace, or none. */
+  monitor?: { userId: string; engagementId: string }
 }
 
 const store = new AsyncLocalStorage<TenantContext>()
@@ -42,6 +44,7 @@ export function identifyCaller(who: { userId: string }): void {
   ctx.fixedWorkspaceIds = undefined
   ctx.admin = false
   ctx.sharedLinkId = undefined
+  ctx.monitor = undefined
 }
 
 /**
@@ -72,4 +75,14 @@ export function runAsWorkspace<T>(workspaceId: string, fn: () => T): T {
  */
 export function runAsSharedLink<T>(workspaceId: string, linkId: string, fn: () => T): T {
   return store.run({ fixedWorkspaceIds: [workspaceId], sharedLinkId: linkId }, fn)
+}
+
+/**
+ * Runs `fn` as the funder's monitor `userId` opening `engagementId` (#237): that engagement's workspace while an owner's
+ * confirmation stands (worked out by the database on every query), no person's id, and the shared link's mark, under
+ * which the database refuses every write but an access-log line and reads only that engagement's submitted months
+ * (migration 20261231000900).
+ */
+export function runAsMonitor<T>(userId: string, engagementId: string, fn: () => T): T {
+  return store.run({ monitor: { userId, engagementId } }, fn)
 }
