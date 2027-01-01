@@ -1,10 +1,11 @@
 import { MiddlewareConsumer, Module, NestModule } from '@nestjs/common'
 import { APP_FILTER, APP_GUARD } from '@nestjs/core'
-import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler'
+import { ThrottlerModule } from '@nestjs/throttler'
 import { MonthLockedFilter } from './reports/month-locked.filter'
 import { HealthModule } from './health/health.module'
 import { PrismaModule } from './prisma/prisma.module'
 import { AuthModule } from './auth/auth.module'
+import { AddressLimitGuard, THROTTLERS } from './auth/request-limits'
 import { CoreModule } from './core/core.module'
 import { ChecksModule } from './checks/checks.module'
 import { StorageModule } from './storage/storage.module'
@@ -32,7 +33,7 @@ import { TenantMiddleware } from './core/tenant.middleware'
   imports: [
     // 120 requests a minute per client on every route; uploads, signed links and sign-in bootstrap are tighter
     // (@Throttle on the handlers). TRUST_PROXY makes the client address the real one behind Railway.
-    ThrottlerModule.forRoot([{ name: 'default', ttl: 60_000, limit: 120 }]),
+    ThrottlerModule.forRoot(THROTTLERS),
     PrismaModule,
     CoreModule,
     ChecksModule,
@@ -59,7 +60,7 @@ import { TenantMiddleware } from './core/tenant.middleware'
     SharedLinksModule,
   ],
   providers: [
-    { provide: APP_GUARD, useClass: ThrottlerGuard },
+    { provide: APP_GUARD, useClass: AddressLimitGuard },
     // The database's month lock (a closed or submitted month refuses ledger writes) answers as a 409 on every route.
     { provide: APP_FILTER, useClass: MonthLockedFilter },
   ],

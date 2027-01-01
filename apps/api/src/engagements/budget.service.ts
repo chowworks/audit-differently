@@ -20,6 +20,7 @@ import { ChecksService } from '../checks/checks.service'
 import { AccessLogService, type LogEntry } from '../core/access-log.service'
 import { allow, tenantWhere, workspaceRole, type Caller } from '../core/caller'
 import { changesOf, type Fields } from '../core/changes'
+import { aiBudget } from '../core/ai-budget'
 import { PrismaService } from '../prisma/prisma.service'
 import { backToDraft, BECAUSE } from '../reports/back-to-draft'
 import { countsOnBudget, payrollCovers } from '../reports/report-lines'
@@ -356,7 +357,12 @@ export class BudgetService {
     const contentType = this.contentTypeOf(file.originalname)
     const typeOk = PREFILL_MIME.includes(contentType) && looksLike(file.buffer, contentType)
     if (!withAi || !typeOk) return empty
-    const draft = await aiReadBudget(file.buffer, contentType, 0)
+    const draft = await aiReadBudget(
+      file.buffer,
+      contentType,
+      0,
+      aiBudget(this.prisma, c.workspaceId)
+    )
     await this.log.log(caller, {
       workspaceId: c.workspaceId,
       resource: 'engagement',

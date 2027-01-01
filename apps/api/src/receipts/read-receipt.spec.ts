@@ -26,6 +26,8 @@ const fixture = (name: string) =>
   readFileSync(join(__dirname, '../../test/fixtures/receipts', name))
 const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0])
 const NO_KEY = {} as NodeJS.ProcessEnv
+/** An AI budget with room left. */
+const pass = async () => true
 const KEY = { ANTHROPIC_API_KEY: 'test-key' } as NodeJS.ProcessEnv
 
 const answer = (text: string, stop_reason = 'end_turn') => ({
@@ -60,7 +62,7 @@ describe('readReceipt', () => {
   ])('reads %s from its text, without asking Claude', async (name, amount, date, vendor) => {
     const read = await readReceipt(
       { buffer: fixture(name), contentType: 'application/pdf', sensitivity: 'financial' },
-      true,
+      pass,
       KEY
     )
     expect(read).toEqual({ amount, date, vendor, readBy: 'text' })
@@ -70,7 +72,7 @@ describe('readReceipt', () => {
   it('leaves a photo blank without the key', async () => {
     const read = await readReceipt(
       { buffer: PNG, contentType: 'image/png', sensitivity: 'financial' },
-      true,
+      pass,
       NO_KEY
     )
     expect(read).toEqual({ amount: null, date: null, vendor: null, readBy: null })
@@ -84,7 +86,7 @@ describe('readReceipt', () => {
     )
     const read = await readReceipt(
       { buffer: PNG, contentType: 'image/png', sensitivity: 'financial' },
-      true,
+      pass,
       KEY
     )
     expect(read).toEqual({
@@ -114,7 +116,7 @@ describe('readReceipt', () => {
     for (let i = 0; i < 6; i++) {
       const read = await readReceipt(
         { buffer: PNG, contentType: 'image/png', sensitivity: 'financial' },
-        true,
+        pass,
         KEY
       )
       expect(read.readBy).toBeNull()
@@ -154,7 +156,7 @@ describe('readReceipt', () => {
         contentType: 'application/pdf',
         sensitivity: 'personal',
       },
-      true,
+      pass,
       KEY
     )
     expect(read).toEqual({ amount: null, date: null, vendor: null, readBy: null })

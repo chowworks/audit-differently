@@ -42,6 +42,7 @@ import { dollars, howMany, monthName } from '../core/changes'
 import { windowOf } from '../engagements/award-window'
 import { filingPeriod } from '@ad/types'
 import { EngagementsService } from '../engagements/engagements.service'
+import { aiBudget } from '../core/ai-budget'
 import { PrismaService } from '../prisma/prisma.service'
 import { ReportsService } from '../reports/reports.service'
 import { aiConfigured, aiGuessColumns } from './ai-guess'
@@ -240,11 +241,11 @@ export class ImportsService {
     engagementId: string,
     file: ImportFile
   ): Promise<ImportSuggestionDto> {
-    await this.writable(caller, engagementId)
+    const c = await this.writable(caller, engagementId)
     const table = await readTable(file.buffer, file.originalname)
     if (!table.headerFound)
       throw new BadRequestException('This file has no row of column names for AI to read')
-    return { columns: await aiGuessColumns(table.headers) }
+    return { columns: await aiGuessColumns(table.headers, aiBudget(this.prisma, c.workspaceId)) }
   }
 
   /** Steps 2 to 4: the file through the mapping, row by row: where each goes, or why it stays out. */

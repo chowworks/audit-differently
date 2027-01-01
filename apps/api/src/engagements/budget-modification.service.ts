@@ -11,6 +11,7 @@ import {
 import type { Prisma } from '@prisma/client'
 import { AccessLogService } from '../core/access-log.service'
 import { allow, tenantWhere, workspaceRole, type Caller } from '../core/caller'
+import { aiBudget } from '../core/ai-budget'
 import { PrismaService } from '../prisma/prisma.service'
 import { looksLike } from '../documents/documents.service'
 import { backToDraft, BECAUSE } from '../reports/back-to-draft'
@@ -98,7 +99,8 @@ export class BudgetModificationService {
         name: l.name,
         reportLine: l.reportLine as ReportLine,
         current: Number(l.amount),
-      }))
+      })),
+      aiBudget(this.prisma, c.workspaceId)
     )
     await this.log.log(caller, {
       workspaceId: c.workspaceId,

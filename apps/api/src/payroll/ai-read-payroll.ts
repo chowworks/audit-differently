@@ -1,6 +1,7 @@
 import Anthropic from '@anthropic-ai/sdk'
 import { Logger } from '@nestjs/common'
 import type { AiFileFacts, AiPersonFact, PayrollDocumentKind, StatementLine } from '@ad/types'
+import type { AiGate } from '../core/ai-budget'
 import { aiFailure } from '../imports/ai-guess'
 import { datesOf } from './pay-runs'
 import { amountPattern } from './statement-lines'
@@ -137,11 +138,13 @@ export function verify(raw: RawFacts, lines: StatementLine[], names: string[]): 
 export async function aiReadPayrollFile(
   file: { kind: PayrollDocumentKind; bytes: Buffer; contentType: string; lines: StatementLine[] },
   names: string[],
+  gate: AiGate,
   env: NodeJS.ProcessEnv = process.env
 ): Promise<AiFileFacts | null> {
   // A PDF goes whole; payroll details (a spreadsheet) goes as its rows, as read (owner's decision, 2026-10-19).
   const sheet = file.kind === 'payroll-details'
   if (!payrollAiAvailable(env) || (file.contentType !== 'application/pdf' && !sheet)) return null
+  if (!(await gate())) return null
   try {
     const client = new Anthropic({ apiKey: env.ANTHROPIC_API_KEY, timeout: 120_000, maxRetries: 1 })
     const res = await client.messages.create({

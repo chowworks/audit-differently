@@ -22,7 +22,7 @@ import { ProviderError, type ReceivedAttachment, type ReceivedEmail } from './re
 
 // What was read from each fictional receipt: its date is in the bytes, so a test says where each one goes.
 jest.mock('../receipts/read-receipt', () => ({
-  readReceipt: jest.fn(async (f: { buffer: Buffer }, withAi: boolean) => {
+  readReceipt: jest.fn(async (f: { buffer: Buffer }, withAi: unknown) => {
     const date = /date=(\d{4}-\d{2}-\d{2})/.exec(f.buffer.toString('latin1'))?.[1] ?? null
     return {
       amount: 12.5,
@@ -1077,7 +1077,7 @@ describe('emailed receipts', () => {
       const on = ready()
       on.settings.readEmailedReceiptsWithAi = true
       await on.receive('Receipt CP26')
-      expect(reader.readReceipt.mock.calls.map((c) => c[1])).toEqual([true])
+      expect(reader.readReceipt.mock.calls.map((c) => c[1])).toEqual([expect.any(Function)])
       expect(on.filed[0]!.description).toBe(
         'Emailed in a receipt for September 2026 of Coding Pathway, read with AI'
       )

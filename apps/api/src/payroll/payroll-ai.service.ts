@@ -2,6 +2,7 @@ import { Injectable, NotFoundException } from '@nestjs/common'
 import type { AiFileFacts, PayrollDocumentKind, StatementLine } from '@ad/types'
 import { AccessLogService } from '../core/access-log.service'
 import { workspaceRole, type Caller } from '../core/caller'
+import { aiBudget } from '../core/ai-budget'
 import { PrismaService } from '../prisma/prisma.service'
 import {
   aiReadPayrollFile,
@@ -95,7 +96,8 @@ export class PayrollAiService {
             contentType: f.contentType,
             lines: (Array.isArray(f.lines) ? f.lines : []) as StatementLine[],
           },
-          names
+          names,
+          aiBudget(this.prisma, workspaceId)
         ),
       }))
     )

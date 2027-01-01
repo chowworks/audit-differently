@@ -23,6 +23,7 @@ import { MatchStatsService } from '../core/match-stats.service'
 import { DocumentsService, type Uploaded } from '../documents/documents.service'
 import { NothingChanged, unlessUnchanged } from '../documents/link'
 import { describe, type StagedFile } from '../documents/staged-file'
+import { aiBudget } from '../core/ai-budget'
 import { PrismaService } from '../prisma/prisma.service'
 import { ReportsService } from '../reports/reports.service'
 import { onlyStrong } from './match'
@@ -170,7 +171,7 @@ export class ReceiptsService {
             contentType: s.data.contentType,
             sensitivity: s.data.sensitivity,
           },
-          withAi
+          withAi && aiBudget(this.prisma, r.workspaceId!)
         )
       )
       readMs = Date.now() - readFrom

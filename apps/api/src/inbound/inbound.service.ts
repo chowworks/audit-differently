@@ -54,6 +54,7 @@ import {
 import { describe } from '../documents/staged-file'
 import { BudgetService } from '../engagements/budget.service'
 import { DROP_SETUP_FLAGS_SQL, EngagementsService } from '../engagements/engagements.service'
+import { aiBudget } from '../core/ai-budget'
 import { PrismaService } from '../prisma/prisma.service'
 import { readReceipt, type ReceiptRead } from '../receipts/read-receipt'
 import {
@@ -1575,7 +1576,7 @@ export class InboundService {
       where: { id: workspaceId },
       select: { readEmailedReceiptsWithAi: true },
     })
-    const withAi = ws?.readEmailedReceiptsWithAi === true
+    const withAi = ws?.readEmailedReceiptsWithAi === true && aiBudget(this.prisma, workspaceId)
     for (const att of accepted) {
       await this.renewLease(row.id)
       try {
@@ -1680,7 +1681,7 @@ export class InboundService {
       where: { id: workspaceId },
       select: { readEmailedReceiptsWithAi: true },
     })
-    const withAi = ws?.readEmailedReceiptsWithAi === true
+    const withAi = ws?.readEmailedReceiptsWithAi === true && aiBudget(this.prisma, workspaceId)
     const reads: { att: (typeof accepted)[number]; read: ReceiptRead; period: string }[] = []
     const readFrom = Date.now()
     for (const att of accepted) {

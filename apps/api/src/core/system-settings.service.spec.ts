@@ -130,10 +130,7 @@ describe('the system settings', () => {
 describe("the database's ranges", () => {
   it('are the same keys and ranges as SYSTEM_SETTINGS', () => {
     const sql = readFileSync(
-      join(
-        __dirname,
-        '../../prisma/migrations/20261231000200_admin_history_settings/migration.sql'
-      ),
+      join(__dirname, '../../prisma/migrations/20261231001400_ai_read_budget/migration.sql'),
       'utf8'
     )
     const inDb = Object.fromEntries(

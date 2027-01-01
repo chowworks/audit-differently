@@ -63,6 +63,7 @@ import {
 import { changesOf, howMany, monthName, type Fields } from '../core/changes'
 import { maxFunders, systemValue } from '../core/system-settings.service'
 import { documentDto } from '../documents/document.dto'
+import { aiBudget } from '../core/ai-budget'
 import { PrismaService } from '../prisma/prisma.service'
 import { countsOnBudget, participantPaySpend, payrollCovers } from '../reports/report-lines'
 import { allTagTypes, cleanTags, tagWords } from '../workspaces/tags'
@@ -484,6 +485,7 @@ export class EngagementsService {
     )
     // Multer hands over an array; anything else (a tampered request) reads as no files.
     const slice = (Array.isArray(files) ? files : []).slice(0, MAX_PREFILL_FILES)
+    const gate = aiBudget(this.prisma, workspaceId)
     const documents: AwardPrefillResult['documents'] = []
     // One slot per document, so a field's source names the document by its index (null = not read with AI).
     const results: (AwardReadResult | null)[] = []
@@ -500,8 +502,8 @@ export class EngagementsService {
       const noAnswer = () => (documents[i]!.noAnswer = true)
       documents.push({ fileName: f.originalname, kind: null })
       const [kind, header] = await Promise.all([
-        classifyDoc(f.buffer, f.mimetype, true, process.env, noAnswer),
-        aiReadAward(f.buffer, f.mimetype, process.env, noAnswer),
+        classifyDoc(f.buffer, f.mimetype, gate, process.env, noAnswer),
+        aiReadAward(f.buffer, f.mimetype, gate, process.env, noAnswer),
       ])
       documents[i]!.kind = kind
       results.push(header)
@@ -518,7 +520,14 @@ export class EngagementsService {
     const budgets = (
       await Promise.all(
         forBudget.map(({ i, f }) =>
-          aiReadBudget(f.buffer, f.mimetype, i, process.env, () => (documents[i]!.noAnswer = true))
+          aiReadBudget(
+            f.buffer,
+            f.mimetype,
+            i,
+            gate,
+            process.env,
+            () => (documents[i]!.noAnswer = true)
+          )
         )
       )
     ).filter((b): b is AwardBudgetDraft => b != null)

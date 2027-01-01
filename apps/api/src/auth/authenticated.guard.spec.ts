@@ -29,12 +29,15 @@ const request = (
 const guard = (verified: string | null, accepted = true) => {
   const clerk = { verifyBearerToken: jest.fn().mockResolvedValue(verified) }
   const terms = { hasAccepted: jest.fn().mockResolvedValue(accepted) }
+  const personLimit = { count: jest.fn().mockResolvedValue(undefined) }
   return {
     guard: new AuthenticatedGuard(
       clerk as never,
       terms as unknown as TermsService,
-      new Reflector()
+      new Reflector(),
+      personLimit as never
     ),
+    personLimit,
     clerk,
     terms,
   }
@@ -68,6 +71,18 @@ describe('AuthenticatedGuard', () => {
     expect(await g.canActivate(context)).toBe(true)
     expect(clerk.verifyBearerToken).toHaveBeenCalledWith('good')
     expect(req.userId).toBe('user_1')
+  })
+
+  it('counts a request for the verified person only, never for a token Clerk refused (#254)', async () => {
+    const refused = guard(null)
+    await expect(
+      refused.guard.canActivate(request({ authorization: 'Bearer nope' }).context)
+    ).rejects.toThrow(UnauthorizedException)
+    expect(refused.personLimit.count).not.toHaveBeenCalled()
+    const ok = guard('user_1')
+    const { context } = request({ authorization: 'Bearer good' })
+    await ok.guard.canActivate(context)
+    expect(ok.personLimit.count).toHaveBeenCalledWith(context, 'user_1')
   })
 
   describe('the Terms', () => {

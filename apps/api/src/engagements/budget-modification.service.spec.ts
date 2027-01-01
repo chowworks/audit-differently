@@ -239,9 +239,12 @@ describe('BudgetModificationService', () => {
         { id: 'b-1', name: 'Supplies', reportLine: 'program-costs', amount: 1200 },
       ])
       const read = await svc.readFromDocument(member('bookkeeper'), 'e-1', PDF, true)
-      expect(mockRead).toHaveBeenCalledWith(PDF.buffer, 'application/pdf', [
-        { id: 'b-1', name: 'Supplies', reportLine: 'program-costs', current: 1200 },
-      ])
+      expect(mockRead).toHaveBeenCalledWith(
+        PDF.buffer,
+        'application/pdf',
+        [{ id: 'b-1', name: 'Supplies', reportLine: 'program-costs', current: 1200 }],
+        expect.any(Function)
+      )
       // Nothing read is an empty form, so the person enters the changes by hand.
       expect(read.changes).toEqual([])
       expect(log.entries).toEqual([

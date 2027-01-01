@@ -21,6 +21,7 @@ import {
   type EngagementKind,
   type ReportLine,
 } from '@ad/types'
+import type { AiGate } from '../core/ai-budget'
 import { unpackedCheck } from '../core/zip-limit'
 import { aiFailure } from '../imports/ai-guess'
 
@@ -257,12 +258,18 @@ const outage = (e: unknown) =>
 /** One JSON object from Claude for the given content, or null on any failure (the caller keeps what it had). */
 async function askJson(
   content: Anthropic.ContentBlockParam[],
+  gate: AiGate,
   env: NodeJS.ProcessEnv,
   maxTokens: number,
   noAnswer?: NoAnswer
 ): Promise<Record<string, unknown> | null> {
   const apiKey = env.ANTHROPIC_API_KEY
   if (!apiKey) {
+    noAnswer?.()
+    return null
+  }
+  // The day's AI budget is used up: as when AI is off.
+  if (!(await gate())) {
     noAnswer?.()
     return null
   }
@@ -371,13 +378,14 @@ export interface AwardReadResult {
 export async function aiReadAward(
   buffer: Buffer,
   contentType: string,
+  gate: AiGate,
   env: NodeJS.ProcessEnv = process.env,
   noAnswer?: NoAnswer
 ): Promise<AwardReadResult | null> {
   const content = await headerContent(buffer, contentType, EXTRACT_PROMPT)
   if (!content) return null
   // Room for every field with its page and quote: at 700 a document stating most of them was cut off and lost (#156).
-  const raw = await askJson(content, env, 2400, noAnswer)
+  const raw = await askJson(content, gate, env, 2400, noAnswer)
   if (!raw) return null
   const day = Number(raw.reportDueDay)
   const read: AwardPrefillRead = {
@@ -586,12 +594,13 @@ export async function aiReadBudget(
   buffer: Buffer,
   contentType: string,
   docIndex: number,
+  gate: AiGate,
   env: NodeJS.ProcessEnv = process.env,
   noAnswer?: NoAnswer
 ): Promise<AwardBudgetDraft | null> {
   const content = await budgetContent(buffer, contentType, BUDGET_PROMPT)
   if (!content) return null
-  const raw = await askJson(content, env, 2000, noAnswer)
+  const raw = await askJson(content, gate, env, 2000, noAnswer)
   if (!raw) return null
   const cite = (o: Record<string, unknown> | undefined): AwardCite => ({
     doc: docIndex,
@@ -713,11 +722,12 @@ export async function aiReadModification(
   buffer: Buffer,
   contentType: string,
   lines: ModificationLine[],
+  gate: AiGate,
   env: NodeJS.ProcessEnv = process.env
 ): Promise<BudgetModificationRead | null> {
   const content = await budgetContent(buffer, contentType, modificationPrompt(lines))
   if (!content) return null
-  const raw = await askJson(content, env, 2000)
+  const raw = await askJson(content, gate, env, 2000)
   if (!raw) return null
   const obj = (v: unknown) => (v && typeof v === 'object' ? v : {}) as Record<string, unknown>
   const list = (v: unknown) => (Array.isArray(v) ? v.map(obj) : [])
@@ -836,14 +846,14 @@ const CLASSIFY_PROMPT =
 export async function classifyDoc(
   buffer: Buffer,
   contentType: string,
-  withAi: boolean,
+  gate: AiGate | false,
   env: NodeJS.ProcessEnv = process.env,
   noAnswer?: NoAnswer
 ): Promise<DocumentKind | null> {
-  if (!withAi) return null
+  if (!gate) return null
   const content = await headerContent(buffer, contentType, CLASSIFY_PROMPT)
   if (!content) return null
-  const raw = await askJson(content, env, 60, noAnswer)
+  const raw = await askJson(content, gate, env, 60, noAnswer)
   const k = raw && typeof raw.kind === 'string' ? raw.kind : null
   return k && (CLASSIFY_KINDS as readonly string[]).includes(k) ? (k as DocumentKind) : null
 }

@@ -25,6 +25,8 @@ export const APP_ROLE_FUNCTIONS: readonly string[] = [
   // Shared links (migration 20261222000100, #236): the link a request opens, and finding a link by its token's hash.
   'app_shared_link_id()',
   'share_link_find(text)',
+  // Daily AI budgets (migration 20261231001400, #254): counts one AI read of the caller's workspace.
+  'ai_read_take(text,integer,integer)',
 ]
 
 /** SQL that gives `role` its table access and exactly the functions above, and nothing else. `role` is a plain identifier. */

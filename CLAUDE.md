@@ -173,7 +173,7 @@ Decided 2026-10-11 with the owner: one mental model, named from the bookkeeper's
   ("Admin tools: Rule sets"), with no breadcrumb. **System settings** (Chow, 2026-12-29) are the numbers that hold for
   every workspace, one entry each in `SYSTEM_SETTINGS` (`packages/types/src/system-settings.ts`: funders on an award,
   the longest grace period and retention, a shared link's days, code and session minutes and tries, program names,
-  platform admins, and how long unfiled emails are kept, which Email administration shows on its own page), in
+  platform admins, each signed-in person's request limit, the daily AI budgets, and how long unfiled emails are kept, which Email administration shows on its own page), in
   `SystemSetting` (append-only, the newest row per key in force; the database holds each key to the same range,
   migration `20261231000200`), on one page, each value changed with its own Save and Cancel. Pages read them from `GET /settings`
   (`useSystemValues`); the API checks every value again. A hard-coded limit a person might want to change goes there;
@@ -349,7 +349,8 @@ general>/<uuid>.<ext>` (a database trigger refuses any other key, migrations `20
   exception: read in memory to make expense lines, never stored as a Document; an xlsx must begin like a zip, a
   csv must be UTF-8 with no NUL byte; no row of it goes to AI (an AI guess sees real column names alone).
 - The API sets security headers on every response (helmet in `main.ts`: no-script CSP, HSTS, nosniff, no
-  framing), rate-limits every client (`ThrottlerModule`, tighter on uploads, signed links and `/me`), and
+  framing), rate-limits every client (`ThrottlerModule`, tighter on uploads, signed links and `/me`; signed-in people are also counted by account, and AI reads
+  by day against a workspace and an app budget, both only logged for now, #254), and
   accepts a Clerk session only when its token's `azp` is one of `FRONTEND_URL`'s origins, the list CORS answers
   (`src/cors.ts`; dev also lists `https://audit-differently-git-*-ludakhris-projects.vercel.app` so Vercel's branch
   previews reach `api-dev`; a `*` only in the first label of an https address, and production refuses one).

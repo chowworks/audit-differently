@@ -1,6 +1,7 @@
 import Anthropic from '@anthropic-ai/sdk'
 import { Logger } from '@nestjs/common'
 import { IMPORT_FIELD_LABELS, IMPORT_FIELDS, type ImportColumns } from '@ad/types'
+import type { AiGate } from '../core/ai-budget'
 
 const logger = new Logger('ImportAiGuess')
 const MODEL = 'claude-haiku-5-5'
@@ -23,6 +24,7 @@ export function aiFailure(e: unknown): string {
  */
 export async function aiGuessColumns(
   headers: string[],
+  gate: AiGate,
   env: NodeJS.ProcessEnv = process.env
 ): Promise<ImportColumns | null> {
   const apiKey = env.ANTHROPIC_API_KEY
@@ -35,6 +37,7 @@ Which column holds each of these fields of an expense line? Use only debit and c
 ${fields}
 
 Answer with one JSON object only, each key a field above and each value one of the column names exactly as given. Leave out a field no column holds.`
+  if (!(await gate())) return null
   try {
     const client = new Anthropic({ apiKey, timeout: 15_000, maxRetries: 1 })
     const res = await client.messages.create({
