@@ -23,7 +23,7 @@ import { runAsSharedLink } from '../core/tenant-context'
 import { PrismaService } from '../prisma/prisma.service'
 import { codeHash, emailHint, newCode, newToken, sameHash, sha256, wellFormed } from './secrets'
 import { SharedLinkMail, codeEmail } from './shared-link-mail'
-import { SharedRecords, type Shared } from './shared-records.service'
+import { plural, SharedRecords, type Shared } from './shared-records.service'
 
 const MINUTE = 60_000
 /** A session opened before its end was kept on the row had the hour every session had then. */
@@ -32,7 +32,6 @@ const LEGACY_SESSION_MINUTES = 60
 export const CODES_PER_HOUR = 5
 /** Wrong tries on one code before it stops working. */
 
-const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
 /** Whether the link still works: not turned off and not past its end. */
 const active = (l: ShareLink, now = new Date()) => !l.turnedOffAt && l.expiresAt > now
 
@@ -273,21 +272,13 @@ export class SharedViewService {
 
   async report(token: string, session: string | null): Promise<SharedReport> {
     return this.withSession(token, session, async (l, caller) => {
-      const { report, items, lineLabels, funder } = await this.records.view(sharedBy(l), caller)
+      const page = await this.records.view(sharedBy(l), caller)
       return {
+        ...page,
         recipientName: l.recipientName,
-        workspaceName: report.engagement.workspaceName,
-        engagement: {
-          name: report.engagement.name,
-          number: report.engagement.number,
-          funder: report.engagement.funder,
-        },
         from: l.dateFrom.toISOString().slice(0, 10),
         to: l.dateTo.toISOString().slice(0, 10),
         expiresAt: l.expiresAt.toISOString(),
-        lineLabels,
-        items,
-        funder,
       }
     })
   }

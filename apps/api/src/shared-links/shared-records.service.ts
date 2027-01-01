@@ -8,6 +8,7 @@ import {
   type FinalReportMonth,
   type ReportItem,
   type SharedFunderReport,
+  type SharedReport,
 } from '@ad/types'
 import { AccessLogService, type LogEntry } from '../core/access-log.service'
 import type { Caller } from '../core/caller'
@@ -18,7 +19,7 @@ import { PayrollService } from '../payroll/payroll.service'
 import { PrismaService } from '../prisma/prisma.service'
 import { ReportsService } from '../reports/reports.service'
 
-const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
+export const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
 const csvCell = (c: string) => (/[",\n]/.test(c) ? `"${c.replace(/"/g, '""')}"` : c)
 /** A text cell a spreadsheet would run as a formula starts with ' so it stays text. */
 const textCell = (c: string) => csvCell(/^[=+\-@\t\r]/.test(c) ? `'${c}` : c)
@@ -129,8 +130,14 @@ export class SharedRecords {
     }
   }
 
-  /** The page: its transactions and, for a funder, its months and the spending against the budget. One line for it. */
-  async view(s: Shared, caller: Caller) {
+  /**
+   * The page, but for whose it is and its dates: its transactions and, for a funder, its months and the spending
+   * against the budget. One line for it.
+   */
+  async view(
+    s: Shared,
+    caller: Caller
+  ): Promise<Omit<SharedReport, 'recipientName' | 'from' | 'to' | 'expiresAt'>> {
     const { report, months, items, lineLabels } = await this.scoped(s, caller, true)
     const funder: SharedFunderReport | null =
       'months' in s.what
@@ -151,7 +158,14 @@ export class SharedRecords {
         ? `Viewed ${plural(months.length, `${shared}monthly report`)} of ${report.engagement.name}, ${plural(items.length, 'transaction')}${funder.burn ? ' and the spending against the budget' : ''} ${through}`
         : `Viewed ${plural(items.length, `${shared}transaction`)} of ${report.engagement.name} ${through}`,
     })
-    return { report, items, lineLabels, funder }
+    const { workspaceName, name, number, funder: paidBy } = report.engagement
+    return {
+      workspaceName,
+      engagement: { name, number, funder: paidBy },
+      lineLabels,
+      items,
+      funder,
+    }
   }
 
   /**

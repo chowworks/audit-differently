@@ -71,21 +71,13 @@ export class MonitorService {
 
   async report(userId: string, engagementId: string): Promise<SharedReport> {
     return this.within(userId, engagementId, async (s, caller) => {
-      const { report, items, lineLabels, funder } = await this.records.view(s, caller)
+      const page = await this.records.view(s, caller)
       return {
+        ...page,
         recipientName: caller.displayName,
-        workspaceName: report.engagement.workspaceName,
-        engagement: {
-          name: report.engagement.name,
-          number: report.engagement.number,
-          funder: report.engagement.funder,
-        },
-        from: items[items.length - 1]?.date ?? '',
-        to: items[0]?.date ?? '',
+        from: page.items[page.items.length - 1]?.date ?? '',
+        to: page.items[0]?.date ?? '',
         expiresAt: null,
-        lineLabels,
-        items,
-        funder,
       }
     })
   }

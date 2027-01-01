@@ -70,6 +70,23 @@ describe("inviting a funder's monitor (#237)", () => {
     expect(html).not.toContain('checked=""')
   })
 
+  it("warns as a shared link does, in a monitor's own steps", () => {
+    const html = renderToString(
+      <MonitorFields
+        choices={choices}
+        email="grants@example.org"
+        value={{ engagementIds: ['e1'], confirmed: false }}
+        onChange={() => undefined}
+        tried={false}
+      />
+    )
+    expect(html).toContain('Before you share')
+    expect(html).toContain('may be sensitive and personally identifiable')
+    expect(html).toContain('Change engagements')
+    expect(html).not.toContain('secure link')
+    expect(html).not.toContain('one-time code')
+  })
+
   it('sends confirmPersonal: true when inviting a monitor or saving their engagements', async () => {
     apiMock.post.mockReset().mockResolvedValue({})
     apiMock.put.mockReset().mockResolvedValue({})

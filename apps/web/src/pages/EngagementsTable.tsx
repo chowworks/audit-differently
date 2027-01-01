@@ -89,7 +89,7 @@ export interface ListedEngagement {
 }
 
 /** What differs by who is reading: the columns beside each engagement's name, and where its row opens. */
-export interface EngagementView<T> {
+export interface EngagementListView<T> {
   href: (c: T) => string
   heads: ReactNode
   cells: (c: T) => ReactNode
@@ -120,7 +120,7 @@ export function EngagementsTable({
 }) {
   const today = new Date()
   const budgets = new Map((watch ?? []).map((w) => [w.engagementId, w]))
-  const view: EngagementView<EngagementSummary> =
+  const view: EngagementListView<EngagementSummary> =
     role === 'auditor'
       ? {
           // An auditor's row opens the final report (#214).
@@ -188,7 +188,7 @@ export function EngagementList<T extends ListedEngagement>({
   listKey: string
   engagements: T[]
   fields: CustomField[]
-  view: EngagementView<T>
+  view: EngagementListView<T>
 }) {
   const zoom = useZoom()
   const [filter, setFilter] = useState(() => kept.get(listKey)?.filter ?? '')

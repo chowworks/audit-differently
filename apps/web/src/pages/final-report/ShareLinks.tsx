@@ -22,6 +22,7 @@ import {
   inputClass,
 } from '@/components/ui'
 import { HandCard } from '@/components/HandCard'
+import { ShareWarning } from '@/components/ShareWarning'
 import { short } from './TransactionView'
 import { MultiSelect } from '@/components/MultiSelect'
 
@@ -341,27 +342,21 @@ export function ShareModal({
         </div>
         {/* One general warning and one confirm tick for every link (Chow, 2026-12-22). */}
         <div className="mt-4">
-          <HandCard
-            title="Before you share"
-            icon="⚠️"
-            lead="This report contains information that may be sensitive and personally identifiable, and will be shared with the named party via a secure link."
-          >
-            <ol className="aud-hand-steps">
-              <li>
-                <b>Only what you selected is shared:</b>{' '}
-                {funder
-                  ? "those months' forms, signed copies, transactions and proof, with the budget and forecast."
-                  : 'those transactions and their proof.'}
-              </li>
-              <li>
-                <b>Secure link sent:</b> only the named person is sent this link, never the
-                documents. Each time they open it, we email them a one-time code to get in.
-              </li>
-              <li>
-                <b>Stop sharing any time:</b> Turn off, under Shared links.
-              </li>
-            </ol>
-          </HandCard>
+          <ShareWarning how="via a secure link">
+            <li>
+              <b>Only what you selected is shared:</b>{' '}
+              {funder
+                ? "those months' forms, signed copies, transactions and proof, with the budget and forecast."
+                : 'those transactions and their proof.'}
+            </li>
+            <li>
+              <b>Secure link sent:</b> only the named person is sent this link, never the documents.
+              Each time they open it, we email them a one-time code to get in.
+            </li>
+            <li>
+              <b>Stop sharing any time:</b> Turn off, under Shared links.
+            </li>
+          </ShareWarning>
           <ConfirmTick
             className="mt-3"
             checked={confirm}

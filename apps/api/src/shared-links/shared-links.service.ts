@@ -24,9 +24,9 @@ import { ReportsService } from '../reports/reports.service'
 import { newToken, sha256 } from './secrets'
 import type { FunderLinkInput, SharedLinkInput, SharedLinkPerson } from './shared-link-body'
 import { SharedLinkMail, linkEmail } from './shared-link-mail'
+import { plural } from './shared-records.service'
 
 const DAY_MS = 24 * 60 * 60 * 1000
-const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
 
 /** The transaction as the link keeps it: what the shared page later compares today's row with. */
 export const snapshotOf = (i: ReportItem): SharedItemSnapshot => ({

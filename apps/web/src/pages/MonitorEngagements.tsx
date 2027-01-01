@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import type { MonitorChoice, WorkspaceDetail, WorkspaceMemberDto } from '@ad/types'
 import { MultiSelect } from '@/components/MultiSelect'
+import { ShareWarning } from '@/components/ShareWarning'
 import { Button, ConfirmTick, Empty, ErrorNote, Field, Modal } from '@/components/ui'
 import { useApi, useLoad } from '@/hooks/useApi'
 
@@ -78,6 +79,19 @@ export function MonitorFields({
           </div>
         )}
       </div>
+      <ShareWarning how="when they sign in">
+        <li>
+          <b>Only these engagements are shared:</b> every submitted month's form, signed copy,
+          transactions and proof, with the budget and forecast. Never participants' eligibility
+          records or enrollment forms.
+        </li>
+        <li>
+          <b>They sign in with this email:</b> they can read and download, and change nothing.
+        </li>
+        <li>
+          <b>Stop sharing any time:</b> Change engagements or remove, beside them on People.
+        </li>
+      </ShareWarning>
       <ConfirmTick
         checked={value.confirmed}
         onChange={(confirmed) => onChange({ ...value, confirmed })}

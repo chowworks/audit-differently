@@ -4,7 +4,8 @@ import type { MonitoredEngagement, SharedReport } from '@ad/types'
 import { Placeholder } from '@/components/Placeholder'
 import { ErrorNote } from '@/components/ui'
 import { useApi, useLoad } from '@/hooks/useApi'
-import { EngagementList, SubmittedCell, type EngagementView } from './EngagementsTable'
+import { EngagementList, SubmittedCell, type EngagementListView } from './EngagementsTable'
+import { plural } from './report-layouts/shared'
 import { ReportsLayout } from './ReportsLayout'
 import { FunderReport } from './shared/FunderReport'
 
@@ -17,7 +18,7 @@ export function MonitorHome() {
 }
 
 /** A monitor's columns: which team reports it, in place of an auditor's award amount. */
-const MONITOR_VIEW: EngagementView<MonitoredEngagement> = {
+const MONITOR_VIEW: EngagementListView<MonitoredEngagement> = {
   href: (e) => `/monitor/${e.id}`,
   heads: (
     <>
@@ -28,10 +29,7 @@ const MONITOR_VIEW: EngagementView<MonitoredEngagement> = {
   cells: (e) => (
     <>
       <td>{e.workspaceName}</td>
-      <SubmittedCell
-        period={e.lastMonth}
-        note={`${e.submittedMonths} month${e.submittedMonths === 1 ? '' : 's'}`}
-      />
+      <SubmittedCell period={e.lastMonth} note={plural(e.submittedMonths, 'month')} />
     </>
   ),
   search: (e) => e.workspaceName,
