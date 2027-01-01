@@ -102,8 +102,7 @@ export function placeOf(pathname: string, search: string, engagements: Engagemen
     const c = engagements.find((e) => e.id === id)
     return {
       ...NOWHERE,
-      // A budget line's spend plan (#233) is one record of the engagement, over its Budget tab.
-      level: sub === 'budget' && query.get('plan') ? 3 : 2,
+      level: 2,
       workspaceId: c?.workspaceId ?? null,
       engagementId: id,
       tab: ENGAGEMENT_TABS[sub] ?? null,
@@ -339,22 +338,14 @@ export function levelsFor(memberships: Memberships, workspaceId: string | null):
   )
 }
 
-/** A budget line's Set a plan page (#233), over the engagement's Budget tab. */
-export const spendPlanPath = (engagementId: string, lineId: string) =>
-  `${engagementPath(engagementId, 'budget')}?plan=${encodeURIComponent(lineId)}`
-
 /** The page one level out from here, or null at the top. */
 export function outOf(p: Place, memberships: Memberships): string | null {
   const levels = levelsFor(memberships, p.workspaceId)
   if (p.other && !p.workspaceId) return '/overview'
   // A match in Month End Close is over the workspace, not over a month.
-  const up = levels
-    .filter((l) => l < p.level && !(l === 2 && p.level === 3 && !p.reportId && !p.engagementId))
-    .pop()
+  const up = levels.filter((l) => l < p.level && !(l === 2 && p.level === 3 && !p.reportId)).pop()
   if (up === undefined) return null
   if (up === 0) return '/workspaces'
-  if (up === 2 && !p.reportId && p.engagementId)
-    return engagementPath(p.engagementId, p.tab as EngagementTab)
   if (up === 2) return `/reports/${p.reportId}`
   if (!p.workspaceId) return '/workspaces'
   if (p.level === 3)

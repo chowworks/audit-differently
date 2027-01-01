@@ -239,9 +239,6 @@ export function Header({ hdr }: { hdr: RefObject<HTMLElement> }) {
         // Always a menu, with one engagement too: it has "See all" (owner's decision, 2026-12-29).
         list: true,
       })
-    // A budget line's spend plan (#233), one record over the engagement's Budget tab.
-    if (engagement && place.level === 3 && !place.reportId)
-      segments.push({ key: 'plan', label: 'Page', name: 'Spend plan' })
     // On a phone the month page has its own month and arrows, right under the header.
     if (month && !(narrow && engagement))
       segments.push({ key: 'months', label: 'Month', name: periodLabel(month), list: true })

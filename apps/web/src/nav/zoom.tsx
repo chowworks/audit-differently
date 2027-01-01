@@ -375,16 +375,11 @@ export function ZoomProvider({
 
   useEffect(() => settle, [settle])
 
-  // Esc is Zoom out, unless something open on the page takes it first or a field is being typed in (a slider's point
-  // being moved with the arrow keys counts as one: #233 review).
+  // Esc is Zoom out, unless something open on the page takes it first or a field is being typed in.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || e.defaultPrevented) return
-      if (
-        (e.target as Element | null)?.closest?.(
-          'input, select, textarea, [contenteditable], [role="slider"]'
-        )
-      )
+      if ((e.target as Element | null)?.closest?.('input, select, textarea, [contenteditable]'))
         return
       if (document.querySelector('[role="dialog"], dialog[open], [role="menu"], .nv-pop')) return
       if (document.querySelector('main [aria-haspopup][aria-expanded="true"]')) return

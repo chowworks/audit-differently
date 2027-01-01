@@ -136,10 +136,6 @@ describe('zooming out', () => {
     // A match is over Month End Close, and has no month of one engagement to go back to.
     const match = placeOf('/workspaces/w1/close', '?period=2026-11&view=match', both)
     expect(outOf(match, as('owner'))).toBe('/workspaces/w1/close?period=2026-11')
-    // A spend plan is over its engagement's Budget tab (#233).
-    const plan = placeOf('/engagements/a/budget', '?plan=l1', both)
-    expect(plan.level).toBe(3)
-    expect(outOf(plan, as('owner'))).toBe('/engagements/a/budget')
   })
 })
 
