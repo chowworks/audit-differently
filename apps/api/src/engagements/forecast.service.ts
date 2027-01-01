@@ -12,6 +12,7 @@ import {
   cents,
   evenPaceShare,
   planToDate,
+  evenPlan,
   scalePlan,
   spendPlanProblem,
   type AwardFunds,
@@ -407,9 +408,9 @@ export class ForecastService {
   }
 
   /**
-   * A person sets a budget line's spend plan on the burn rate (#233): what they expect to spend in each month of the
-   * award, adding up to its approved amount (saved modifications included) to the cent. One row a line, changed in
-   * place. Returns the page as it now stands.
+   * A person saves a budget line's spend plan in its popup on the Budget tab (#233): what they expect to spend in each
+   * month of the award. It may total more or less than the approved amount (the forecast says so), but the closed months
+   * keep what the plan already said for them. One row a line, changed in place. Returns the page as it now stands.
    *
    * `seen` is what the page was opened with: the approved amount it planned against, and when the plan it loaded was
    * saved (null: none). Either changed meanwhile, and the save is refused in words (#233 review), never a silent
@@ -435,7 +436,13 @@ export class ForecastService {
       throw new ConflictException(
         `The approved amount changed to $${budget.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} since you opened this plan. Open it again to plan the new amount.`
       )
-    const problem = spendPlanProblem(months, ym(c.periodStart), ym(c.periodEnd), budget)
+    // The closed months keep what the plan already said for them (#233): the saved plan's, else an even spread.
+    const [now] = await this.data([c], false)
+    const current = now.lines.find((l) => l.id === line.id)?.plan
+    const problem = spendPlanProblem(months, ym(c.periodStart), ym(c.periodEnd), {
+      lastCounted: now.counted[now.counted.length - 1] ?? null,
+      amounts: current?.amounts ?? evenPlan(ym(c.periodStart), ym(c.periodEnd), budget),
+    })
     if (problem) throw new BadRequestException(problem)
     // Staff are named by their email, never a display name.
     const by = caller.email
@@ -468,7 +475,7 @@ export class ForecastService {
           resource: 'engagement',
           subjectId: c.id,
           action: had ? 'update' : 'create',
-          description: `Set the spend plan for ${line.name} on the burn rate page`,
+          description: `Saved the spend plan for ${line.name} on the Budget tab`,
           changes: [{ field: 'Spend plan' }],
         }
       )
@@ -481,7 +488,7 @@ export class ForecastService {
     return this.page(c)
   }
 
-  /** A person removes a line's spend plan (#233): the line goes back to an even pace. Returns the page as it now stands. */
+  /** A person removes a line's spend plan (#233): its forecast runs at its burn rate again. Returns the page as it now stands. */
   async removePlan(
     caller: Caller,
     engagementId: string,
@@ -502,7 +509,7 @@ export class ForecastService {
         resource: 'engagement',
         subjectId: c.id,
         action: 'delete',
-        description: `Removed the spend plan for ${line.name} on the burn rate page`,
+        description: `Removed the spend plan for ${line.name} on the Budget tab`,
         changes: [{ field: 'Spend plan' }],
       }
     )

@@ -1,4 +1,4 @@
-import { spendPlanPath, workspacePath } from '@/nav/places'
+import { workspacePath } from '@/nav/places'
 import { useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import {
@@ -15,7 +15,7 @@ import {
 } from '@ad/types'
 import { useApi, useLoad } from '@/hooks/useApi'
 import { useDataChanged } from '@/hooks/useChanged'
-import { Chip, Empty, ErrorNote, Modal, Tile } from '@/components/ui'
+import { Button, Chip, Empty, ErrorNote, Modal, Tile } from '@/components/ui'
 import { ForecastChip } from '@/components/ForecastChip'
 import { ProgressBars } from '@/components/ProgressBars'
 import { Placeholder } from '@/components/Placeholder'
@@ -23,6 +23,7 @@ import { SpendingLine } from '@/components/SpendingLine'
 import { money, periodLabel, shortDate } from '@/lib/format'
 import { forecastCsv, matchesTransaction, safeFileName, shortMonth } from '@/lib/forecast'
 import { ExplanationsHead, WhyBox } from './Explanations'
+import { SpendPlanModal } from './SpendPlanModal'
 import './forecast.css'
 
 type Row = ForecastResult & {
@@ -50,6 +51,9 @@ export function AwardForecast({ id, month }: { id: string; month: string | null 
   )
   const [view, setView] = useState<'progress' | 'line'>('progress')
   const [open, setOpen] = useState<string | null>(null)
+  // The line whose spend plan is open in its popup (#233), and the line just saved, whose rows flash once.
+  const [planning, setPlanning] = useState<string | null>(null)
+  const [justSaved, setJustSaved] = useState<{ id: string; n: number } | null>(null)
   // The explanations as the person's last action left them (#115): each action answers with the month's explanations.
   const [explained, setExplained] = useState<ExplanationMonth | null>(null)
   // The budget is changed beside it, which can also send closed months back to a draft.
@@ -107,22 +111,27 @@ export function AwardForecast({ id, month }: { id: string; month: string | null 
   const anyPlan = rows.some((r) => r.plan)
   const usual = (r: Row) =>
     d.counted.length ? r.byMonth.reduce((t, v) => t + v, 0) / d.counted.length : 0
+  // Its button opens the line's spend plan over the page; a saved plan replaces its forecast, and says so.
   const planOf = (l: Row) => (
-    <span className="pl-line">
-      {l.plan && <Chip tone="ok">Plan</Chip>}
+    <span className="sp-line">
+      {l.plan && <span className="sp-from">From your plan</span>}
       {l.plan?.scaled && (
         <span className="fc-sub">Plan scaled to the new amount, until the plan is saved</span>
       )}
-      <Link
-        className="fc-more fc-btn"
-        to={spendPlanPath(e.id, l.id)}
-        onClick={(ev) => ev.stopPropagation()}
-        aria-label={`${l.name}: ${l.plan ? 'edit the plan' : 'set a plan'}`}
+      <Button
+        size="sm"
+        kind="secondary"
+        aria-label={`${l.name}: ${l.plan ? 'edit plan' : 'set a plan'}`}
+        onClick={(ev) => {
+          ev.stopPropagation()
+          setPlanning(l.id)
+        }}
       >
-        {l.plan ? 'Edit the plan' : 'Set a plan'} ›
-      </Link>
+        {l.plan ? 'Edit plan' : 'Set a plan'}
+      </Button>
     </span>
   )
+  const planLine = planning ? d.lines.find((l) => l.id === planning) : undefined
   const whyOf = (row: {
     id: string
     name: string
@@ -333,8 +342,12 @@ export function AwardForecast({ id, month }: { id: string; month: string | null 
                       return (
                         // The whole row opens on a click; the keyboard and a screen reader use the line's button.
                         <tr
-                          key={l.id}
-                          className={click ? 'fc-click' : ''}
+                          key={
+                            justSaved && (l.id === justSaved.id || l.id === 'all')
+                              ? `${l.id}-${justSaved.n}`
+                              : l.id
+                          }
+                          className={`${click ? 'fc-click' : ''} ${justSaved && (l.id === justSaved.id || l.id === 'all') ? 'sp-flashrow' : ''}`}
                           onClick={click ? () => setOpen(l.id) : undefined}
                         >
                           <td>
@@ -349,6 +362,7 @@ export function AwardForecast({ id, month }: { id: string; month: string | null 
                           <td className="ad-num">{l.left == null ? '—' : money(l.left)}</td>
                           <td>
                             <ForecastChip f={l} />
+                            {l.plan && <span className="sp-from ml-2">From your plan</span>}
                           </td>
                           <td className="whitespace-nowrap">
                             {click && (
@@ -411,7 +425,8 @@ export function AwardForecast({ id, month }: { id: string; month: string | null 
                   </li>
                   <li>
                     The forecast assumes each line keeps spending at its burn rate until the award
-                    ends ({f.monthsLeft} month{f.monthsLeft === 1 ? '' : 's'} left).
+                    ends ({f.monthsLeft} month{f.monthsLeft === 1 ? '' : 's'} left). A line with a
+                    spend plan counts what its plan expects in each month instead.
                   </li>
                   <li>
                     Needs at least {FORECAST_MIN_MONTHS} closed or submitted months; before then the
@@ -425,6 +440,20 @@ export function AwardForecast({ id, month }: { id: string; month: string | null 
         </>
       )}
       {openRow && <TransactionsModal d={d} row={openRow} onClose={() => setOpen(null)} />}
+      {planLine && (
+        <SpendPlanModal
+          key={planLine.id}
+          d={d}
+          line={planLine}
+          onClose={() => setPlanning(null)}
+          onSaved={(next) => {
+            setData(next)
+            setExplained(null)
+            setPlanning(null)
+            setJustSaved((x) => ({ id: planLine.id, n: (x?.n ?? 0) + 1 }))
+          }}
+        />
+      )}
     </div>
   )
 }

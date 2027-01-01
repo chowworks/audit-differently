@@ -324,6 +324,7 @@ export function Modal({
   wide,
   full,
   className = '',
+  headExtra,
 }: {
   title: string
   onClose: () => void
@@ -333,6 +334,8 @@ export function Modal({
   full?: boolean
   /** One dialog's own look (the verification model's navy header). */
   className?: string
+  /** Beside the ✕ in its header: a dialog's own button (the spend plan's "How it works"). */
+  headExtra?: React.ReactNode
 }) {
   // Escape closes the top dialog only: one opened over another (a modification's detail over Manage Budget) goes back
   // to the one below, keeping its search and filters.
@@ -438,6 +441,7 @@ export function Modal({
           <h2 id={titleId} className="ad-modal-title">
             {title}
           </h2>
+          {headExtra && <span className="ml-auto">{headExtra}</span>}
           <button type="button" className="ad-modal-close" onClick={onClose} aria-label="Close">
             ✕
           </button>

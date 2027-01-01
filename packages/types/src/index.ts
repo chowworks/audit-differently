@@ -1612,20 +1612,21 @@ export interface ForecastLineData {
   byMonth: number[]
   /** Charged so far in each open month, in the order of `open`. */
   openByMonth?: number[]
-  /** Its spend plan (#233), scaled to the approved amount; null or absent: an even pace. */
+  /** Its spend plan (#233), scaled to the approved amount; null or absent: its forecast runs at its burn rate. */
   plan?: SpendPlanData | null
 }
 
 /**
- * A budget line's spend plan (#233): what the team expects to spend in each month of the award, set by dragging it on
- * the burn rate. It changes only the burn rate page: where the line should be by now, and its forecast.
+ * A budget line's spend plan (#233): what the team expects to spend in each month of the award, set in its popup on the
+ * Budget tab. Saved, it replaces the line's forecast: spent so far plus what the plan expects in each month still to
+ * come. It may leave money unspent or run over: the forecast says so. It changes only the Budget tab and the burn rate.
  */
 export interface SpendPlanData {
   /** Every month of the award, 'YYYY-MM', oldest first. */
   months: string[]
-  /** What the plan expects spent in each of `months`, to the cent; they add up to the approved amount. */
+  /** What the plan expects spent in each of `months`, to the cent. */
   amounts: number[]
-  /** The approved amount (or the award's months) changed since it was saved, and each month kept its share. */
+  /** The approved amount (or the award's months) changed since it was saved, and each month grew or shrank with it. */
   scaled: boolean
   savedAt: string
   /** The staff email of who saved it. */
@@ -1643,11 +1644,30 @@ export function planToDate(
   return cents(plan.months.reduce((t, m, i) => (m <= period ? t + plan.amounts[i] : t), 0))
 }
 
+/** The award's months, 'YYYY-MM', oldest first: none when it has no dates or ends before it starts. */
+function awardMonths(periodStart: string, periodEnd: string): string[] {
+  const start = periodStart.slice(0, 7)
+  const n = monthsBetween(start, periodEnd.slice(0, 7))
+  return n > 0 ? Array.from({ length: n }, (_, i) => addMonths(start, i)) : []
+}
+
 /**
- * A saved plan over the award as it is today (#233): its months inside the award, each keeping its share of the
- * approved amount when the amount (or the award's dates) changed since it was saved. To the cent: the rounding is
- * carried to the last month with money, so the months add up to the approved amount. Null when it plans nothing inside
- * the award.
+ * Where a line with no plan starts (#233): the approved amount spread evenly over the award's months, to the cent, the
+ * cents left over on the last month. The closed months keep these amounts until a plan is saved.
+ */
+export function evenPlan(periodStart: string, periodEnd: string, budget: number): number[] {
+  const months = awardMonths(periodStart, periodEnd)
+  if (!months.length) return []
+  const each = Math.floor((budget / months.length) * 100) / 100
+  const amounts = months.map(() => each)
+  amounts[amounts.length - 1] = cents(budget - each * (months.length - 1))
+  return amounts
+}
+
+/**
+ * A saved plan over the award as it is today (#233): its months inside the award, each grown or shrunk by as much as
+ * the approved amount changed since it was saved, so the plan keeps its shape against the new amount. A month the award
+ * gained since is planned at $0. Null when it plans nothing inside the award.
  */
 export function scalePlan(
   saved: Record<string, number>,
@@ -1656,55 +1676,46 @@ export function scalePlan(
   periodEnd: string,
   budget: number
 ): Pick<SpendPlanData, 'months' | 'amounts' | 'scaled'> | null {
-  const start = periodStart.slice(0, 7)
-  const n = monthsBetween(start, periodEnd.slice(0, 7))
-  if (n <= 0) return null
-  const months = Array.from({ length: n }, (_, i) => addMonths(start, i))
+  const months = awardMonths(periodStart, periodEnd)
+  if (!months.length) return null
   const raw = months.map((m) => Math.max(0, Number(saved[m]) || 0))
-  const inside = raw.reduce((t, v) => t + v, 0)
-  if (inside <= 0) return null
+  if (raw.every((v) => v <= 0)) return null
+  const factor = savedTotal > 0 ? budget / savedTotal : 1
   const scaled =
-    cents(inside) !== cents(budget) ||
     cents(savedTotal) !== cents(budget) ||
     Object.keys(saved).some((m) => !months.includes(m) && Number(saved[m]) > 0) ||
     // Months the award gained since it was saved: planned at $0 until someone saves it again.
     months.some((m) => !(m in saved))
-  const amounts = raw.map((v) => cents((v / inside) * budget))
-  // The cents rounding left over goes on the month with the most money (#233 review): on a month holding only cents
-  // it could take it below $0, and the plan could not be saved again as it stands.
-  const largest = amounts.reduce((k, v, i) => (v > amounts[k] ? i : k), 0)
-  amounts[largest] = cents(amounts[largest] + budget - amounts.reduce((t, v) => t + v, 0))
-  return { months, amounts, scaled }
+  return { months, amounts: raw.map((v) => cents(v * factor)), scaled }
 }
 
 /**
- * Why a plan can't be saved (#233), or null: one amount for each month of the award, none negative, adding up to the
- * approved amount to the cent (a plan to date never goes down, since no month is negative).
+ * Why a plan can't be saved (#233), or null: one amount for each month of the award, none negative, to the cent, and
+ * the closed months (through `lastCounted`) exactly as `locked` has them: what the plan already said for them. A plan
+ * may total more or less than the approved amount: the forecast says it will run over or leave money unspent.
  */
 export function spendPlanProblem(
   amounts: Record<string, number>,
   periodStart: string,
   periodEnd: string,
-  budget: number
+  locked?: { lastCounted: string | null; amounts: number[] }
 ): string | null {
-  const start = periodStart.slice(0, 7)
-  const n = monthsBetween(start, periodEnd.slice(0, 7))
-  if (n <= 0) return 'The award needs its start and end dates before a plan can be set.'
-  const months = new Set(Array.from({ length: n }, (_, i) => addMonths(start, i)))
+  const list = awardMonths(periodStart, periodEnd)
+  if (!list.length) return 'The award needs its start and end dates before a plan can be set.'
+  const months = new Set(list)
   for (const [m, v] of Object.entries(amounts)) {
     if (!months.has(m)) return `${m} is not a month of the award.`
     if (typeof v !== 'number' || !Number.isFinite(v)) return `The amount for ${m} is not a number.`
-    if (v < 0) return 'The plan to date can never go down: no month can be less than $0.'
+    if (v < 0) return 'No month can be less than $0.'
     if (cents(v) !== v) return `The amount for ${m} has more than two decimals.`
   }
-  const total = cents(Object.values(amounts).reduce((t, v) => t + v, 0))
-  if (total !== cents(budget)) {
-    const gap = cents(budget - total)
-    const say = (x: number) =>
-      `$${Math.abs(x).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
-    return gap > 0
-      ? `The plan leaves ${say(gap)} unscheduled. It has to reach the approved amount by the last month.`
-      : `The plan goes ${say(gap)} past the approved amount.`
+  const last = locked?.lastCounted
+  if (locked && last) {
+    const changed = list.find(
+      (m, i) => m <= last && cents(Number(amounts[m]) || 0) !== cents(locked.amounts[i] ?? 0)
+    )
+    if (changed)
+      return 'A closed month changed meanwhile. Open the plan again: closed months keep what the plan said for them.'
   }
   return null
 }

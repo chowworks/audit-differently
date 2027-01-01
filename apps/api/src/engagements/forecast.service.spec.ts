@@ -11,6 +11,7 @@ import {
   draftExplanation,
   forecastOf,
   planToDate,
+  evenPlan,
   scalePlan,
   spendPlanProblem,
 } from '@ad/types'
@@ -598,12 +599,17 @@ describe('ForecastService', () => {
   })
 
   describe('spend plans (#233)', () => {
-    // Supplies, $8,000 over the award's 12 months: $2,000 a quarter, in its last month.
+    // Supplies, $8,000 over the award's 12 months. July and August are closed, so they keep the even spread a line
+    // with no plan starts from ($666.66 each); from September, $2,000 a quarter in its last month. It plans $9,333.32 in
+    // all, more than approved: saved, and its forecast says it runs over.
     const months = Object.fromEntries(
-      Array.from({ length: 12 }, (_, i) => [addMonths('2026-07', i), i % 3 === 2 ? 2000 : 0])
+      Array.from({ length: 12 }, (_, i) => [
+        addMonths('2026-07', i),
+        i < 2 ? 666.66 : i % 3 === 2 ? 2000 : 0,
+      ])
     )
 
-    it('saves a plan that reaches the approved amount, in the saver’s name, and logs it', async () => {
+    it('saves a plan, over or under the approved amount, in the saver’s name, and logs it', async () => {
       const { svc, prisma, log } = setup()
       await svc.savePlan(member('bookkeeper'), 'e-1', 'b-1', months)
       const arg = prisma.spendPlan.upsert.mock.calls[0][0]
@@ -613,16 +619,19 @@ describe('ForecastService', () => {
       expect(log.entries[0]).toMatchObject({
         subjectId: 'e-1',
         action: 'create',
-        description: 'Set the spend plan for Supplies on the burn rate page',
+        description: 'Saved the spend plan for Supplies on the Budget tab',
         changes: [{ field: 'Spend plan' }],
       })
+      // Under the approved amount too: the forecast says it leaves money unspent.
+      await svc.savePlan(member('bookkeeper'), 'e-1', 'b-1', { ...months, '2027-06': 0 })
+      expect(prisma.spendPlan.upsert).toHaveBeenCalledTimes(2)
     })
 
-    it('refuses a plan short of the approved amount, a negative month or a month outside the award', async () => {
+    it('refuses a changed closed month, a negative month or a month outside the award', async () => {
       const { svc, prisma } = setup()
       await expect(
-        svc.savePlan(member('owner'), 'e-1', 'b-1', { ...months, '2027-06': 1900 })
-      ).rejects.toThrow(/leaves \$100\.00 unscheduled/)
+        svc.savePlan(member('owner'), 'e-1', 'b-1', { ...months, '2026-08': 700 })
+      ).rejects.toThrow(/closed month changed/)
       await expect(
         svc.savePlan(member('owner'), 'e-1', 'b-1', { ...months, '2026-07': -100, '2026-09': 2100 })
       ).rejects.toBeInstanceOf(BadRequestException)
@@ -684,10 +693,10 @@ describe('ForecastService', () => {
       const d = await svc.get(member('owner'), 'e-1')
       const plan = d.lines.find((l) => l.id === 'b-1')!.plan!
       expect(plan).toMatchObject({ scaled: false, savedBy: 'book@example.org' })
-      expect(planToDate(plan, '2026-08')).toBe(0)
-      // The award by August: Supplies' plan ($0) and the other line's even pace (2 of 12 months of $72,000).
+      expect(planToDate(plan, '2026-08')).toBe(1333.32)
+      // The award by August: Supplies' plan and the other line's even pace (2 of 12 months of $72,000).
       const [funds] = await svc.funds(member('owner'), W)
-      expect(funds.planned).toBe(12000)
+      expect(funds.planned).toBe(13333.32)
     })
 
     it('removes a plan, logged, and answers 404 when there was none', async () => {
@@ -695,7 +704,7 @@ describe('ForecastService', () => {
       await svc.removePlan(member('owner'), 'e-1', 'b-1')
       expect(log.entries[0]).toMatchObject({
         action: 'delete',
-        description: 'Removed the spend plan for Supplies on the burn rate page',
+        description: 'Removed the spend plan for Supplies on the Budget tab',
       })
       prisma.spendPlan.deleteMany.mockResolvedValueOnce({ count: 0 })
       await expect(svc.removePlan(member('owner'), 'e-1', 'b-1')).rejects.toBeInstanceOf(
@@ -706,7 +715,7 @@ describe('ForecastService', () => {
 })
 
 describe('spend plan math (#233)', () => {
-  it('keeps each month’s share when the approved amount changes, to the cent', () => {
+  it('grows or shrinks each month with the approved amount, to the cent', () => {
     const s = scalePlan({ '2026-07': 100, '2026-08': 200 }, 300, '2026-07-01', '2026-09-30', 1000)!
     expect(s.months).toEqual(['2026-07', '2026-08', '2026-09'])
     expect(s.amounts).toEqual([333.33, 666.67, 0])
@@ -723,7 +732,7 @@ describe('spend plan math (#233)', () => {
     const total = Object.values(saved).reduce((t, v) => t + v, 0)
     const s = scalePlan(saved, total, '2026-01-01', '2030-12-31', 5000)!
     expect(Math.min(...s.amounts)).toBeGreaterThanOrEqual(0)
-    expect(Math.round(s.amounts.reduce((t, v) => t + v, 0) * 100)).toBe(500000)
+    expect(s.amounts[0]).toBeCloseTo((100.05 * 5000) / total, 2)
     // Same amount, the award one month longer: the new month is planned at $0 and the plan reads scaled.
     const longer = scalePlan({ '2026-07': 100 }, 100, '2026-07-01', '2026-08-31', 100)!
     expect(longer.amounts).toEqual([100, 0])
@@ -761,12 +770,25 @@ describe('spend plan math (#233)', () => {
     expect(f.lines[0]).toMatchObject({ projected: 900, status: 'ok' })
   })
 
-  it('takes a plan only when it reaches the approved amount to the cent', () => {
-    const p = (m: Record<string, number>) => spendPlanProblem(m, '2026-07-01', '2026-08-31', 1000)
-    expect(p({ '2026-07': 400, '2026-08': 600 })).toBeNull()
-    expect(p({ '2026-07': 400, '2026-08': 599.99 })).toMatch(/leaves \$0\.01 unscheduled/)
-    expect(p({ '2026-07': 400, '2026-08': 700 })).toMatch(/past the approved amount/)
-    expect(p({ '2026-07': 1000.001 })).toMatch(/two decimals/)
+  it('takes any total, but keeps the closed months as the plan had them', () => {
+    const locked = { lastCounted: '2026-07', amounts: [500, 500] }
+    const p = (m: Record<string, number>) => spendPlanProblem(m, '2026-07-01', '2026-08-31', locked)
+    expect(p({ '2026-07': 500, '2026-08': 600 })).toBeNull()
+    expect(p({ '2026-07': 500, '2026-08': 0 })).toBeNull()
+    expect(p({ '2026-07': 400, '2026-08': 600 })).toMatch(/closed month changed/)
+    expect(p({ '2026-07': 500, '2026-08': 1000.001 })).toMatch(/two decimals/)
+    // Nothing closed yet: every month is open.
+    expect(
+      spendPlanProblem({ '2026-07': 1 }, '2026-07-01', '2026-08-31', {
+        lastCounted: null,
+        amounts: [],
+      })
+    ).toBeNull()
+  })
+
+  it('starts a line with no plan at an even spread, the cents on the last month', () => {
+    expect(evenPlan('2026-07-01', '2026-09-30', 1000)).toEqual([333.33, 333.33, 333.34])
+    expect(evenPlan('2026-07-01', '2026-06-30', 1000)).toEqual([])
   })
 
   it('projects spent plus what the plan still expects', () => {

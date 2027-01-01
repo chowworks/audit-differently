@@ -652,209 +652,541 @@
   margin: 0;
 }
 
-/* Set a plan (#233): the plan chart with its draggable points, the month bars and the two outcomes. */
-.pl-shapes {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
+/* A budget line's spend plan (#233): its popup over the Budget tab (SpendPlanModal.tsx) and its walkthrough
+   (PlanTour.tsx). The closed months sit apart from the months to come, a gap between them. */
+.sp-modal {
+  position: relative;
 }
-.pl-shape {
-  min-height: 44px;
-  padding: 0 16px;
-  border-radius: 999px;
+.sp-help {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
   border: 1px solid var(--line);
+  border-radius: 999px;
   background: var(--surface);
-  font: inherit;
-  font-weight: 700;
   color: var(--navy);
+  font: inherit;
+  font-weight: 800;
   cursor: pointer;
 }
-.pl-shape[aria-pressed='true'] {
-  background: var(--navy);
-  border-color: var(--navy);
-  color: var(--on-dark);
+.sp-tiles {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 14px;
 }
-.pl-chart {
+.sp-tiles .ad-tile {
+  padding: 12px 16px;
+}
+.sp-tiles .ad-tile-value {
+  font-size: 24px;
+}
+/* The projection: green on track, yellow leaving money, red over. */
+.sp-tile-under {
+  border-top-color: var(--yellow-line);
+}
+.sp-tile-over {
+  border-top-color: var(--alert);
+  background: var(--danger-tint);
+}
+.sp-tile-over .ad-tile-value {
+  color: var(--danger);
+}
+.sp-summary {
+  margin: 0 0 12px;
+  padding: 10px 16px;
+  border-left: 4px solid var(--rule);
+  border-radius: 8px;
+  background: var(--surface-alt, #eef2f5);
+}
+.sp-summary p {
+  margin: 0;
+}
+.sp-summary p + p {
+  color: var(--muted);
+  font-size: 14px;
+}
+.sp-summary-under {
+  border-left-color: var(--yellow-line);
+}
+.sp-summary-over {
+  border-left-color: var(--alert);
+  background: var(--danger-tint);
+}
+.sp-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 6px;
+}
+.sp-lbl {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--muted);
+}
+.sp-grow {
+  flex: 1;
+}
+.ad-input.sp-select {
+  width: auto;
+  min-width: 180px;
+}
+.sp-legend {
+  margin-top: 12px;
+}
+.sp-warn {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin: 6px 0;
+  padding: 8px 14px;
+  border: 1px solid var(--yellow-line);
+  border-radius: 8px;
+  background: var(--warn-tint);
+  font-size: 14px;
+}
+.sp-warn > span {
+  flex: 1;
+}
+.sp-chart {
   display: block;
   width: 100%;
   height: auto;
   user-select: none;
 }
-/* Only a point stops the page scrolling under a finger, so a swipe over the rest of a chart still scrolls. */
-.pl-hit {
+.sp-chart text {
+  font-size: 12.5px;
+}
+.sp-axis {
+  fill: var(--muted);
+}
+.sp-axis-closed {
+  fill: #8a9aa6;
+}
+.sp-grid {
+  stroke: var(--line);
+}
+.sp-closed {
+  fill: #eef2f5;
+  opacity: 0.7;
+}
+.sp-zone {
+  fill: var(--brand-text);
+  font-weight: 700;
+}
+.sp-zone-closed {
+  fill: #8a9aa6;
+}
+.sp-gap-when {
+  fill: var(--muted);
+}
+.sp-chart .sp-gap-big {
+  font-size: 18px;
+  font-weight: 800;
+}
+.sp-gap-word {
+  font-weight: 700;
+}
+.sp-gap-on .sp-gap-big,
+.sp-gap-on .sp-gap-word {
+  fill: var(--ok);
+}
+.sp-gap-under .sp-gap-big,
+.sp-gap-under .sp-gap-word {
+  fill: #8a5a00;
+}
+.sp-gap-over .sp-gap-big,
+.sp-gap-over .sp-gap-word {
+  fill: var(--danger);
+}
+.sp-past-plan,
+.sp-past-spent,
+.sp-plan,
+.sp-need {
+  fill: none;
+}
+.sp-past-plan {
+  stroke: #8a9aa6;
+  stroke-width: 2.5;
+}
+.sp-past-spent {
+  stroke: var(--navy);
+  stroke-width: 2.5;
+}
+.sp-past-pt {
+  fill: #c9d3da;
+  stroke: #8a9aa6;
+  stroke-width: 2;
+}
+.sp-spent-pt {
+  fill: var(--navy);
+}
+.sp-need {
+  stroke: var(--muted);
+  stroke-width: 2;
+  stroke-dasharray: 6 5;
+}
+.sp-plan {
+  stroke: var(--primary);
+  stroke-width: 3;
+  stroke-linejoin: round;
+}
+.sp-pt {
+  fill: var(--surface);
+  stroke: var(--primary);
+  stroke-width: 3.5;
+  pointer-events: none;
+}
+/* Only a point stops the page scrolling under a finger, so a swipe over the rest of the chart still scrolls. */
+.sp-hit {
   fill: transparent;
   cursor: ns-resize;
   touch-action: none;
 }
-.pl-chart text {
-  font-size: 12px;
+.sp-hit-hover {
+  fill: transparent;
 }
-.pl-axis {
-  fill: var(--muted);
+.sp-tip {
+  fill: var(--navy);
 }
-.pl-grid {
-  stroke: var(--line);
-  stroke-width: 1;
-}
-.pl-cap {
-  stroke: var(--danger);
-  stroke-width: 2;
-}
-.pl-cap-label {
-  fill: var(--danger);
+.sp-chart .sp-tip-text {
+  fill: var(--on-dark, #fff);
+  font-size: 13px;
   font-weight: 700;
 }
-.pl-last {
-  stroke: var(--navy);
-  stroke-width: 1;
-  stroke-dasharray: 3 4;
+/* The month boxes: one under each point, in the chart's own columns (the gap included). */
+.sp-months-grid {
+  display: grid;
+  align-items: center;
+  row-gap: 4px;
+  margin-top: -4px;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
 }
-.pl-even,
-.pl-proj,
-.pl-spent,
-.pl-plan {
-  fill: none;
+.sp-months-wrap {
+  overflow-x: auto;
 }
-.pl-even {
-  stroke: var(--muted);
-  stroke-width: 2;
-  stroke-dasharray: 6 6;
+.sp-rl {
+  padding-right: 6px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--muted);
 }
-.pl-proj {
-  stroke: var(--navy);
-  stroke-width: 3;
-  stroke-dasharray: 8 6;
+.sp-c {
+  padding: 0 2px;
+  text-align: center;
 }
-.pl-spent {
-  stroke: var(--navy);
-  stroke-width: 3;
+.ad-input.sp-in {
+  width: 100%;
+  min-height: 34px;
+  padding: 4px 6px;
+  font-size: 13px;
+  text-align: right;
 }
-.pl-plan {
-  stroke: var(--accent);
-  stroke-width: 3;
+.sp-lk {
+  display: block;
+  padding: 6px;
+  border: 1px dashed #c9d3da;
+  border-radius: 7px;
+  background: #eef2f5;
+  color: var(--muted);
+  text-align: right;
 }
-.pl-pt {
-  fill: var(--surface);
-  stroke: var(--accent);
-  stroke-width: 3;
-  cursor: ns-resize;
-  outline: none;
-  touch-action: none;
+.sp-sp,
+.sp-none {
+  padding: 0 6px;
+  text-align: right;
 }
-.pl-chart .pl-pt:focus-visible {
-  stroke: var(--navy);
-  stroke-width: 4;
-  /* Its own ring is the focus mark: no square box around a round point. */
-  outline: none;
+.sp-none {
+  color: #9aa9b4;
 }
-.pl-bar-plan,
-.pl-sq-plan {
-  fill: var(--accent);
-  background: var(--accent);
+.sp-flash {
+  animation: sp-flash 1.6s ease-out;
 }
-.pl-bar-spent,
-.pl-sq-spent {
-  fill: var(--navy);
-  background: var(--navy);
+.sp-flashrow td {
+  animation: sp-flash 2.4s ease-out;
 }
-.fc-legend i.pl-sq-plan,
-.fc-legend i.pl-sq-spent {
-  display: inline-block;
-  width: 12px;
-  height: 12px;
-  border-radius: 3px;
-  vertical-align: middle;
-  margin-right: 6px;
+@keyframes sp-flash {
+  0% {
+    background: #ffe27a;
+    box-shadow: 0 0 0 3px #ffe27a;
+  }
+  100% {
+    box-shadow: 0 0 0 0 transparent;
+  }
 }
-.fc-legend i.pl-key-plan,
-.fc-legend i.pl-key-spent,
-.fc-legend i.pl-key-proj,
-.fc-legend i.pl-key-even,
-.fc-legend i.pl-key-cap {
-  display: inline-block;
-  width: 18px;
-  vertical-align: middle;
-  margin-right: 6px;
+.sp-legend i.sp-key-plan,
+.sp-legend i.sp-key-past,
+.sp-legend i.sp-key-spent,
+.sp-legend i.sp-key-need {
+  width: 16px;
+  height: 0;
+  border-radius: 0;
+  background: none;
+  border-top: 3px solid;
 }
-.fc-legend i.pl-key-plan {
-  border-top: 3px solid var(--accent);
+.sp-legend i.sp-key-plan {
+  border-color: var(--primary);
 }
-.fc-legend i.pl-key-spent {
-  border-top: 3px solid var(--navy);
+.sp-legend i.sp-key-past {
+  border-color: #8a9aa6;
 }
-.fc-legend i.pl-key-proj {
-  border-top: 3px dashed var(--navy);
+.sp-legend i.sp-key-spent {
+  border-color: var(--navy);
 }
-.fc-legend i.pl-key-even {
-  border-top: 2px dashed var(--muted);
+.sp-legend i.sp-key-need {
+  border-color: var(--muted);
+  border-top-style: dashed;
 }
-.fc-legend i.pl-key-cap {
-  border-top: 2px solid var(--danger);
+.sp-hint {
+  margin: 8px 0 0;
+  font-size: 12.5px;
+  color: var(--muted);
 }
-.pl-help {
-  margin: 4px 0 14px;
+.sp-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px;
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+.sp-note {
+  flex: 1;
+  min-width: 240px;
   font-size: 13px;
   color: var(--muted);
 }
-.pl-compare {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 16px;
-  margin-top: 16px;
+.sp-remove {
+  color: var(--danger);
 }
-@media (max-width: 640px) {
-  .pl-compare {
-    grid-template-columns: 1fr;
+/* On the Budget tab: the line's plan, under its name. */
+.sp-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 4px;
+}
+.sp-from {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--primary);
+}
+@media (max-width: 760px) {
+  .sp-tiles {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
-.pl-big {
-  margin: 6px 0;
+
+/* The walkthrough: over the popup, a small replay of it. */
+.pt-tour {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 40px 24px;
+  border-radius: inherit;
+  background: rgb(255 255 255 / 0.96);
+}
+.pt-stage {
+  width: 640px;
+  max-width: 100%;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+}
+.pt-stage svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.pt-h {
+  margin: 14px 0 4px;
   font-size: 22px;
   font-weight: 800;
-  color: var(--warn);
+  text-align: center;
+  color: var(--navy);
 }
-.pl-big.on {
-  color: var(--ok);
+.pt-p {
+  max-width: 560px;
+  margin: 0;
+  text-align: center;
+  color: var(--muted);
 }
-.ad-input.pl-num {
-  width: 110px;
-  text-align: right;
-}
-.pl-actions {
+.pt-prog {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 12px;
+  gap: 6px;
   margin-top: 20px;
 }
-.pl-full {
-  flex-basis: 100%;
+.pt-prog span {
+  width: 120px;
+  height: 6px;
+  overflow: hidden;
+  border-radius: 99px;
+  background: var(--line);
 }
-.pl-gap {
-  flex: 1;
+.pt-prog i {
+  display: block;
+  height: 100%;
+  background: var(--brand);
 }
-.pl-cancel {
-  display: inline-flex;
-  align-items: center;
-  min-height: 44px;
-  padding: 0 14px;
-}
-.pl-remove {
-  min-height: 44px;
-  padding: 0;
-  border: 0;
-  background: none;
-  font: inherit;
-  font-weight: 700;
-  color: var(--danger);
-  text-decoration: underline;
-  cursor: pointer;
-}
-/* On a budget line of the burn rate: its plan's chip and link. */
-.pl-line {
+.pt-acts {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
-  margin-top: 2px;
+  gap: 16px;
+  margin-top: 18px;
+}
+.pt-stage text {
+  font-size: 9.5px;
+}
+.pt-lbl {
+  fill: var(--muted);
+  font-weight: 700;
+}
+.pt-btn {
+  fill: var(--surface);
+  stroke: var(--navy);
+}
+.pt-btn-down {
+  fill: var(--navy);
+}
+.pt-stage .pt-btn-t {
+  fill: var(--navy);
+  font-size: 11px;
+  font-weight: 700;
+}
+.pt-stage .pt-btn-t-down {
+  fill: var(--on-dark, #fff);
+}
+.pt-stage .pt-proj {
+  fill: var(--navy);
+  font-size: 15px;
+  font-weight: 800;
+}
+.pt-chip-on {
+  fill: var(--ok-tint);
+  stroke: var(--ok);
+}
+.pt-chip-under {
+  fill: #ffe27a;
+  stroke: var(--yellow-line);
+}
+.pt-chip-over {
+  fill: var(--danger-tint);
+  stroke: var(--danger);
+}
+.pt-stage .pt-chip-t {
+  font-size: 9.5px;
+  font-weight: 800;
+}
+.pt-chip-t-on {
+  fill: var(--ok);
+}
+.pt-chip-t-under {
+  fill: #3d3000;
+}
+.pt-chip-t-over {
+  fill: var(--danger);
+}
+.pt-closed {
+  fill: #eef2f5;
+}
+.pt-zone {
+  fill: var(--brand-text);
+  font-weight: 700;
+}
+.pt-zone-closed {
+  fill: #8a9aa6;
+}
+.pt-stage .pt-gap {
+  fill: #8a5a00;
+  font-size: 10px;
+  font-weight: 800;
+}
+.pt-stage .pt-gap-w {
+  fill: #8a5a00;
+  font-size: 9px;
+}
+.pt-past,
+.pt-spent,
+.pt-plan {
+  fill: none;
+  stroke-width: 2;
+}
+.pt-past {
+  stroke: #8a9aa6;
+}
+.pt-spent {
+  stroke: var(--navy);
+}
+.pt-plan {
+  stroke: var(--primary);
+  stroke-width: 2.5;
+}
+.pt-past-pt {
+  fill: #c9d3da;
+  stroke: #8a9aa6;
+  stroke-width: 1.5;
+}
+.pt-spent-pt {
+  fill: var(--navy);
+}
+.pt-pt {
+  fill: var(--surface);
+  stroke: var(--primary);
+  stroke-width: 2.5;
+}
+.pt-m {
+  fill: var(--muted);
+}
+.pt-m-closed {
+  fill: #8a9aa6;
+}
+.pt-box {
+  fill: var(--surface);
+  stroke: #b9c6d0;
+}
+.pt-box-hot {
+  fill: #ffe27a;
+  stroke: var(--yellow-line);
+}
+.pt-box-lk {
+  fill: #eef2f5;
+  stroke: #c9d3da;
+  stroke-dasharray: 2 2;
+}
+.pt-stage .pt-box-t {
+  fill: var(--navy);
+  font-size: 8.5px;
+}
+.pt-box-t-lk {
+  fill: #8a9aa6;
+}
+.pt-tip {
+  fill: var(--navy);
+}
+.pt-stage .pt-tip-t {
+  fill: var(--on-dark, #fff);
+  font-size: 10.5px;
+  font-weight: 700;
+}
+.pt-cursor {
+  fill: var(--navy);
+  stroke: #fff;
+  stroke-width: 1.5;
+}
+@media (prefers-reduced-motion: reduce) {
+  .sp-flash,
+  .sp-flashrow td {
+    animation: none;
+  }
 }
