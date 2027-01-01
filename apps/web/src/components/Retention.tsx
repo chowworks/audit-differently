@@ -65,9 +65,9 @@ function RetentionModal({
         The time counts from {engagement ? "this engagement's" : "each engagement's"} award date.
         When it is up, you are reminded to export and delete. Nothing is deleted on its own.
       </p>
-      <div className="ad-kinds mb-4">
+      <div className="aud-kinds mb-4">
         {engagement && (
-          <label className="ad-kind">
+          <label className="aud-kind">
             <input
               type="radio"
               name="retention"
@@ -78,7 +78,7 @@ function RetentionModal({
             <span>Keep {keptWords(workspaceYears ?? null)}.</span>
           </label>
         )}
-        <label className="ad-kind">
+        <label className="aud-kind">
           <input
             type="radio"
             name="retention"
@@ -88,7 +88,7 @@ function RetentionModal({
           <b>Keep indefinitely</b>
           <span>Documents stay until an owner deletes the engagement.</span>
         </label>
-        <label className="ad-kind">
+        <label className="aud-kind">
           <input
             type="radio"
             name="retention"
@@ -166,7 +166,7 @@ export function WorkspaceRetention({
               : `${w.retentionEnded.length} engagements are past their retention period.`
           }
         >
-          <ul className="ad-hand-steps !list-disc">
+          <ul className="aud-hand-steps !list-disc">
             {w.retentionEnded.map((e) => (
               <li key={e.id}>
                 <Link to={`/engagements/${e.id}#danger-zone`}>{e.name}</Link>: ended{' '}

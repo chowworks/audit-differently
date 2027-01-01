@@ -34,7 +34,7 @@ describe('the cost rule chip on an expense (#116)', () => {
   it('is yellow while a check is open, even beside an earlier decision', () => {
     const html = chip(month([openCheck], [decision]))
     expect(html).toContain('Cost Rule Warning')
-    expect(html).toContain('ad-chip-caution')
+    expect(html).toContain('aud-chip-caution')
   })
 
   it('is green once its checks are decided, and shows neither the comment nor the decider', () => {
@@ -46,13 +46,13 @@ describe('the cost rule chip on an expense (#116)', () => {
   it('stays green once Fix the data cleared it: no cost rules apply any more', () => {
     const html = chip(month([], [{ ...decision, decision: 'cleared', by: null, comment: '' }]))
     expect(html).toContain('Cost Rule Explained')
-    expect(html).toContain('ad-chip-ok')
+    expect(html).toContain('aud-chip-ok')
   })
 
   it('is grey once the expense is excluded from the grant', () => {
     const html = chip(month([], [{ ...decision, decision: 'exclude' }]))
     expect(html).toContain('Excluded from the grant')
-    expect(html).toContain('ad-chip-muted')
+    expect(html).toContain('aud-chip-muted')
     expect(html).not.toContain('Cost Rule Explained')
   })
 

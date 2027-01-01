@@ -155,7 +155,21 @@ export function MonthView({
   )
   const [dialog, setDialog] = useState<'receipts' | 'payroll' | null>(null)
   const alerts = useRef<HTMLUListElement>(null)
-  useEffect(() => scrollToExpense(highlight), [highlight])
+  // A check's link to one of the month's expenses (#204): a filter that hides its row is cleared first (and the grid
+  // that holds it shown: Payroll & Proof for a payroll line), then the page scrolls once the row is drawn (its budget line opens by itself, LineSections' reveal).
+  const inPayroll =
+    !!highlight && payRowsOf(r).some((row) => row.kind === 'expense' && row.id === highlight)
+  useEffect(() => {
+    if (!highlight) return
+    if (!document.getElementById(`expense-${highlight}`)) {
+      setState(null)
+      setTokens([])
+      setText('')
+      setGrid(inPayroll ? 'payroll' : 'expenses')
+    }
+    const t = setTimeout(() => scrollToExpense(highlight), 60)
+    return () => clearTimeout(t)
+  }, [highlight, inPayroll])
 
   const [openChecks, toggleChecks] = useOpenChecks()
   const expenses = expensesOf(r)
@@ -277,7 +291,7 @@ export function MonthView({
                     <button
                       key={l.do}
                       type="button"
-                      className={`ad-linkbtn ${l.danger ? 'ad-linkbtn-danger' : ''}`}
+                      className={`aud-linkbtn ${l.danger ? 'aud-linkbtn-danger' : ''}`}
                       disabled={busy}
                       onClick={() => doIt(l.do)}
                     >
@@ -350,12 +364,12 @@ export function MonthView({
               )}
               {r.can.edit && (
                 <>
-                  <button type="button" className="ad-linkbtn" onClick={act.importTransactions}>
+                  <button type="button" className="aud-linkbtn" onClick={act.importTransactions}>
                     Import transactions
                   </button>
                   <button
                     type="button"
-                    className="ad-linkbtn"
+                    className="aud-linkbtn"
                     onClick={act.addExpense}
                     data-testid="add-expense"
                   >
@@ -379,7 +393,7 @@ export function MonthView({
                 </Button>
               )}
               {r.can.edit && (
-                <button type="button" className="ad-linkbtn" onClick={act.addPayroll}>
+                <button type="button" className="aud-linkbtn" onClick={act.addPayroll}>
                   + Add payroll
                 </button>
               )}
@@ -419,8 +433,8 @@ export function MonthView({
           shownIn(grid) === 0 && <Empty>No row here matches this filter.</Empty>
         )}
         {shownIn(grid) > 0 && (
-          <div className="ad-tablewrap">
-            <table className="ad-table">
+          <div className="aud-tablewrap">
+            <table className="aud-table">
               <thead>
                 {grid === 'expenses' ? (
                   <ExpenseHead actions={r.can.edit} />
@@ -443,6 +457,7 @@ export function MonthView({
                     provedOf={(e) => !missingOf(requiredPurposes(e), e.documents).length}
                     excludedOf={(e) => e.excludedFromGrant}
                     rowKey={(e) => e.id}
+                    reveal={highlight}
                     render={(e) => (
                       <ExpenseRow
                         {...rowProps(e.id)}
@@ -474,6 +489,7 @@ export function MonthView({
                       return !missingOf(f.needed, f.docs).length
                     }}
                     rowKey={(row) => row.id}
+                    reveal={highlight}
                     render={(row) => (
                       <PayrollRow
                         {...rowProps(row.id)}
@@ -592,8 +608,8 @@ function Budget({
       <thead>
         <tr>
           <th>Budget line</th>
-          <th className="ad-num">This month</th>
-          <th className="ad-num">Left</th>
+          <th className="aud-num">This month</th>
+          <th className="aud-num">Left</th>
         </tr>
       </thead>
       <tbody>
@@ -613,8 +629,8 @@ function Budget({
                 {l.label}
               </button>
             </td>
-            <td className="ad-num">{money(l.billedThisPeriod)}</td>
-            <td className={`ad-num ${l.remaining < 0 ? 'rl-c-neg' : ''}`}>{money(l.remaining)}</td>
+            <td className="aud-num">{money(l.billedThisPeriod)}</td>
+            <td className={`aud-num ${l.remaining < 0 ? 'rl-c-neg' : ''}`}>{money(l.remaining)}</td>
           </tr>
         ))}
       </tbody>
@@ -622,11 +638,11 @@ function Budget({
   )
   return (
     <section
-      className={`ad-tile rl-c-lines ${over ? 'ad-tile-warn' : ''}`}
+      className={`aud-tile rl-c-lines ${over ? 'aud-tile-warn' : ''}`}
       aria-label="Monthly budget status"
     >
       <span className="rl-c-lines-head">
-        <span className="ad-tile-label">Monthly budget status</span>
+        <span className="aud-tile-label">Monthly budget status</span>
         <b>{money(r.lines.reduce((t, l) => t + l.billedThisPeriod, 0))}</b>
       </span>
       {table(lines.slice(0, limit))}
@@ -635,7 +651,7 @@ function Budget({
       )}
       <span className="rl-c-lines-foot">
         {lines.length > limit && (
-          <button type="button" className="ad-linkbtn" onClick={() => setOpen(true)}>
+          <button type="button" className="aud-linkbtn" onClick={() => setOpen(true)}>
             Show all {lines.length} budget lines
           </button>
         )}

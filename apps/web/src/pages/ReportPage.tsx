@@ -34,6 +34,7 @@ import { ImportTransactionsModal } from '@/components/ImportTransactionsModal'
 import { MatchReceipts } from '@/components/MatchReceipts'
 import { PayrollProof } from '@/components/PayrollProof'
 import { CostCheckModal, CostCheckOpen, type Rechecked } from './report-layouts/CostCheck'
+import { CrossCheckModal, isCrossCheck } from './report-layouts/CrossCheck'
 import { FundersFormModal } from './ReportFormPage'
 import { MonthFrame } from './report-layouts/MonthFrame'
 import { MonthView } from './report-layouts/MonthView'
@@ -92,7 +93,7 @@ export function Month({
   const [notice, setNotice] = useState<{ tone: 'ok' | 'danger'; text: string } | null>(null)
   const [highlight, setHighlight] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
-  // The cost rule check whose dialog is open (#116).
+  // The check whose dialog is open: a cost rule check (#116), or one that compares records (#204).
   const [costCheck, setCostCheck] = useState<string | null>(null)
   // What its Check again last found: the dialog reopens on the check's new id, or on none once it cleared.
   const [rechecked, setRechecked] = useState<Rechecked | null>(null)
@@ -134,6 +135,14 @@ export function Month({
     onNotice: setNotice,
     run: (fn, ok) => void run(fn, ok),
   })
+
+  // A check on another month links here at one of its expenses (#204): show it once the month is loaded.
+  // This month, not the one before it: moving between months keeps the last one on screen until the next loads.
+  const loadedId = r?.id
+  useEffect(() => {
+    const m = /^#expense-(.+)$/.exec(window.location.hash)
+    if (loadedId === id && m) setHighlight(m[1]!)
+  }, [loadedId, id])
 
   useEffect(() => {
     if (!highlight) return
@@ -371,17 +380,21 @@ export function Month({
         links={
           <>
             {r.reopenings.length > 0 && (
-              <button type="button" className="ad-linkbtn mf-tool" onClick={() => setEarlier(true)}>
+              <button
+                type="button"
+                className="aud-linkbtn mf-tool"
+                onClick={() => setEarlier(true)}
+              >
                 <Icon name="folder" size={17} /> Earlier submissions ({r.reopenings.length})
               </button>
             )}
-            <button type="button" className="ad-linkbtn mf-tool" onClick={() => setForm(true)}>
+            <button type="button" className="aud-linkbtn mf-tool" onClick={() => setForm(true)}>
               <Icon name="clipboard" size={17} /> Funder&apos;s form
             </button>
             {r.signedCopy && (
               <button
                 type="button"
-                className="ad-linkbtn mf-tool"
+                className="aud-linkbtn mf-tool"
                 onClick={() => setSignedMenu(true)}
               >
                 <Icon name="file" size={17} /> Signed copy
@@ -389,7 +402,7 @@ export function Month({
             )}
             <button
               type="button"
-              className="ad-linkbtn mf-tool"
+              className="aud-linkbtn mf-tool"
               disabled={busy}
               onClick={() => void downloadBundle()}
               aria-label="Download the month's bundle"
@@ -441,9 +454,14 @@ export function Month({
         />
       </MonthFrame>
       {modals}
-      {costCheck && (
-        <CostCheckModal
-          // A fresh dialog for each check: a choice or comment begun on one never carries to the next.
+      {/* The check's own dialog: a cross-check's (#204), open or decided, or the one Check again last ran. */}
+      {costCheck &&
+      (r.checks.some((k) => k.id === costCheck && isCrossCheck(k)) ||
+        (r.decisions ?? []).some((d) => d.checkId === costCheck && isCrossCheck(d)) ||
+        (!!rechecked?.code &&
+          !r.checks.some((k) => k.id === costCheck) &&
+          !(r.decisions ?? []).some((d) => d.checkId === costCheck))) ? (
+        <CrossCheckModal
           key={costCheck}
           r={r}
           checkId={costCheck}
@@ -455,17 +473,45 @@ export function Month({
             setCostCheck(next)
             setRechecked(null)
           }}
+          onShow={setHighlight}
           rechecked={rechecked}
           onRechecked={(next, result, checkId) => {
             setData(next)
             setRechecked(result)
             if (checkId) setCostCheck(checkId)
           }}
-          onSaved={(next) => {
+          onSaved={(next, text) => {
             setData(next)
-            setNotice({ tone: 'ok', text: 'Decision saved.' })
+            setNotice({ tone: 'ok', text: text ?? 'Decision saved.' })
           }}
         />
+      ) : (
+        costCheck && (
+          <CostCheckModal
+            // A fresh dialog for each check: a choice or comment begun on one never carries to the next.
+            key={costCheck}
+            r={r}
+            checkId={costCheck}
+            onClose={() => {
+              setCostCheck(null)
+              setRechecked(null)
+            }}
+            onGo={(next) => {
+              setCostCheck(next)
+              setRechecked(null)
+            }}
+            rechecked={rechecked}
+            onRechecked={(next, result, checkId) => {
+              setData(next)
+              setRechecked(result)
+              if (checkId) setCostCheck(checkId)
+            }}
+            onSaved={(next) => {
+              setData(next)
+              setNotice({ tone: 'ok', text: 'Decision saved.' })
+            }}
+          />
+        )
       )}
     </CostCheckOpen.Provider>
   )
@@ -644,8 +690,8 @@ function EarlierSubmissions({ report }: { report: ReportDetail }) {
       <p className="mb-3 text-sm text-soft">
         Each time this month was reopened to correct it, what had been submitted is kept here.
       </p>
-      <div className="ad-tablewrap">
-        <table className="ad-table" data-testid="earlier-submissions">
+      <div className="aud-tablewrap">
+        <table className="aud-table" data-testid="earlier-submissions">
           <thead>
             <tr>
               <th>Submitted on</th>
@@ -661,11 +707,11 @@ function EarlierSubmissions({ report }: { report: ReportDetail }) {
                 <td className="whitespace-nowrap">{shortDate(o.submittedAt)}</td>
                 <td>
                   {o.approvedAt ? shortDate(o.approvedAt) : '—'}
-                  {o.approvedByName && <span className="ad-table-sub">by {o.approvedByName}</span>}
+                  {o.approvedByName && <span className="aud-table-sub">by {o.approvedByName}</span>}
                 </td>
                 <td>
                   {shortDate(o.reopenedAt)}
-                  <span className="ad-table-sub">by {o.reopenedBy}</span>
+                  <span className="aud-table-sub">by {o.reopenedBy}</span>
                 </td>
                 <td>{o.reason}</td>
                 <td>

@@ -233,8 +233,8 @@ export function QuickBooksNamesCard({
           No names yet. They are added as you map them on Import transactions and Month End Close.
         </p>
       ) : (
-        <div className="ad-tablewrap">
-          <table className="ad-table">
+        <div className="aud-tablewrap">
+          <table className="aud-table">
             <thead>
               <tr>
                 <th>Financial Category</th>
@@ -252,7 +252,7 @@ export function QuickBooksNamesCard({
                   <td>{g.name}</td>
                   <td>
                     {g.unallowable ? (
-                      <span className="ad-chip ad-chip-warn">Unallowable</span>
+                      <span className="aud-chip aud-chip-warn">Unallowable</span>
                     ) : (
                       g.budgetLineName
                     )}
@@ -270,7 +270,7 @@ export function QuickBooksNamesCard({
                     )}
                   </td>
                   <td>{appliesTo(g)}</td>
-                  <td className="ad-num">
+                  <td className="aud-num">
                     <Button
                       kind="navy"
                       size="sm"
@@ -499,7 +499,7 @@ function AliasModal({
     >
       <ErrorNote message={error} />
       {tried && left.length > 0 && (
-        <p className="ad-field-error-sum" role="status">
+        <p className="aud-field-error-sum" role="status">
           Still to fix: {left.join(', ')}.
         </p>
       )}
@@ -530,7 +530,7 @@ function AliasModal({
           </select>
         </Field>
         <fieldset
-          className="ad-field"
+          className="aud-field"
           aria-describedby={problems.applies ? 'applies-error' : undefined}
         >
           <legend className="mb-1 font-bold">Applies to</legend>
@@ -559,7 +559,7 @@ function AliasModal({
             )}
           </div>
           {shown(problems.applies, false) && (
-            <small id="applies-error" className="ad-field-error" role="alert">
+            <small id="applies-error" className="aud-field-error" role="alert">
               {problems.applies}
             </small>
           )}

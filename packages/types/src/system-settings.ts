@@ -154,12 +154,13 @@ export const ADMIN_HISTORY_AREAS = {
   matching: 'File Matching',
   settings: 'System settings',
   email: 'Email administration',
+  rules: 'Rule sets',
 } as const
 export type AdminHistoryArea = keyof typeof ADMIN_HISTORY_AREAS
 
 /**
  * One change a platform admin made (Admin tools → Admin change history): admin roles, File Matching's configuration,
- * system settings, an email run again, a documents address released. Never a change inside a workspace: those stay in
+ * system settings, an email run again, a documents address released, a source marked reviewed. Never a change inside a workspace: those stay in
  * that workspace's own access log (owner's decision, 2026-12-29).
  */
 export interface AdminHistoryEntry {

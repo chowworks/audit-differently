@@ -32,7 +32,7 @@ export function Chip({
   return (
     <span
       title={title}
-      className={`ad-chip ad-chip-${tone} ${fill ? 'ad-chip-fill' : ''} ${className}`}
+      className={`aud-chip aud-chip-${tone} ${fill ? 'aud-chip-fill' : ''} ${className}`}
     >
       {children}
     </span>
@@ -55,17 +55,17 @@ export function Button({
   size?: 'sm'
 }) {
   const kinds = {
-    primary: 'ad-btn',
-    secondary: 'ad-btn-secondary',
-    navy: 'ad-btn ad-btn-navy',
-    danger: 'ad-btn-secondary ad-btn-danger',
-    ghost: 'ad-btn-quiet',
+    primary: 'aud-btn',
+    secondary: 'aud-btn-secondary',
+    navy: 'aud-btn aud-btn-navy',
+    danger: 'aud-btn-secondary aud-btn-danger',
+    ghost: 'aud-btn-quiet',
   }
   return (
     <button
       type="button"
       {...props}
-      className={`${kinds[kind]} ${size === 'sm' ? 'ad-btn-sm' : ''} ${className}`}
+      className={`${kinds[kind]} ${size === 'sm' ? 'aud-btn-sm' : ''} ${className}`}
     />
   )
 }
@@ -88,18 +88,18 @@ export function Field({
   className?: string
 }) {
   return (
-    <label className={`ad-field ${className}`}>
+    <label className={`aud-field ${className}`}>
       <span>
         {label}
         {required && (
-          <i className="ad-req" aria-label="required">
+          <i className="aud-req" aria-label="required">
             *
           </i>
         )}
       </span>
       {children}
       {error ? (
-        <small className="ad-field-error" role="alert">
+        <small className="aud-field-error" role="alert">
           {error}
         </small>
       ) : (
@@ -109,7 +109,7 @@ export function Field({
   )
 }
 
-export const inputClass = 'ad-input'
+export const inputClass = 'aud-input'
 
 const fmtMoney = (n: number) =>
   n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
@@ -134,12 +134,12 @@ export function MoneyInput({
     return t.trim() === '' || !Number.isFinite(n) ? null : n
   }
   return (
-    <span className="ad-money">
+    <span className="aud-money">
       <span aria-hidden="true">$</span>
       <input
         {...rest}
         inputMode="decimal"
-        className={`ad-input ${className}`}
+        className={`aud-input ${className}`}
         value={text}
         onFocus={() => setFocused(true)}
         onChange={(e) => {
@@ -178,24 +178,24 @@ export function Card({
   className?: string
 }) {
   return (
-    <section id={id} className={`ad-card ${className}`}>
+    <section id={id} className={`aud-card ${className}`}>
       {(title || aside) && (
-        <header className="ad-card-head">
-          <div className={icon && 'ad-card-named'}>
+        <header className="aud-card-head">
+          <div className={icon && 'aud-card-named'}>
             {icon && (
-              <span className="ad-card-icon">
+              <span className="aud-card-icon">
                 <Icon name={icon} />
               </span>
             )}
             <div>
-              {eyebrow && <p className="ad-eyebrow !mb-1">{eyebrow}</p>}
-              <h2 className="ad-card-title">{title}</h2>
+              {eyebrow && <p className="aud-eyebrow !mb-1">{eyebrow}</p>}
+              <h2 className="aud-card-title">{title}</h2>
             </div>
           </div>
-          {aside && <div className="ad-card-aside">{aside}</div>}
+          {aside && <div className="aud-card-aside">{aside}</div>}
         </header>
       )}
-      <div className="ad-card-body">{children}</div>
+      <div className="aud-card-body">{children}</div>
     </section>
   )
 }
@@ -220,26 +220,26 @@ export function Tile({
 }) {
   const body = (
     <>
-      <span className="ad-tile-label">
+      <span className="aud-tile-label">
         {label}
         {to && (
-          <span className="ad-tile-go" aria-hidden="true">
+          <span className="aud-tile-go" aria-hidden="true">
             ›
           </span>
         )}
       </span>
-      <span className="ad-tile-value">{value}</span>
+      <span className="aud-tile-value">{value}</span>
       {progress != null && (
-        <span className="ad-progress my-1">
+        <span className="aud-progress my-1">
           <i style={{ width: `${Math.max(0, Math.min(100, progress))}%` }} />
         </span>
       )}
-      {note && <span className="ad-tile-note">{note}</span>}
+      {note && <span className="aud-tile-note">{note}</span>}
     </>
   )
-  const cls = `ad-tile ${warn ? 'ad-tile-warn' : ''}`
+  const cls = `aud-tile ${warn ? 'aud-tile-warn' : ''}`
   return to ? (
-    <Link to={to} className={`${cls} ad-tile-link`}>
+    <Link to={to} className={`${cls} aud-tile-link`}>
       {body}
     </Link>
   ) : (
@@ -327,7 +327,8 @@ export function Modal({
   headExtra,
 }: {
   title: string
-  onClose: () => void
+  /** Left out when the dialog must only be closed by its own button (e.g. a one-time link to copy). */
+  onClose?: () => void
   children: React.ReactNode
   wide?: boolean
   /** As wide as the screen allows, for a grid with several columns to fill in. */
@@ -351,7 +352,7 @@ export function Modal({
     const me = {}
     openDialogs.push(me)
     const onKey = (e: KeyboardEvent) =>
-      e.key === 'Escape' && openDialogs[openDialogs.length - 1] === me && close.current()
+      e.key === 'Escape' && openDialogs[openDialogs.length - 1] === me && close.current?.()
     window.addEventListener('keydown', onKey)
     return () => {
       window.removeEventListener('keydown', onKey)
@@ -365,7 +366,7 @@ export function Modal({
     const el = box.current
     if (!el) return
     if (!el.contains(document.activeElement)) el.focus({ preventScroll: true })
-    const below = el.parentElement?.closest<HTMLElement>('.ad-modal, .ad-panel') ?? null
+    const below = el.parentElement?.closest<HTMLElement>('.aud-modal, .aud-panel') ?? null
     const overlay = !panel
     if (overlay) openOverlays.push(el)
     const onKey = (e: KeyboardEvent) =>
@@ -397,7 +398,7 @@ export function Modal({
   }, [opener, panel])
   // It starts at its top, and closing it goes back to where the person was.
   useLayoutEffect(() => {
-    const scroller = panel?.closest('.ad-modal-body')
+    const scroller = panel?.closest('.aud-modal-body')
     if (!scroller) return
     const was = scroller.scrollTop
     scroller.scrollTop = 0
@@ -408,13 +409,15 @@ export function Modal({
       <section
         ref={box}
         tabIndex={-1}
-        className={`ad-panel ${wide || full ? '' : 'ad-panel-form'} ${className}`}
+        className={`aud-panel ${wide || full ? '' : 'aud-panel-form'} ${className}`}
         aria-labelledby={titleId}
       >
-        <button type="button" className="ad-linkbtn" onClick={onClose}>
-          ← Back
-        </button>
-        <h3 id={titleId} className="ad-modal-title">
+        {onClose && (
+          <button type="button" className="aud-linkbtn" onClick={onClose}>
+            ← Back
+          </button>
+        )}
+        <h3 id={titleId} className="aud-modal-title">
           {title}
         </h3>
         {children}
@@ -424,29 +427,31 @@ export function Modal({
   return (
     // A click on the dimmed page closes it, as Escape and the ✕ do for the keyboard.
     // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions
-    <div className="ad-backdrop" onClick={onClose}>
+    <div className="aud-backdrop" onClick={() => onClose?.()}>
       {/* A click inside stays inside; the keyboard's Tab is kept inside by trapTab. */}
       {/* eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-noninteractive-element-interactions */}
       <div
         ref={box as React.RefObject<HTMLDivElement>}
         tabIndex={-1}
-        className={`ad-modal ${wide ? 'ad-modal-wide' : ''} ${full ? 'ad-modal-full' : ''} ${className}`}
+        className={`aud-modal ${wide ? 'aud-modal-wide' : ''} ${full ? 'aud-modal-full' : ''} ${className}`}
         onClick={(e) => e.stopPropagation()}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
       >
         {/* Not a <header>: inside a dialog that would be a second banner for the page. */}
-        <div className="ad-modal-head">
-          <h2 id={titleId} className="ad-modal-title">
+        <div className="aud-modal-head">
+          <h2 id={titleId} className="aud-modal-title">
             {title}
           </h2>
           {headExtra && <span className="ml-auto">{headExtra}</span>}
-          <button type="button" className="ad-modal-close" onClick={onClose} aria-label="Close">
-            ✕
-          </button>
+          {onClose && (
+            <button type="button" className="aud-modal-close" onClick={onClose} aria-label="Close">
+              ✕
+            </button>
+          )}
         </div>
-        <div className="ad-modal-body">{children}</div>
+        <div className="aud-modal-body">{children}</div>
       </div>
     </div>
   )
@@ -471,7 +476,7 @@ export function Notice({
     return () => clearTimeout(t)
   }, [fade, text])
   return (
-    <p className={`ad-quiet ad-quiet-${tone} ${shown ? '' : 'ad-quiet-gone'}`} role="status">
+    <p className={`aud-quiet aud-quiet-${tone} ${shown ? '' : 'aud-quiet-gone'}`} role="status">
       {tone === 'ok' && <span aria-hidden="true">✓ </span>}
       {children}
     </p>
@@ -491,10 +496,10 @@ export function SavedMark({ at, children }: { at: number | null; children: React
     return () => clearTimeout(t)
   }, [at])
   return (
-    <span className={`ad-saved${shown ? ' ad-saved-on' : ''}`} role="status" aria-live="polite">
+    <span className={`aud-saved${shown ? ' aud-saved-on' : ''}`} role="status" aria-live="polite">
       {shown && (
         <>
-          <span className="ad-saved-check" aria-hidden="true">
+          <span className="aud-saved-check" aria-hidden="true">
             ✓
           </span>
           {children}
@@ -519,13 +524,13 @@ export function ErrorNote({
   if (!message) return null
   if (!items?.length)
     return (
-      <p className="ad-error" role="alert">
+      <p className="aud-error" role="alert">
         <span aria-hidden="true">⚠️</span>
         <span>{message}</span>
       </p>
     )
   return (
-    <div className="ad-error" role="alert">
+    <div className="aud-error" role="alert">
       <span aria-hidden="true">⚠️</span>
       <div>
         <p className="m-0">{message}</p>
@@ -557,7 +562,7 @@ export function EmailText({ value }: { value: string }) {
 }
 
 export function Empty({ children }: { children: React.ReactNode }) {
-  return <p className="ad-empty">{children}</p>
+  return <p className="aud-empty">{children}</p>
 }
 
 /**
@@ -577,21 +582,21 @@ export function Stepper<S extends string>({
   const at = steps.indexOf(current)
   const last = lastDone && at === steps.length - 1
   return (
-    <ol className="ad-stepper" aria-label="Steps">
+    <ol className="aud-stepper" aria-label="Steps">
       {steps.map((s, i) => {
         const state = i < at || last ? 'done' : i === at ? 'current' : 'todo'
         return (
           <li
             key={s}
-            className={`ad-stepper-${state}`}
+            className={`aud-stepper-${state}`}
             aria-current={state === 'current' ? 'step' : undefined}
           >
-            <span className="ad-stepper-mark" aria-hidden="true">
+            <span className="aud-stepper-mark" aria-hidden="true">
               {i + 1}
             </span>
-            <span className="ad-stepper-label">
+            <span className="aud-stepper-label">
               {state === 'done' && (
-                <span className="ad-stepper-check" aria-hidden="true">
+                <span className="aud-stepper-check" aria-hidden="true">
                   ✓{' '}
                 </span>
               )}
@@ -607,7 +612,7 @@ export function Stepper<S extends string>({
 /** The full demo workspace's mark (as Learn Differently's): fictional data that shows every feature. */
 export function FullDemoChip() {
   return (
-    <span className="ad-demo" title="Full demo: fictional data that shows every feature">
+    <span className="aud-demo" title="Full demo: fictional data that shows every feature">
       <span aria-hidden="true">⭐ </span>Full demo
     </span>
   )
@@ -621,7 +626,7 @@ export function SkipLink({ to = 'main' }: { to?: string }) {
   return (
     <a
       href={`#${to}`}
-      className="ad-skip"
+      className="aud-skip"
       onClick={(e) => {
         const main = document.getElementById(to)
         if (!main) return

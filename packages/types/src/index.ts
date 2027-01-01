@@ -899,6 +899,10 @@ export const CHECK_CODES = [
   // An expense the cost rules apply to, and one whose kind of spending is not known yet (#116).
   'cost-rule',
   'spending-kind-unknown',
+  // Records checked against each other (#204): a receipt's amount and its ledger line, and a bill's shares.
+  'receipt-amount',
+  'shares-not-whole',
+  // A budget line with no confirmed explanation on a closed month (#115).
   'line-not-explained',
 ] as const
 export type CheckCode = (typeof CHECK_CODES)[number]
@@ -1492,10 +1496,83 @@ export const outsideCostRules = (e: {
   !!e.payrollKind
 
 /**
- * The checks a person decides, Keep it or Exclude it with a reason (Fixed it, before Fix the data), and whose decision stays on file (#116).
- * Exclude it takes the expense off the grant: the organization pays for it (`Expense.excludedFromGrant`).
+ * The checks a person decides, Keep it or Exclude it with a reason (Fixed it, before Fix the data), and whose decision
+ * stays on file (#116), the cross-checks among them (#204). Exclude it takes the expense off the grant: the organization
+ * pays for it (`Expense.excludedFromGrant`).
  */
-export const DECIDED_CHECK_CODES: readonly CheckCode[] = ['cost-rule']
+export const DECIDED_CHECK_CODES: readonly CheckCode[] = [
+  'cost-rule',
+  'receipt-amount',
+  'duplicate-item',
+  'shares-not-whole',
+]
+/**
+ * The checks that compare records with each other (#204). Each keeps the records it compared, and opens a dialog that
+ * links each one.
+ */
+export const CROSS_CHECK_CODES: readonly CheckCode[] = [
+  'receipt-amount',
+  'duplicate-item',
+  'shares-not-whole',
+]
+/** Those that can be about expenses on other months: the same check shows on each, and one decision answers them all. */
+export const CROSS_MONTH_CHECK_CODES: readonly CheckCode[] = ['duplicate-item', 'shares-not-whole']
+/** What each is called where its decision is logged: "Kept the charged twice check on expense 2134". */
+export const CHECK_DECISION_NAMES: Partial<Record<CheckCode, string>> = {
+  'cost-rule': 'cost rule',
+  'receipt-amount': 'receipt amount',
+  'duplicate-item': 'charged twice',
+  'shares-not-whole': 'shares of a bill',
+}
+
+/** An expense a cross-check compared (#204), wherever it is in the workspace, with what it needs to be linked. */
+export interface CheckRecordExpense {
+  id: string
+  itemNumber: string
+  vendor: string
+  /** YYYY-MM-DD */
+  date: string
+  totalCost: number
+  allocatedAmount: number
+  allocationType: AllocationType
+  engagementId: string
+  engagementName: string
+  reportId: string
+  /** YYYY-MM */
+  period: string
+  /** Its share of the bill, for a shares check: its amount, plus the parts of bills dropped for want of proof. */
+  share?: number
+}
+
+/** A receipt or invoice a cross-check compared: its file, and the amount read from it. */
+export interface CheckRecordDocument {
+  id: string
+  fileName: string
+  /** Read from the file (or typed by a person); null: not read. */
+  amount: number | null
+  readBy: string | null
+  /** The ledger amount it was compared with: the expense's total, or its bill's on a books line. */
+  ledger?: number
+}
+
+/** A share in whole percent, or to a tenth when it isn't whole (95%, 99.5%), and never 100% when it isn't: 99.99%. */
+export const sharePercent = (part: number, whole: number) => {
+  if (!whole) return '0%'
+  let p = Math.round((part / whole) * 1000) / 10
+  if (p === 100 && Math.abs(part - whole) >= 0.005) p = Math.round((part / whole) * 10000) / 100
+  return `${p}%`
+}
+
+/** The records a cross-check compared (#204), kept on the check so its dialog links each one. */
+export interface CheckRecordsDto {
+  expenses: CheckRecordExpense[]
+  documents: CheckRecordDocument[]
+  /** A duplicate: found by the same file, or by the same vendor, amount and date. */
+  how?: 'file' | 'same'
+  /** A shares check: the whole bill, and what the shares add up to. */
+  total?: number
+  shares?: number
+}
 // Cleared is no person's decision: the check stopped applying by itself (Fix the data), and its row keeps the green chip.
 export const CHECK_DECISIONS = ['keep', 'fix', 'exclude', 'cleared'] as const
 export type CheckDecision = (typeof CHECK_DECISIONS)[number]
@@ -1528,6 +1605,8 @@ export interface CheckDecisionDto {
   at: string
   /** A cost rule check's rules, for its dialog beside the decision. */
   cost?: CheckCostDto
+  /** A cross-check's records (#204), for its dialog beside the decision. */
+  records?: CheckRecordsDto
 }
 
 /** What a cost rule check's dialog shows (#116): the expense's kind of spending and every rule that applies to it. */
@@ -1562,6 +1641,10 @@ export interface CheckDto {
   wexPaymentId: string | null
   /** A cost rule check's rules (#116), for its dialog. */
   cost?: CheckCostDto
+  /** The records a cross-check compared (#204), for its dialog. */
+  records?: CheckRecordsDto
+  /** What a decided check is about (#204): sent back with the decision, so it answers this finding and no other. */
+  subject?: string | null
 }
 
 /** One of the engagement's budget lines in a month: approved, spent before, spent this month, and what is left. */
@@ -2670,6 +2753,39 @@ export interface FinalReportMonth {
   reopenings: ReportReopeningDto[]
   /** The month's payroll files, as its own page lists them: one no counted item cites still shows (#214). */
   payrollDocuments: DocumentDto[]
+  /** What the funder's form prints for the month; only on a funder link's report (#237). */
+  form?: ReportForm
+}
+
+/** What the funder's monthly form prints (`ReportFormPage`): a month's page has all of it, a funder link only this. */
+export interface ReportForm extends Pick<
+  ReportDetail,
+  | 'period'
+  | 'isFinal'
+  | 'submittedAt'
+  | 'preparedByName'
+  | 'authorizedByName'
+  | 'authorizedAt'
+  | 'comments'
+  | 'explanations'
+  | 'lines'
+  | 'tagTypes'
+> {
+  engagement: Pick<
+    ReportDetail['engagement'],
+    | 'name'
+    | 'number'
+    | 'funder'
+    | 'funders'
+    | 'periodStart'
+    | 'periodEnd'
+    | 'tags'
+    | 'reportDueDay'
+    | 'reportTo'
+    | 'preparerName'
+    | 'preparerOrganization'
+    | 'authorizerOrganization'
+  > & { workspace: { name: string } }
 }
 
 /**
@@ -2685,6 +2801,8 @@ export interface FinalReport {
     name: string
     number: string | null
     funder: string | null
+    /** The funder's contact as the award names it: who a funder link is likely for (#237). */
+    funderContact: string | null
     periodStart: string | null
     periodEnd: string | null
     awardAmount: number | null
@@ -2840,6 +2958,8 @@ export interface ReportDetail {
     reopen: boolean
     attachSigned: boolean
     readPersonal: boolean
+    /** May decide a check with Keep it (an owner or bookkeeper, in any status); Fix it also needs `edit`. */
+    decide: boolean
     /** An owner may delete this month: a draft with no expenses, payroll or files, so nothing to submit. */
     deleteMonth: boolean
     /**
@@ -3105,9 +3225,15 @@ export interface ReceiptMatching {
 /** A receipt's fields as the person types or corrects them. */
 export interface ReceiptInput {
   amount: number | null
-  /** YYYY-MM-DD */
-  date: string | null
-  vendor: string | null
+  /** YYYY-MM-DD. Left out: kept as it is. */
+  date?: string | null
+  /** Left out: kept as it is. */
+  vendor?: string | null
+  /**
+   * The month the correction is made from, for a receipt filed for the whole workspace (Month End Close's Receipts):
+   * one of its expenses must have it as proof (#204).
+   */
+  reportId?: string
 }
 
 /** What a bulk upload of receipts did, and the month as it now stands. */
@@ -5126,9 +5252,15 @@ export interface SharedItemSnapshot {
   amount: number
 }
 
+/** What a shared link holds: chosen transactions (#236), or whole months with the funder's form of each (#237). */
+export type SharedLinkKind = 'transactions' | 'funder'
+
 /** A shared link, as its owner's list shows it. The link's address is shown once, when it is made. */
 export interface SharedLinkDto {
   id: string
+  kind: SharedLinkKind
+  /** The months a funder link covers, 'YYYY-MM', oldest first; none on a link of transactions. */
+  months: string[]
   engagementId: string
   recipientName: string
   recipientEmail: string
@@ -5159,6 +5291,7 @@ export interface SharedLinkCreated {
 
 /** What the shared page shows before the code: whose link it is and where the code goes. Nothing of the records. */
 export interface SharedLinkGate {
+  kind: SharedLinkKind
   recipientName: string
   /** The address, partly hidden: "j•••@example.org". */
   emailHint: string
@@ -5183,6 +5316,22 @@ export interface SharedReport {
   lineLabels: { line: ReportLine; label: string }[]
   /** Newest first. */
   items: ReportItem[]
+  /** A funder link's page (#237): its months and the burn down. Null on a link of transactions. */
+  funder: SharedFunderReport | null
+}
+
+/** A month a funder link covers that is submitted today: its form and the signed copy the provider sent. */
+export interface SharedMonth {
+  period: string
+  form: ReportForm
+  signedCopy: DocumentDto | null
+}
+
+export interface SharedFunderReport {
+  /** Newest first. A month reopened drops off until it is submitted again. */
+  months: SharedMonth[]
+  /** Spent against budget, every submitted month counted; null when the engagement has no budget lines. */
+  burn: Pick<ForecastData, 'engagement' | 'counted' | 'lines'> | null
 }
 
 /**
@@ -5235,3 +5384,4 @@ export interface FindResult {
 export * from './rule-sets'
 export * from './funders'
 export * from './system-settings'
+export * from './source-watch'

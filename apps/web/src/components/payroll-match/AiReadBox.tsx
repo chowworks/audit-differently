@@ -123,8 +123,8 @@ export function AiReadBox({
   const [asking, setAsking] = useState(false)
   if (!available) return null
   return (
-    <div className="ad-ai-optin">
-      <span className="ad-ai-tag">✨ Optional AI Automation</span>
+    <div className="aud-ai-optin">
+      <span className="aud-ai-tag">✨ Optional AI Automation</span>
       <label className="flex items-start gap-2 text-sm">
         <input
           type="checkbox"
@@ -206,13 +206,13 @@ export function AiReadingNote({
 }) {
   if (error)
     return (
-      <p className="ad-field-error-sum" role="status">
+      <p className="aud-field-error-sum" role="status">
         Reading with AI stopped: {error}. The match below uses what was read.
       </p>
     )
   return (
     <p className="text-sm font-semibold" role="status">
-      <span className="ad-hourglass" aria-hidden="true">
+      <span className="aud-hourglass" aria-hidden="true">
         ⏳
       </span>{' '}
       ✨ Reading the files with AI{progress ? `: ${progress.done} of ${progress.total}` : '…'}

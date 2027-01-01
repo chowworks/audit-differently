@@ -16,11 +16,11 @@ export function AdminMatchingPage() {
       <AdminToolHead to="/admin/matching" />
       <div className="grid gap-6">
         <section className="grid gap-3" aria-label="Statistics">
-          <h2 className="ad-group-title">Statistics</h2>
+          <h2 className="aud-group-title">Statistics</h2>
           <MatchStatsSection />
         </section>
         <section className="grid gap-3" aria-label="Configuration">
-          <h2 className="ad-group-title">Configuration</h2>
+          <h2 className="aud-group-title">Configuration</h2>
           <PayrollReadingSection />
           <HighlightsSection />
           <ExpenseMatchingSection />

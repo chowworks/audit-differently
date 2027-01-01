@@ -40,8 +40,8 @@ export function OwnersOnly({ what }: { what: string }) {
             : ''}
           .
         </p>
-        <div className="ad-actions mt-3">
-          <Link to={to} className="ad-btn ad-btn-sm">
+        <div className="aud-actions mt-3">
+          <Link to={to} className="aud-btn aud-btn-sm">
             Go to {role === 'auditor' ? 'the final reports' : 'your work'}
           </Link>
           <Button size="sm" kind="ghost" onClick={() => void signOut({ redirectUrl: '/sign-in' })}>

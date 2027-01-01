@@ -259,7 +259,7 @@ export function SpendPlanModal({
         ) : (
           <input
             key={flash.at.includes(i) ? `${m}-${flash.n}` : m}
-            className={`ad-input sp-in ${flash.at.includes(i) ? 'sp-flash' : ''}`}
+            className={`aud-input sp-in ${flash.at.includes(i) ? 'sp-flash' : ''}`}
             inputMode="decimal"
             aria-label={`Plan for ${fullMonth(m)}`}
             value={typing?.i === i ? typing.text : String(plan[i])}
@@ -343,26 +343,26 @@ export function SpendPlanModal({
       )}
 
       <div className="sp-tiles">
-        <div className="ad-tile">
-          <span className="ad-tile-label">Approved</span>
-          <span className="ad-tile-value">{money(budget)}</span>
-          <span className="ad-tile-note">
+        <div className="aud-tile">
+          <span className="aud-tile-label">Approved</span>
+          <span className="aud-tile-value">{money(budget)}</span>
+          <span className="aud-tile-note">
             {shortDate(e.periodStart!)} – {endWords}
           </span>
         </div>
-        <div className="ad-tile">
-          <span className="ad-tile-label">Spent{pastWords && `, ${pastWords}`}</span>
-          <span className="ad-tile-value">{money(pastSpent)}</span>
-          <span className="ad-tile-note">{locked ? offWords : 'No closed month yet'}</span>
+        <div className="aud-tile">
+          <span className="aud-tile-label">Spent{pastWords && `, ${pastWords}`}</span>
+          <span className="aud-tile-value">{money(pastSpent)}</span>
+          <span className="aud-tile-note">{locked ? offWords : 'No closed month yet'}</span>
         </div>
-        <div className="ad-tile">
-          <span className="ad-tile-label">Planned{aheadWords && `, ${aheadWords}`}</span>
-          <span className="ad-tile-value">{money(future)}</span>
-          <span className="ad-tile-note">{money(rest)} left to spend</span>
+        <div className="aud-tile">
+          <span className="aud-tile-label">Planned{aheadWords && `, ${aheadWords}`}</span>
+          <span className="aud-tile-value">{money(future)}</span>
+          <span className="aud-tile-note">{money(rest)} left to spend</span>
         </div>
-        <div className={`ad-tile sp-tile-${tone}`}>
-          <span className="ad-tile-label">Projected at {endWords}</span>
-          <span className="ad-tile-value">{money(projected)}</span>
+        <div className={`aud-tile sp-tile-${tone}`}>
+          <span className="aud-tile-label">Projected at {endWords}</span>
+          <span className="aud-tile-value">{money(projected)}</span>
           <span>
             <ForecastChip f={f} />
           </span>
@@ -405,7 +405,7 @@ export function SpendPlanModal({
           </label>
           <select
             id="sp-preset"
-            className="ad-input ad-select sp-select"
+            className="aud-input aud-select sp-select"
             value=""
             onChange={(ev) => ev.target.value && choose(ev.target.value)}
           >
@@ -431,7 +431,7 @@ export function SpendPlanModal({
           >
             Replace my changes
           </Button>
-          <button type="button" className="ad-linkbtn" onClick={() => setPreset(null)}>
+          <button type="button" className="aud-linkbtn" onClick={() => setPreset(null)}>
             Keep my changes
           </button>
         </div>
@@ -608,7 +608,7 @@ export function SpendPlanModal({
           <Button size="sm" kind="navy" onClick={onClose}>
             Close without saving
           </Button>
-          <button type="button" className="ad-linkbtn" onClick={() => setAsk(null)}>
+          <button type="button" className="aud-linkbtn" onClick={() => setAsk(null)}>
             Keep editing
           </button>
         </div>
@@ -619,7 +619,7 @@ export function SpendPlanModal({
           <Button size="sm" kind="danger" disabled={busy} onClick={() => void remove()}>
             Remove plan
           </Button>
-          <button type="button" className="ad-linkbtn" onClick={() => setAsk(null)}>
+          <button type="button" className="aud-linkbtn" onClick={() => setAsk(null)}>
             Keep it
           </button>
         </div>
@@ -634,14 +634,14 @@ export function SpendPlanModal({
         {saved && (
           <button
             type="button"
-            className="ad-linkbtn sp-remove"
+            className="aud-linkbtn sp-remove"
             disabled={busy}
             onClick={() => setAsk('remove')}
           >
             Remove plan
           </button>
         )}
-        <button type="button" className="ad-linkbtn" onClick={leave}>
+        <button type="button" className="aud-linkbtn" onClick={leave}>
           Cancel
         </button>
         {ahead > 0 && (

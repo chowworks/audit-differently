@@ -3335,6 +3335,27 @@ suite('tenant isolation', () => {
       })
     })
 
+    it('holds months on a funder link, never transactions too, and keeps them (migration 20261223000100)', async () => {
+      const funder = (id: string, h: string, months: string, items = '[]') =>
+        `INSERT INTO "ShareLink" ("id","engagementId","tokenHash","recipientName","recipientEmail","dateFrom","dateTo",
+           "kind","months","items","createdById","createdByEmail","expiresAt")
+         VALUES ('${id}','E-W1','${hash(h)}','Pat','pat@example.org','2026-07-01','2026-07-31',
+           'funder','${months}','${items}','owner-W1','owner-W1@example.org', now() + interval '7 days')`
+      await as({ workspaces: ['W1'], user: 'owner-W1' }, async () => {
+        expect((await attempt(funder('SL-f1', '1', '{2026-07,2026-08}'))).rows).toBe(1)
+        for (const bad of [
+          funder('SL-f2', '2', '{}'),
+          funder('SL-f3', '3', '{2026-13}'),
+          funder('SL-f4', '4', '{2026-07,NULL}'),
+          funder('SL-f5', '5', '{2026-07}', '[{"key":"expense:X-W1"}]'),
+        ])
+          expect((await attempt(bad)).error).toMatch(/ShareLink_holds_check/)
+        expect(
+          (await attempt(`UPDATE "ShareLink" SET "months" = '{2026-09}' WHERE id = 'SL-f1'`)).error
+        ).toMatch(/cannot be changed/)
+      })
+    })
+
     it('finds a link by its hash alone, whoever asks', async () => {
       await as({}, async () => {
         expect(await one(`SELECT * FROM "share_link_find"('${hash('b')}')`)).toEqual({
@@ -4624,6 +4645,38 @@ suite('tenant isolation', () => {
         expect((await add('AA-4', 'owner-W1')).error).toMatch(/row-level security/)
       })
       await db.query(`DELETE FROM "AdminAction"`)
+    })
+
+    it('keeps the source watch: trusted work records it, a person alone replaces a saved copy', async () => {
+      const add = (citation: string) =>
+        attempt(
+          `INSERT INTO "SourceWatch" ("citation","savedHash","checkedAt","status") VALUES ('${citation}','old',now(),'unchanged')`
+        )
+      const set = (sql: string) => attempt(`UPDATE "SourceWatch" SET ${sql}`)
+      const reviewed = `"savedHash" = 'new', "newHash" = NULL, "status" = 'unchanged'`
+      // The migration's starting copies are cleared, so the counts below are the fixtures'.
+      await db.query(`DELETE FROM "SourceWatch"`)
+      await db.query(
+        `INSERT INTO "SourceWatch" ("citation","savedHash","checkedAt","status","newHash") VALUES ('FIXTURE 1','old',now(),'changed','new')`
+      )
+      await as({ system: true }, async () => {
+        expect((await add('FIXTURE 2')).rows).toBe(1)
+        expect((await set(`"checkedAt" = now()`)).rows).toBe(2)
+        expect((await set(reviewed)).error).toMatch(/marks the change reviewed/)
+        expect((await attempt(`DELETE FROM "SourceWatch"`)).rows).toBe(0)
+      })
+      await as({ workspaces: ['W1'], user: 'owner-W1' }, async () => {
+        expect(await count('SourceWatch')).toBe(0)
+        expect((await add('FIXTURE 3')).error).toMatch(/row-level security/)
+        expect((await set(`"reason" = 'x'`)).rows).toBe(0)
+      })
+      await as({ user: 'admin-1', admin: true }, async () => {
+        expect(await count('SourceWatch')).toBe(1)
+        expect((await add('FIXTURE 4')).error).toMatch(/row-level security/)
+        expect((await set(`"savedHash" = 'other'`)).error).toMatch(/marks the change reviewed/)
+        expect((await set(reviewed)).rows).toBe(1)
+      })
+      await db.query(`DELETE FROM "SourceWatch"`)
     })
   })
 

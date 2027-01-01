@@ -50,7 +50,7 @@ interface Pending {
 }
 
 const cardOf = (el: Element) =>
-  el.closest('[data-zoom]') ?? el.closest('tr, li, .ad-card, .ad-tile') ?? el
+  el.closest('[data-zoom]') ?? el.closest('tr, li, .aud-card, .aud-tile') ?? el
 
 const sideWay = (a: Place, b: Place) =>
   a.engagementId === b.engagementId && a.workspaceId === b.workspaceId
@@ -116,7 +116,7 @@ export function ZoomProvider({
       copy.removeAttribute('id')
       copy.querySelectorAll('[id]').forEach((x) => x.removeAttribute('id'))
       copy.querySelectorAll('.nv-was').forEach((x) => x.classList.remove('nv-was'))
-      copy.querySelectorAll('.ad-backdrop').forEach((x) => x.remove())
+      copy.querySelectorAll('.aud-backdrop').forEach((x) => x.remove())
       copy.inert = true
       copy.setAttribute('aria-hidden', 'true')
       copy.classList.add('nv-snap')

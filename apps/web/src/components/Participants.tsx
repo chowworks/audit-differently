@@ -120,15 +120,15 @@ export function Participants({
         )}
         {files.length > 0 && shown.length === 0 && <Empty>Nothing matches.</Empty>}
         {shown.length > 0 && (
-          <div className="ad-tablewrap">
-            <table className="ad-table">
+          <div className="aud-tablewrap">
+            <table className="aud-table">
               <tbody>
                 {shown.map((f) => (
                   <tr key={f.p.id}>
                     <td className="whitespace-nowrap">
                       <span className="font-semibold">{f.p.displayName}</span>
-                      <span className="ad-table-sub">
-                        <span className="ad-mono">{f.p.participantId}</span> ·{' '}
+                      <span className="aud-table-sub">
+                        <span className="aud-mono">{f.p.participantId}</span> ·{' '}
                         {ENROLLMENT[f.p.enrollmentStatus] ?? f.p.enrollmentStatus}
                       </span>
                       <TagChips types={c.tagTypes} tags={f.p.tags} />
@@ -137,7 +137,7 @@ export function Participants({
                       <div className="mb-1 text-xs text-soft">
                         {f.onFile} of {items.length} items on file
                       </div>
-                      <div className="ad-progress ad-progress-sm">
+                      <div className="aud-progress aud-progress-sm">
                         <i
                           style={{
                             width: `${(f.onFile / Math.max(1, items.length)) * 100}%`,
@@ -274,7 +274,7 @@ function ParticipantFile({
         <Button size="sm" kind="ghost" onClick={onBack} disabled={!!busy}>
           ‹ All participants
         </Button>
-        <span className="ad-mono">{p.participantId}</span>
+        <span className="aud-mono">{p.participantId}</span>
         <span className="text-soft">{ENROLLMENT[p.enrollmentStatus] ?? p.enrollmentStatus}</span>
         {missing.length === 0 ? (
           <Chip tone="ok">complete</Chip>
@@ -310,7 +310,7 @@ function ParticipantFile({
         Required items are marked *. Each upload saves at once. Personal records: owners and
         auditors open them, every read logged.
       </p>
-      <table className="ad-table">
+      <table className="aud-table">
         <thead>
           <tr>
             <th>Item</th>
@@ -335,13 +335,13 @@ function ParticipantFile({
                   {doc ? (
                     <>
                       <Chip tone="ok">on file</Chip>
-                      <span className="ad-table-sub">
+                      <span className="aud-table-sub">
                         {doc.fileName} · {shortDate(doc.uploadedAt)}
                       </span>
                     </>
                   ) : item.required ? (
                     <span className="inline-flex items-center gap-2">
-                      <span className="ad-check-dot bad" aria-hidden="true">
+                      <span className="aud-check-dot bad" aria-hidden="true">
                         !
                       </span>
                       <Chip tone="danger">missing</Chip>
@@ -357,7 +357,7 @@ function ParticipantFile({
                     </DocumentLink>
                   ) : c.canManage ? (
                     <label
-                      className={`ad-btn ad-btn-sm cursor-pointer ${busy ? 'opacity-60' : ''}`}
+                      className={`aud-btn aud-btn-sm cursor-pointer ${busy ? 'opacity-60' : ''}`}
                     >
                       {busy === item.key ? 'Uploading…' : 'Upload'}
                       <input

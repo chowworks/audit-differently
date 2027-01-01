@@ -364,8 +364,8 @@ an AI model unless a person said yes.
   receipts, suggest this mapping). The box starts unticked every time the screen opens; no default, no "always".
 - **One exception, an owner setting:** work with no person present (an emailed receipt) uses a workspace setting an
   owner turns on, off by default (`readEmailedReceiptsWithAi`), shown with who changed it in the access log.
-- **Marked the same way everywhere:** the control sits in an `ad-ai-optin` box with the purple
-  `<span className="ad-ai-tag">✨ Optional AI Automation</span>` chip, and one line under it saying exactly what is
+- **Marked the same way everywhere:** the control sits in an `aud-ai-optin` box with the purple
+  `<span className="aud-ai-tag">✨ Optional AI Automation</span>` chip, and one line under it saying exactly what is
   sent (which files, or column names only) and what is never sent. A new AI feature copies that markup. In Workspace Settings an AI setting is a row like the
   others there: the chip and that line, without the box (owner's decision, 2026-12-28).
 - **Shown only when it can run:** hidden when the server has no key (`aiAvailable`), never shown disabled.
@@ -402,7 +402,10 @@ of two.
   link's workspace, no person, read as an auditor would (`linkCaller`), answering only the link's transactions on
   submitted months and their documents (`apps/api/src/shared-links/shared-view.service.ts`); the database refuses its
   writes but its own `ShareLinkAccess` rows and `DataAccessLog` lines (the `app.shared_link` mark, ignored beside a
-  signed-in person). Every open is logged under the person's email, marked "(shared link)".
+  signed-in person). Every open is logged under the person's email, marked "(shared link)". **A funder link** (#237,
+  `ShareLink.kind` 'funder', migration `20261223000100`) is the same link holding months the owner picks instead of
+  transactions: its page shows each month's form (`ReportForm`) over every transaction on it, the signed copy, and the
+  burn rate and forecast from every submitted month (`ForecastService.submittedOnly`; the Auditor role still sees none).
 - Code that runs without a signed-in caller (jobs, webhooks, startup) must say what it acts as:
   `runAsSystem` from `apps/api/src/core/tenant-context.ts`, kept to short, reviewed paths (today: the
   placeholder User row of an owner's invitation, and handing that placeholder's memberships to the real account
@@ -410,7 +413,9 @@ of two.
   `apps/api/src/inbound/inbound.service.ts`, whose filing then runs as the sending member, and which also refuses mail
   to a previously used documents address, keeps it with no sender until the address is released, and refuses an email
   that arrived before its workspace took the address (`ReceiptsAddress`, platform-level, read only under `app.admin`
-  and `app.system`); the payroll-match sweeper, `payroll-match.sweeper.ts`, which removes expired runs; and the job that reads a
+  and `app.system`); the payroll-match sweeper, `payroll-match.sweeper.ts`, which removes expired runs; the weekly source watch,
+  `apps/api/src/checks/source-watch.sweeper.ts`, which records what each official source the rule sets cite reads as
+  and can never replace a saved copy, migration `20261231000800`; and the job that reads a
   payroll match's files, `apps/api/src/payroll/payroll-match.worker.ts`, which the database lets change only what
   reading fills, migration `20261016001300`). It sees every workspace and marks the connection `app.system = on`; only the
   `User` and `Membership` write policies and the `User` and `Workspace` read policies admit that mark (no longer
@@ -513,6 +518,19 @@ Before building or changing UI, read docs/ui-design-rules.md. **A row's checks i
 2026-12-30): red (must be resolved), yellow (might be fine, with an explanation justifying it) or green, each opening a modal that resolves it (red, yellow) or shows the data that made it
 pass and lets the person change it (green). Never a note or box under the grid for a row's problem.
 
+**Every check a person decides works one way** (owner's rule, 2026-12-31): the cost rule check (#116) and the checks
+that compare records (#204), and any new one. Its chip sits beside the row's proofs and opens its dialog. It is yellow
+while open, green "… Explained" once kept or cleared, and grey "Excluded from the grant" once excluded; it is never
+folded under "see checks". The dialog says What we found and Why it matters, shows what the check looked at, and says
+How to clear it. Then: Keep it or Exclude it, each with an Explanation; or Fix the data, which saves nothing and has
+Check again. A check that stops applying after a fix keeps its row and stays green. Keep it answers the same check on
+every month it shows on; Exclude it takes only this expense off the grant. The shared pieces live in
+`report-layouts/decision-parts.tsx`; a new decided check reuses them, never a copy.
+
+**Class names start with `aud-`, never `ad-`** (#272): ad blockers hide `ad-` names as adverts, and the page goes blank
+with nothing in the console. The same goes for ids and keyframes. `apps/web/src/class-names.test.ts` fails on one.
+Blockers skip this hiding on `localhost`, so try a page with a blocker at `http://app.localhost:5273`.
+
 ## Long-running work
 
 Work that can take longer than a person will wait on one screen (reading uploaded files, matching a month, building
@@ -534,7 +552,7 @@ an export) runs the way the payroll match does (`PayrollMatchRun`, `payroll-matc
 - **A worker has no signed-in caller**, so it is a new `runAsSystem` path: add it to that list in "Tenant isolation",
   and let the database allow it to change only what the job fills (as migration `20261016001300` does for the match).
 - Short actions keep their feedback from docs/ui-design-rules.md, section 2: a fading `Notice` for a small action,
-  the `ad-done` screen at the end of a flow.
+  the `aud-done` screen at the end of a flow.
 
 ## Changes to many records at once
 

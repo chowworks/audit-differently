@@ -93,10 +93,10 @@ export function Budgets() {
     <WorkspacePayrollPage key="budgets" part="budgets" />
   ) : (
     <>
-      <div className="ad-head">
+      <div className="aud-head">
         <div>
-          <h1 className="ad-h1">Budgets</h1>
-          <p className="ad-sub">Every engagement&apos;s spending against its approved budget.</p>
+          <h1 className="aud-h1">Budgets</h1>
+          <p className="aud-sub">Every engagement&apos;s spending against its approved budget.</p>
         </div>
       </div>
       <WorkspaceBurnRate funds={funds} />

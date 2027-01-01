@@ -282,7 +282,7 @@ export function PlanTour({ onDone }: { onDone: () => void }) {
       <div className="pt-acts">
         {done ? (
           <>
-            <button type="button" className="ad-linkbtn" onClick={() => setRun((r) => r + 1)}>
+            <button type="button" className="aud-linkbtn" onClick={() => setRun((r) => r + 1)}>
               Watch again
             </button>
             <Button size="sm" kind="navy" onClick={onDone}>
@@ -290,7 +290,7 @@ export function PlanTour({ onDone }: { onDone: () => void }) {
             </Button>
           </>
         ) : (
-          <button type="button" className="ad-linkbtn" onClick={onDone}>
+          <button type="button" className="aud-linkbtn" onClick={onDone}>
             Skip
           </button>
         )}

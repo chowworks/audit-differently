@@ -155,14 +155,14 @@ export function AwardForecast({ id, month }: { id: string; month: string | null 
 
   return (
     <div>
-      <p className="ad-sub !mt-0 mb-3">
+      <p className="aud-sub !mt-0 mb-3">
         {d.counted.length} of {f.monthsTotal || '?'} months closed.{' '}
         <Link to={workspacePath(e.workspaceId, 'budgets')}>Every engagement&apos;s burn rate</Link>
       </p>
 
       {f.notReady ? (
-        <section className="ad-card">
-          <div className="ad-card-body">
+        <section className="aud-card">
+          <div className="aud-card-body">
             <p className="font-bold text-navy">Not enough data yet</p>
             <p className="text-soft">
               {f.notReady === 'no-dates'
@@ -223,9 +223,9 @@ export function AwardForecast({ id, month }: { id: string; month: string | null 
             />
           </div>
 
-          <section className="ad-card">
-            <header className="ad-card-head fc-vis-head">
-              <h2 className="ad-card-title">Where the money is going</h2>
+          <section className="aud-card">
+            <header className="aud-card-head fc-vis-head">
+              <h2 className="aud-card-title">Where the money is going</h2>
               <div className="fc-seg" role="group" aria-label="Show as">
                 <button
                   type="button"
@@ -243,7 +243,7 @@ export function AwardForecast({ id, month }: { id: string; month: string | null 
                 </button>
               </div>
             </header>
-            <div className="ad-card-body">
+            <div className="aud-card-body">
               {view === 'progress' && explain && <ExplanationsHead explain={explain} />}
               {view === 'progress' ? (
                 <ProgressBars
@@ -314,22 +314,22 @@ export function AwardForecast({ id, month }: { id: string; month: string | null 
             </div>
           </section>
 
-          <section className="ad-card mt-5">
-            <header className="ad-card-head">
-              <h2 className="ad-card-title">Details by budget line</h2>
+          <section className="aud-card mt-5">
+            <header className="aud-card-head">
+              <h2 className="aud-card-title">Details by budget line</h2>
             </header>
-            <div className="ad-card-body">
-              <p className="ad-sub !mt-0 mb-3">Click a budget line to see its transactions.</p>
-              <div className="ad-tablewrap">
-                <table className="ad-table">
+            <div className="aud-card-body">
+              <p className="aud-sub !mt-0 mb-3">Click a budget line to see its transactions.</p>
+              <div className="aud-tablewrap">
+                <table className="aud-table">
                   <thead>
                     <tr>
                       <th>Budget line</th>
-                      <th className="ad-num">Approved</th>
-                      <th className="ad-num">Spent</th>
-                      <th className="ad-num">Burn rate</th>
-                      <th className="ad-num">Projected at end</th>
-                      <th className="ad-num">Left at end</th>
+                      <th className="aud-num">Approved</th>
+                      <th className="aud-num">Spent</th>
+                      <th className="aud-num">Burn rate</th>
+                      <th className="aud-num">Projected at end</th>
+                      <th className="aud-num">Left at end</th>
                       <th>Forecast</th>
                       <th>
                         <span className="sr-only">Actions</span>
@@ -353,13 +353,15 @@ export function AwardForecast({ id, month }: { id: string; month: string | null 
                           <td>
                             <b>{l.name}</b>
                           </td>
-                          <td className="ad-num">{money(l.budget)}</td>
-                          <td className="ad-num">{money(l.spent)}</td>
-                          <td className="ad-num">{l.rate == null ? '—' : `${money(l.rate)}/mo`}</td>
-                          <td className="ad-num">
+                          <td className="aud-num">{money(l.budget)}</td>
+                          <td className="aud-num">{money(l.spent)}</td>
+                          <td className="aud-num">
+                            {l.rate == null ? '—' : `${money(l.rate)}/mo`}
+                          </td>
+                          <td className="aud-num">
                             {l.projected == null ? '—' : money(l.projected)}
                           </td>
-                          <td className="ad-num">{l.left == null ? '—' : money(l.left)}</td>
+                          <td className="aud-num">{l.left == null ? '—' : money(l.left)}</td>
                           <td>
                             <ForecastChip f={l} />
                             {l.plan && <span className="sp-from ml-2">From your plan</span>}
@@ -499,7 +501,7 @@ function TransactionsModal({
         </p>
         <div className="fc-tx-tools">
           <select
-            className="ad-input ad-select"
+            className="aud-input aud-select"
             aria-label="Month"
             value={month}
             onChange={(e) => setMonth(e.target.value)}
@@ -512,7 +514,7 @@ function TransactionsModal({
             ))}
           </select>
           <input
-            className="ad-input"
+            className="aud-input"
             type="search"
             placeholder="Search item, payee or amount"
             aria-label="Search"
@@ -521,7 +523,7 @@ function TransactionsModal({
           />
           <button
             type="button"
-            className="ad-btn ad-btn-navy"
+            className="aud-btn aud-btn-navy"
             onClick={exportCsv}
             disabled={!shown.length}
           >
@@ -531,14 +533,14 @@ function TransactionsModal({
       </div>
       {shown.length ? (
         <div className="fc-tx-scroll">
-          <table className="ad-table">
+          <table className="aud-table">
             <thead>
               <tr>
                 <th>Item</th>
                 <th>Date</th>
                 <th>Payee</th>
                 {all && <th>Budget line</th>}
-                <th className="ad-num">Charged</th>
+                <th className="aud-num">Charged</th>
                 <th>Proof</th>
               </tr>
             </thead>
@@ -568,7 +570,7 @@ function TransactionsModal({
                   <td className="whitespace-nowrap">{shortDate(t.date)}</td>
                   <td>{t.vendor}</td>
                   {all && <td>{t.budgetLineId ? names.get(t.budgetLineId) : 'No budget line'}</td>}
-                  <td className="ad-num">{money(t.amount)}</td>
+                  <td className="aud-num">{money(t.amount)}</td>
                   <td>
                     {t.files ? (
                       <Chip tone="ok">
@@ -584,7 +586,7 @@ function TransactionsModal({
                 <td colSpan={all ? 4 : 3}>
                   {shown.length} transaction{shown.length === 1 ? '' : 's'}
                 </td>
-                <td className="ad-num">{money(sum)}</td>
+                <td className="aud-num">{money(sum)}</td>
                 <td></td>
               </tr>
             </tbody>

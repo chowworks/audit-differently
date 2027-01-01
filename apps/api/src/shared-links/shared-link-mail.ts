@@ -83,19 +83,23 @@ export interface LinkEmail {
   workspaceName: string
   engagementName: string
   transactions: number
+  /** A funder link's months (#237): the email names the monthly reports, not the transactions. */
+  months?: number
   url: string
   expiresAt: Date
 }
 
 /** The invitation: who shared what, and the link. It never holds a record or a document, only the link (Data rules). */
 export function linkEmail(e: LinkEmail): Mail {
-  const n = `${e.transactions} transaction${e.transactions === 1 ? '' : 's'}`
+  const n = e.months
+    ? `${e.months} monthly report${e.months === 1 ? '' : 's'}`
+    : `${e.transactions} transaction${e.transactions === 1 ? '' : 's'}`
   return {
-    subject: `${e.workspaceName} shared ${e.transactions} transaction${e.transactions === 1 ? '' : 's'} with you`,
+    subject: `${e.workspaceName} shared ${n} with you`,
     text: [
       `Hello ${e.recipientName},`,
       '',
-      `${e.sharedBy} at ${e.workspaceName} shared ${e.transactions} transaction${e.transactions === 1 ? '' : 's'} of ${e.engagementName} with you, with the documents behind them.`,
+      `${e.sharedBy} at ${e.workspaceName} shared ${n} of ${e.engagementName} with you, with the documents behind them.`,
       '',
       'Open them here:',
       e.url,

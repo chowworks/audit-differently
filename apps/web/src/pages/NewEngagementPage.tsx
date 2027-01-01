@@ -760,7 +760,7 @@ export function NewEngagementPage() {
           onChange={(e) => set('funderContact', e.target.value)}
         />
       </Field>
-      <div className="ad-field sm:col-span-2">
+      <div className="aud-field sm:col-span-2">
         <span>Tags</span>
         <TagPicker
           types={workspace?.tagTypes ?? []}
@@ -786,23 +786,23 @@ export function NewEngagementPage() {
 
   return (
     <>
-      <div className="ad-head">
+      <div className="aud-head">
         <div>
-          <p className="ad-eyebrow">New engagement</p>
-          <h1 className="ad-h1">Set up an award</h1>
-          <p className="ad-sub">
+          <p className="aud-eyebrow">New engagement</p>
+          <h1 className="aud-h1">Set up an award</h1>
+          <p className="aud-sub">
             Start wherever the paperwork is. The steps on the left follow your answer, and the
             engagement opens at its first missing step when you are done.
           </p>
         </div>
       </div>
 
-      <div className="ad-wizard">
+      <div className="aud-wizard">
         <div className="grid content-start gap-4">
           <Card>
             {/* #113 prefill — the AI path shows substeps nested under their section. */}
             {path === 'ai' ? (
-              <ol className="ad-steps ad-steps-compact">
+              <ol className="aud-steps aud-steps-compact">
                 {aiStepper.map((g) => {
                   const headStatus = g.head ? stepStatus(g.head) : null
                   const subStatuses = g.subs.map((s) => stepStatus(s.key))
@@ -816,20 +816,20 @@ export function NewEngagementPage() {
                   return (
                     <Fragment key={g.num}>
                       <li
-                        className={`ad-step ad-step-${mainStatus}${g.subs.length ? ' ad-step-hassub' : ''}`}
+                        className={`aud-step aud-step-${mainStatus}${g.subs.length ? ' aud-step-hassub' : ''}`}
                         aria-current={
                           mainStatus === 'current' && !g.subs.length ? 'step' : undefined
                         }
                       >
-                        <span className="ad-step-dot" aria-hidden="true">
+                        <span className="aud-step-dot" aria-hidden="true">
                           {mainStatus === 'done' ? '✓' : g.num}
                         </span>
-                        <div className="ad-step-body">
-                          <h2 className="ad-step-title">
+                        <div className="aud-step-body">
+                          <h2 className="aud-step-title">
                             {g.title}
                             {mainStatus === 'done' && <span className="sr-only">, done</span>}
                           </h2>
-                          <p className="ad-step-blurb !mb-0">{g.blurb}</p>
+                          <p className="aud-step-blurb !mb-0">{g.blurb}</p>
                         </div>
                       </li>
                       {g.subs.map((s, j) => {
@@ -837,14 +837,14 @@ export function NewEngagementPage() {
                         return (
                           <li
                             key={s.key}
-                            className={`ad-step ad-substep ad-step-${st}${j === g.subs.length - 1 ? ' ad-substep-last' : ''}`}
+                            className={`aud-step aud-substep aud-step-${st}${j === g.subs.length - 1 ? ' aud-substep-last' : ''}`}
                             aria-current={st === 'current' ? 'step' : undefined}
                           >
-                            <span className="ad-step-dot" aria-hidden="true">
+                            <span className="aud-step-dot" aria-hidden="true">
                               {st === 'done' ? '✓' : '•'}
                             </span>
-                            <div className="ad-step-body">
-                              <h2 className="ad-step-title">
+                            <div className="aud-step-body">
+                              <h2 className="aud-step-title">
                                 {s.title}
                                 {st === 'done' && <span className="sr-only">, done</span>}
                               </h2>
@@ -857,26 +857,26 @@ export function NewEngagementPage() {
                 })}
               </ol>
             ) : (
-              <ol className="ad-steps ad-steps-compact">
+              <ol className="aud-steps aud-steps-compact">
                 {active.map((key, i) => {
                   const s = STEPS.find((x) => x.key === key)!
                   const cls =
-                    i < at ? 'ad-step-done' : i === at ? 'ad-step-current' : 'ad-step-later'
+                    i < at ? 'aud-step-done' : i === at ? 'aud-step-current' : 'aud-step-later'
                   return (
                     <li
                       key={s.key}
-                      className={`ad-step ${cls}`}
+                      className={`aud-step ${cls}`}
                       aria-current={i === at ? 'step' : undefined}
                     >
-                      <span className="ad-step-dot" aria-hidden="true">
+                      <span className="aud-step-dot" aria-hidden="true">
                         {i < at ? '✓' : i + 1}
                       </span>
-                      <div className="ad-step-body">
-                        <h2 className="ad-step-title">
+                      <div className="aud-step-body">
+                        <h2 className="aud-step-title">
                           {s.title}
                           {i < at && <span className="sr-only">, done</span>}
                         </h2>
-                        <p className="ad-step-blurb !mb-0">{s.blurb}</p>
+                        <p className="aud-step-blurb !mb-0">{s.blurb}</p>
                       </div>
                     </li>
                   )
@@ -887,11 +887,11 @@ export function NewEngagementPage() {
           <div className="grid justify-items-start gap-2">
             <button
               type="button"
-              className="ad-help-toggle"
+              className="aud-help-toggle"
               aria-expanded={showHelp}
               onClick={() => setShowHelp((s) => !s)}
             >
-              <span className="ad-help-q" aria-hidden="true">
+              <span className="aud-help-q" aria-hidden="true">
                 ?
               </span>
               Need a hand?
@@ -941,18 +941,18 @@ export function NewEngagementPage() {
             </Field>
           )}
           {stepKey === 'path' && (!askWorkspace || form.workspaceId) && (
-            <div className="ad-pathpick">
+            <div className="aud-pathpick">
               {/* Shown only when the server can read documents (AI in the app); never shown disabled. */}
               {workspace?.aiAvailable && (
-                <label className="ad-pathcard ad-pathcard-ai">
+                <label className="aud-pathcard aud-pathcard-ai">
                   <input
                     type="radio"
                     name="path"
                     checked={path === 'ai'}
                     onChange={() => setPath('ai')}
                   />
-                  <span className="ad-pathcard-sheen" aria-hidden="true" />
-                  <span className="ad-ai-tag">✨ Optional AI Automation</span>
+                  <span className="aud-pathcard-sheen" aria-hidden="true" />
+                  <span className="aud-ai-tag">✨ Optional AI Automation</span>
                   <b>Read my documents for me</b>
                   <span>
                     Upload the award letter, proposal or contract. The system fills in the award,
@@ -960,14 +960,14 @@ export function NewEngagementPage() {
                     suggest rule sets and award terms, which carry no source. You review everything
                     before it is created.
                   </span>
-                  <span className="ad-pathcard-points" aria-hidden="true">
-                    <span className="ad-pathcard-point">Fills the award</span>
-                    <span className="ad-pathcard-point">Drafts the budget</span>
-                    <span className="ad-pathcard-point">Cites the award details</span>
+                  <span className="aud-pathcard-points" aria-hidden="true">
+                    <span className="aud-pathcard-point">Fills the award</span>
+                    <span className="aud-pathcard-point">Drafts the budget</span>
+                    <span className="aud-pathcard-point">Cites the award details</span>
                   </span>
                 </label>
               )}
-              <label className="ad-pathcard">
+              <label className="aud-pathcard">
                 <input
                   type="radio"
                   name="path"
@@ -992,9 +992,9 @@ export function NewEngagementPage() {
                 remove any file before moving on.
               </p>
               {/* Native file-input text is hidden; our list below is the only place files show. */}
-              <div className="ad-field">
+              <div className="aud-field">
                 <span>Your documents</span>
-                <label className="ad-filebtn">
+                <label className="aud-filebtn">
                   <span aria-hidden="true">📎</span> Choose files
                   <input
                     type="file"
@@ -1113,13 +1113,13 @@ export function NewEngagementPage() {
 
           {stepKey === 'what' && (
             <div className="grid gap-5">
-              <fieldset className="ad-field">
+              <fieldset className="aud-field">
                 <span>
-                  Kind<i className="ad-req">*</i>
+                  Kind<i className="aud-req">*</i>
                 </span>
-                <div className="ad-kinds">
+                <div className="aud-kinds">
                   {ENGAGEMENT_KINDS.map((k) => (
-                    <label key={k} className="ad-kind">
+                    <label key={k} className="aud-kind">
                       <input
                         type="radio"
                         name="kind"
@@ -1144,14 +1144,14 @@ export function NewEngagementPage() {
               {/* The workspace is fixed to the one this flow was opened from; shown, not chosen. */}
               {workspace && (
                 <Field label="Workspace" hint="The workspace this engagement is added to">
-                  <div className="ad-static">{workspace.name}</div>
+                  <div className="aud-static">{workspace.name}</div>
                 </Field>
               )}
               {kind &&
                 workspace &&
                 (workspace.customFields ?? []).some((f) => f.kinds.includes(kind)) && (
                   <div className="grid gap-4 sm:grid-cols-2">
-                    <p className="ad-group-title !mb-0 sm:col-span-2">Custom Workspace Fields</p>
+                    <p className="aud-group-title !mb-0 sm:col-span-2">Custom Workspace Fields</p>
                     <CustomFieldInputs
                       fields={workspace.customFields}
                       kind={kind}
@@ -1162,7 +1162,7 @@ export function NewEngagementPage() {
                     />
                   </div>
                 )}
-              <fieldset className="ad-field">
+              <fieldset className="aud-field">
                 <span>What do you want to track for this {kindWord}?</span>
                 <div className="grid gap-2 text-sm">
                   {ENGAGEMENT_TRACKS.map((t) => (
@@ -1255,14 +1255,14 @@ export function NewEngagementPage() {
           {stepKey === 'contract' && (
             <div className="grid gap-4 sm:grid-cols-2">
               {funderHere === 'contract' && funderFields}
-              <p className="ad-group-title sm:col-span-2 !mb-0">Contract</p>
+              <p className="aud-group-title sm:col-span-2 !mb-0">Contract</p>
               <Field
                 label="Contract number"
                 hint="As the funder wrote it on the contract"
                 className="sm:col-span-2"
               >
                 <input
-                  className={`${inputClass} ad-mono`}
+                  className={`${inputClass} aud-mono`}
                   value={form.number ?? ''}
                   onChange={(e) => set('number', e.target.value)}
                   autoFocus
@@ -1309,7 +1309,7 @@ export function NewEngagementPage() {
                   'Signed contract',
                   'PDF or DOCX. Optional now; it is step 4 of the workflow. Where contract terms differ from shared regulations, the contract wins.'
                 )}
-              <p className="ad-group-title sm:col-span-2 !mb-0 mt-2">
+              <p className="aud-group-title sm:col-span-2 !mb-0 mt-2">
                 Rule sets & award’s own terms
               </p>
               <RuleSetsField
@@ -1322,7 +1322,7 @@ export function NewEngagementPage() {
                 onAwardTerms={(v) => edit('awardTerms', v)}
                 showErrors
               />
-              <p className="ad-group-title sm:col-span-2 !mb-0 mt-2">Reporting</p>
+              <p className="aud-group-title sm:col-span-2 !mb-0 mt-2">Reporting</p>
               <Field
                 label="Monthly report due on day"
                 hint="Unless another date was agreed by email"
@@ -1368,7 +1368,7 @@ export function NewEngagementPage() {
           )}
 
           {stepKey === 'review' && (
-            <dl className="ad-dl">
+            <dl className="aud-dl">
               <dt>Kind</dt>
               <dd>
                 <Chip tone="muted">{kind ? ENGAGEMENT_KIND_LABELS[kind] : '—'}</Chip>
@@ -1448,7 +1448,7 @@ export function NewEngagementPage() {
             <div className="text-sm text-soft">
               {problems.length > 0 ? `Still needed: ${problems.join(', ')}.` : ''}
             </div>
-            <div className="ad-actions">
+            <div className="aud-actions">
               <Button kind="ghost" onClick={leave} disabled={busy}>
                 Cancel
               </Button>

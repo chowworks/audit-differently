@@ -179,7 +179,7 @@ export function EditEngagementModal({
         setOpened((o) => ({ ...o, [key]: open }))
       }}
     >
-      <summary className="ad-group-title cursor-pointer">{title}</summary>
+      <summary className="aud-group-title cursor-pointer">{title}</summary>
       <div className="grid gap-4 pb-3 sm:grid-cols-2">{children}</div>
     </details>
   )
@@ -214,7 +214,7 @@ export function EditEngagementModal({
             hint="Put it in the subject of an emailed receipt to file it here, e.g. Receipt CP26"
           >
             <input
-              className={`${inputClass} ad-mono`}
+              className={`${inputClass} aud-mono`}
               value={form.code ?? ''}
               maxLength={20}
               onChange={(e) => set('code', e.target.value.toUpperCase())}
@@ -238,7 +238,7 @@ export function EditEngagementModal({
           'Step 1 · Proposal',
           <>
             {text('solicitation', 'Proposal name', undefined, 'sm:col-span-2')}
-            <div className="ad-field sm:col-span-2">
+            <div className="aud-field sm:col-span-2">
               <span>Tags</span>
               <TagPicker
                 types={c.tagTypes}
@@ -307,7 +307,7 @@ export function EditEngagementModal({
           <>
             <Field label="Contract number" className="sm:col-span-2">
               <input
-                className={`${inputClass} ad-mono`}
+                className={`${inputClass} aud-mono`}
                 value={form.number ?? ''}
                 onChange={(e) => set('number', e.target.value)}
               />

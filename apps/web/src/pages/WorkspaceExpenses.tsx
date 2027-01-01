@@ -418,7 +418,7 @@ export function WorkspaceExpenses({
         </div>
       </MatchPanel>
 
-      <div className="ad-actions justify-between">
+      <div className="aud-actions justify-between">
         <span className="flex items-center gap-3">
           <Button kind="ghost" disabled={!!busy} onClick={onBack}>
             {backLabel}
@@ -535,7 +535,7 @@ interface BillActions {
   pay: (transactionId: string, payment: BooksPaymentInput['payment']) => void
 }
 
-const missing = (words: string) => <small className="ad-match-note-missing">✕ {words}</small>
+const missing = (words: string) => <small className="aud-match-note-missing">✕ {words}</small>
 
 /** The account's own name, not its path in the books: "60203 Workers Comp". */
 const accountName = (a: string) => a.split(':').pop()!.trim()
@@ -563,12 +563,12 @@ function BillStack({
             {bills.length > 1 ? ` · ${money(b.amount)}` : ''}:
           </span>
           {b.dropped ? (
-            <span className="ad-match-foot">
+            <span className="aud-match-foot">
               <small className="text-soft">Dropped: its share is off the line</small>
               {actions && (
                 <button
                   type="button"
-                  className="ad-match-show"
+                  className="aud-match-show"
                   disabled={actions.busy}
                   onClick={() => actions.drop(b.transactionId, false)}
                 >
@@ -805,13 +805,13 @@ function UnmappedNames({
   return (
     <div className="grid gap-2">
       <h4 className="font-bold">Categories not mapped to a budget category yet</h4>
-      <div className="ad-tablewrap">
-        <table className="ad-table">
+      <div className="aud-tablewrap">
+        <table className="aud-table">
           <thead>
             <tr>
               <th>Financial Category</th>
               <th>Engagement</th>
-              <th className="ad-num">Lines</th>
+              <th className="aud-num">Lines</th>
               <th>Maps to</th>
             </tr>
           </thead>
@@ -826,7 +826,7 @@ function UnmappedNames({
                 <tr key={`${a.engagementId}|${a.name}`}>
                   <td>{a.name}</td>
                   <td>{a.engagementName}</td>
-                  <td className="ad-num">{a.lines}</td>
+                  <td className="aud-num">{a.lines}</td>
                   <td>
                     {can ? (
                       <select
@@ -910,14 +910,14 @@ function PossibleDuplicates({
         lines are left out so the cost is not counted twice. Click a chip to compare and keep one
         that is a separate purchase.
       </p>
-      <div className="ad-tablewrap">
-        <table className="ad-table">
+      <div className="aud-tablewrap">
+        <table className="aud-table">
           <thead>
             <tr>
               <th>Date</th>
               <th>Payee</th>
               <th>Engagement</th>
-              <th className="ad-num">Amount</th>
+              <th className="aud-num">Amount</th>
               <th>Already on the month</th>
               <th>Check</th>
             </tr>
@@ -928,7 +928,7 @@ function PossibleDuplicates({
                 <td>{shortDate(l.date)}</td>
                 <td>{l.vendor || 'No vendor'}</td>
                 <td>{l.engagementName ?? ''}</td>
-                <td className="ad-num">{money(l.amount)}</td>
+                <td className="aud-num">{money(l.amount)}</td>
                 <td>
                   {l.duplicateOf
                     ? `${l.duplicateOf.itemNumber} · ${l.duplicateOf.vendor || 'No vendor'}`
@@ -953,15 +953,15 @@ function PossibleDuplicates({
 
 function LineTable({ lines }: { lines: BooksLineDto[] }) {
   return (
-    <div className="ad-tablewrap">
-      <table className="ad-table wex-table">
+    <div className="aud-tablewrap">
+      <table className="aud-table wex-table">
         <thead>
           <tr>
             <th>Date</th>
             <th>Vendor</th>
             <th>Account</th>
             <th>Class</th>
-            <th className="ad-num">Amount</th>
+            <th className="aud-num">Amount</th>
           </tr>
         </thead>
         <tbody>
@@ -970,13 +970,13 @@ function LineTable({ lines }: { lines: BooksLineDto[] }) {
               <td className="whitespace-nowrap">{shortDate(l.date)}</td>
               <td>
                 <span className="font-semibold">{l.vendor || 'No vendor'}</span>
-                <span className="ad-table-sub">
+                <span className="aud-table-sub">
                   {l.type} {l.transactionId}
                 </span>
               </td>
               <td>{accountName(l.account)}</td>
               <td>{l.className || '—'}</td>
-              <td className="ad-num">{money(l.amount)}</td>
+              <td className="aud-num">{money(l.amount)}</td>
             </tr>
           ))}
         </tbody>

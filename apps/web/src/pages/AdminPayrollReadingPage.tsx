@@ -105,10 +105,10 @@ export function PayrollReadingSection() {
         }
       >
         <ErrorNote message={saveError} />
-        <div className="ad-hl-list">
+        <div className="aud-hl-list">
           {PAYROLL_READING_LISTS.map(({ key, title, line }) => (
-            <div key={key} className="ad-pr-row">
-              <div className="ad-hl-head">
+            <div key={key} className="aud-pr-row">
+              <div className="aud-hl-head">
                 <b>{title}</b>
                 <span className="text-xs text-soft">{line}</span>
                 <span className="text-xs text-soft" role="status">
@@ -116,14 +116,14 @@ export function PayrollReadingSection() {
                 </span>
               </div>
               <div className="grid gap-2">
-                <div className="ad-hl-chips">
+                <div className="aud-hl-chips">
                   {words(key).map((w) => (
-                    <span key={w} className="ad-hl-chip ad-hl-chip-on">
+                    <span key={w} className="aud-hl-chip aud-hl-chip-on">
                       {w}
                       {words(key).length > 1 && (
                         <button
                           type="button"
-                          className="ad-pr-x"
+                          className="aud-pr-x"
                           aria-label={`Remove ${w}`}
                           disabled={saving !== null}
                           onClick={() =>
@@ -147,7 +147,7 @@ export function PayrollReadingSection() {
                   }}
                 >
                   <input
-                    className={`${inputClass} ad-pr-add`}
+                    className={`${inputClass} aud-pr-add`}
                     placeholder="Add a word"
                     aria-label={`Add to ${title}`}
                     value={adding[key] ?? ''}
@@ -155,7 +155,7 @@ export function PayrollReadingSection() {
                   />
                   <button
                     type="submit"
-                    className="ad-btn ad-btn-navy ad-btn-sm"
+                    className="aud-btn aud-btn-navy aud-btn-sm"
                     disabled={saving !== null}
                   >
                     Add
@@ -170,10 +170,10 @@ export function PayrollReadingSection() {
         </div>
       </Card>
       <Card title="Payroll reading: day windows">
-        <div className="ad-hl-list">
+        <div className="aud-hl-list">
           {PAYROLL_READING_DAYS.map(({ key, title, line }) => (
-            <div key={key} className="ad-pr-row">
-              <div className="ad-hl-head">
+            <div key={key} className="aud-pr-row">
+              <div className="aud-hl-head">
                 <b>{title}</b>
                 <span className="text-xs text-soft">{line}</span>
                 <span className="text-xs text-soft" role="status">
@@ -187,7 +187,7 @@ export function PayrollReadingSection() {
                     type="number"
                     min={0}
                     max={60}
-                    className={`${inputClass} ad-pr-days`}
+                    className={`${inputClass} aud-pr-days`}
                     defaultValue={data.reading[key] as number}
                     aria-label={title}
                     onBlur={(e) => {

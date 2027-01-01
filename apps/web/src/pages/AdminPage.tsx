@@ -48,8 +48,8 @@ const TOOLS: {
     to: '/admin/rule-sets',
     icon: 'clipboard',
     text: 'Read the shared regulations every workspace picks from: each rule, its outcome and its source.',
-    sub: 'Read the shared regulations every workspace picks from, and when each is due for update.',
-    how: 'The rule sets are part of the app: a new set or a new version comes with a release, never typed here. Each set keeps its earlier versions for charges dated under them, and shows "Due for update" when its review date has passed. Owners and bookkeepers ask for a new set from this page in their workspace; their requests are kept with the workspace’s suggestions.',
+    sub: 'Read the shared regulations every workspace picks from, and review changes at their sources.',
+    how: 'The rule sets are part of the app: a new set or a new version comes with a release, never typed here. Each set keeps its earlier versions for charges dated under them, and shows "Due for update" when its review date has passed. Every week the app compares each official source with its saved copy and lists the ones that changed; it never changes a rule, and Mark reviewed saves the new text as the copy to compare with. Owners and bookkeepers ask for a new set from this page in their workspace; their requests are kept with the workspace’s suggestions.',
   },
   {
     to: '/admin/history',
@@ -74,29 +74,29 @@ const tool = (to: string) => ({ ...TOOLS.find((t) => t.to === to)!, title: admin
 export function AdminPage() {
   return (
     <>
-      <div className="ad-head">
+      <div className="aud-head">
         <div>
-          <p className="ad-eyebrow">Platform admin</p>
-          <h1 className="ad-h1">Admin tools</h1>
-          <p className="ad-sub">
+          <p className="aud-eyebrow">Platform admin</p>
+          <h1 className="aud-h1">Admin tools</h1>
+          <p className="aud-sub">
             Tools for running the platform. What a workspace records stays its own.
           </p>
         </div>
       </div>
-      <div className="ad-tools">
+      <div className="aud-tools">
         {TOOLS.map(({ to }) => tool(to)).map((t) => (
-          <Link key={t.to} to={t.to} className="ad-tool">
-            <span className="ad-tool-icon">
+          <Link key={t.to} to={t.to} className="aud-tool">
+            <span className="aud-tool-icon">
               <Icon name={t.icon} size={28} />
             </span>
-            <span className="ad-tool-title">{t.title}</span>
-            <span className="ad-tool-text">{t.text}</span>
-            <span className="ad-tool-open">Open tool →</span>
+            <span className="aud-tool-title">{t.title}</span>
+            <span className="aud-tool-text">{t.text}</span>
+            <span className="aud-tool-open">Open tool →</span>
           </Link>
         ))}
-        <div className="ad-tool ad-tool-more">
-          <span className="ad-tool-title">More tools coming</span>
-          <span className="ad-tool-text">New platform tools will appear here.</span>
+        <div className="aud-tool aud-tool-more">
+          <span className="aud-tool-title">More tools coming</span>
+          <span className="aud-tool-text">New platform tools will appear here.</span>
         </div>
       </div>
     </>
@@ -111,13 +111,13 @@ export function AdminToolHead({ to }: { to: string }) {
   const t = tool(to)
   return (
     <>
-      <div className="ad-toolhead">
-        <span className="ad-tool-icon">
+      <div className="aud-toolhead">
+        <span className="aud-tool-icon">
           <Icon name={t.icon} size={28} />
         </span>
         <div>
-          <h1 className="ad-h1">{t.title}</h1>
-          <p className="ad-sub">{t.sub}</p>
+          <h1 className="aud-h1">{t.title}</h1>
+          <p className="aud-sub">{t.sub}</p>
         </div>
       </div>
     </>
@@ -130,7 +130,7 @@ export function AdminToolHead({ to }: { to: string }) {
  */
 export function AdminHow({ to, text }: { to: string; text?: React.ReactNode }) {
   return (
-    <details className="ad-toolhow">
+    <details className="aud-toolhow">
       <summary>How this works</summary>
       {/* A string is one paragraph; anything else (a bold line and a list) is shown as it is. */}
       {text && typeof text !== 'string' ? text : <p>{text ?? tool(to).how}</p>}

@@ -234,8 +234,8 @@ export function CustomFieldsCard({
       {fields.length === 0 ? (
         <p className="text-sm text-soft">No custom workspace fields yet.</p>
       ) : (
-        <div className="ad-tablewrap">
-          <table className="ad-table">
+        <div className="aud-tablewrap">
+          <table className="aud-table">
             <thead>
               <tr>
                 <th>Custom Workspace Field</th>
@@ -256,7 +256,7 @@ export function CustomFieldsCard({
                   <td className="text-sm">
                     {CUSTOM_FIELD_TYPE_LABELS[f.type]}
                     {(f.type === 'list' || f.type === 'multi') && (
-                      <span className="ad-table-sub">
+                      <span className="aud-table-sub">
                         {f.options.map((o) => o.label).join(', ')}
                       </span>
                     )}
@@ -268,7 +268,7 @@ export function CustomFieldsCard({
                   </td>
                   <td className="text-sm">{f.required ? 'Required' : 'Optional'}</td>
                   {canManage && (
-                    <td className="ad-num">
+                    <td className="aud-num">
                       <Button
                         size="sm"
                         kind="navy"
@@ -322,7 +322,7 @@ export function CustomFieldsCard({
           >
             <ErrorNote message={error} />
             {editing.at === null && blueprints.length > 0 && (
-              <div className="ad-field border-b border-[var(--line)] pb-4">
+              <div className="aud-field border-b border-[var(--line)] pb-4">
                 <span>Ready-made Custom Field blueprints</span>
                 <div className="flex flex-wrap gap-2">
                   {[null, ...blueprints].map((b) => {
@@ -387,11 +387,11 @@ export function CustomFieldsCard({
               </select>
             </Field>
             {(d.type === 'list' || d.type === 'multi') && (
-              <div className="ad-field">
+              <div className="aud-field">
                 <span>
-                  Values<i className="ad-req">*</i>
+                  Values<i className="aud-req">*</i>
                 </span>
-                <ul className="ad-taglist">
+                <ul className="aud-taglist">
                   {d.options.map((o, n) => (
                     <li key={o.key ?? `new-${n}`}>
                       <input
@@ -419,7 +419,7 @@ export function CustomFieldsCard({
                 </ul>
                 <div className="mt-2 flex gap-2">
                   <input
-                    className={`${inputClass} ad-input-sm`}
+                    className={`${inputClass} aud-input-sm`}
                     placeholder="Add a value, e.g. State"
                     aria-label="Add a value"
                     value={value}
@@ -436,16 +436,16 @@ export function CustomFieldsCard({
                   </Button>
                 </div>
                 {problems.options && (
-                  <small className="ad-field-error" role="alert">
+                  <small className="aud-field-error" role="alert">
                     {problems.options}
                   </small>
                 )}
               </div>
             )}
             {/* Laid out as the financial categories' Applies to: "every one" beside the standard picker. */}
-            <fieldset className="ad-field">
+            <fieldset className="aud-field">
               <legend className="mb-1 font-bold">
-                Applies to Award Types<i className="ad-req">*</i>
+                Applies to Award Types<i className="aud-req">*</i>
               </legend>
               <div className="grid gap-2 text-sm">
                 <label className="flex items-center gap-2">
@@ -474,13 +474,13 @@ export function CustomFieldsCard({
                 )}
               </div>
               {problems.kinds && (
-                <small className="ad-field-error" role="alert">
+                <small className="aud-field-error" role="alert">
                   {problems.kinds}
                 </small>
               )}
             </fieldset>
             {d.type !== 'checkbox' && (
-              <div className="ad-field">
+              <div className="aud-field">
                 <span>Required for new engagements?</span>
                 <div className="grid gap-1 text-sm">
                   <label className="inline-flex items-center gap-2">

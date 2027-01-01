@@ -138,7 +138,7 @@ a.mf-side:hover em {
   align-items: center;
   gap: 6px 12px;
 }
-.mf-head .ad-h1 {
+.mf-head .aud-h1 {
   margin: 0;
   font-size: 25px;
 }
@@ -322,7 +322,7 @@ a.mf-side:hover em {
   color: var(--muted);
   font-size: 14px;
 }
-.mv-next .ad-btn {
+.mv-next .aud-btn {
   flex: none;
 }
 .mv-links {

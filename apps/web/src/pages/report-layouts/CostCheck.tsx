@@ -5,6 +5,7 @@ import {
   DECISION_COMMENT_MAX,
   RULE_OUTCOME_LABELS,
   SPENDING_KIND_LABELS,
+  type CheckCode,
   type CheckCostDto,
   type CheckDecision,
   type CheckDecisionDto,
@@ -16,8 +17,27 @@ import {
   labelOutcome,
 } from '@ad/types'
 import { useApi } from '@/hooks/useApi'
-import { Button, Chip, ErrorNote, Field, Modal, inputClass } from '@/components/ui'
+import { Button, Chip, ErrorNote, Modal } from '@/components/ui'
 import { money, shortDate } from '@/lib/format'
+import {
+  CheckFooter,
+  ChecksRan,
+  DecisionChoices,
+  ExcludeStep,
+  ExplanationField,
+  FixPanel,
+  WhatWasDecided,
+  clock,
+  excludeWords,
+  explanationProblem,
+  ranWords,
+  waitsFor,
+} from './decision-parts'
+
+export { ranWords }
+
+/** What a cost rule check updates by itself on, for its "Checked again" line. */
+const COST_UPDATES = 'the expense, Map Financial Categories or the rule sets'
 
 /**
  * A cost rule check (#116): what we found and why it matters, every rule behind it grouped by what to do about it, how
@@ -91,46 +111,15 @@ function setOf(from: string) {
   return { code, name: name.charAt(0).toUpperCase() + name.slice(1) }
 }
 
-/** When the month's checks last ran, in words: "today at 2:17 PM", "yesterday at 9:05 AM" or "Dec 3 at 4:40 PM". */
-export function ranWords(at: string, now = new Date()): string {
-  const d = new Date(at)
-  const time = d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })
-  const day = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime()
-  const days = Math.round((day(now) - day(d)) / 86_400_000)
-  if (days === 0) return `today at ${time}`
-  if (days === 1) return `yesterday at ${time}`
-  const date = d.toLocaleDateString('en-US', {
-    month: 'short',
-    day: 'numeric',
-    ...(d.getFullYear() === now.getFullYear() ? {} : { year: 'numeric' }),
-  })
-  return `${date} at ${time}`
-}
-
-/** The month checks itself again after every change (#116): said where people wonder whether their change counted. */
-function ChecksRan({ at }: { at: string | null | undefined }) {
-  if (!at) return null
-  return (
-    <p className="ad-cost-checked" data-testid="cost-checked">
-      <span aria-hidden="true">↻</span>
-      <span>
-        <b>Checked again {ranWords(at)}.</b> This check updates by itself when the expense, Map
-        Financial Categories or the rule sets change.
-      </span>
-    </p>
-  )
-}
-
 /** What Check again found for an expense (#116): kept by the page, since the check it reran may come back with a new id. */
 export interface Rechecked {
   expenseId: string
+  /** Which check was run again: a cross-check's code (#204); none for the cost rule check. */
+  code?: CheckCode
   at: string
   /** The kind of spending it still is, or null: the rule no longer applies. */
   stillKind: string | null
 }
-
-const clock = (at: string) =>
-  new Date(at).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })
 
 /** What the open check's chip says the rules ask (#116), beside "Cost Rule - ". */
 const HEAD_WORDS: Record<Exclude<RuleOutcome, 'allowed'>, string> = {
@@ -220,7 +209,7 @@ export function CostCheckModal({
               ✓ {CHECK_DECISION_LABELS[decided.decision]}
               {decided.by ? ` · ${decided.by}` : ''} · {shortDate(decided.at)}
             </b>
-            <span className="ad-table-sub">{decided.comment}</span>
+            <span className="aud-table-sub">{decided.comment}</span>
           </p>
         )}
         <div className="mt-4 flex justify-end">
@@ -244,8 +233,7 @@ export function CostCheckModal({
   // that, and so does any change away from Exclude it (it charges the expense to the grant again).
   const locked = r.status !== 'draft'
   const wasExcluded = decided?.decision === 'exclude'
-  // Fix the data saves nothing, so it never waits.
-  const waits = (v: CheckDecision) => v !== 'fix' && locked && (v !== 'keep' || wasExcluded)
+  const waits = waitsFor(r, decided)
   const fixing = decision === 'fix'
   // Runs the month's checks on the server and reloads the dialog and the grid with what they now say.
   const checkAgain = async () => {
@@ -279,12 +267,7 @@ export function CostCheckModal({
 
   const problems = {
     decision: tried && !decision ? 'Choose Keep it, Fix the data or Exclude it.' : null,
-    comment:
-      tried && !comment.trim()
-        ? 'Write an explanation: it is kept with the decision.'
-        : comment.length > DECISION_COMMENT_MAX
-          ? `Keep it to ${DECISION_COMMENT_MAX} characters.`
-          : null,
+    comment: explanationProblem(tried, comment),
   }
   const save = async () => {
     setTried(true)
@@ -324,10 +307,10 @@ export function CostCheckModal({
   const ruleRow = (x: CostRule, replaced = false) => {
     const set = setOf(x.from)
     return (
-      <li key={x.id} className={`ad-cost-rule${replaced ? ' is-replaced' : ''}`}>
+      <li key={x.id} className={`aud-cost-rule${replaced ? ' is-replaced' : ''}`}>
         <span>
           <b>{x.citation}</b>
-          <span className="ad-cost-rule-set">
+          <span className="aud-cost-rule-set">
             {x.from === 'award' ? 'The award' : (set.code ?? set.name)}
           </span>
         </span>
@@ -340,7 +323,7 @@ export function CostCheckModal({
   }
   const rulesBody = (
     <>
-      <p className="ad-cost-help">
+      <p className="aud-cost-help">
         These are the rules set up for this engagement that apply to this expense. Some may allow
         it, some may not, and some ask for more records.{' '}
         {choosing
@@ -351,8 +334,8 @@ export function CostCheckModal({
         const rules = c.rules.filter((x) => x.outcome === g.outcome)
         if (!rules.length) return null
         return (
-          <section key={g.outcome} className={`ad-cost-group is-${g.outcome}`}>
-            <div className="ad-cost-group-head">
+          <section key={g.outcome} className={`aud-cost-group is-${g.outcome}`}>
+            <div className="aud-cost-group-head">
               <b>
                 {RULE_OUTCOME_LABELS[g.outcome]} · {rules.length} · {g.title}
               </b>
@@ -364,8 +347,8 @@ export function CostCheckModal({
       })}
       {/* The regulation the award replaces: shown beside the award's term, never counted. */}
       {(c.overridden ?? []).length > 0 && (
-        <section className="ad-cost-group">
-          <div className="ad-cost-group-head">
+        <section className="aud-cost-group">
+          <div className="aud-cost-group-head">
             <b>Replaced by the award · {c.overridden!.length}</b>
             <p>The award’s own terms take the place of these, so they don’t count.</p>
           </div>
@@ -389,7 +372,10 @@ export function CostCheckModal({
           {/* Decided, it reads as the grid's green chip: the rules' label was for the open check. */}
           {/* Open, it reads as the grid's yellow Cost Rule Warning chip, saying what the rules ask. */}
           {choosing ? (
-            <span className="ad-chip ad-chip-missing ad-chip-caution" data-testid="cost-head-chip">
+            <span
+              className="aud-chip aud-chip-missing aud-chip-caution"
+              data-testid="cost-head-chip"
+            >
               ⚠ Cost Rule - {HEAD_WORDS[strictest]}
             </span>
           ) : wasExcluded ? (
@@ -408,7 +394,7 @@ export function CostCheckModal({
           </h3>
         </div>
         <p className="text-sm text-soft">
-          <span className="ad-mono">{e.itemNumber}</span> · {e.vendor} · {shortDate(e.date)}
+          <span className="aud-mono">{e.itemNumber}</span> · {e.vendor} · {shortDate(e.date)}
           {e.budgetLineName ? ` · ${e.budgetLineName}` : ''} · <b className="text-ink">{amount}</b>
           {excluded && (
             <>
@@ -433,40 +419,21 @@ export function CostCheckModal({
       </div>
 
       {decided && !changing && (
-        <div className="mt-4">
-          <p className="text-sm font-bold">What was decided</p>
-          <div className="ad-cost-opt is-on mt-2" data-testid="cost-decision">
-            <span>
-              <b className={wasExcluded ? 'text-soft' : 'text-ok'}>
-                {wasExcluded ? '⊘' : '✓'} {CHECK_DECISION_LABELS[decided.decision]}
-                {decided.by ? ` · ${decided.by}` : ''} · {shortDate(decided.at)}
-              </b>
-              <span className="ad-table-sub">{decided.comment}</span>
-            </span>
-          </div>
-          {wasExcluded && (
-            <p className="mt-2 text-sm text-soft">
-              Not on the funder’s report or in anything the auditor sees. Change decision brings it
-              back to the grant.
-            </p>
-          )}
-          <ChecksRan at={r.checksRanAt} />
-          <button
-            type="button"
-            className="ad-linkbtn mt-2 text-sm font-bold"
-            onClick={() => {
-              setChanging(true)
-              setDecision(waits(decided.decision) ? null : decided.decision)
-              setComment(decided.comment)
-            }}
-          >
-            Change decision
-          </button>
-        </div>
+        <WhatWasDecided
+          decided={decided}
+          ranAt={r.checksRanAt}
+          updates={COST_UPDATES}
+          testPrefix="cost"
+          onChange={() => {
+            setChanging(true)
+            setDecision(waits(decided.decision) ? null : decided.decision)
+            setComment(decided.comment)
+          }}
+        />
       )}
       {/* Choosing, what we found and why come first; a decided check leads with its decision instead. */}
       {choosing && (
-        <div className="ad-cost-what" data-testid="cost-what">
+        <div className="aud-cost-what" data-testid="cost-what">
           <b>What we found</b>
           <div>
             {amount} of {kindWords} on {e.vendor}
@@ -490,16 +457,16 @@ export function CostCheckModal({
           </div>
         </div>
       )}
-      {choosing && <ChecksRan at={r.checksRanAt} />}
+      {choosing && <ChecksRan at={r.checksRanAt} updates={COST_UPDATES} testId="cost-checked" />}
       {/* Choosing, the rules are open: step 1 is to read them. Decided, they fold away under the decision. */}
       {choosing ? (
-        <section className="ad-cost-rules" aria-label="The rules that apply">
-          <h4 className="ad-cost-h">{rulesHeading}</h4>
+        <section className="aud-cost-rules" aria-label="The rules that apply">
+          <h4 className="aud-cost-h">{rulesHeading}</h4>
           {rulesBody}
         </section>
       ) : (
-        <details className="ad-cost-rules">
-          <summary className="ad-cost-h">{rulesHeading}</summary>
+        <details className="aud-cost-rules">
+          <summary className="aud-cost-h">{rulesHeading}</summary>
           {rulesBody}
         </details>
       )}
@@ -510,7 +477,7 @@ export function CostCheckModal({
       )}
       {choosing && (
         <>
-          <h4 className="ad-cost-h">How to clear it</h4>
+          <h4 className="aud-cost-h">How to clear it</h4>
           <ol className="ml-5 list-decimal text-sm">
             <li>
               <b>The rules were met:</b> choose Keep it, and say in your explanation what shows it.
@@ -519,164 +486,75 @@ export function CostCheckModal({
               <b>It isn’t what the check thinks:</b> choose Fix the data, correct it, then Check
               again. The warning clears by itself once the rule no longer applies.
             </li>
-            <li>
-              <b>It can’t be charged to the grant:</b>{' '}
-              {locked ? 'reopen the month, then choose' : 'choose'} Exclude it and say who is paying
-              for it. It stays on this month for you, at {money2(0)} charged, and leaves the grant’s
-              totals, the funder’s report and everything the auditor sees.
-            </li>
+            <ExcludeStep locked={locked} />
           </ol>
         </>
       )}
 
       {choosing && (
         <>
-          <fieldset className="mt-4 border-t border-line pt-3">
-            <legend className="sr-only">What will you do?</legend>
-            <p className="text-sm font-bold">What will you do?</p>
-            <div className="mt-2 grid gap-2">
-              {(
-                [
-                  [
-                    'keep',
-                    'Keep it',
-                    waits('keep')
-                      ? 'Reopen the month first: it charges the expense to the grant again'
-                      : 'It meets the rules. Say what shows it.',
-                  ],
-                  [
-                    'fix',
-                    'Fix the data',
-                    'Correct what the check reads. Saves no decision: the warning clears when the rule no longer applies.',
-                  ],
-                  [
-                    'exclude',
-                    'Exclude it',
-                    waits('exclude')
-                      ? r.status === 'submitted'
-                        ? 'Reopen the month first; the funder then needs a corrected report'
-                        : 'Reopen the month first'
-                      : 'Not charged to the grant: we’re paying for it ourselves. It leaves the grant’s totals and the auditor’s view.',
-                  ],
-                ] as const
-              ).map(([v, label, sub]) => (
-                <label key={v} className={`ad-cost-opt ${decision === v ? 'is-on' : ''}`}>
-                  <input
-                    type="radio"
-                    name="decision"
-                    checked={decision === v}
-                    disabled={waits(v)}
-                    onChange={() => setDecision(v)}
-                  />
-                  <span>
-                    <b>{label}</b>
-                    <span className="ad-table-sub">{sub}</span>
-                  </span>
-                </label>
-              ))}
-            </div>
-            {problems.decision && (
-              <small className="ad-field-error" role="alert">
-                {problems.decision}
-              </small>
-            )}
-          </fieldset>
+          <DecisionChoices
+            decision={decision}
+            onChoose={setDecision}
+            waits={waits}
+            problem={problems.decision}
+            subs={{
+              keep: waits('keep')
+                ? 'Reopen the month first: it charges the expense to the grant again'
+                : 'It meets the rules. Say what shows it.',
+              fix: 'Correct what the check reads. Saves no decision: the warning clears when the rule no longer applies.',
+              exclude: excludeWords(r, waits('exclude')),
+            }}
+          />
           {fixing ? (
-            <div className="ad-cost-fix" data-testid="cost-fix">
-              <b>Ways to clear it</b>
-              <ol>
-                {c.account && (
+            <FixPanel
+              testPrefix="cost"
+              checking={checking}
+              onCheckAgain={() => void checkAgain()}
+              still={
+                mine && rechecked?.stillKind
+                  ? `Checked ${clock(rechecked.at)}: still applies, it’s still ${rechecked.stillKind}.`
+                  : null
+              }
+              ways={
+                <>
+                  {c.account && (
+                    <li>
+                      Not {kindWords}?{' '}
+                      <Link
+                        className="font-bold"
+                        to={`/workspaces/${r.engagement.workspace.id}?settings=financial-categories`}
+                        onClick={close}
+                      >
+                        Change what {c.account} is
+                      </Link>{' '}
+                      on Map Financial Categories.
+                    </li>
+                  )}
                   <li>
-                    Not {kindWords}?{' '}
-                    <Link
-                      className="font-bold"
-                      to={`/workspaces/${r.engagement.workspace.id}?settings=financial-categories`}
-                      onClick={close}
-                    >
-                      Change what {c.account} is
-                    </Link>{' '}
-                    on Map Financial Categories.
+                    On the wrong account in your financial records? Correct it there, then import
+                    the month again{locked ? ' (reopen the month first)' : ''}.
                   </li>
-                )}
-                <li>
-                  On the wrong account in your financial records? Correct it there, then import the
-                  month again{locked ? ' (reopen the month first)' : ''}.
-                </li>
-              </ol>
-              <div className="ad-cost-fix-again">
-                <Button kind="secondary" onClick={() => void checkAgain()} disabled={checking}>
-                  {checking ? 'Checking…' : '↻ Check again'}
-                </Button>
-                <span className="text-soft">
-                  Changed it in your financial records? Import the month again first.
-                </span>
-              </div>
-              {mine && rechecked?.stillKind && (
-                <p className="ad-cost-fix-still" role="status" data-testid="cost-recheck-result">
-                  <b>
-                    Checked {clock(rechecked.at)}: still applies, it’s still {rechecked.stillKind}.
-                  </b>
-                </p>
-              )}
-            </div>
+                </>
+              }
+            />
           ) : (
-            <Field label="Explanation" required error={problems.comment} className="mt-3">
-              <textarea
-                className={inputClass}
-                rows={3}
-                value={comment}
-                maxLength={DECISION_COMMENT_MAX + 100}
-                onChange={(ev) => setComment(ev.target.value)}
-              />
-            </Field>
+            <ExplanationField value={comment} onChange={setComment} error={problems.comment} />
           )}
         </>
       )}
 
-      <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
-        <span className="text-sm text-soft">
-          Cost rule check {at + 1} of {list.length} this month
-          {list.length > 1 && (
-            <>
-              {' · '}
-              <Button
-                kind="ghost"
-                size="sm"
-                disabled={busy || at === 0}
-                onClick={() => onGo(list[at - 1]!.id)}
-              >
-                ‹ Previous
-              </Button>
-              <Button
-                kind="ghost"
-                size="sm"
-                disabled={busy || at === list.length - 1}
-                onClick={() => onGo(list[at + 1]!.id)}
-              >
-                Next ›
-              </Button>
-            </>
-          )}
-        </span>
-        {choosing && !fixing ? (
-          <span className="flex gap-2">
-            <Button
-              kind="ghost"
-              onClick={changing ? () => setChanging(false) : close}
-              disabled={busy}
-            >
-              Cancel
-            </Button>
-            <Button kind="navy" onClick={() => void save()} disabled={busy}>
-              Save decision
-            </Button>
-          </span>
-        ) : (
-          <Button kind="navy" onClick={close}>
-            Close
-          </Button>
-        )}
-      </div>
+      <CheckFooter
+        name="Cost rule check"
+        at={at}
+        count={list.length}
+        busy={busy}
+        onGo={(n) => onGo(list[n]!.id)}
+        saving={choosing && !fixing}
+        onCancel={changing ? () => setChanging(false) : close}
+        onSave={() => void save()}
+        onClose={close}
+      />
     </Modal>
   )
 }
@@ -733,7 +611,7 @@ export function CostRuleChip({ r, e }: { r: ReportDetail; e: ExpenseDto }) {
     return (
       <button
         type="button"
-        className="ad-chip ad-chip-missing ad-chip-caution"
+        className="aud-chip aud-chip-missing aud-chip-caution"
         onClick={() => openCost(open.id)}
         data-testid={`cost-rule-${e.itemNumber}`}
       >
@@ -746,7 +624,7 @@ export function CostRuleChip({ r, e }: { r: ReportDetail; e: ExpenseDto }) {
     return (
       <button
         type="button"
-        className="ad-chip ad-chip-muted"
+        className="aud-chip aud-chip-muted"
         onClick={() => openCost(done.checkId)}
         title={`Excluded from the grant${done.by ? ` by ${done.by}` : ''}`}
         data-testid={`cost-rule-${e.itemNumber}`}
@@ -757,7 +635,7 @@ export function CostRuleChip({ r, e }: { r: ReportDetail; e: ExpenseDto }) {
   return (
     <button
       type="button"
-      className="ad-chip ad-chip-ok ad-chip-fill"
+      className="aud-chip aud-chip-ok aud-chip-fill"
       onClick={() => openCost(done.checkId)}
       title={`${CHECK_DECISION_LABELS[done.decision]}${done.by ? ` by ${done.by}` : ''}`}
       data-testid={`cost-rule-${e.itemNumber}`}
